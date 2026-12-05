@@ -45,7 +45,7 @@ jq --null-input --arg project "$project" --arg pid "$$" --argjson environment "$
     }' >"$config"
 settings="${XDG_RUNTIME_DIR:-/tmp}/aican-settings.json"
 uv run --project "$project" --frozen --quiet aican-claude-settings --project "$project" >"$settings"
-env --default-signal=INT,QUIT claude --mcp-config "$config" --settings "$settings" --allowedTools mcp__voice__reply mcp__voice__end_session mcp__voice__board mcp__voice__play --dangerously-load-development-channels server:voice "$@" <&0 &
+env --default-signal=INT,QUIT claude --mcp-config "$config" --settings "$settings" --allowedTools mcp__voice__reply mcp__voice__end_session mcp__voice__board mcp__voice__play --dangerously-load-development-channels server:voice --autocompact 200k "$@" <&0 &
 claude_pid=$!
 trap 'kill -INT "$claude_pid" 2>/dev/null || true' INT
 trap 'kill -TERM "$claude_pid" 2>/dev/null || true' TERM
