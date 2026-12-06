@@ -1,7 +1,7 @@
 # ADR-009 — Smart Turn ends a sentence before the silence
 
 **Date**: 2026-11-11
-**Status**: accepted, amended by [ADR-036](ADR-036-silero-smart-turns-features-and-audio-files-no-longer-come-from-faster-whisper.md): the features come from `transformers`, no longer from faster-whisper
+**Status**: accepted
 
 ## Context
 
@@ -11,20 +11,20 @@ A sentence ends after 0.8 s of silence. That silence is added to every turn befo
 
 ## Decision
 
-- After a short pause (`hearing.short_pause`, 0.2 s), the ears ask Smart Turn whether the turn is finished, once per pause. Above `hearing.turn_threshold` (0.5, the reference value), the sentence ends at once. Otherwise it goes on, and the 0.8 s silence and the 30 s limit still end it as before.
+- After a short pause, the ears ask Smart Turn whether the turn is finished, and end the sentence at once when it says so; the silence and the longest utterance still end it otherwise. The rules are tested in `tests/features/hearing/abilities/listen/domain/test_heard.py`, and the pause and the threshold are settings.
 - The rule stays in the pure hearing domain: the domain says when a check is due and closes the sentence on the answer; the ability calls the model between the two.
 - The model file is downloaded from Hugging Face at a pinned revision and cached like the Whisper models. Its input features come from faster-whisper's feature extractor, after the same zero-padding at the start and normalisation as the reference code. On the test recording, they match the reference `transformers` features to 3·10⁻⁶ and give the same probabilities, so `transformers` is not needed.
-- The setting `hearing.smart_turn` is off by default, so the change can be tried and compared on a real run before it becomes the default.
-- Every decision is logged with its probability, the pause and the time saved against the silence rule, and every inference with its duration.
+- Smart Turn is chosen in the settings rather than imposed, so that it can be tried and compared on a real run.
+- Each decision and each inference is logged, as the README's Diagnose section lists.
 
 ## Consequences
 
-- A sentence can end 0.6 s sooner, and a pause mid-sentence no longer ends it unless Smart Turn judges the turn finished.
-- Closing a sentence after 0.2 s of silence broke the guarantee that an interruption is never dismissed as too short, which relied on `barge_window < silence + barge_in`. Closing a sentence now forgets its voice in the barge-in window, so an interruption only counts the sentence in progress, and that setting rule is gone.
+- A sentence can end before the silence would have ended it, and a pause mid-sentence no longer ends it unless Smart Turn judges the turn finished.
+- Closing a sentence after a short pause broke the guarantee that an interruption is never dismissed as too short, which relied on a rule between the settings of the silence and of barge-in. Closing a sentence now forgets its voice in the barge-in window, so an interruption only counts the sentence in progress, and that rule between the settings is gone.
 - The model runs in the listening loop, as Silero does: incoming audio waits during each decision, then is processed; nothing is lost. The log's stall lines and decision durations show what it costs.
 - A wrong "finished" cuts a sentence that the next one completes, and Claude receives it in two parts. The threshold and the short pause are settings, to adjust from the logged probabilities.
 - The 96 % were measured on French spoken calmly; nothing is known yet for speech while running.
-- The first start with the setting on needs network access to Hugging Face.
+- The first start with Smart Turn needs network access to Hugging Face.
 
 ## Alternatives considered
 

@@ -878,7 +878,7 @@ class ClaudeCodePhrasingSettings(Section):
 class RouterAcknowledgementSettings(Section):
     adapter: Literal["router"] = Field(
         default="router",
-        description="The sentences of the language, chosen by the routes of their meaning (ADR-010, ADR-025).",
+        description="The sentences of the language, chosen by the routes of their meaning (ADR-010).",
     )
 
 

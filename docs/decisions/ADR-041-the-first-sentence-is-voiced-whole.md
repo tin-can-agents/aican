@@ -1,11 +1,11 @@
 # ADR-041 — The first sentence is voiced whole
 
 **Date**: 2026-11-18
-**Status**: accepted, supersedes [ADR-023](ADR-023-the-first-sentence-is-voiced-from-its-first-clause.md)
+**Status**: accepted
 
 ## Context
 
-[ADR-023](ADR-023-the-first-sentence-is-voiced-from-its-first-clause.md) cut the first sentence of a reply after its first clause, because the bridge then waited for the whole voice of a sentence before playing it, so the first sound grew with the length of the first sentence. Since [ADR-029](ADR-029-the-bridge-plays-the-voice-as-the-speech-server-streams-it.md), the bridge plays the voice as the speech server streams it, and ADR-029 kept the cut only until the traces told whether it still helped.
+The bridge cut the first sentence of a reply after its first clause, because the bridge then waited for the whole voice of a sentence before playing it, so the first sound grew with the length of the first sentence. Since [ADR-029](ADR-029-the-bridge-plays-the-voice-as-the-speech-server-streams-it.md), the bridge plays the voice as the speech server streams it, and ADR-029 kept the cut only until the traces told whether it still helped.
 
 The traces of 423 turns, all streamed, tell it:
 
@@ -15,7 +15,7 @@ The traces of 423 turns, all streamed, tell it:
 - No gap was measured in the playback of the 412 cases measured.
 - The first sentence is synthesized at least 2.2 times faster than it is played, so the playback does not catch up with the synthesis.
 
-The cut still had a cost: one more piece, so one more request to the server, and an intonation Voxtral may close in the middle of a sentence that goes on, as ADR-023 expected.
+The cut still had a cost: one more piece, so one more request to the server, and an intonation Voxtral may close in the middle of a sentence that goes on, as was expected when the cut came in.
 
 ## Decision
 
@@ -25,11 +25,11 @@ The cut still had a cost: one more piece, so one more request to the server, and
 ## Consequences
 
 - The first sentence keeps the intonation of a whole sentence.
-- A reply asks the server for one piece fewer whenever ADR-023 would have cut its first sentence.
+- A reply asks the server for one piece fewer whenever the former cut would have split its first sentence.
 - The rules of the cut are gone from the speaking domain, with their tests and the four words they counted.
 - If the server voices slower than the speech is played, as it might while Whisper shares the GPU, a long first sentence is no more exposed than any later one: the margin to watch stays the one of ADR-029.
 
 ## Alternatives considered
 
 - **Keeping the cut**: it saves no time on the first sound since streaming, and costs a piece and an intonation that may close too early.
-- **Cutting every sentence at its clauses**: it would add pauses and requests without saving any wait, which ADR-023 already set aside.
+- **Cutting every sentence at its clauses**: it would add pauses and requests without saving any wait, which was already set aside when the cut came in.

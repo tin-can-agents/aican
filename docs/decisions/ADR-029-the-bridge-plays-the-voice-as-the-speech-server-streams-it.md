@@ -1,11 +1,11 @@
 # ADR-029 — The bridge plays the voice as the speech server streams it
 
 **Date**: 2026-11-15
-**Status**: accepted, amends [ADR-023](ADR-023-the-first-sentence-is-voiced-from-its-first-clause.md)
+**Status**: accepted
 
 ## Context
 
-The bridge asked Voxtral for the whole WAV of a sentence and played it once it had all arrived, so the wait before a reply's first sound grew with the length of its first sentence; [ADR-023](ADR-023-the-first-sentence-is-voiced-from-its-first-clause.md) shortened that sentence, and set streaming aside because vLLM-Omni refused a `speed` when streaming. Since [ADR-027](ADR-027-the-bridge-sets-the-pace-of-the-speech-with-ffmpegs-atempo.md), the bridge sets the pace itself, so that reason is gone.
+The bridge asked Voxtral for the whole WAV of a sentence and played it once it had all arrived, so the wait before a reply's first sound grew with the length of its first sentence; the bridge then cut the first sentence after its first clause to shorten it, and set streaming aside because vLLM-Omni refused a `speed` when streaming. Since [ADR-027](ADR-027-the-bridge-sets-the-pace-of-the-speech-with-ffmpegs-atempo.md), the bridge sets the pace itself, so that reason is gone.
 
 vLLM-Omni 0.32 streams the audio of `/v1/audio/speech` as raw PCM when asked for `"response_format": "pcm"`, `"stream": true` and `"stream_format": "audio"`, and names the rate in an `X-Audio-Sample-Rate` header: 24 kHz, 16-bit mono for Voxtral. Its first piece holds 0.4 s of audio, the next ones follow every 0.1 s or so, and later pieces grow to 1.4 s.
 
@@ -35,7 +35,7 @@ FFmpeg's `atempo` gives back its output one input frame late: pushed as one 0.4 
 
 ## Consequences
 
-- A reply's first sound no longer waits for its first sentence: about 0.15 s after it is asked for, plus 20 ms of `atempo` and 10 ms of resampling, against 0.8 s in median before. The cut of the first sentence after its first clause ([ADR-023](ADR-023-the-first-sentence-is-voiced-from-its-first-clause.md)) now saves little; it stays until the traces tell whether it still helps.
+- A reply's first sound no longer waits for its first sentence: about 0.15 s after it is asked for, plus 20 ms of `atempo` and 10 ms of resampling, against 0.8 s in median before. The cut of the first sentence after its first clause now saves little; it stays until the traces tell whether it still helps.
 - A barge-in stops the server's work on the sentence it cut, rather than letting it finish a voice nobody will hear.
 - If the server voices slower than the speech is played, as it might while Whisper shares the GPU, the playback runs out between two pieces: Mumble's sender pads with silence for a few frames, then ends the transmission, and the speaker hears a gap. The margin measured, 0.23 s per piece at a speed of 1.2, is the one to watch in the `first audio` and `synthesis` steps.
 - The request uses vLLM-Omni's `stream` field: a server that refuses it, or does not stream raw PCM, voices no sentence of a reply, and the log says `no voice for …` for each. The acknowledgements, asked for whole, still play.

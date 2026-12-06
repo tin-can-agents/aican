@@ -13,23 +13,22 @@ The log and the telemetry files were rotated at 5 MB with three older files kept
 
 ## Decision
 
-- Each utterance forwarded to Claude is one OpenTelemetry event, `aican.utterance.forwarded`: its text, whether it interrupted Claude, the end of its voice, the route taken, the three closest routes with their cosine scores, as an array of `route` and `score` maps, and the acknowledgement played after it. Each acknowledgement played is one more, `aican.acknowledgement.played`, with its sentence and the words it answers. An absent route or acknowledgement is left out, as OpenTelemetry does for any attribute without a value.
+- Each utterance forwarded to Claude, and each acknowledgement played, is one OpenTelemetry event, whose attributes carry the words, the routes and their scores, and the acknowledgement; the README's Events section lists their names and attributes, and the tests of the OpenTelemetry adapter hold them.
 - The conversation reports them through the `Telemetry` port of [ADR-013](ADR-013-telemetry-behind-a-port-and-the-otel-extra.md), as it reports the turns; it learns the route through an `Interpreter` port, which the entry point builds from the understanding feature. Only the OpenTelemetry adapter knows the Logs API.
 - Without an endpoint, the events are written to `logs.jsonl` in `telemetry_directory`, by the official `FileLogExporter` behind the SDK's `BatchLogRecordProcessor`, under the same resource as the traces and metrics. With an endpoint, they go to the global logger provider that `opentelemetry-instrument` sets up, over OTLP, and no file is written.
 - The bridge holds no corpus feature: it only emits standard events, and anything built from them belongs to a tool outside it.
 - The log and the three telemetry files are rotated each day at midnight, local time, by the standard library's `TimedRotatingFileHandler`; the day's file is compressed with gzip through its `namer` and `rotator`, the recipe of the [logging cookbook](https://docs.python.org/3/howto/logging-cookbook.html#using-a-rotator-and-namer-to-customize-log-rotation-processing), into a copy named after its day. `libraries/rotation/daily.py` only sets these two attributes, and the `TextIO` of ADR-020 now writes through any file handler.
-- `log_retention` and `telemetry_retention` set how many days are kept, passed as the handler's `backupCount`. Both default to 30 days. Keeping every day is asked in words, `"forever"`; a number of days must be positive, so `0` is refused.
+- How many days are kept is a setting for the log and one for the telemetry, passed as the handler's `backupCount`. Keeping every day is asked in words, never with `0`.
 
 ## Consequences
 
 - Every utterance leaves one line that a tool can read without parsing the log, with `jq` or the Collector's `otlpjsonfile` receiver; the README gives a command for the words, the route and the acknowledgement of each.
 - The event files hold the speaker's words. They stay on the machine, in the XDG state directory, which backups usually leave out; the README says so. With an OTLP endpoint, the words reach the collector.
 - The files of a day are always whole, and a corpus can be cut by day. `zcat -f` reads the compressed days and the current file alike.
-- With the defaults, the disk taken stays bounded: at 1.7 MB a day, which gzip brings to about 180 KB (the 5 MB file of 2026-11-12 compressed to 530 KB), 30 days of log take about 5 MB, and each telemetry file a comparable amount. Keeping everything is a choice made in the configuration, never a default left by neglect.
-- The retention counts the days the bridge wrote, as `backupCount` counts files, not calendar days: a bridge left unused for a month still keeps its last 30 days of use. A bridge stopped at midnight rotates at its first line of the next day it runs, since the handler starts from the file's modification time.
+- With the defaults, the disk taken stays bounded, gzip shrinking each day about tenfold. Keeping everything is a choice made in the configuration, never a default left by neglect.
+- The retention counts the days the bridge wrote, as `backupCount` counts files, not calendar days, as the README's Keep the files section says.
 - A day as busy as one person can speak has no size bound of its own: a whole day of speech stays in one file.
 - The log exporter and the logs SDK are imported from underscored modules, which a release may move; the tests of the adapter fail if it does, and Renovate proposes each release.
-- A `[logging]` section that wants the default's rotation names `aican.libraries.rotation.daily.DailyFile` with its `kept` days.
 
 ## Alternatives considered
 

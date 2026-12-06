@@ -21,7 +21,7 @@ The bridge resamples the server's audio, 24 kHz for Voxtral, to Mumble's 48 kHz 
 
 ## Consequences
 
-- The pace is the same whatever the speech server: one that ignores `speed`, or one that refuses it when streaming, as vLLM-Omni does, now speaks at `speech.speed` too. Streaming the synthesis, which [ADR-023](ADR-023-the-first-sentence-is-voiced-from-its-first-clause.md) set aside partly for that reason, no longer conflicts with the pace, though the stretch would then run on chunks.
+- The pace is the same whatever the speech server: one that ignores `speed`, or one that refuses it when streaming, as vLLM-Omni does, now speaks at `speech.speed` too. Streaming the synthesis, set aside partly for that reason when the first sentence was cut after its first clause, no longer conflicts with the pace, though the stretch would then run on chunks.
 - The bridge spends CPU on each sentence: about 4 ms for 10 s of speech at 24 kHz, measured on the workstation, against seconds of synthesis.
 - Stretching at 24 kHz processes half the samples it would at 48 kHz, and the resampler then smooths what the stretch leaves.
 - The stretched audio lasts its duration divided by the speed within about 50 ms, measured from 0.25 s to 6 s; a property test holds it within 0.1 s. Audio shorter than about 40 ms comes out empty, far below any sentence Voxtral voices.

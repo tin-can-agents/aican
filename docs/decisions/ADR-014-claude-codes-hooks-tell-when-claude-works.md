@@ -1,7 +1,7 @@
 # ADR-014 — Claude Code's hooks tell when Claude works
 
 **Date**: 2026-11-13
-**Status**: accepted, partly superseded by [ADR-016](ADR-016-the-bridge-keeps-and-speaks-the-board-of-agents.md) for the socket's messages and by [ADR-022](ADR-022-the-board-of-agents-heals-and-says-when-it-cannot-be-trusted.md) for how the hooks are run and fail, amended by [ADR-026](ADR-026-words-the-acknowledgement-answers-bring-no-hold-music.md) for words the acknowledgement answers, and partly superseded by [ADR-055](ADR-055-a-stop-keeps-claude-at-work-only-while-an-agent-is.md) for the background tasks that keep Claude at work on a `Stop`
+**Status**: accepted
 
 ## Context
 
@@ -15,19 +15,17 @@ The [hooks reference](https://code.claude.com/docs/en/hooks.md), read on 2026-11
 
 ## Decision
 
-- Turn taking counts Claude as working from the moment the speaker's words are forwarded, and on a `ClaudeBusy` event, until a `ClaudeIdle` event. Claude's replies no longer change it. The music waits `hold_music.delay` after any voice still playing, and a sentence that starts playing cancels the music to come.
-- `aican-activity-hook`, registered by `claude-voice.sh` as an async command hook on `UserPromptSubmit`, `Stop`, `StopFailure` and `SessionEnd`, sends `busy` on `UserPromptSubmit` and on a `Stop` with background tasks, and `idle` otherwise. Scheduled wakeups do not count as work, or a `/loop` would play music for its whole interval.
+- Turn taking counts Claude as working from the moment the speaker's words are forwarded, and on a `ClaudeBusy` event, until a `ClaudeIdle` event; Claude's replies no longer change it. When the music starts and stops around these events are scenarios of `tests/features/conversation/domain/turn_taking.feature`.
+- `aican-activity-hook`, registered by `claude-voice.sh` as an async command hook on `UserPromptSubmit`, `Stop`, `StopFailure` and `SessionEnd`, turns each of them into `busy` or `idle`, as the tests of `claude_activity` set out; scheduled wakeups do not count as work, or a `/loop` would play music for its whole interval.
 - The hook tells the bridge over a Unix socket at `activity_socket`, in the user's runtime directory: the standard local channel between two processes, readable by the user only, and instant, where a file would need polling. A hook that finds no bridge does nothing and prints nothing.
-- The `working` flag leaves the `reply` tool, its description and the sentences about it in the instructions of the nine languages. A flag sent by a session still on former instructions is ignored.
-- The music rises over `hold_music.fade_in` and falls over `hold_music.fade_out`.
+- The `working` flag leaves the `reply` tool, its description and the sentences about it in the instructions of every language. A flag sent by a session still on former instructions is ignored.
 
 ## Consequences
 
 - The music no longer depends on what Claude writes, and plays while Claude thinks before its first reply, while it works after a reply, and while background agents run.
 - After an interrupt with Escape, no `Stop` runs: the music goes on until the speaker talks or the next turn ends.
 - A prompt typed in the terminal also brings the music.
-- The bridge's audio is one queue, so the fall of the music plays before the reply's voice and delays it by `hold_music.fade_out`, 0.3 s by default.
-- A Unix socket path holds at most 107 bytes; the default one is far shorter.
+- The bridge's audio is one queue, so the fall of the music plays before the reply's voice and delays it by the length of that fall.
 - Instructions written by the user in `instructions_file` keep whatever they say about `working` until edited; the flag is then ignored.
 
 ## Alternatives considered
