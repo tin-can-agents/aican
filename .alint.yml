@@ -19,7 +19,6 @@ rules:
       - "src/aican/**"
       - "!src/aican/configuration"
       - "!src/aican/configuration/languages"
-      - "!src/aican/configuration/music"
       - "!src/aican/entrypoints"
       - "!src/aican/features"
       - "!src/aican/features/*"
@@ -174,7 +173,7 @@ rules:
       - "packages/*/src/*"
       - "packages/*/src/*/**"
       - "!src/aican/configuration/languages"
-      - "!src/aican/configuration/music"
+      - "!packages/aican-audio-source-file/src/aican_audio_source_file/music"
       - "!**/__pycache__"
     require:
       - kind: file_exists
@@ -208,9 +207,9 @@ rules:
   - id: code-holds-python-only
     kind: dir_only_contains
     level: error
-    message: "The code holds Python only; the languages hold their TOML pack and their instructions in Markdown."
+    message: "The code holds Python only; the languages hold their TOML pack and their instructions in Markdown, and the file audio source its music."
     select: "{src/aican/{configuration,entrypoints,features/*/domain,features/*/implementation,features/*/abilities/*/domain,features/*/abilities/*/implementation,libraries/*},packages/*/src/*/**}"
-    allow: ["*.py"]
+    allow: ["*.py", "*.mp3", "*.mp3.license"]
 
   - id: a-package-module-holds-python-and-its-marker
     kind: dir_only_contains
@@ -245,15 +244,15 @@ rules:
   - id: the-music-holds-audio-and-its-licence
     kind: dir_only_contains
     level: error
-    message: "music holds the audio files shipped with the bridge, each with its REUSE licence file."
-    select: "src/aican/configuration/music"
+    message: "music holds the audio files shipped with the file audio source, each with its REUSE licence file."
+    select: "packages/aican-audio-source-file/src/aican_audio_source_file/music"
     allow: ["*.mp3", "*.mp3.license"]
 
   - id: shipped-music-has-its-licence
     kind: for_each_file
     level: error
-    message: "Each audio file shipped with the bridge has its REUSE licence file beside it."
-    select: ["src/aican/configuration/music/*.mp3"]
+    message: "Each audio file shipped with the file audio source has its REUSE licence file beside it."
+    select: ["packages/aican-audio-source-file/src/aican_audio_source_file/music/*.mp3"]
     require:
       - kind: file_exists
         paths: "{path}.license"

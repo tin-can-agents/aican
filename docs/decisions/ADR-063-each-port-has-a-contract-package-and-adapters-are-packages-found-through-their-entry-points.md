@@ -74,6 +74,17 @@ The owner's direction: in the end, the user picks their adapters, with a default
 - **Conformance.** `aican-testing` publishes `SpeechConformance`: every setting is described, the section given raises no problem, the adapter says that it starts and that it stops, and its voice and its cache have the shape of the port.
 - **In the core**, the `speak` ability is gone: cutting a reply into sentences went to the domain of the speaking feature, and the functions that voice a sentence through a `Synthesis` and log a failure to the entry point of the speech, since a shell imports no package outside the core (ADR-041).
 
+### The audio source port (#330)
+
+Provisional: the future mixing console (#253) may move where the music is played, and this port with it.
+
+- **Port.** `aican-audio-source` holds `AudioSource`, with `find(asked)` and `pick()`, each giving an `Audio` or an `AudioRefused`, and `AudioSourceAdapter`, the kernel's `Adapter` of an `AudioSource` or of `None`, which means no audio at all, with `location(section)`, the words that say where the audio comes from, for the log and for the description of `play`. The audio is always PCM s16, mono, at 48 kHz. Its frames end with an `AudioUnreadable` when FFmpeg fails. Its group is `aican.audio_sources`. A source is read in a worker thread, since reading a folder or asking a server blocks.
+- **Adapters.** One package each: `aican-audio-source-file`, which loops a file and ships the track "A cup of tea" by TAD, CC0, as its default; `-folder`, `-stream`, `-subsonic` and `-none`. The decoding of the four that read audio is in `aican-audio`, with PyAV. A shared package imports no contract, so its decoder takes the maker of the failure value as an argument, and the adapters give it the contract's `unreadable`.
+- **Availability.** An adapter with an engine tells it on the bus of the kernel: the Subsonic adapter publishes `Ready` once, when its server gives songs, `Failed` as a problem in trouble but recovering when a request fails, and `Ready` again when the server answers again. It probes nothing, and the file, the folder and the stream publish only what entering and leaving their context says, since what fails in them is the decoding, which the shell logs.
+- **Settings.** `[hold_music]` keeps `delay`, `volume`, `fade_in` and `fade_out`, which the shell of the music reads, and takes `adapter`, `file` by default, with the table of the adapter chosen in `[hold_music.<adapter>]`. `[hold_music.startup]` takes `adapter`, `none` by default, and `[hold_music.startup.<adapter>]`; it plays at the volume and fades of the hold music. `[clips.source]` and `[clips.source.<adapter>]` keep their form. `hold_music.source` and `hold_music.startup_source` are refused with a message that says where their keys went, and the password of a Subsonic server is read from `AICAN_HOLD_MUSIC__SUBSONIC__PASSWORD`, no longer `AICAN_HOLD_MUSIC__SOURCE__SUBSONIC__PASSWORD`.
+- **In the core.** The shell of the `hold_music` ability, which paces the music, scales it and fades it, stays in the core and states what it needs as a protocol of its domain; the entry point translates what an adapter gives into the values of that domain and enters the adapter's context through `published`. `play` reads its files through the same port, opened once in `serve()`, with a source that refuses every file when the adapter gives none.
+- **Reloading.** A change of `[hold_music]` rebuilds the music: a new adapter is entered and ready before the running one leaves, behind the generic switch of [ADR-047](ADR-047-a-reload-rebuilds-the-voice-the-music-and-the-files-between-turns.md), and turn taking takes it between turns. The position in the track is not carried over, so the music starts again with a new pick; `[hold_music.startup]` and `[clips.source]` need a restart.
+
 ## Consequences
 
 - The kernel and the transport contract import only the standard library, anyio and, for the contract, the kernel; a test on the import graph fails otherwise.
@@ -81,6 +92,7 @@ The owner's direction: in the end, the user picks their adapters, with a default
 - The core reads `[transport]` once, at start: a change of the section, the adapter included, is named as needing a restart, since the core does not yet rebuild a transport between two turns.
 - The core refuses a table named after an adapter that is not the one chosen, as it does for the other sections, and shows the problems of the chosen adapter under `[transport]`, each with the name of its table.
 - The root's tests, type checks and coverage take in `packages/`. The checks per package, the graph between packages, Griffe, the licences and the environment per package are those of [ADR-041](ADR-041-only-the-adapters-that-declare-a-tool-import-it.md).
+- The root lists the audio source adapters in its `dev` group, as it does the others, and depends on the contract; the file adapter's music moved from the core to its package, and the layout checks let a package hold it.
 - Every package carries the empty `py.typed` marker of [PEP 561](https://peps.python.org/pep-0561/), so that a contract is typed for its users; it is the one empty file, other than an `__init__.py`, that the rule refusing empty files lets through.
 
 ## Alternatives considered
@@ -91,4 +103,7 @@ The owner's direction: in the end, the user picks their adapters, with a default
 - **`pyee` for the bus:** its events are untyped strings and its emitter runs on asyncio, outside the anyio task groups (#242, question 3).
 - **The bound of the input queue in `[transport]`:** every adapter would read the shared section as well as its own, and the right bound depends on how each library buffers.
 - **`carry` typed as any async iterator, as first sketched:** the core could not close it when it stops carrying, so an adapter's background work would outlive the carry.
+- **A port for the hold music, with its player in each adapter:** the four adapters that read audio would share that player in a package of its own, and `play` would still need a source of its own.
+- **One package for the family of audio sources:** it sets aside the grain of decision 1.
+- **An asynchronous source:** the shell would await it, but the decoding already runs in a worker thread, and a thread-safe call to the bus from it keeps the rest unchanged.
 - **A namespace package `aican.<port>`:** set aside by decision 14, for distinct top-level modules named after their packages.

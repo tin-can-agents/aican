@@ -10,6 +10,12 @@ exclude-newer-span = "P10D"
 members = [
     "aican",
     "aican-audio",
+    "aican-audio-source",
+    "aican-audio-source-file",
+    "aican-audio-source-folder",
+    "aican-audio-source-none",
+    "aican-audio-source-stream",
+    "aican-audio-source-subsonic",
     "aican-kernel",
     "aican-speech",
     "aican-speech-openai",
@@ -27,12 +33,12 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "aican-audio" },
+    { name = "aican-audio-source" },
     { name = "aican-kernel" },
     { name = "aican-speech" },
     { name = "aican-tool-sound" },
     { name = "aican-transport" },
     { name = "anyio" },
-    { name = "av" },
     { name = "dbus-fast" },
     { name = "faster-whisper" },
     { name = "hassil" },
@@ -78,6 +84,11 @@ sentry = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "aican-audio-source-file" },
+    { name = "aican-audio-source-folder" },
+    { name = "aican-audio-source-none" },
+    { name = "aican-audio-source-stream" },
+    { name = "aican-audio-source-subsonic" },
     { name = "aican-speech-openai" },
     { name = "aican-testing" },
     { name = "aican-tool-sound-none" },
@@ -118,12 +129,12 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "aican-audio", editable = "packages/aican-audio" },
+    { name = "aican-audio-source", editable = "packages/aican-audio-source" },
     { name = "aican-kernel", editable = "packages/aican-kernel" },
     { name = "aican-speech", editable = "packages/aican-speech" },
     { name = "aican-tool-sound", editable = "packages/aican-tool-sound" },
     { name = "aican-transport", editable = "packages/aican-transport" },
     { name = "anyio", specifier = ">=4.15.1" },
-    { name = "av", specifier = ">=19.0.2" },
     { name = "dbus-fast", specifier = ">=5.2.0" },
     { name = "faster-whisper" },
     { name = "hassil", specifier = ">=3.12.1" },
@@ -160,6 +171,11 @@ provides-extras = ["cuda", "otel", "sentry", "livekit"]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "aican-audio-source-file", editable = "packages/aican-audio-source-file" },
+    { name = "aican-audio-source-folder", editable = "packages/aican-audio-source-folder" },
+    { name = "aican-audio-source-none", editable = "packages/aican-audio-source-none" },
+    { name = "aican-audio-source-stream", editable = "packages/aican-audio-source-stream" },
+    { name = "aican-audio-source-subsonic", editable = "packages/aican-audio-source-subsonic" },
     { name = "aican-speech-openai", editable = "packages/aican-speech-openai" },
     { name = "aican-testing", editable = "packages/aican-testing" },
     { name = "aican-tool-sound-none", editable = "packages/aican-tool-sound-none" },
@@ -202,14 +218,122 @@ name = "aican-audio"
 version = "0.1.0"
 source = { editable = "packages/aican-audio" }
 dependencies = [
+    { name = "av" },
     { name = "numpy" },
     { name = "soxr" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "av", specifier = ">=19.0.2" },
     { name = "numpy", specifier = ">=2.4.6" },
     { name = "soxr", specifier = ">=1.1.0" },
+]
+
+[[package]]
+name = "aican-audio-source"
+version = "0.1.0"
+source = { editable = "packages/aican-audio-source" }
+dependencies = [
+    { name = "aican-kernel" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "aican-kernel", editable = "packages/aican-kernel" }]
+
+[[package]]
+name = "aican-audio-source-file"
+version = "0.1.0"
+source = { editable = "packages/aican-audio-source-file" }
+dependencies = [
+    { name = "aican-audio" },
+    { name = "aican-audio-source" },
+    { name = "aican-kernel" },
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aican-audio", editable = "packages/aican-audio" },
+    { name = "aican-audio-source", editable = "packages/aican-audio-source" },
+    { name = "aican-kernel", editable = "packages/aican-kernel" },
+    { name = "pydantic", specifier = ">=2.14.2" },
+]
+
+[[package]]
+name = "aican-audio-source-folder"
+version = "0.1.0"
+source = { editable = "packages/aican-audio-source-folder" }
+dependencies = [
+    { name = "aican-audio" },
+    { name = "aican-audio-source" },
+    { name = "aican-kernel" },
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aican-audio", editable = "packages/aican-audio" },
+    { name = "aican-audio-source", editable = "packages/aican-audio-source" },
+    { name = "aican-kernel", editable = "packages/aican-kernel" },
+    { name = "pydantic", specifier = ">=2.14.2" },
+]
+
+[[package]]
+name = "aican-audio-source-none"
+version = "0.1.0"
+source = { editable = "packages/aican-audio-source-none" }
+dependencies = [
+    { name = "aican-audio-source" },
+    { name = "aican-kernel" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aican-audio-source", editable = "packages/aican-audio-source" },
+    { name = "aican-kernel", editable = "packages/aican-kernel" },
+]
+
+[[package]]
+name = "aican-audio-source-stream"
+version = "0.1.0"
+source = { editable = "packages/aican-audio-source-stream" }
+dependencies = [
+    { name = "aican-audio" },
+    { name = "aican-audio-source" },
+    { name = "aican-kernel" },
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aican-audio", editable = "packages/aican-audio" },
+    { name = "aican-audio-source", editable = "packages/aican-audio-source" },
+    { name = "aican-kernel", editable = "packages/aican-kernel" },
+    { name = "pydantic", specifier = ">=2.14.2" },
+]
+
+[[package]]
+name = "aican-audio-source-subsonic"
+version = "0.1.0"
+source = { editable = "packages/aican-audio-source-subsonic" }
+dependencies = [
+    { name = "aican-audio" },
+    { name = "aican-audio-source" },
+    { name = "aican-kernel" },
+    { name = "anyio" },
+    { name = "httpx" },
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aican-audio", editable = "packages/aican-audio" },
+    { name = "aican-audio-source", editable = "packages/aican-audio-source" },
+    { name = "aican-kernel", editable = "packages/aican-kernel" },
+    { name = "anyio", specifier = ">=4.15.1" },
+    { name = "httpx", specifier = ">=0.28.1" },
+    { name = "pydantic", specifier = ">=2.14.2" },
 ]
 
 [[package]]
@@ -268,6 +392,7 @@ name = "aican-testing"
 version = "0.1.0"
 source = { editable = "packages/aican-testing" }
 dependencies = [
+    { name = "aican-audio-source" },
     { name = "aican-kernel" },
     { name = "aican-speech" },
     { name = "aican-tool-sound" },
@@ -279,6 +404,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "aican-audio-source", editable = "packages/aican-audio-source" },
     { name = "aican-kernel", editable = "packages/aican-kernel" },
     { name = "aican-speech", editable = "packages/aican-speech" },
     { name = "aican-tool-sound", editable = "packages/aican-tool-sound" },

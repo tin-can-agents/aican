@@ -60,9 +60,7 @@ ANOTHER_HOLD_MUSIC: Final = """
 volume = 0.5
 fade_in = 2.0
 fade_out = 2.0
-[hold_music.source]
-adapter = "file"
-[hold_music.source.file]
+[hold_music.file]
 path = "/music.mp3"
 """
 
@@ -323,9 +321,29 @@ def test_the_hold_music_is_applied() -> None:
     assert reload.applied == (
         "hold_music.fade_in",
         "hold_music.fade_out",
-        "hold_music.source.file.path",
+        "hold_music.file.path",
         "hold_music.volume",
     )
+
+
+def test_another_hold_music_adapter_is_applied_with_its_table() -> None:
+    reload = changed("", '[hold_music]\nadapter = "folder"\n[hold_music.folder]\ndirectories = ["/music"]')
+    assert reload.applied == ("hold_music.adapter", "hold_music.folder.directories")
+
+
+def test_the_table_of_an_adapter_no_longer_chosen_is_dropped_with_it() -> None:
+    before = '[hold_music]\nadapter = "folder"\n[hold_music.folder]\ndirectories = ["/music"]'
+    assert changed(before, '[hold_music]\nadapter = "none"').restart == ()
+
+
+def test_the_startup_music_needs_a_restart() -> None:
+    reload = changed("", '[hold_music.startup]\nadapter = "file"\n[hold_music.startup.file]\npath = "/s.ogg"')
+    assert reload.restart == ("hold_music.startup.adapter", "hold_music.startup.file.path")
+
+
+def test_the_startup_music_stays_what_it_was_when_the_hold_music_is_applied() -> None:
+    reload = changed("", '[hold_music]\nvolume = 0.5\n[hold_music.startup]\nadapter = "file"')
+    assert reload.settings.hold_music.startup.adapter == "none"
 
 
 def test_the_volume_of_the_clips_is_applied() -> None:

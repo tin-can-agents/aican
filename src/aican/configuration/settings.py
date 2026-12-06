@@ -1,6 +1,5 @@
 import tomllib
 from dataclasses import fields
-from importlib.resources import files
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, ClassVar, Literal, Self, cast, override
 
@@ -29,7 +28,6 @@ from pydantic import (
     NonNegativeFloat,
     PositiveFloat,
     PositiveInt,
-    SecretStr,
     Tag,
     model_validator,
 )
@@ -49,7 +47,6 @@ DEFAULT_LANGUAGE: Language = "en"
 DEFAULT_STOP_FLAG = user_runtime_path(APP_NAME) / "stop"
 DEFAULT_LOG_FILE = user_log_path(APP_NAME) / f"{APP_NAME}.log"
 DEFAULT_ACTIVITY_SOCKET = user_runtime_path(APP_NAME) / "activity.sock"
-DEFAULT_HOLD_MUSIC = Path(str(files("aican.configuration").joinpath("music", "a-cup-of-tea.mp3")))
 DEFAULT_SILERO_URL = (
     "https://raw.githubusercontent.com/snakers4/silero-vad/"
     "4c00cd14be0ff5b8bd6846a6eec72741aac837f2/src/silero_vad/data/silero_vad.onnx"
@@ -85,6 +82,8 @@ class Section(BaseModel):
     reloadable: ClassVar[frozenset[str]] = frozenset()
     rebuilt: ClassVar[bool] = False
     reloads_tables: ClassVar[bool] = False
+    replaced: ClassVar[bool] = False
+    kept: ClassVar[frozenset[str]] = frozenset()
 
 
 class AdaptedSection(Section):
@@ -96,6 +95,11 @@ class AdaptedSection(Section):
 
     def keeps_adapter_of(self, other: AdaptedSection) -> bool:
         return self.adapter == other.adapter
+
+    @override
+    def __repr_args__(self) -> Iterable[tuple[str | None, object]]:
+        pairs = cast("Iterable[tuple[str | None, object]]", super().__repr_args__())
+        return [pair for pair in pairs if pair[0] in type(self).model_fields]
 
 
 REMOVED_SPEECH_SYNTHESIS_KEYS: dict[str, str] = {
@@ -408,141 +412,50 @@ type EchoFilterSettings = Annotated[
 ]
 
 
-class FileSettings(Section):
-    reloadable: ClassVar[frozenset[str]] = frozenset({"path"})
-    path: Path = Field(description="An audio file, in any format FFmpeg reads.")
+REMOVED_HOLD_MUSIC_KEYS: dict[str, str] = {
+    "source": (
+        "hold_music.source is gone: its adapter is hold_music.adapter and its settings are in "
+        "[hold_music.<adapter>], such as [hold_music.folder] with directories = [...]; "
+        '`adapter = "none"` plays no music'
+    ),
+    "startup_source": (
+        "hold_music.startup_source is gone: its adapter is hold_music.startup.adapter and its settings "
+        "are in [hold_music.startup.<adapter>]"
+    ),
+}
 
 
-type Directories = Annotated[tuple[Annotated[Path, AfterValidator(Path.expanduser)], ...], Field(min_length=1)]
-
-
-class FolderSettings(Section):
-    reloadable: ClassVar[frozenset[str]] = frozenset({"directories"})
-    directories: Directories = Field(
+class StartupMusicSettings(AdaptedSection):
+    adapter: Annotated[str, Field(min_length=1)] = Field(
+        default="none",
         description=(
-            "Folders whose audio files, subfolders included, are read, at least one, a leading `~` "
-            "standing for the home directory."
-        )
-    )
-
-
-class FileSourceSettings(Section):
-    reloadable: ClassVar[frozenset[str]] = frozenset({"file"})
-    rebuilt: ClassVar[bool] = True
-    adapter: Literal["file"] = Field(default="file", description="Audio from one file.")
-    file: FileSettings = Field(description="The file adapter's settings.")
-
-
-class FolderSourceSettings(Section):
-    reloadable: ClassVar[frozenset[str]] = frozenset({"folder"})
-    rebuilt: ClassVar[bool] = True
-    adapter: Literal["folder"] = Field(default="folder", description="Audio from folders.")
-    folder: FolderSettings = Field(description="The folder adapter's settings.")
-
-
-class StreamSettings(Section):
-    reloadable: ClassVar[frozenset[str]] = frozenset({"url", "timeout"})
-    url: HttpUrl = Field(
-        description=(
-            "The address of an HTTP or HTTPS audio stream, such as an Icecast or Shoutcast mount, in any "
-            "format FFmpeg reads; it is opened at each hold and closed when the hold ends."
-        )
-    )
-    timeout: PositiveFloat = Field(
-        default=10.0,
-        description=(
-            "Seconds the opening of the stream, or any read from it, may take before the rest of the hold "
-            "falls silent; a stream that drops is reconnected within as long."
+            "Name of the audio source adapter, as its package registers it in the entry point group "
+            "`aican.audio_sources`, of the music played while the speech server is still loading; `none`, "
+            "the default, plays nothing after the recorded notice. Its settings sit in the table named after it, "
+            "such as `[hold_music.startup.folder]`. Pick a sound unlike the hold music, so that a slow start is "
+            "not mistaken for the assistant at work. It plays at the volume and fades of the hold music, after "
+            "the recorded notice that the voice is starting, and stops once the voice is ready. A change needs "
+            "a restart."
         ),
     )
 
 
-class StreamSourceSettings(Section):
-    reloadable: ClassVar[frozenset[str]] = frozenset({"stream"})
-    rebuilt: ClassVar[bool] = True
-    adapter: Literal["stream"] = Field(default="stream", description="Audio from a live stream, such as a radio.")
-    stream: StreamSettings = Field(description="The stream adapter's settings.")
-
-
-class SubsonicSettings(Section):
-    reloadable: ClassVar[frozenset[str]] = frozenset(
-        {
-            "url",
-            "user",
-            "password",
-            "batch",
-            "genre",
-            "from_year",
-            "to_year",
-            "music_folder_id",
-            "stream_format",
-            "max_bit_rate",
-            "timeout",
-        }
-    )
-    url: HttpUrl = Field(
-        description="The address of a server of the Subsonic API, such as Navidrome, without its `/rest` path."
-    )
-    user: str = Field(description="The user whose library the songs come from.")
-    password: SecretStr = Field(
+class HoldMusicSettings(AdaptedSection):
+    replaced: ClassVar[bool] = True
+    kept: ClassVar[frozenset[str]] = frozenset({"startup"})
+    adapter: Annotated[str, Field(min_length=1)] = Field(
+        default="file",
         description=(
-            "That user's password, best given as `AICAN_HOLD_MUSIC__SOURCE__SUBSONIC__PASSWORD` rather "
-            "than in the file; only a token salted afresh for each request is sent, never the password."
-        )
-    )
-    batch: Annotated[int, Field(ge=1, le=500)] = Field(
-        default=50, description="How many random songs are asked at once, at most the 500 Subsonic allows."
-    )
-    genre: str | None = Field(default=None, description="Only songs of this genre; unset, any genre.")
-    from_year: int | None = Field(default=None, description="Only songs from this year on; unset, any year.")
-    to_year: int | None = Field(default=None, description="Only songs up to this year; unset, any year.")
-    music_folder_id: str | None = Field(
-        default=None, description="Only songs of the library's folder with this id; unset, every folder."
-    )
-    stream_format: str | None = Field(
-        default=None,
-        description="The format the server transcodes the songs to, such as `opus` or `mp3`; unset, its own choice.",
-    )
-    max_bit_rate: PositiveInt | None = Field(
-        default=None, description="The highest bit rate, in kbit/s, the server streams at; unset, its own choice."
-    )
-    timeout: PositiveFloat = Field(
-        default=10.0,
-        description=(
-            "Seconds a request to the server, the opening of a song or any read from it may take before the "
-            "rest of the hold falls silent."
+            "Name of the audio source adapter, as its package registers it in the entry point group "
+            "`aican.audio_sources`, of the music played while you wait for a reply: `file`, looped, `folder`, "
+            "whose files play in a shuffled order, each pass through them reshuffled, `stream`, a live stream "
+            "such as a radio, `subsonic`, songs drawn at random from a server such as Navidrome, or `none`, no "
+            "music at all. Its settings sit in the table named after it, such as `[hold_music.folder]`. The "
+            "audio is decoded as it plays, and each hold picks up where the last one stopped, except a live "
+            "stream, opened again at each hold; a change of this section starts the music again with a new "
+            'pick. By default, the file "A cup of tea" by TAD, CC0, shipped with the `file` adapter, looped.'
         ),
     )
-
-
-class SubsonicSourceSettings(Section):
-    reloadable: ClassVar[frozenset[str]] = frozenset({"subsonic"})
-    rebuilt: ClassVar[bool] = True
-    adapter: Literal["subsonic"] = Field(
-        default="subsonic", description="Songs drawn at random from a library served with the Subsonic API."
-    )
-    subsonic: SubsonicSettings = Field(description="The Subsonic adapter's settings.")
-
-
-type AudioSourceSettings = Annotated[
-    FileSourceSettings | FolderSourceSettings | StreamSourceSettings | SubsonicSourceSettings,
-    Field(discriminator="adapter"),
-]
-
-
-class NoHoldMusicSettings(Section):
-    rebuilt: ClassVar[bool] = True
-    adapter: Literal["none"] = Field(default="none", description="Plays no music while you wait.")
-
-
-type HoldMusicSourceSettings = Annotated[
-    NoHoldMusicSettings | FileSourceSettings | FolderSourceSettings | StreamSourceSettings | SubsonicSourceSettings,
-    Field(discriminator="adapter"),
-]
-
-
-class HoldMusicSettings(Section):
-    reloadable: ClassVar[frozenset[str]] = frozenset({"delay", "volume", "fade_in", "fade_out", "source"})
     delay: float = Field(
         default=2.0,
         description=(
@@ -557,28 +470,16 @@ class HoldMusicSettings(Section):
             "Seconds the music takes to fall; the fall plays before a reply's voice and delays it by as much."
         ),
     )
-    source: HoldMusicSourceSettings = Field(
-        default=FileSourceSettings(file=FileSettings(path=DEFAULT_HOLD_MUSIC)),
-        description=(
-            "Where the music played while you wait for a reply comes from: a file, looped, folders, whose "
-            "files play in a shuffled order, each pass through them reshuffled, or a live stream such as a "
-            "radio, or the songs of a Subsonic server such as Navidrome, drawn at random, or `none`, no "
-            "music at all; the audio is decoded as it plays, and each hold picks up where the last one "
-            'stopped, except a live stream, opened again at each hold. By default, the file "A cup of tea" '
-            "by TAD, CC0, shipped with the bridge, looped."
-        ),
+    startup: StartupMusicSettings = Field(
+        default=StartupMusicSettings(),
+        description="The music played while the speech server is still loading, with its own adapter.",
         json_schema_extra=_without_default,
     )
-    startup_source: AudioSourceSettings | None = Field(
-        default=None,
-        description=(
-            "Where the music played while the speech server is still loading comes from, with the same choices "
-            "as `source`; pick a sound unlike the hold music, so that a slow start is not mistaken for the "
-            "assistant at work. It plays at the volume and fades of the hold music, after the recorded notice "
-            "that the voice is starting, and stops once the voice is ready. Without it, nothing plays after the "
-            "notice."
-        ),
-    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _removed_keys_say_what_replaced_them(cls, data: object) -> object:
+        return _refused_if_removed(data, REMOVED_HOLD_MUSIC_KEYS)
 
 
 REMOVED_TOOL_SOUND_KEYS: dict[str, str] = {
@@ -651,11 +552,6 @@ class TransportSettings(AdaptedSection):
         json_schema_extra=_without_default,
     )
 
-    @override
-    def __repr_args__(self) -> Iterable[tuple[str | None, object]]:
-        pairs = cast("Iterable[tuple[str | None, object]]", super().__repr_args__())
-        return [pair for pair in pairs if pair[0] in type(self).model_fields]
-
 
 class LocalControlSettings(Section):
     adapter: Literal["dbus", "none"] = Field(
@@ -683,6 +579,23 @@ REMOVED_CLIP_KEYS: dict[str, str] = {
 }
 
 
+CLIPS_SOURCE: dict[str, object] = {
+    "adapter": "folder",
+    "folder": {"directories": [str(user_state_path(APP_NAME) / "clips")]},
+}
+
+
+class ClipsSourceSettings(AdaptedSection):
+    adapter: Annotated[str, Field(min_length=1)] = Field(
+        default="folder",
+        description=(
+            "Name of the audio source adapter, as its package registers it in the entry point group "
+            "`aican.audio_sources`. Its settings sit in the table named after it, such as `[clips.source.folder]`. "
+            "A change needs a restart."
+        ),
+    )
+
+
 class ClipsSettings(Section):
     reloadable: ClassVar[frozenset[str]] = frozenset({"volume"})
     volume: NonNegativeFloat = Field(
@@ -691,12 +604,13 @@ class ClipsSettings(Section):
             "Loudness of the clips, as the file has it by default; the speech's `gain` does not apply to them."
         ),
     )
-    source: FolderSourceSettings = Field(
-        default=FolderSourceSettings(folder=FolderSettings(directories=(user_state_path(APP_NAME) / "clips",))),
+    source: ClipsSourceSettings = Field(
+        default_factory=lambda: ClipsSourceSettings.model_validate(CLIPS_SOURCE),
         description=(
-            "Where Claude's `play` tool reads audio files; the folder is the only adapter, since the "
-            "tool's description tells Claude the directories a file must be in. A directory may itself be"
-            " a link to another one; a link inside them to a file outside every directory is refused."
+            "Where Claude's `play` tool reads audio files, through an audio source adapter that finds a "
+            "file by its path, `folder` by default: the tool's description tells Claude where a file must "
+            "be. With `folder`, a directory may itself be a link to another one; a link inside them to a "
+            "file outside every directory is refused."
         ),
         json_schema_extra={"default": {"adapter": "folder", "folder": {"directories": ["~/.local/state/aican/clips"]}}},
     )

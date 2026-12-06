@@ -13,12 +13,12 @@ classifiers = [
 requires-python = ">=3.14,<3.15"
 dependencies = [
     "aican-audio>=0.1,<1",
+    "aican-audio-source>=0.1,<1",
     "aican-kernel>=0.1,<1",
     "aican-speech>=0.1,<1",
     "aican-tool-sound>=0.1,<1",
     "aican-transport>=0.1,<1",
     "anyio>=4.15.1",
-    "av>=19.0.2",
     "dbus-fast>=5.2.0",
     "faster-whisper",
     "hassil>=3.12.1",
@@ -78,6 +78,11 @@ livekit = [
 
 [dependency-groups]
 dev = [
+    "aican-audio-source-file",
+    "aican-audio-source-folder",
+    "aican-audio-source-none",
+    "aican-audio-source-stream",
+    "aican-audio-source-subsonic",
     "aican-speech-openai",
     "aican-testing",
     "aican-tool-sound-none",
@@ -128,6 +133,12 @@ members = ["packages/*"]
 
 [tool.uv.sources]
 aican-audio = { workspace = true }
+aican-audio-source = { workspace = true }
+aican-audio-source-file = { workspace = true }
+aican-audio-source-folder = { workspace = true }
+aican-audio-source-none = { workspace = true }
+aican-audio-source-stream = { workspace = true }
+aican-audio-source-subsonic = { workspace = true }
 aican-kernel = { workspace = true }
 aican-speech = { workspace = true }
 aican-speech-openai = { workspace = true }
@@ -175,6 +186,12 @@ typeCheckingMode = "all"
 include = ["src", "tests", "packages"]
 extraPaths = [
     "src",
+    "packages/aican-audio-source-file/src",
+    "packages/aican-audio-source-folder/src",
+    "packages/aican-audio-source-none/src",
+    "packages/aican-audio-source-stream/src",
+    "packages/aican-audio-source-subsonic/src",
+    "packages/aican-audio-source/src",
     "packages/aican-audio/src",
     "packages/aican-kernel/src",
     "packages/aican-speech-openai/src",
@@ -200,6 +217,12 @@ timeout = "60"
 source = [
     "aican",
     "aican_audio",
+    "aican_audio_source",
+    "aican_audio_source_file",
+    "aican_audio_source_folder",
+    "aican_audio_source_none",
+    "aican_audio_source_stream",
+    "aican_audio_source_subsonic",
     "aican_kernel",
     "aican_speech",
     "aican_speech_openai",
@@ -228,6 +251,12 @@ exclude_also = ["assert_never\\("]
 root_packages = [
     "aican",
     "aican_audio",
+    "aican_audio_source",
+    "aican_audio_source_file",
+    "aican_audio_source_folder",
+    "aican_audio_source_none",
+    "aican_audio_source_stream",
+    "aican_audio_source_subsonic",
     "aican_kernel",
     "aican_speech",
     "aican_speech_openai",
@@ -245,6 +274,11 @@ name = "The core imports no adapter: it finds one through its entry point"
 type = "forbidden"
 source_modules = ["aican"]
 forbidden_modules = [
+    "aican_audio_source_file",
+    "aican_audio_source_folder",
+    "aican_audio_source_none",
+    "aican_audio_source_stream",
+    "aican_audio_source_subsonic",
     "aican_speech_openai",
     "aican_testing",
     "aican_tool_sound_none",
@@ -259,6 +293,12 @@ source_modules = ["aican_kernel"]
 forbidden_modules = [
     "aican",
     "aican_audio",
+    "aican_audio_source",
+    "aican_audio_source_file",
+    "aican_audio_source_folder",
+    "aican_audio_source_none",
+    "aican_audio_source_stream",
+    "aican_audio_source_subsonic",
     "aican_speech",
     "aican_speech_openai",
     "aican_testing",
@@ -275,6 +315,12 @@ type = "forbidden"
 source_modules = ["aican_audio"]
 forbidden_modules = [
     "aican",
+    "aican_audio_source",
+    "aican_audio_source_file",
+    "aican_audio_source_folder",
+    "aican_audio_source_none",
+    "aican_audio_source_stream",
+    "aican_audio_source_subsonic",
     "aican_kernel",
     "aican_speech",
     "aican_speech_openai",
@@ -293,6 +339,11 @@ source_modules = ["aican_testing"]
 forbidden_modules = [
     "aican",
     "aican_audio",
+    "aican_audio_source_file",
+    "aican_audio_source_folder",
+    "aican_audio_source_none",
+    "aican_audio_source_stream",
+    "aican_audio_source_subsonic",
     "aican_speech_openai",
     "aican_tool_sound_none",
     "aican_tool_sound_pipewire",
@@ -306,6 +357,12 @@ source_modules = ["aican_transport"]
 forbidden_modules = [
     "aican",
     "aican_audio",
+    "aican_audio_source",
+    "aican_audio_source_file",
+    "aican_audio_source_folder",
+    "aican_audio_source_none",
+    "aican_audio_source_stream",
+    "aican_audio_source_subsonic",
     "aican_speech",
     "aican_speech_openai",
     "aican_testing",
@@ -322,9 +379,59 @@ source_modules = ["aican_tool_sound"]
 forbidden_modules = [
     "aican",
     "aican_audio",
+    "aican_audio_source",
+    "aican_audio_source_file",
+    "aican_audio_source_folder",
+    "aican_audio_source_none",
+    "aican_audio_source_stream",
+    "aican_audio_source_subsonic",
     "aican_speech",
     "aican_speech_openai",
     "aican_testing",
+    "aican_tool_sound_none",
+    "aican_tool_sound_pipewire",
+    "aican_transport",
+    "aican_transport_mumble",
+]
+
+[[tool.importlinter.contracts]]
+name = "The speech contract imports only the kernel"
+type = "forbidden"
+source_modules = ["aican_speech"]
+forbidden_modules = [
+    "aican",
+    "aican_audio",
+    "aican_audio_source",
+    "aican_audio_source_file",
+    "aican_audio_source_folder",
+    "aican_audio_source_none",
+    "aican_audio_source_stream",
+    "aican_audio_source_subsonic",
+    "aican_speech_openai",
+    "aican_testing",
+    "aican_tool_sound",
+    "aican_tool_sound_none",
+    "aican_tool_sound_pipewire",
+    "aican_transport",
+    "aican_transport_mumble",
+]
+
+[[tool.importlinter.contracts]]
+name = "The audio source contract imports only the kernel"
+type = "forbidden"
+source_modules = ["aican_audio_source"]
+forbidden_modules = [
+    "aican",
+    "aican_audio",
+    "aican_audio_source_file",
+    "aican_audio_source_folder",
+    "aican_audio_source_none",
+    "aican_audio_source_stream",
+    "aican_audio_source_subsonic",
+    "aican_speech",
+    "aican_speech_openai",
+    "aican_testing",
+    "aican_tool_sound",
     "aican_tool_sound_none",
     "aican_tool_sound_pipewire",
     "aican_transport",
@@ -337,6 +444,12 @@ type = "forbidden"
 source_modules = ["aican_tool_sound_none"]
 forbidden_modules = [
     "aican",
+    "aican_audio_source",
+    "aican_audio_source_file",
+    "aican_audio_source_folder",
+    "aican_audio_source_none",
+    "aican_audio_source_stream",
+    "aican_audio_source_subsonic",
     "aican_speech",
     "aican_speech_openai",
     "aican_testing",
@@ -351,6 +464,12 @@ type = "forbidden"
 source_modules = ["aican_tool_sound_pipewire"]
 forbidden_modules = [
     "aican",
+    "aican_audio_source",
+    "aican_audio_source_file",
+    "aican_audio_source_folder",
+    "aican_audio_source_none",
+    "aican_audio_source_stream",
+    "aican_audio_source_subsonic",
     "aican_speech",
     "aican_speech_openai",
     "aican_testing",
@@ -365,6 +484,12 @@ type = "forbidden"
 source_modules = ["aican_transport_mumble"]
 forbidden_modules = [
     "aican",
+    "aican_audio_source",
+    "aican_audio_source_file",
+    "aican_audio_source_folder",
+    "aican_audio_source_none",
+    "aican_audio_source_stream",
+    "aican_audio_source_subsonic",
     "aican_speech",
     "aican_speech_openai",
     "aican_testing",
@@ -374,12 +499,36 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "The speech contract imports only the kernel"
+name = "The OpenAI speech synthesis imports only the kernel, the shared audio package and its contract"
 type = "forbidden"
-source_modules = ["aican_speech"]
+source_modules = ["aican_speech_openai"]
 forbidden_modules = [
     "aican",
-    "aican_audio",
+    "aican_audio_source",
+    "aican_audio_source_file",
+    "aican_audio_source_folder",
+    "aican_audio_source_none",
+    "aican_audio_source_stream",
+    "aican_audio_source_subsonic",
+    "aican_testing",
+    "aican_tool_sound",
+    "aican_tool_sound_none",
+    "aican_tool_sound_pipewire",
+    "aican_transport",
+    "aican_transport_mumble",
+]
+
+[[tool.importlinter.contracts]]
+name = "The file audio source imports only the kernel, its contract and the audio package"
+type = "forbidden"
+source_modules = ["aican_audio_source_file"]
+forbidden_modules = [
+    "aican",
+    "aican_audio_source_folder",
+    "aican_audio_source_none",
+    "aican_audio_source_stream",
+    "aican_audio_source_subsonic",
+    "aican_speech",
     "aican_speech_openai",
     "aican_testing",
     "aican_tool_sound",
@@ -390,11 +539,77 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "The OpenAI speech synthesis imports only the kernel, the shared audio package and its contract"
+name = "The folder audio source imports only the kernel, its contract and the audio package"
 type = "forbidden"
-source_modules = ["aican_speech_openai"]
+source_modules = ["aican_audio_source_folder"]
 forbidden_modules = [
     "aican",
+    "aican_audio_source_file",
+    "aican_audio_source_none",
+    "aican_audio_source_stream",
+    "aican_audio_source_subsonic",
+    "aican_speech",
+    "aican_speech_openai",
+    "aican_testing",
+    "aican_tool_sound",
+    "aican_tool_sound_none",
+    "aican_tool_sound_pipewire",
+    "aican_transport",
+    "aican_transport_mumble",
+]
+
+[[tool.importlinter.contracts]]
+name = "The adapter that gives no audio imports only the kernel, its contract and the audio package"
+type = "forbidden"
+source_modules = ["aican_audio_source_none"]
+forbidden_modules = [
+    "aican",
+    "aican_audio_source_file",
+    "aican_audio_source_folder",
+    "aican_audio_source_stream",
+    "aican_audio_source_subsonic",
+    "aican_speech",
+    "aican_speech_openai",
+    "aican_testing",
+    "aican_tool_sound",
+    "aican_tool_sound_none",
+    "aican_tool_sound_pipewire",
+    "aican_transport",
+    "aican_transport_mumble",
+]
+
+[[tool.importlinter.contracts]]
+name = "The stream audio source imports only the kernel, its contract and the audio package"
+type = "forbidden"
+source_modules = ["aican_audio_source_stream"]
+forbidden_modules = [
+    "aican",
+    "aican_audio_source_file",
+    "aican_audio_source_folder",
+    "aican_audio_source_none",
+    "aican_audio_source_subsonic",
+    "aican_speech",
+    "aican_speech_openai",
+    "aican_testing",
+    "aican_tool_sound",
+    "aican_tool_sound_none",
+    "aican_tool_sound_pipewire",
+    "aican_transport",
+    "aican_transport_mumble",
+]
+
+[[tool.importlinter.contracts]]
+name = "The Subsonic audio source imports only the kernel, its contract and the audio package"
+type = "forbidden"
+source_modules = ["aican_audio_source_subsonic"]
+forbidden_modules = [
+    "aican",
+    "aican_audio_source_file",
+    "aican_audio_source_folder",
+    "aican_audio_source_none",
+    "aican_audio_source_stream",
+    "aican_speech",
+    "aican_speech_openai",
     "aican_testing",
     "aican_tool_sound",
     "aican_tool_sound_none",
@@ -506,7 +721,7 @@ type = "protected"
 protected_modules = ["av"]
 allowed_importers = [
     "aican_speech_openai.effects",
-    "aican.features.speaking.implementation.pyav_decoder",
+    "aican_audio.decoding",
 ]
 
 [[tool.importlinter.contracts]]
@@ -516,7 +731,8 @@ protected_modules = ["httpx"]
 allowed_importers = [
     "aican.features.control.implementation.documents",
     "aican_speech_openai.speech",
-    "aican.features.speaking.implementation.subsonic_library",
+    "aican_audio_source_subsonic.adapter",
+    "aican_audio_source_subsonic.library",
 ]
 
 [[tool.importlinter.contracts]]

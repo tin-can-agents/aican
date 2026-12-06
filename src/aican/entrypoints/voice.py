@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Final, assert_never
 
 import anyio
 from aican_audio.pcm import SAMPLE_BYTES
+from aican_kernel.adapter import Context
 from aican_kernel.events import Ready
 from aican_speech.ports import SynthesisFailed
 from aican_transport.audio import RATE
@@ -18,19 +19,14 @@ from aican_transport.received import Frame
 from aican.configuration.log_config import kept_days
 from aican.configuration.reload import hold_music_changed, kept_voice, voice_changed
 from aican.configuration.settings import (
-    FileSourceSettings,
-    FolderSourceSettings,
     NoEchoFilterSettings,
-    NoHoldMusicSettings,
     RapidfuzzEchoFilterSettings,
     SilenceEndOfTurnSettings,
     SmartTurnEndOfTurnSettings,
-    StreamSourceSettings,
-    SubsonicSettings,
-    SubsonicSourceSettings,
 )
 from aican.configuration.telemetry import exports_telemetry, run_attributes
 from aican.entrypoints.acknowledgement import Acknowledged, PhrasingWiring, anticipate, phrasing
+from aican.entrypoints.hold_music import music_opened
 from aican.entrypoints.input_processing import Processed, Unprocessed, chosen_input
 from aican.entrypoints.lifecycle import Standby, Switched, Watch, published, switched, watching
 from aican.entrypoints.recording import chosen_recording
@@ -120,19 +116,12 @@ from aican.features.speaking.abilities.announce.implementation.announce import (
     Announcements,
     record_announcements,
 )
-from aican.features.speaking.abilities.hold_music.implementation.hold_music import HoldMusic
 from aican.features.speaking.abilities.mix.domain.ducking import DuckingRules
 from aican.features.speaking.abilities.mix.domain.mixing import Layer, Mix, empty_mix
 from aican.features.speaking.abilities.mix.implementation.player import Channel, Player
 from aican.features.speaking.abilities.play_clip.implementation.clip_file import ClipStream
 from aican.features.speaking.abilities.relay_tools.implementation.relay_tools import relay_tools
-from aican.features.speaking.domain.subsonic import random_songs_query, transcoding_query
 from aican.features.speaking.domain.text import sentences_of
-from aican.features.speaking.implementation.audio_file import AudioFile
-from aican.features.speaking.implementation.audio_folder import AudioFolder
-from aican.features.speaking.implementation.audio_stream import AudioStream
-from aican.features.speaking.implementation.pyav_decoder import StreamDecoder, decode_audio
-from aican.features.speaking.implementation.subsonic_library import SubsonicLibrary, subsonic_client
 from aican.features.understanding.abilities.understand.implementation.embeddings import load_encoder, router
 from aican.features.understanding.abilities.understand.implementation.stop_file import StopFile
 from aican.features.understanding.abilities.understand.implementation.understand import Understanding, follow
@@ -143,6 +132,7 @@ if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, AsyncIterable, Awaitable, Callable, Mapping
     from contextlib import AbstractAsyncContextManager
 
+    from aican_audio_source.ports import AudioSource
     from aican_kernel.bus import Bus
     from aican_speech.ports import Synthesis
     from aican_transport.ports import Transport
@@ -151,9 +141,7 @@ if TYPE_CHECKING:
 
     from aican.configuration.language import LanguagePack
     from aican.configuration.settings import (
-        AudioSourceSettings,
         DuckingSettings,
-        HoldMusicSettings,
         LocalControlSettings,
         Settings,
         SmartTurnSettings,
@@ -170,9 +158,9 @@ if TYPE_CHECKING:
     from aican.features.conversation.domain.turn_trace import Report
     from aican.features.hearing.abilities.transcribe.domain.ports import OwnWords
     from aican.features.speaking.abilities.acknowledge.implementation.acknowledge import Phrased
+    from aican.features.speaking.abilities.hold_music.implementation.hold_music import HoldMusic
     from aican.features.speaking.abilities.mix.domain.played import Pause
     from aican.features.speaking.abilities.mix.domain.ports import Pauses
-    from aican.features.speaking.domain.ports import AudioSource
     from aican.features.understanding.abilities.understand.domain.ports import Flag
 
 logger = logging.getLogger(__name__)
@@ -181,6 +169,7 @@ logger = logging.getLogger(__name__)
 PATIENCE: Final = 0.05
 VOICE: Final = "voice"
 HOLD_MUSIC: Final = "hold_music"
+STARTUP_MUSIC: Final = "startup_music"
 CLIPS: Final = "clips"
 ECHO_FILTER: Final = "echo_filter"
 TELEMETRY: Final = "telemetry"
@@ -348,81 +337,6 @@ async def _route(
             _log_hearing(each, silence)
         case _:
             assert_never(each)
-
-
-def _subsonic_library(settings: SubsonicSettings, rate: int) -> SubsonicLibrary:
-    return SubsonicLibrary(
-        url=str(settings.url),
-        user=settings.user,
-        password=settings.password.get_secret_value(),
-        filters=random_songs_query(
-            size=settings.batch,
-            genre=settings.genre,
-            from_year=settings.from_year,
-            to_year=settings.to_year,
-            music_folder_id=settings.music_folder_id,
-        ),
-        transcoding=transcoding_query(stream_format=settings.stream_format, max_bit_rate=settings.max_bit_rate),
-        http=subsonic_client(settings.timeout),
-        decode=StreamDecoder(timeout=settings.timeout),
-        rate=rate,
-    )
-
-
-def audio_source(settings: AudioSourceSettings, rate: int) -> AudioSource:
-    match settings:
-        case FileSourceSettings(file=file):
-            return AudioFile(path=file.path, decode=decode_audio, rate=rate)
-        case FolderSourceSettings(folder=folder):
-            return AudioFolder(directories=folder.directories, decode=decode_audio, rate=rate)
-        case StreamSourceSettings(stream=stream):
-            return AudioStream(url=str(stream.url), decode=StreamDecoder(timeout=stream.timeout), rate=rate)
-        case SubsonicSourceSettings(subsonic=subsonic):
-            return _subsonic_library(subsonic, rate)
-        case _:
-            assert_never(settings)
-
-
-def _location(settings: AudioSourceSettings) -> str:
-    match settings:
-        case FileSourceSettings(file=file):
-            return file.path.name
-        case FolderSourceSettings(folder=folder):
-            return ", ".join(directory.name for directory in folder.directories)
-        case StreamSourceSettings(stream=stream):
-            return f"{stream.url.host}{stream.url.path or ''}"
-        case SubsonicSourceSettings(subsonic=subsonic):
-            return f"{subsonic.url.host}, as {subsonic.user}"
-        case _:
-            assert_never(settings)
-
-
-def chosen_hold_music(settings: HoldMusicSettings, rate: int, speaker: Channel) -> HoldMusic | None:
-    match settings.source:
-        case NoHoldMusicSettings():
-            return None
-        case source:
-            return _music_of(settings, source, rate, speaker, "hold music")
-
-
-def _startup_music(settings: Settings, rate: int, speaker: Channel) -> HoldMusic | None:
-    return _music_of(settings.hold_music, settings.hold_music.startup_source, rate, speaker, "startup music")
-
-
-def _music_of(
-    hold_music: HoldMusicSettings, source: AudioSourceSettings | None, rate: int, speaker: Channel, name: str
-) -> HoldMusic | None:
-    if source is None:
-        return None
-    logger.info("%s ready: %s", name, _location(source))
-    return HoldMusic(
-        source=audio_source(source, rate),
-        speaker=speaker,
-        rate=rate,
-        volume=hold_music.volume,
-        fade_in=hold_music.fade_in,
-        fade_out=hold_music.fade_out,
-    )
 
 
 def _samples(seconds: float, rate: int) -> int:
@@ -600,7 +514,8 @@ class _Parts:
     clips: Clips
     announcements: Announcements
     recordings: ClipStream
-    hold_music: HoldMusic | None
+    hold_music: Switched[HoldMusic | None]
+    startup_music: HoldMusic | None
     target: Synthesis
     revoicing: anyio.CancelScope
     phrasing: Switched[Phrased | None]
@@ -615,7 +530,7 @@ def _mouth_of(base: Mouth, parts: _Parts) -> Mouth:
         announcement=parts.announcements,
         voice_lost=parts.announcements.voice_lost,
         voice_starting=parts.announcements.voice_starting,
-        hold_music=parts.hold_music,
+        hold_music=parts.hold_music.current,
         notification_voice=partial(voice_of, parts.engine),
     )
 
@@ -693,6 +608,30 @@ async def _rebuilt_into_the_mouth(readies: AsyncIterable[Ready], tunable: _Tunab
             await tunable.events.send(Rebuilt())
 
 
+def _hold_music_opening(
+    settings: Settings, speaker: Channel, bus: Bus
+) -> AbstractAsyncContextManager[HoldMusic | None]:
+    context = Context(brick=HOLD_MUSIC, clock=anyio.current_time, publish=bus.publish)
+    opening = music_opened(settings.hold_music, settings.hold_music, speaker, context, "hold music")
+    return published(HOLD_MUSIC, opening, bus.publish)
+
+
+def _startup_music_opening(
+    settings: Settings, speaker: Channel, bus: Bus
+) -> AbstractAsyncContextManager[HoldMusic | None]:
+    context = Context(brick=STARTUP_MUSIC, clock=anyio.current_time, publish=bus.publish)
+    opening = music_opened(settings.hold_music.startup, settings.hold_music, speaker, context, "startup music")
+    return published(STARTUP_MUSIC, opening, bus.publish)
+
+
+async def _rebuild_hold_music(tunable: _Tunable, running: Settings, settings: Settings) -> None:
+    if not hold_music_changed(running, settings):
+        return
+    speaker = tunable.kit.player.channel(Layer.MUSIC)
+    await tunable.kit.parts.hold_music.switch(_hold_music_opening(settings, speaker, tunable.kit.bus))
+    logger.info("hold music rebuilt: %s", settings.hold_music.adapter)
+
+
 async def _rebuild_echo_filter(tunable: _Tunable, running: Settings, settings: Settings) -> None:
     if running.echo_filter.adapter == settings.echo_filter.adapter:
         _retune_echo_filter(tunable.kit.echo_filter.switch.current, settings)
@@ -711,32 +650,6 @@ async def _rebuild_telemetry(tunable: _Tunable, running: Settings, settings: Set
         return
     await tunable.kit.telemetry.switch.switch(
         published(TELEMETRY, _telemetry_opened(settings, speech), tunable.kit.bus.publish)
-    )
-
-
-def _retuned_music(playing: HoldMusic, settings: Settings) -> HoldMusic:
-    hold_music = settings.hold_music
-    music = HoldMusic(
-        source=playing.source,
-        speaker=playing.speaker,
-        rate=playing.rate,
-        volume=hold_music.volume,
-        fade_in=hold_music.fade_in,
-        fade_out=hold_music.fade_out,
-    )
-    music.playing = playing.playing
-    return music
-
-
-def _rebuild_hold_music(tunable: _Tunable, running: Settings, settings: Settings) -> None:
-    if not hold_music_changed(running, settings):
-        return
-    playing = tunable.kit.parts.hold_music
-    if playing is not None and running.hold_music.source == settings.hold_music.source:
-        tunable.kit.parts.hold_music = _retuned_music(playing, settings)
-        return
-    tunable.kit.parts.hold_music = chosen_hold_music(
-        settings.hold_music, tunable.kit.rate, tunable.kit.player.channel(Layer.MUSIC)
     )
 
 
@@ -832,7 +745,7 @@ async def _rebuild_acknowledgement(tunable: _Tunable, running: Settings, setting
 
 async def _rebuild(tunable: _Tunable, running: Settings, settings: Settings) -> Settings:
     await _rebuild_echo_filter(tunable, running, settings)
-    _rebuild_hold_music(tunable, running, settings)
+    await _rebuild_hold_music(tunable, running, settings)
     _rebuild_recordings(tunable, running, settings)
     taken, swapped = await _rebuild_voice(tunable, running, settings)
     await _rebuild_telemetry(tunable, running, taken)
@@ -1027,7 +940,7 @@ def _base_mouth(settings: Settings, side: AssistantSide, kit: _Kit) -> Mouth:
         announcement=parts.announcements,
         voice_lost=parts.announcements.voice_lost,
         settle=settings.end_of_turn.settle,
-        hold_music=parts.hold_music,
+        hold_music=parts.hold_music.current,
         hold_music_delay=settings.hold_music.delay,
         unanswered=sentences_of(kit.language.unanswered),
         unanswered_after=settings.assistant.claude_code.unanswered_after,
@@ -1039,7 +952,7 @@ def _base_mouth(settings: Settings, side: AssistantSide, kit: _Kit) -> Mouth:
         orders=_RunningOrders(direct=kit.orders),
         voice_ready=False,
         voice_starting=parts.announcements.voice_starting,
-        startup_music=_startup_music(settings, kit.rate, kit.player.channel(Layer.MUSIC)),
+        startup_music=parts.startup_music,
     )
 
 
@@ -1054,6 +967,7 @@ def _told_pauses(events: MemoryObjectSendStream[Event]) -> Pauses:
 class Wiring:
     transport: Transport
     bus: Bus
+    clips: AudioSource
 
 
 def _routed_by_none() -> AbstractAsyncContextManager[Phrased | None]:
@@ -1117,7 +1031,6 @@ async def converse(
             )
         )
         acknowledging = await adapters.enter_async_context(switched(_routed_by_none()))
-        readies = await adapters.enter_async_context(bus.subscribed(Ready))
         transcription = await _transcription(settings, language, RATE)
         player = Player(
             clock=anyio.current_time,
@@ -1125,6 +1038,10 @@ async def converse(
             pauses=_told_pauses(events_in),
             mix=_mix(settings, RATE),
         )
+        music = player.channel(Layer.MUSIC)
+        hold_music = await adapters.enter_async_context(switched(_hold_music_opening(settings, music, bus)))
+        startup_music = await adapters.enter_async_context(_startup_music_opening(settings, music, bus))
+        readies = await adapters.enter_async_context(bus.subscribed(Ready))
         hearing = _Hearing(
             events=events_in,
             utterances=utterances_in,
@@ -1143,11 +1060,12 @@ async def converse(
             clips=_clips(understanding, language, greeting),
             announcements=Announcements(wording=_wording(language)),
             recordings=ClipStream(
-                source=audio_source(settings.clips.source, RATE),
+                source=wiring.clips,
                 volume=settings.clips.volume,
                 rate=RATE,
             ),
-            hold_music=chosen_hold_music(settings.hold_music, RATE, player.channel(Layer.MUSIC)),
+            hold_music=hold_music,
+            startup_music=startup_music,
             target=engine,
             revoicing=anyio.CancelScope(),
             phrasing=acknowledging,

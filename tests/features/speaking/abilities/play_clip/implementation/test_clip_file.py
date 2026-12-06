@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import pytest
 from aican_audio.pcm import level
+from aican_audio_source.audio import Audio, AudioRefused, AudioUnreadable
 
 from aican.features.speaking.abilities.play_clip.implementation.clip_file import (
     ClipRefusedError,
@@ -11,7 +12,6 @@ from aican.features.speaking.abilities.play_clip.implementation.clip_file import
     Pace,
     check_clip,
 )
-from aican.features.speaking.domain.audio import Audio, AudioRefused, AudioUnreadable
 
 RATE = 48000
 CLIP = "/clips/sample.wav"

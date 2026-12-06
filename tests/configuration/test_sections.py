@@ -219,8 +219,8 @@ def test_an_adapter_that_does_not_fill_its_step_is_reported(monkeypatch: pytest.
     def unfit_of(name: str) -> Unfit:
         return Unfit(name=name, value="somewhere:Anything")
 
-    unfit = replace(ADAPTED["tool_sound"], find=unfit_of)
-    monkeypatch.setitem(ADAPTED, "tool_sound", unfit)
+    unfit = replace(ADAPTED["tool_sound"][0], find=unfit_of)
+    monkeypatch.setitem(ADAPTED, "tool_sound", (unfit,))
     wrong = refused(MUMBLE).problems["tool_sound"]
     assert wrong == (problem("adapter", "pipewire is registered as somewhere:Anything, which does not fill this step"),)
 
@@ -265,3 +265,70 @@ def test_the_schema_of_the_speech_synthesis_documents_its_adapter() -> None:
         "gain",
         "openai",
     ]
+
+
+def test_the_table_of_the_hold_music_adapter_is_checked_by_the_adapter() -> None:
+    wrong = refused(MUMBLE + '[hold_music]\nadapter = "folder"\n[hold_music.folder]\ndirectories = []\n')
+    assert wrong.problems["hold_music"] == (
+        problem("folder.directories", "Tuple should have at least 1 item after validation, not 0"),
+    )
+
+
+def test_the_table_of_the_startup_music_adapter_is_checked_by_the_adapter() -> None:
+    wrong = refused(MUMBLE + '[hold_music.startup]\nadapter = "folder"\n')
+    assert wrong.problems["hold_music"] == (problem("startup.folder.directories", "Field required"),)
+
+
+def test_a_startup_music_adapter_that_is_not_installed_is_reported_with_the_ones_that_are() -> None:
+    wrong = refused(MUMBLE + '[hold_music.startup]\nadapter = "no-such-adapter"\n').problems["hold_music"]
+    assert wrong == (
+        problem(
+            "startup.adapter",
+            "no adapter named no-such-adapter is installed; installed: file, folder, none, stream, subsonic",
+        ),
+    )
+
+
+def test_the_hold_music_plays_the_file_shipped_by_default_without_a_table() -> None:
+    assert problems_of(file_of(MUMBLE + "[hold_music]\nvolume = 0.5")) == {}
+
+
+def test_the_clips_source_is_checked_by_its_adapter() -> None:
+    wrong = refused(MUMBLE + "[clips.source.folder]\ndirectories = []\n")
+    assert wrong.problems["clips"] == (
+        problem("source.folder.directories", "Tuple should have at least 1 item after validation, not 0"),
+    )
+
+
+def test_the_schema_of_the_hold_music_documents_every_adapter_installed() -> None:
+    definitions = cast("dict[str, dict[str, JsonValue]]", settings_schema()["$defs"])
+    assert sorted(cast("dict[str, JsonValue]", definitions["HoldMusicSettings"]["properties"])) == [
+        "adapter",
+        "delay",
+        "fade_in",
+        "fade_out",
+        "file",
+        "folder",
+        "none",
+        "startup",
+        "stream",
+        "subsonic",
+        "volume",
+    ]
+
+
+def test_the_schema_of_the_startup_music_documents_every_adapter_installed() -> None:
+    definitions = cast("dict[str, dict[str, JsonValue]]", settings_schema()["$defs"])
+    assert sorted(cast("dict[str, JsonValue]", definitions["StartupMusicSettings"]["properties"])) == [
+        "adapter",
+        "file",
+        "folder",
+        "none",
+        "stream",
+        "subsonic",
+    ]
+
+
+def test_the_schema_of_the_clips_source_documents_every_adapter_installed() -> None:
+    definitions = cast("dict[str, dict[str, JsonValue]]", settings_schema()["$defs"])
+    assert "folder" in cast("dict[str, JsonValue]", definitions["ClipsSourceSettings"]["properties"])

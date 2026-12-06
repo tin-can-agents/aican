@@ -62,7 +62,7 @@ The other open issues fit in this frame:
 - The voice instructions and tool descriptions in the language files still speak to Claude Code; another assistant needs its own.
 - A Discord adapter in Python rests on an unmerged pull request and on an undocumented behaviour of Discord; it is tried, not relied on, until both hold.
 - The player becomes the only writer to the transport's sending side; the voice, the clips and the hold music become its clients, and their mix, such as the hold music fading under the voice, is decided in one place.
-- `play` and the hold music share one decoder and one set of sources, so a radio or Navidrome works for both, and #75 is reworked on the source port.
+- `play` and the hold music share one decoder and one set of sources, so a radio or Navidrome works for both, and #75 is reworked on the source port; since #330 the sources are packages found through their entry points, `play` reading the same port.
 - Each unit changes wiring and settings, so the entry point and `config.toml` change several times before the settings are reorganised; the settings break only once, in their own unit.
 - An adapter that moves into a package of its own brings its section's schema, problems and reloadable keys with it; the composition root changes for it only where its port is chosen.
 - Since every section is checked before the bridge opens anything, a wrong file is told whole, and nothing is left half started.

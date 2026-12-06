@@ -1,6 +1,7 @@
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, ClassVar, cast
 
+from aican_audio_source.discovery import audio_source_adapter, audio_source_names
 from aican_kernel.discovery import Unfit, Unknown
 from aican_kernel.problems import Category, Problem
 from aican_speech.discovery import speech_adapter, speech_names
@@ -13,8 +14,11 @@ from aican.configuration.settings import (
     APP_NAME,
     REMOVED_ROOT_KEYS,
     AdaptedSection,
+    ClipsSourceSettings,
+    HoldMusicSettings,
     Settings,
     SpeechSynthesisSettings,
+    StartupMusicSettings,
     ToolSoundSettings,
     TransportSettings,
     read_config,
@@ -75,9 +79,25 @@ class Adapted:
     model: type[AdaptedSection]
     find: Callable[[str], Adapter[object] | Unknown | Unfit]
     names: Callable[[], tuple[str, ...]]
+    within: tuple[str, ...] = ()
+
+    @property
+    def prefix(self) -> str:
+        return "".join(f"{step}." for step in self.within)
+
+    def _default(self) -> AdaptedSection:
+        if not self.within:
+            return self.model.model_validate({})
+        found = cast("object", Settings.model_fields[self.name].get_default(call_default_factory=True))
+        for step in self.within:
+            found = cast("object", getattr(found, step))
+        return cast("AdaptedSection", found)
 
     def chosen(self, values: Mapping[str, object]) -> AdaptedSection:
-        return self.model.model_validate(values.get(self.name, {}))
+        found: object = values.get(self.name)
+        for step in self.within:
+            found = cast("Mapping[str, object]", found).get(step) if isinstance(found, dict) else None
+        return self._default() if found is None else self.model.model_validate(found)
 
     def problems(self, values: Mapping[str, object]) -> tuple[Problem, ...]:
         chosen = self.chosen(values)
@@ -85,18 +105,33 @@ class Adapted:
         tables = chosen.tables()
         match self.find(adapter):
             case Unknown(known=known):
-                return (_problem("adapter", f"no adapter named {adapter} is installed; installed: {', '.join(known)}"),)
+                return (
+                    _problem(
+                        f"{self.prefix}adapter",
+                        f"no adapter named {adapter} is installed; installed: {', '.join(known)}",
+                    ),
+                )
             case Unfit(value=value):
-                return (_problem("adapter", f"{adapter} is registered as {value}, which does not fill this step"),)
+                return (
+                    _problem(
+                        f"{self.prefix}adapter", f"{adapter} is registered as {value}, which does not fill this step"
+                    ),
+                )
             case found:
                 table = tables.pop(adapter, {})
                 if not isinstance(table, dict):
-                    return (_problem(adapter, "must be a table"),)
+                    return (_problem(f"{self.prefix}{adapter}", "must be a table"),)
                 strays = tuple(
-                    _problem(key, f"not a section of the adapter chosen, {adapter}") for key in sorted(tables)
+                    _problem(f"{self.prefix}{key}", f"not a section of the adapter chosen, {adapter}")
+                    for key in sorted(tables)
                 )
                 own = tuple(
-                    replace(problem, detail=f"{adapter}.{problem.detail}" if problem.detail else adapter)
+                    replace(
+                        problem,
+                        detail=f"{self.prefix}{adapter}.{problem.detail}"
+                        if problem.detail
+                        else f"{self.prefix}{adapter}",
+                    )
                     for problem in found.problems(cast("Mapping[str, object]", table))
                 )
                 return strays + own
@@ -110,6 +145,10 @@ class Adapted:
         for table in tables.values():
             definitions |= cast("dict[str, JsonValue]", table.get("$defs", {}))
         reference = cast("str", schema["$ref"]).rsplit("/", maxsplit=1)[-1]
+        for step in self.within:
+            section_so_far = cast("dict[str, JsonValue]", definitions[reference])
+            properties = cast("dict[str, JsonValue]", section_so_far["properties"])
+            reference = cast("str", cast("dict[str, JsonValue]", properties[step])["$ref"]).rsplit("/", maxsplit=1)[-1]
         section = dict(cast("dict[str, JsonValue]", definitions[reference]))
         section["properties"] = {
             **cast("dict[str, JsonValue]", section.get("properties", {})),
@@ -125,12 +164,33 @@ class Adapted:
         return {**schema, "$defs": {**definitions, reference: section}}
 
 
-ADAPTED: dict[str, Adapted] = {
-    "speech_synthesis": Adapted(
-        name="speech_synthesis", model=SpeechSynthesisSettings, find=speech_adapter, names=speech_names
+ADAPTED: dict[str, tuple[Adapted, ...]] = {
+    "speech_synthesis": (
+        Adapted(name="speech_synthesis", model=SpeechSynthesisSettings, find=speech_adapter, names=speech_names),
     ),
-    "tool_sound": Adapted(name="tool_sound", model=ToolSoundSettings, find=tool_sound_adapter, names=tool_sound_names),
-    "transport": Adapted(name="transport", model=TransportSettings, find=transport_adapter, names=transport_names),
+    "tool_sound": (
+        Adapted(name="tool_sound", model=ToolSoundSettings, find=tool_sound_adapter, names=tool_sound_names),
+    ),
+    "transport": (Adapted(name="transport", model=TransportSettings, find=transport_adapter, names=transport_names),),
+    "hold_music": (
+        Adapted(name="hold_music", model=HoldMusicSettings, find=audio_source_adapter, names=audio_source_names),
+        Adapted(
+            name="hold_music",
+            model=StartupMusicSettings,
+            find=audio_source_adapter,
+            names=audio_source_names,
+            within=("startup",),
+        ),
+    ),
+    "clips": (
+        Adapted(
+            name="clips",
+            model=ClipsSourceSettings,
+            find=audio_source_adapter,
+            names=audio_source_names,
+            within=("source",),
+        ),
+    ),
 }
 
 
@@ -166,7 +226,11 @@ def problems_of(values: Mapping[str, object]) -> dict[str, tuple[Problem, ...]]:
         for key in sorted(values.keys() - owned)
     )
     found = {each.name: each.problems(values) for each in OWNED}
-    found |= {name: adapted.problems(values) for name, adapted in ADAPTED.items() if not found[name]}
+    found |= {
+        name: tuple(problem for each in adapted for problem in each.problems(values))
+        for name, adapted in ADAPTED.items()
+        if not found[name]
+    }
     return {name: problems for name, problems in {ROOT: unknown, **found}.items() if problems}
 
 
@@ -205,8 +269,10 @@ def _untitled(value: JsonValue) -> JsonValue:
 
 
 def _documented(owned: Owned) -> dict[str, JsonValue]:
-    adapted = ADAPTED.get(owned.name)
-    return owned.schema if adapted is None else adapted.documented(owned.schema)
+    schema = owned.schema
+    for adapted in ADAPTED.get(owned.name, ()):
+        schema = adapted.documented(schema)
+    return schema
 
 
 def settings_schema() -> dict[str, JsonValue]:
