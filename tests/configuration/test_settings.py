@@ -20,16 +20,11 @@ from aican.configuration.settings import (
     EchoFilterSettings,
     FilesRecordingSettings,
     InputProcessingSettings,
-    LiveKitInputProcessingSettings,
-    LiveKitSettings,
     LocalControlSettings,
     McpServerSettings,
-    NoEchoFilterSettings,
-    NoInputProcessingSettings,
     NoRecordingSettings,
     OnnxEncoderSettings,
     PostProcessingSettings,
-    RapidfuzzEchoFilterSettings,
     RecordingFilesSettings,
     RecordingSettings,
     Settings,
@@ -822,34 +817,34 @@ def echo_filter_of(tmp_path: Path, section: str) -> EchoFilterSettings:
 
 
 def test_the_bridge_drops_its_own_words_heard_back_by_default(config_file: Path) -> None:
-    assert load_settings(config_file).echo_filter == RapidfuzzEchoFilterSettings()
+    assert load_settings(config_file).echo_filter == EchoFilterSettings()
 
 
 def test_the_echo_filter_keeps_sentences_twenty_seconds_by_default() -> None:
-    assert RapidfuzzEchoFilterSettings().window == 20.0
+    assert EchoFilterSettings().window == 20.0
 
 
 def test_the_echo_filter_compares_four_words_or_more_as_a_fragment_by_default() -> None:
-    assert RapidfuzzEchoFilterSettings().fewest_words == 4
+    assert EchoFilterSettings().fewest_words == 4
 
 
 def test_the_echo_filter_takes_words_three_quarters_alike_for_an_echo_by_default() -> None:
-    assert RapidfuzzEchoFilterSettings().likeness == 0.75
+    assert EchoFilterSettings().likeness == 0.75
 
 
 def test_the_echo_filter_is_turned_off_in_its_section(tmp_path: Path) -> None:
-    assert echo_filter_of(tmp_path, 'adapter = "none"\n') == NoEchoFilterSettings()
+    assert echo_filter_of(tmp_path, 'adapter = "none"\n') == EchoFilterSettings(adapter="none")
 
 
 def test_the_echo_filters_rules_come_from_its_section(tmp_path: Path) -> None:
     assert echo_filter_of(tmp_path, "window = 10.0\nfewest_words = 3\nlikeness = 0.9\n") == (
-        RapidfuzzEchoFilterSettings(window=10.0, fewest_words=3, likeness=0.9)
+        EchoFilterSettings(window=10.0, fewest_words=3, likeness=0.9)
     )
 
 
-def test_the_echo_filters_rules_with_the_filter_off_stop_the_start(tmp_path: Path) -> None:
-    with pytest.raises(SystemExit, match="window"):
-        _ = echo_filter_of(tmp_path, 'adapter = "none"\nwindow = 10.0\n')
+def test_a_table_of_an_echo_filter_that_is_not_chosen_stops_the_start(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit, match="rapidfuzz"):
+        _ = echo_filter_of(tmp_path, 'adapter = "none"\n[echo_filter.rapidfuzz]\n')
 
 
 def test_an_unknown_echo_filter_stops_the_start(tmp_path: Path) -> None:
@@ -859,21 +854,21 @@ def test_an_unknown_echo_filter_stops_the_start(tmp_path: Path) -> None:
 
 def test_a_likeness_above_one_stops_the_start() -> None:
     with pytest.raises(ValidationError, match="likeness"):
-        _ = RapidfuzzEchoFilterSettings(likeness=1.1)
+        _ = EchoFilterSettings(likeness=1.1)
 
 
 def test_a_likeness_of_zero_stops_the_start() -> None:
     with pytest.raises(ValidationError, match="likeness"):
-        _ = RapidfuzzEchoFilterSettings(likeness=0.0)
+        _ = EchoFilterSettings(likeness=0.0)
 
 
 def test_a_likeness_of_one_is_accepted() -> None:
-    assert RapidfuzzEchoFilterSettings(likeness=1.0).likeness == 1.0
+    assert EchoFilterSettings(likeness=1.0).likeness == 1.0
 
 
 def test_the_echo_filter_is_turned_off_from_the_environment(config_file: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("AICAN_ECHO_FILTER__ADAPTER", "none")
-    assert load_settings(config_file).echo_filter == NoEchoFilterSettings()
+    assert load_settings(config_file).echo_filter == EchoFilterSettings(adapter="none")
 
 
 def tool_sound_of(tmp_path: Path, section: str) -> ToolSoundSettings:
@@ -1293,47 +1288,42 @@ def input_processing_of(tmp_path: Path, section: str) -> InputProcessingSettings
 
 
 def test_what_is_heard_is_not_processed_by_default(config_file: Path) -> None:
-    assert load_settings(config_file).input_processing == NoInputProcessingSettings()
+    assert load_settings(config_file).input_processing == InputProcessingSettings()
 
 
 def test_the_reference_comes_half_a_second_after_it_was_played_by_default() -> None:
-    assert NoInputProcessingSettings().reference_delay == 0.5
+    assert InputProcessingSettings().reference_delay == 0.5
 
 
 def test_a_sound_late_by_sixty_milliseconds_or_less_follows_the_previous_one_in_the_reference_by_default() -> None:
-    assert NoInputProcessingSettings().jitter == 0.06
-
-
-def test_livekit_is_told_the_echo_comes_180_milliseconds_after_the_reference_by_default() -> None:
-    assert LiveKitSettings().stream_delay == 0.18
+    assert InputProcessingSettings().jitter == 0.06
 
 
 def test_the_echo_is_cancelled_by_livekit_when_its_adapter_is_chosen(tmp_path: Path) -> None:
-    assert input_processing_of(tmp_path, 'adapter = "livekit"\n') == LiveKitInputProcessingSettings()
+    assert input_processing_of(tmp_path, 'adapter = "livekit"\n').adapter == "livekit"
 
 
-def test_the_alignment_of_the_reference_comes_from_its_section(tmp_path: Path) -> None:
+def test_the_alignment_of_the_reference_and_the_table_of_the_adapter_come_from_the_section(tmp_path: Path) -> None:
     section = (
         'adapter = "livekit"\nreference_delay = 0.45\njitter = 0.0\n[input_processing.livekit]\nstream_delay = 0.23\n'
     )
-    assert input_processing_of(tmp_path, section) == LiveKitInputProcessingSettings(
-        reference_delay=0.45, jitter=0.0, livekit=LiveKitSettings(stream_delay=0.23)
-    )
+    chosen = input_processing_of(tmp_path, section)
+    assert (chosen.reference_delay, chosen.jitter, chosen.tables()) == (0.45, 0.0, {"livekit": {"stream_delay": 0.23}})
 
 
 def test_a_negative_reference_delay_stops_the_start() -> None:
-    with pytest.raises(ValidationError, match="reference_delay"):
-        _ = NoInputProcessingSettings(reference_delay=-0.01)
+    with pytest.raises(ValidationError):
+        _ = InputProcessingSettings(reference_delay=-0.01)
 
 
 def test_a_negative_jitter_of_the_reference_stops_the_start() -> None:
-    with pytest.raises(ValidationError, match="jitter"):
-        _ = NoInputProcessingSettings(jitter=-0.01)
+    with pytest.raises(ValidationError):
+        _ = InputProcessingSettings(jitter=-0.01)
 
 
-def test_a_stream_delay_beyond_what_webrtc_takes_stops_the_start() -> None:
-    with pytest.raises(ValidationError, match="stream_delay"):
-        _ = LiveKitSettings(stream_delay=0.501)
+def test_a_stream_delay_webrtc_does_not_accept_stops_the_start(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit, match=r"livekit\.stream_delay"):
+        _ = input_processing_of(tmp_path, 'adapter = "livekit"\n[input_processing.livekit]\nstream_delay = 0.501\n')
 
 
 def test_the_livekit_settings_without_their_adapter_stop_the_start(tmp_path: Path) -> None:
@@ -1341,8 +1331,13 @@ def test_the_livekit_settings_without_their_adapter_stop_the_start(tmp_path: Pat
         _ = input_processing_of(tmp_path, "[input_processing.livekit]\nstream_delay = 0.1\n")
 
 
-def test_the_echo_cancellation_is_turned_on_from_the_environment(
+def test_the_estimator_named_where_it_was_says_where_it_went(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit, match="delay_estimator"):
+        _ = input_processing_of(tmp_path, '[input_processing.follow]\nadapter = "none"\n')
+
+
+def test_the_input_processing_is_chosen_from_the_environment(
     config_file: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("AICAN_INPUT_PROCESSING__ADAPTER", "livekit")
-    assert load_settings(config_file).input_processing == LiveKitInputProcessingSettings()
+    assert load_settings(config_file).input_processing.adapter == "livekit"

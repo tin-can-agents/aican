@@ -91,10 +91,6 @@ def _tables(running: BaseModel, loaded: BaseModel) -> frozenset[str]:
     return frozenset(running.tables()) | frozenset(loaded.tables()) if running.keeps_adapter_of(loaded) else frozenset()
 
 
-def _rebuilt(model: BaseModel) -> bool:
-    return cast("bool", getattr(model, "rebuilt", False))
-
-
 def _valid(model: BaseModel) -> bool:
     try:
         _ = type(model).model_validate(dict(model))
@@ -137,14 +133,9 @@ def _taken_whole(running: BaseModel, loaded: BaseModel) -> BaseModel:
 def _retuned(running: object, loaded: object) -> object:
     if not (isinstance(running, BaseModel) and isinstance(loaded, BaseModel)):
         return loaded
-    if type(running) is type(loaded) and _replaced(loaded):
+    if _replaced(loaded):
         return _taken_whole(running, loaded)
-    if type(running) is type(loaded):
-        keys = _reloadable(running) | _tables(running, loaded)
-    elif _rebuilt(loaded):
-        return loaded
-    else:
-        keys = _reloadable(running) & _reloadable(loaded)
+    keys = _reloadable(running) | _tables(running, loaded)
     return _applied(running, {key: _retuned(_value(running, key), _value(loaded, key)) for key in sorted(keys)})
 
 

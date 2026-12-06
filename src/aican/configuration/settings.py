@@ -6,8 +6,12 @@ from typing import TYPE_CHECKING, Annotated, ClassVar, Literal, Self, cast, over
 from aican_acknowledgement.settings import DEFAULT_ADAPTER as ACKNOWLEDGEMENT_DEFAULT_ADAPTER
 from aican_acknowledgement.settings import DEFAULT_FALLBACK as ACKNOWLEDGEMENT_DEFAULT_FALLBACK
 from aican_acknowledgement.settings import SCHEMA as ACKNOWLEDGEMENT_SCHEMA
+from aican_echo_filter.settings import DEFAULT_ADAPTER as ECHO_FILTER_DEFAULT_ADAPTER
+from aican_echo_filter.settings import SCHEMA as ECHO_FILTER_SCHEMA
 from aican_grammar.settings import DEFAULT_ADAPTER as GRAMMAR_DEFAULT_ADAPTER
 from aican_grammar.settings import SCHEMA as GRAMMAR_SCHEMA
+from aican_input_processor.settings import DEFAULT_ADAPTER as INPUT_PROCESSOR_DEFAULT_ADAPTER
+from aican_input_processor.settings import SCHEMA as INPUT_PROCESSOR_SCHEMA
 from aican_local_control.settings import DEFAULT_ADAPTER as LOCAL_CONTROL_DEFAULT_ADAPTER
 from aican_local_control.settings import SCHEMA as LOCAL_CONTROL_SCHEMA
 from aican_speech.settings import DEFAULT_ADAPTER as SPEECH_DEFAULT_ADAPTER
@@ -90,7 +94,6 @@ def _without_default(schema: JsonDict) -> None:
 class Section(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(extra="forbid", frozen=True)
     reloadable: ClassVar[frozenset[str]] = frozenset()
-    rebuilt: ClassVar[bool] = False
     reloads_tables: ClassVar[bool] = False
     replaced: ClassVar[bool] = False
     kept: ClassVar[frozenset[str]] = frozenset()
@@ -261,59 +264,16 @@ class EndOfTurnSettings(AdaptedSection):
     )
 
 
-class NoEchoFilterSettings(Section):
-    rebuilt: ClassVar[bool] = True
-    adapter: Literal["none"] = Field(default="none", description="Lets every transcript through.")
-
-
-class RapidfuzzEchoFilterSettings(Section):
-    reloadable: ClassVar[frozenset[str]] = frozenset({"window", "fewest_words", "likeness"})
-    rebuilt: ClassVar[bool] = True
-    adapter: Literal["rapidfuzz"] = Field(
-        default="rapidfuzz",
-        description=(
-            "Recognises the bridge's own sentences heard back by the speaker's microphone by comparing "
-            "each transcript with what the bridge said. With headphones nothing comes back, and the "
-            "filter only risks dropping words of yours that repeat four or more words of a sentence said "
-            "just before."
-        ),
+class EchoFilterSettings(AdaptedSection):
+    replaced: ClassVar[bool] = True
+    adapter: Annotated[str, Field(min_length=1)] = Field(
+        default=ECHO_FILTER_DEFAULT_ADAPTER, description=_shared(ECHO_FILTER_SCHEMA, "adapter")
     )
-    window: PositiveFloat = Field(
-        default=20.0,
-        description=(
-            "How long after a sentence begins to play its words may come back, in seconds: the length of "
-            "the sentence, the silence that ends an utterance and the transcription."
-        ),
-    )
-    fewest_words: PositiveInt = Field(
-        default=4,
-        description=(
-            "The fewest words compared as a fragment of what was said; fewer are an echo only when they "
-            "match one whole sentence."
-        ),
-    )
+    window: PositiveFloat = Field(default=20.0, description=_shared(ECHO_FILTER_SCHEMA, "window"))
+    fewest_words: PositiveInt = Field(default=4, description=_shared(ECHO_FILTER_SCHEMA, "fewest_words"))
     likeness: Annotated[float, Field(gt=0.0, le=1.0)] = Field(
-        default=0.75,
-        description=(
-            "How alike, above 0 and at most 1, a transcript must be with what was said to be dropped. The"
-            " one known echo of the trial of #35 scores 0.82; the speaker's own sentences tried in the "
-            "tests score 0.68 and below."
-        ),
+        default=0.75, description=_shared(ECHO_FILTER_SCHEMA, "likeness")
     )
-
-
-def _echo_filter_adapter(value: object) -> object:
-    match value:
-        case {"adapter": object() as adapter}:
-            return adapter
-        case _:
-            return getattr(value, "adapter", "rapidfuzz")
-
-
-type EchoFilterSettings = Annotated[
-    Annotated[NoEchoFilterSettings, Tag("none")] | Annotated[RapidfuzzEchoFilterSettings, Tag("rapidfuzz")],
-    Discriminator(_echo_filter_adapter),
-]
 
 
 REMOVED_HOLD_MUSIC_KEYS: dict[str, str] = {
@@ -790,16 +750,15 @@ type RecordingSettings = Annotated[
 ]
 
 
+REMOVED_FOLLOWING_KEYS: dict[str, str] = {
+    "adapter": (
+        "input_processing.follow.adapter is gone: the adapter that estimates the delay names it in its own table, "
+        "as delay_estimator in [input_processing.livekit]"
+    ),
+}
+
+
 class DelayFollowingSettings(Section):
-    reloadable: ClassVar[frozenset[str]] = frozenset({"every", "window", "longest", "strength", "agreement"})
-    adapter: Literal["pyroomacoustics", "none"] = Field(
-        default="pyroomacoustics",
-        description=(
-            "Follows the delay of the echo by correlating what is heard with what was played, with "
-            "pyroomacoustics' GCC-PHAT, which the `livekit` extra installs; `none` keeps `reference_delay`. "
-            "A change needs a restart."
-        ),
-    )
     every: PositiveFloat = Field(default=0.25, description="The seconds between two estimates of the delay.")
     window: PositiveFloat = Field(
         default=1.0, description="The seconds of what was heard last that each estimate correlates."
@@ -818,72 +777,26 @@ class DelayFollowingSettings(Section):
         ),
     )
 
+    @model_validator(mode="before")
+    @classmethod
+    def _removed_keys_say_what_replaced_them(cls, data: object) -> object:
+        return _refused_if_removed(data, REMOVED_FOLLOWING_KEYS)
 
-class InputProcessingSection(Section):
-    reloadable: ClassVar[frozenset[str]] = frozenset({"reference_delay", "follow", "jitter"})
+
+class InputProcessingSettings(AdaptedSection):
+    replaced: ClassVar[bool] = True
+    adapter: Annotated[str, Field(min_length=1)] = Field(
+        default=INPUT_PROCESSOR_DEFAULT_ADAPTER, description=_shared(INPUT_PROCESSOR_SCHEMA, "adapter")
+    )
     reference_delay: NonNegativeFloat = Field(
-        default=0.5,
-        description=(
-            "The seconds after it was played that what the bridge plays is handed, as the reference, to the "
-            "processing of what it hears; the rest of the echo's delay is left to the adapter. When the delay "
-            "is followed, the delay it starts from."
-        ),
+        default=0.5, description=_shared(INPUT_PROCESSOR_SCHEMA, "reference_delay")
     )
     follow: DelayFollowingSettings = Field(
         default=DelayFollowingSettings(),
-        description="How the delay of the echo is followed as it changes.",
+        description=_shared(INPUT_PROCESSOR_SCHEMA, "follow"),
         json_schema_extra=_without_default,
     )
-    jitter: NonNegativeFloat = Field(
-        default=0.06,
-        description=(
-            "The seconds a sound heard or played may come late and still follow the previous one when both "
-            "are laid on the bridge's clock, as the recording lays them; a later sound is laid at its moment."
-        ),
-    )
-
-
-class NoInputProcessingSettings(InputProcessingSection):
-    adapter: Literal["none"] = Field(default="none", description="Hands what is heard to voice detection as it is.")
-
-
-class LiveKitSettings(Section):
-    reloadable: ClassVar[frozenset[str]] = frozenset({"stream_delay"})
-    stream_delay: Annotated[float, Field(ge=0.0, le=0.5)] = Field(
-        default=0.18,
-        description=(
-            "The seconds WebRTC is told the echo comes after the reference it is handed, up to the 0.5 "
-            "it accepts; with `reference_delay`, the whole delay of the echo."
-        ),
-    )
-
-
-class LiveKitInputProcessingSettings(InputProcessingSection):
-    reloadable: ClassVar[frozenset[str]] = InputProcessingSection.reloadable | {"livekit"}
-    adapter: Literal["livekit"] = Field(
-        default="livekit",
-        description=(
-            "Cancels the echo of what the bridge plays with WebRTC's echo canceller, through LiveKit's "
-            "Python SDK, which the `livekit` extra installs."
-        ),
-    )
-    livekit: LiveKitSettings = Field(
-        default=LiveKitSettings(), description="The LiveKit adapter's settings.", json_schema_extra=_without_default
-    )
-
-
-def _input_processing_adapter(value: object) -> object:
-    match value:
-        case {"adapter": object() as adapter}:
-            return adapter
-        case _:
-            return getattr(value, "adapter", "none")
-
-
-type InputProcessingSettings = Annotated[
-    Annotated[NoInputProcessingSettings, Tag("none")] | Annotated[LiveKitInputProcessingSettings, Tag("livekit")],
-    Discriminator(_input_processing_adapter),
-]
+    jitter: NonNegativeFloat = Field(default=0.06, description=_shared(INPUT_PROCESSOR_SCHEMA, "jitter"))
 
 
 type Alias = Annotated[str, Field(pattern=r"^\w[\w -]*$", max_length=64)]
@@ -1116,11 +1029,10 @@ class Settings(BaseSettings):
         json_schema_extra=_without_default,
     )
     input_processing: InputProcessingSettings = Field(
-        default=NoInputProcessingSettings(),
+        default=InputProcessingSettings(),
         description=(
             "What processes the sound heard before voice detection, handed what the bridge played as its "
-            "reference: `none`, the default, or `livekit`, which cancels the echo. The recording keeps the "
-            "sound as it was heard."
+            "reference. The recording keeps the sound as it was heard."
         ),
         json_schema_extra=_without_default,
     )
@@ -1142,11 +1054,8 @@ class Settings(BaseSettings):
         json_schema_extra=_without_default,
     )
     echo_filter: EchoFilterSettings = Field(
-        default=RapidfuzzEchoFilterSettings(),
-        description=(
-            "What recognises the bridge's own sentences heard back by the speaker's microphone: "
-            "`rapidfuzz`, the default, or `none`."
-        ),
+        default=EchoFilterSettings(),
+        description="What recognises the bridge's own sentences heard back by the speaker's microphone.",
         json_schema_extra=_without_default,
     )
     hold_music: HoldMusicSettings = Field(

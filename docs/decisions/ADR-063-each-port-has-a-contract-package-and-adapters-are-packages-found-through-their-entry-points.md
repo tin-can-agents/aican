@@ -24,7 +24,7 @@
 9. **Public surface.** Public means the names without a leading underscore. `griffe check` compares each contract with its last tag, to catch a breaking change before it is released. Griffe is the de facto tool, not a standard; its maintenance was checked on 2026-12-06: version 2.4.1 of 2026-10-22, six releases since August 2026, the last commit on 2026-11-28, ISC licence, about 27 million downloads a month according to pypistats, 58 contributors, but one maintainer wrote nearly all of it, who is funded by sponsors. That one maintainer is the risk to watch.
 10. **Environment per package.** A CI matrix runs `uv sync --package X --exact`, then the tests and deptry of that package alone, so a package that only works thanks to a neighbour's dependency fails.
 11. **Incompatible environments.** The Voxtral client is a member of the workspace; the vLLM server stays a locked project of its own, outside the workspace, since its dependencies do not fit the bridge's.
-12. **Extras.** The current extras stay, as shortcuts to adapter packages, to reassess with use.
+12. **Extras.** The current extras stay, as shortcuts to adapter packages, to reassess with use, except `livekit`, removed (#327): each adapter declares its own dependencies, and an extra the bridge never imports from has no reason to stay.
 13. **Default install.** It includes Voxtral, the only speech synthesis adapter today; to revisit, towards a light default, once there are alternatives.
 14. **Names and layout, Python's standard ones.** A package is `aican-<port>-<adapter>`, its module `aican_<port>_<adapter>`, in `packages/<package>/src` with its tests in `packages/<package>/tests`; its entry points are in the group `aican.<port>s`. No namespace package. The kernel is `aican-kernel`, the contract of a port `aican-<port>`, the testing package `aican-testing`, and a shared package named after what it holds, as decision 6 says.
 15. **Development tools** are in one `dev` group, at the root.
@@ -114,6 +114,14 @@ Provisional: the future mixing console (#253) may move where the music is played
 - **What stays in the core.** The decisions: what a notification may say and for how long (`local_control.notifications`, a shared key the core reads at each call, so a reload applies without rebuilding the adapter), the state of the watched tools, and the recognition of orders from the accepted sheets. The local control and the tool watch are served through a `serve` method, which is handed what to call and says when it listens; the grammar builds a recognizer from the vocabulary of the declared tools.
 - **Only what is used runs.** The tool watch opens only when a declared tool has an accepted D-Bus command, and the grammar only when one follows a standard, so with no declared tool the bridge opens no session bus connection for the tools and builds no grammar. The local control is chosen by its own setting, whatever the tools: the user's programs reach the bridge without any declared tool.
 - **Reload and availability.** A change of the adapter or of its table opens a new one behind the generic switch of the lifecycle and then leaves the old one; one that cannot start leaves the running section. `Ready` follows the opening, and `Failed` the real operation that failed: the name already owned, or the bus gone. Nothing polls.
+
+### Input processing and echo filter (#327)
+
+- **Two ports, two contracts.** `aican-input-processor` (group `aican.input_processors`), named after what it does as decision 14 asks, and `aican-echo-filter` (`aican.echo_filters`). Their sections keep their names, `[input_processing]` and `[echo_filter]`.
+- **Four adapters.** `aican-input-processor-livekit` and `-none`, `aican-echo-filter-rapidfuzz` and `-none`, each engine loaded in `opened`.
+- **Input processing.** The keys every adapter shares, `reference_delay`, `jitter` and `[input_processing.follow]`, stay with the bridge, which aligns the reference and follows the delay (ADR-052, ADR-058) and applies them in place. The adapter's table is its own: the stream delay and what estimates the delay of the echo. A processor is called in the transport's loop, which cannot await, so it publishes no failure of its own.
+- **Echo filter.** The rule, what it remembers and the likeness are the adapter's. The values of the rule speak of the need (ADR-034), so they stay in `[echo_filter]`, and the bridge hands them to the adapter with its table. A change to the section builds a new filter.
+- **Conformance.** `InputProcessorConformance` and `EchoFilterConformance` in `aican-testing`.
 
 ## Consequences
 

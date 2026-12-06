@@ -198,9 +198,7 @@ def test_the_echo_filter_rules_are_applied() -> None:
 def test_a_new_echo_filter_adapter_is_applied_with_its_rules() -> None:
     assert changed(NO_ECHO_FILTER, "[echo_filter]\nlikeness = 0.8").applied == (
         "echo_filter.adapter",
-        "echo_filter.fewest_words",
         "echo_filter.likeness",
-        "echo_filter.window",
     )
 
 
@@ -245,7 +243,10 @@ def test_the_alignment_of_the_reference_and_the_delay_livekit_is_told_are_applie
 
 
 def test_the_alignment_of_the_reference_is_applied_when_the_input_processing_changes_adapter() -> None:
-    assert changed("", LIVEKIT + "reference_delay = 0.45").applied == ("input_processing.reference_delay",)
+    assert changed("", LIVEKIT + "reference_delay = 0.45").applied == (
+        "input_processing.adapter",
+        "input_processing.reference_delay",
+    )
 
 
 def test_how_the_delay_of_the_echo_is_followed_is_applied() -> None:
@@ -255,16 +256,15 @@ def test_how_the_delay_of_the_echo_is_followed_is_applied() -> None:
 
 def test_how_the_delay_of_the_echo_is_followed_is_applied_when_the_input_processing_changes_adapter() -> None:
     reload = changed("", LIVEKIT + "[input_processing.follow]\nwindow = 1.5")
-    assert reload.applied == ("input_processing.follow.window",)
+    assert reload.applied == ("input_processing.adapter", "input_processing.follow.window")
 
 
-def test_a_new_adapter_following_the_delay_needs_a_restart() -> None:
-    reload = changed(LIVEKIT, LIVEKIT + '[input_processing.follow]\nadapter = "none"')
-    assert reload.restart == ("input_processing.follow.adapter",)
+def test_a_new_acknowledgement_adapter_is_applied() -> None:
+    assert "acknowledgement.adapter" in changed("", '[acknowledgement]\nadapter = "claude_code"').applied
 
 
-def test_a_new_input_processing_adapter_needs_a_restart() -> None:
-    assert changed("", LIVEKIT).restart == ("input_processing.adapter", "input_processing.livekit.stream_delay")
+def test_a_new_input_processing_adapter_is_applied() -> None:
+    assert changed("", LIVEKIT).applied == ("input_processing.adapter",)
 
 
 def test_the_delay_of_the_hold_music_is_applied() -> None:

@@ -56,9 +56,7 @@ def test_every_section_that_is_wrong_is_reported_at_once() -> None:
 
 
 def test_a_problem_names_the_key_it_is_about() -> None:
-    assert [each.detail for each in refused(TWO_WRONG_SECTIONS).problems["echo_filter"]] == [
-        "echo_filter.rapidfuzz.likeness"
-    ]
+    assert [each.detail for each in refused(TWO_WRONG_SECTIONS).problems["echo_filter"]] == ["echo_filter.likeness"]
 
 
 def test_a_missing_section_the_bridge_needs_is_reported() -> None:

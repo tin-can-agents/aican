@@ -3,7 +3,9 @@ from typing import TYPE_CHECKING, ClassVar, cast
 
 from aican_acknowledgement.discovery import acknowledgement_adapter, acknowledgement_names
 from aican_audio_source.discovery import audio_source_adapter, audio_source_names
+from aican_echo_filter.discovery import echo_filter_adapter, echo_filter_names
 from aican_grammar.discovery import grammar_adapter, grammar_names
+from aican_input_processor.discovery import input_processor_adapter, input_processor_names
 from aican_kernel.discovery import Unfit, Unknown
 from aican_kernel.problems import Category, Problem
 from aican_local_control.discovery import local_control_adapter, local_control_names
@@ -23,9 +25,11 @@ from aican.configuration.settings import (
     AcknowledgementSettings,
     AdaptedSection,
     ClipsSourceSettings,
+    EchoFilterSettings,
     EndOfTurnSettings,
     GrammarSettings,
     HoldMusicSettings,
+    InputProcessingSettings,
     LocalControlSettings,
     Settings,
     SpeechRecognitionSettings,
@@ -200,6 +204,17 @@ ADAPTED: dict[str, tuple[Adapted, ...]] = {
     ),
     "tool_watch": (
         Adapted(name="tool_watch", model=ToolWatchSettings, find=tool_watch_adapter, names=tool_watch_names),
+    ),
+    "echo_filter": (
+        Adapted(name="echo_filter", model=EchoFilterSettings, find=echo_filter_adapter, names=echo_filter_names),
+    ),
+    "input_processing": (
+        Adapted(
+            name="input_processing",
+            model=InputProcessingSettings,
+            find=input_processor_adapter,
+            names=input_processor_names,
+        ),
     ),
     "end_of_turn": (
         Adapted(name="end_of_turn", model=EndOfTurnSettings, find=turn_detector_adapter, names=turn_detector_names),
