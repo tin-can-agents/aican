@@ -1,6 +1,6 @@
 # ADR-041 — Only the adapters that declare a tool import it
 
-**Date**: 2026-11-30
+**Date**: 2026-11-30, revised 2026-12-06
 **Status**: accepted, partly supersedes [ADR-005](ADR-005-features-and-abilities-on-a-hexagonal-core.md) for its sixth rule on imports
 
 ## Context
@@ -8,6 +8,8 @@
 [ADR-027](ADR-027-every-brick-of-the-voice-chain-is-swappable-behind-a-port.md) put every brick of the voice chain behind a port, and the drifts it corrected had passed every architecture check. The sixth rule of [ADR-005](ADR-005-features-and-abilities-on-a-hexagonal-core.md) let an ability's `implementation` import any of `aican.libraries` and any outside package, and nothing told a shell from an adapter: a shell could build a Whisper model, read a file with PyAV or retry with stamina, and pass. The layers contract kept `libraries` under the features without saying who uses them, and the routing model, a constant in the code, was out of reach of any import rule.
 
 #89 states the rule: a part of the system knows only what it needs, through a port, never how it is done; implementations vary, and may do more than their caller knows, such as recording the audio; only the composition root knows the choices and assembles them. The ports of ADR-027 are now in place, so the rule can be checked on code that no longer moves.
+
+#242 then split the bridge into a uv workspace: a kernel, one contract package per port, a testing package, and one package per adapter, found by the core through its entry point. #318 settled, on 2026-12-06, which member may depend on which, that every package declares what it imports, that `griffe check` guards the public surface of a contract, that each package runs alone in its own environment, and that an allow-list of licences is checked in CI, with Apache-2.0 flagged and accepted case by case. #321 asked for these checks with everything denied by default, and every exception held as data that fails once unneeded.
 
 Two tools could hold the allow lists. [Tach](https://github.com/tach-org/tach), checked on 2026-11-29 at 0.35.3, declares the dependencies of each module, but it ignores the standard library in its per-module rules, so it cannot forbid a shell disk and network access, and it does not fail on an exception that no longer applies to an outside package. Its maintenance, the reason first given against it, no longer holds: it moved to `tach-org` and released 0.35.3 on 2026-10-06.
 
@@ -27,13 +29,25 @@ Two tools could hold the allow lists. [Tach](https://github.com/tach-org/tach), 
 - **Settings documentation from the schema.** Each setting carries its description in its `Field`; `settings_schema()` gives the JSON Schema pydantic produces, without titles and without a default path of the machine it runs on, and [json-schema-for-humans](https://github.com/coveooss/json-schema-for-humans) renders it to Markdown with `scripts/settings-doc.sh`. Following [ADR-006](ADR-006-generated-diagrams-never-committed.md), it is never committed: the Checks workflow builds it on every run and attaches it as the `settings` artifact, and a test requires every setting to be described.
 - **Tach is not adopted**; the allow lists stay a pytest check on grimp next to import-linter.
 
+### Across the packages of the workspace
+
+- **A member's role comes from its name**, as #318 names them: `aican` is the core, `aican-kernel` the kernel, `aican-testing` the fakes and conformance suites, `aican-<port>-<adapter>` an adapter when `aican-<port>` is a member, and every other member a contract. A pytest check reads each member's `pyproject.toml` and allows the kernel no member, a contract the kernel, an adapter the kernel and its contract, the core and the testing package the kernel and the contracts; an undeclared member is refused, and deptry refuses an import its package does not declare.
+- **One import-linter contract per member**, `forbidden`, whose forbidden modules are every member its role does not allow; the same check fails when a member has no such contract or when its list differs, so a new member is denied by every other one until its line is written.
+- **Between members**, a dependency is a compatible range `>=x.y,<x+1` taken from the workspace; every member has the same Python floor, declares the MIT licence and ships its text; every folder of `packages` is a member of the locked workspace, named after its package, with its module named after it.
+- **Entry points.** An adapter registers its entry points in the group of its port, `aican.<port>s`, and only there; the testing package only in the groups of the contracts it depends on; the core, the kernel and the contracts in none. A pytest check loads each registered name through its contract's discovery and requires the port's adapter; requires each name once in its group; imports each registered module in a fresh interpreter under an audit hook ([PEP 578](https://peps.python.org/pep-0578/)) and fails on any write, socket, process, thread, signal or output; and requires the adapter's tests to subclass the conformance suite of its port with it.
+- **Each package in its own environment.** `scripts/package-environments.sh` syncs each member alone with `uv sync --package X --exact`, overlays only pytest, its plugins and deptry, at their locked versions, and runs that member's deptry, with DEP001 to DEP003 failing, its tests and the licences. The CI runs it as a matrix over the members, again with the `lowest-direct` resolution, which rewrites the lock and so runs in CI only; until a contract is published (#17), its lowest version is the workspace's.
+- **Licences.** pip-licenses reads its allow-list and its exceptions in `[tool.pip-licenses]` of `pyproject.toml`: MIT, BSD, ISC and PSF in the spellings the packages use, and the expressions that offer one of them, listed whole, since pip-licenses does not parse an SPDX expression. Every other licence, Apache-2.0 first, is an exception, a line of `ignore-packages`; the whole workspace with every extra but `cuda`, whose NVIDIA libraries weigh more than a gigabyte, fails when an exception is no longer installed or its licence has become allowed.
+- **Public surface.** `scripts/public-surface.sh` runs `griffe check` on the kernel, each contract and the testing package against its last tag, named `<package>-v<version>`; a package not yet tagged has nothing to compare, and an adapter's surface is its entry point.
+- **alint** also lays out `packages`: one folder per member, named `aican-` and at most three words, holding only `pyproject.toml`, `LICENSE`, `src` with its one module, and `tests`, whose every file is named after the source file it exercises, a `file_graph` rule per number of words in the name.
+
 ## Consequences
 
 - A shell that imports an engine, an adapter or a library other than `pcm` and `wav` fails, so an ability that needs a tool states it as a port first.
 - An adapter of a tool the contracts already know adds its module to the tool's contract, a rule change visible in its commit and in the issue the Rule change workflow opens.
 - A new outside package used only by an adapter needs no contract; one used by a shell fails the allow list until a port takes it.
 - The README no longer holds the table of settings; the generated documentation does, from the descriptions next to each field.
-- The alint rules all exist in alint 0.22.1; moving to 0.23.0 waits for the ten days of `exclude-newer`, from 2026-12-02.
+- alint is at 0.23.0, whose `file_graph` rule checks that each test of a package has its source.
+- A new member is refused by the import contracts, the graph and the matrix until it is classified and given its contract; a new dependency under a licence outside the list fails until the list or its exceptions say so.
 
 ## Alternatives considered
 
@@ -42,4 +56,7 @@ Two tools could hold the allow lists. [Tach](https://github.com/tach-org/tach), 
 - **One list of every exception in its own file**: it would sit away from the rules it relaxes, and import-linter would still need its own `ignore_imports`.
 - **A forbidden contract per engine**, listing who may not import it: a new module would pass by default, where a `protected` contract refuses it.
 - **Shells told apart by a list**: it would need updating for each ability, where the shell's name already says it.
+- **A development group per package**, so that each environment brings its own pytest: #318 keeps every tool in the root's `dev` group, and the overlay of `uv run --with` adds them without touching the synced environment.
+- **The test files of the core checked by alint's `file_graph`**, as those of the packages: an alint exclusion does not fail once unneeded, where `GAPS` does.
+- **pip-licenses' `--partial-match`**: `MIT` would also allow `MIT-CMU`, and `BSD` any licence that names it.
 - **Committing the generated settings documentation in the README**, as settings-doc does between markers: a build output in the repository, which ADR-006 refuses; and settings-doc documents environment variables rather than the TOML sections.
