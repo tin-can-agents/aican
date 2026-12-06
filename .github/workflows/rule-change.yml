@@ -206,7 +206,7 @@ jobs:
               )
 
 
-          if path == "pyproject.toml":
+          if re.fullmatch(r"(packages/[^/]+/)?pyproject\.toml", path):
               sys.exit(0 if same_project_but_versions() else 1)
           if path == ".pre-commit-config.yaml":
               sys.exit(0 if same_lines_but_pins(same_hook) else 1)

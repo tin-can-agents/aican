@@ -41,7 +41,7 @@ repos:
         name: validate pyproject.toml
         entry: uv run --frozen validate-pyproject
         language: system
-        files: ^(scripts/voxtral/)?pyproject\.toml$
+        files: ^(scripts/voxtral/|packages/[^/]+/)?pyproject\.toml$
       - id: zizmor
         name: zizmor
         entry: uv run --frozen zizmor --offline .
@@ -93,6 +93,19 @@ repos:
         entry: uv run --frozen deptry src
         language: system
         files: ^(src/|pyproject\.toml$)
+        pass_filenames: false
+      - id: public-surface
+        name: public surface of the packages against their last tag
+        entry: scripts/public-surface.sh
+        language: system
+        files: ^(packages/|scripts/public-surface\.sh$)
+        pass_filenames: false
+      - id: package-environments
+        name: each package in its own environment, and the licences
+        entry: scripts/package-environments.sh
+        language: system
+        stages: [pre-push]
+        files: ^(packages/|pyproject\.toml$|uv\.lock$|scripts/package-environments\.sh$)
         pass_filenames: false
       - id: pytest
         name: pytest
