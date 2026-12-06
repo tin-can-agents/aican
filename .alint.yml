@@ -194,6 +194,7 @@ rules:
     paths:
       - "**"
       - "!**/__init__.py"
+      - "!packages/*/src/*/py.typed"
 
   - id: no-blank-file
     kind: file_content_matches
@@ -208,8 +209,31 @@ rules:
     kind: dir_only_contains
     level: error
     message: "The code holds Python only; the languages hold their TOML pack and their instructions in Markdown."
-    select: "{src/aican/{configuration,entrypoints,features/*/domain,features/*/implementation,features/*/abilities/*/domain,features/*/abilities/*/implementation,libraries/*},packages/*/src/*,packages/*/src/*/**}"
+    select: "{src/aican/{configuration,entrypoints,features/*/domain,features/*/implementation,features/*/abilities/*/domain,features/*/abilities/*/implementation,libraries/*},packages/*/src/*/**}"
     allow: ["*.py"]
+
+  - id: a-package-module-holds-python-and-its-marker
+    kind: dir_only_contains
+    level: error
+    message: "The module of a package holds Python and its py.typed marker only."
+    select: "packages/*/src/*"
+    allow: ["*.py", "py.typed"]
+
+  - id: a-package-is-typed
+    kind: for_each_dir
+    level: error
+    message: "The module of a package carries the py.typed marker of PEP 561, empty, so that its users' type checkers read its types."
+    select: ["packages/*/src/*"]
+    require:
+      - kind: file_exists
+        paths: "{path}/py.typed"
+
+  - id: a-type-marker-stays-empty
+    kind: file_max_size
+    level: error
+    message: "The py.typed marker of PEP 561 is empty: the packages are typed whole, not partly."
+    paths: ["packages/*/src/*/py.typed"]
+    max_bytes: 0
 
   - id: a-language-holds-its-pack-and-instructions
     kind: dir_only_contains
