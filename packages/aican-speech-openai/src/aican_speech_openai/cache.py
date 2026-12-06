@@ -26,7 +26,7 @@ class CachedVoice:
         digest = hashlib.sha256(f"{self.key}\n{sentence}".encode()).hexdigest()
         return anyio.Path(self.directory) / f"{digest}.pcm"
 
-    async def __call__(self, sentence: str) -> bytes | None:
+    async def __call__(self, sentence: str, /) -> bytes | None:
         path = self._path(sentence)
         self.asked.add(path.name)
         if await path.exists():
@@ -36,6 +36,10 @@ class CachedVoice:
             await path.parent.mkdir(parents=True, exist_ok=True)
             _ = await path.write_bytes(pcm)
         return pcm
+
+    async def stored(self, sentence: str, /) -> bytes | None:
+        path = self._path(sentence)
+        return await path.read_bytes() if await path.exists() else None
 
     async def prune(self) -> None:
         stale = [

@@ -5,10 +5,9 @@ import numpy as np
 import numpy.typing as npt
 import onnxruntime as ort
 import soxr
+from aican_audio.pcm import Samples, to_float
 from huggingface_hub import hf_hub_download
 from transformers import WhisperFeatureExtractor
-
-from aican.libraries.audio.pcm import Samples, to_float
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence

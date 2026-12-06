@@ -13,6 +13,7 @@ from aican.configuration.reload import (
     logging_changed,
     read_settings,
     reloaded,
+    tuned,
     voice_changed,
 )
 from aican.configuration.settings import Settings
@@ -270,7 +271,8 @@ def test_the_compressor_is_applied() -> None:
 
 
 def test_the_cache_directory_is_applied() -> None:
-    assert changed("", 'cache_directory = "/tmp/cache"').applied == ("cache_directory",)
+    reload = changed("", '[speech_synthesis]\ncache_directory = "/tmp/cache"')
+    assert reload.applied == ("speech_synthesis.cache_directory",)
 
 
 def test_the_voice_is_applied() -> None:
@@ -285,21 +287,35 @@ def test_the_voice_is_applied() -> None:
     )
 
 
-def test_a_first_audio_timeout_beyond_the_running_timeout_needs_a_restart() -> None:
+def test_the_table_of_the_speech_adapter_is_applied_whole() -> None:
     reload = changed(
         "[speech_synthesis.openai]\ntimeout = 30.0",
         "[speech_synthesis.openai]\ntimeout = 60.0\nfirst_audio_timeout = 50.0",
     )
-    assert reload.restart == ("speech_synthesis.openai.first_audio_timeout", "speech_synthesis.openai.timeout")
+    assert (reload.applied, reload.restart) == (
+        ("speech_synthesis.openai.first_audio_timeout", "speech_synthesis.openai.timeout"),
+        (),
+    )
 
 
-def test_the_address_of_the_speech_server_needs_a_restart() -> None:
+def test_the_address_of_the_speech_server_is_applied() -> None:
     reload = changed("", '[speech_synthesis.openai]\nurl = "http://other:8000"\ntimeout = 60.0\nconnect_timeout = 9.0')
-    assert reload.restart == (
+    assert reload.applied == (
         "speech_synthesis.openai.connect_timeout",
         "speech_synthesis.openai.timeout",
         "speech_synthesis.openai.url",
     )
+
+
+def test_a_table_the_new_file_drops_goes_back_to_its_defaults() -> None:
+    reload = changed("[speech_synthesis.openai]\ntimeout = 30.0", "")
+    assert reload.applied == ("speech_synthesis.openai.timeout",)
+
+
+def test_another_speech_adapter_keeps_the_running_tables_and_needs_a_restart() -> None:
+    running = settings_of("[speech_synthesis.openai]\ntimeout = 30.0")
+    loaded = settings_of('[speech_synthesis]\nadapter = "other"\n[speech_synthesis.other]\nspeed = 3')
+    assert tuned(running, loaded).speech_synthesis == running.speech_synthesis
 
 
 def test_the_hold_music_is_applied() -> None:
@@ -442,7 +458,7 @@ def test_another_voice_changes_the_voice() -> None:
 
 
 def test_another_cache_directory_changes_the_voice() -> None:
-    assert voice_changed(settings_of(), settings_of('cache_directory = "/tmp/cache"'))
+    assert voice_changed(settings_of(), settings_of('[speech_synthesis]\ncache_directory = "/tmp/cache"'))
 
 
 def test_another_compressor_changes_the_voice() -> None:
@@ -474,7 +490,7 @@ def test_a_free_setting_leaves_the_logging() -> None:
 
 
 def test_a_kept_voice_keeps_the_running_voice() -> None:
-    kept = kept_voice(settings_of('cache_directory = "/tmp/cache"', ANOTHER_VOICE), running=settings_of())
+    kept = kept_voice(settings_of(ANOTHER_VOICE), running=settings_of())
     assert not voice_changed(kept, settings_of())
 
 

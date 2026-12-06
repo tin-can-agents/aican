@@ -4,10 +4,11 @@ from dataclasses import dataclass, field
 
 import anyio
 import pytest
+from aican_kernel.bus import Bus
 from aican_kernel.events import Event, Failed, Ready, Starting, Stopped
 from aican_kernel.problems import Category, Problem
 
-from aican.entrypoints.lifecycle import published, switched
+from aican.entrypoints.lifecycle import published, switched, watching
 
 pytestmark = pytest.mark.anyio
 
@@ -127,3 +128,113 @@ async def test_leaving_a_switch_leaves_the_adapter_it_holds() -> None:
     adapters = Adapters()
     await entered_then_switched(adapters)
     assert adapters.log[3:] == ["switched", "exit second"]
+
+
+async def test_a_standby_is_entered_without_taking_the_place_of_the_running_adapter() -> None:
+    adapters = Adapters()
+    async with switched(adapters.opened("first")) as switch:
+        standby = await switch.standby(adapters.opened("second"))
+        assert (standby.port, switch.current) == ("second", "first")
+
+
+async def test_a_standby_that_is_adopted_takes_the_place_and_the_old_adapter_leaves() -> None:
+    adapters = Adapters()
+    async with switched(adapters.opened("first")) as switch:
+        standby = await switch.standby(adapters.opened("second"))
+        standby.adopt()
+        await anyio.wait_all_tasks_blocked()
+        assert (switch.current, adapters.log) == ("second", ["enter first", "enter second", "exit first"])
+
+
+async def test_a_standby_that_is_dropped_leaves_and_the_running_adapter_stays() -> None:
+    adapters = Adapters()
+    async with switched(adapters.opened("first")) as switch:
+        standby = await switch.standby(adapters.opened("second"))
+        standby.drop()
+        await anyio.wait_all_tasks_blocked()
+        assert (switch.current, adapters.log) == ("first", ["enter first", "enter second", "exit second"])
+
+
+BRICK = "speech_synthesis"
+
+
+async def told_to(watch_bus: Bus, *events: Event) -> None:
+    await anyio.wait_all_tasks_blocked()
+    for event in events:
+        await watch_bus.publish(event)
+    await anyio.wait_all_tasks_blocked()
+
+
+async def test_a_watch_knows_nothing_until_its_brick_speaks() -> None:
+    bus = Bus(buffer=8)
+    async with watching(bus, BRICK) as watch:
+        await told_to(bus, Ready(brick="other"))
+        assert watch.ready is None
+
+
+async def test_a_watch_ignores_the_failure_of_another_brick() -> None:
+    bus = Bus(buffer=8)
+    problem = Problem(category=Category.RECOVERING, message="down", detail="refused")
+    async with watching(bus, BRICK) as watch:
+        await told_to(bus, Failed(brick="other", problem=problem))
+        assert watch.ready is None
+
+
+async def test_a_watch_is_ready_once_its_brick_is() -> None:
+    bus = Bus(buffer=8)
+    async with watching(bus, BRICK) as watch:
+        await told_to(bus, Ready(brick=BRICK))
+        assert (watch.ready, await watch.is_ready(), await watch.settled()) == (True, True, True)
+
+
+async def test_a_watch_is_not_ready_once_its_brick_failed() -> None:
+    bus = Bus(buffer=8)
+    problem = Problem(category=Category.RECOVERING, message="down", detail="refused")
+    async with watching(bus, BRICK) as watch:
+        await told_to(bus, Failed(brick=BRICK, problem=problem))
+        assert (watch.ready, await watch.is_ready(), await watch.settled()) == (False, False, False)
+
+
+async def test_a_watch_that_waits_wakes_when_its_brick_is_ready() -> None:
+    bus = Bus(buffer=8)
+    problem = Problem(category=Category.RECOVERING, message="down", detail="refused")
+    async with watching(bus, BRICK) as watch, anyio.create_task_group() as tasks:
+        await told_to(bus, Failed(brick=BRICK, problem=problem))
+        woken = anyio.Event()
+
+        async def waiting() -> None:
+            await watch.until_ready()
+            woken.set()
+
+        _ = tasks.start_soon(waiting)
+        await anyio.wait_all_tasks_blocked()
+        assert not woken.is_set()
+        await told_to(bus, Ready(brick=BRICK))
+        assert woken.is_set()
+
+
+async def test_a_watch_that_waits_for_the_first_word_wakes_on_it() -> None:
+    bus = Bus(buffer=8)
+    async with watching(bus, BRICK) as watch, anyio.create_task_group() as tasks:
+        spoken: list[bool] = []
+
+        async def waiting() -> None:
+            spoken.append(await watch.settled())
+
+        _ = tasks.start_soon(waiting)
+        await told_to(bus, Ready(brick=BRICK))
+        assert spoken == [True]
+
+
+async def test_a_watch_never_ends_a_task_of_the_caller_when_it_is_left() -> None:
+    bus = Bus(buffer=8)
+    async with watching(bus, BRICK):
+        pass
+    await told_to(bus, Ready(brick=BRICK))
+
+
+async def test_leaving_a_switch_leaves_a_standby_nobody_adopted() -> None:
+    adapters = Adapters()
+    async with switched(adapters.opened("first")) as switch:
+        _ = await switch.standby(adapters.opened("second"))
+    assert sorted(adapters.log) == ["enter first", "enter second", "exit first", "exit second"]

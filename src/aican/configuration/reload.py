@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Final, cast
 from pydantic import BaseModel, ValidationError
 
 from aican.configuration.sections import Refused, report, validated
+from aican.configuration.settings import AdaptedSection
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -83,6 +84,13 @@ def _reloadable(model: BaseModel) -> frozenset[str]:
     return cast("frozenset[str]", getattr(model, "reloadable", frozenset[str]()))
 
 
+def _tables(running: BaseModel, loaded: BaseModel) -> frozenset[str]:
+    reloads = cast("bool", getattr(running, "reloads_tables", False))
+    if not (reloads and isinstance(running, AdaptedSection) and isinstance(loaded, AdaptedSection)):
+        return frozenset()
+    return frozenset(running.tables()) | frozenset(loaded.tables()) if running.keeps_adapter_of(loaded) else frozenset()
+
+
 def _rebuilt(model: BaseModel) -> bool:
     return cast("bool", getattr(model, "rebuilt", False))
 
@@ -107,14 +115,16 @@ def _applied[M: BaseModel](running: M, updates: Mapping[str, object]) -> M:
 
 
 def _value(model: BaseModel, key: str) -> object:
-    return cast("object", getattr(model, key))
+    if key in type(model).model_fields:
+        return cast("object", getattr(model, key))
+    return cast("object", (model.model_extra or {}).get(key, {}))
 
 
 def _retuned(running: object, loaded: object) -> object:
     if not (isinstance(running, BaseModel) and isinstance(loaded, BaseModel)):
         return loaded
     if type(running) is type(loaded):
-        keys = _reloadable(running)
+        keys = _reloadable(running) | _tables(running, loaded)
     elif _rebuilt(loaded):
         return loaded
     else:
@@ -174,11 +184,7 @@ def taken(reload: Reloaded, *, running: Settings, settings: Settings) -> Reloade
 
 
 def voice_changed(before: Settings, after: Settings) -> bool:
-    return (before.speech_synthesis, before.post_processing, before.cache_directory) != (
-        after.speech_synthesis,
-        after.post_processing,
-        after.cache_directory,
-    )
+    return (before.speech_synthesis, before.post_processing) != (after.speech_synthesis, after.post_processing)
 
 
 def kept_voice(settings: Settings, *, running: Settings) -> Settings:
@@ -186,7 +192,6 @@ def kept_voice(settings: Settings, *, running: Settings) -> Settings:
         update={
             "speech_synthesis": running.speech_synthesis,
             "post_processing": running.post_processing,
-            "cache_directory": running.cache_directory,
         }
     )
 

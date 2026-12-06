@@ -14,6 +14,7 @@ PACKAGES: Final = ROOT / "packages"
 CORE: Final = "aican"
 KERNEL: Final = "aican-kernel"
 TESTING: Final = "aican-testing"
+SHARED: Final = frozenset({"aican-audio"})
 LICENCE: Final = "MIT"
 GROUP_PREFIX: Final = "aican."
 
@@ -26,6 +27,7 @@ class Role(Enum):
     CONTRACT = "contract"
     ADAPTER = "adapter"
     TESTING = "testing"
+    SHARED = "shared"
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -72,7 +74,7 @@ def members() -> dict[str, Member]:
 
 
 def _role(name: str, names: frozenset[str]) -> Role:
-    fixed = {CORE: Role.CORE, KERNEL: Role.KERNEL, TESTING: Role.TESTING}
+    fixed = {CORE: Role.CORE, KERNEL: Role.KERNEL, TESTING: Role.TESTING} | dict.fromkeys(SHARED, Role.SHARED)
     if name in fixed:
         return fixed[name]
     if any(name.startswith(f"{contract}-") for contract in names - fixed.keys()):
@@ -97,13 +99,15 @@ def _contracts(roles: dict[str, Role]) -> frozenset[str]:
 
 def _allowed(name: str, roles: dict[str, Role]) -> frozenset[str]:
     match roles[name]:
-        case Role.KERNEL:
+        case Role.KERNEL | Role.SHARED:
             return frozenset()
         case Role.CONTRACT:
             return frozenset({KERNEL})
         case Role.ADAPTER:
-            return frozenset({KERNEL, _contract_of(name, roles)})
-        case Role.CORE | Role.TESTING:
+            return frozenset({KERNEL, _contract_of(name, roles), *SHARED})
+        case Role.CORE:
+            return frozenset({KERNEL, *SHARED}) | _contracts(roles)
+        case Role.TESTING:
             return frozenset({KERNEL}) | _contracts(roles)
 
 
@@ -209,7 +213,8 @@ def _locked_members() -> list[str]:
 
 
 def _group(contract: str) -> str:
-    return f"{GROUP_PREFIX}{contract.removeprefix('aican-').replace('-', '_')}s"
+    port = contract.removeprefix("aican-").replace("-", "_")
+    return f"{GROUP_PREFIX}{port}{'es' if port.endswith('ch') else 's'}"
 
 
 def _groups_allowed(name: str, members: dict[str, Member]) -> frozenset[str]:
@@ -219,7 +224,7 @@ def _groups_allowed(name: str, members: dict[str, Member]) -> frozenset[str]:
             return frozenset({_group(_contract_of(name, roles))})
         case Role.TESTING:
             return frozenset(_group(contract) for contract in _declared(members[name], _contracts(roles)))
-        case Role.CORE | Role.KERNEL | Role.CONTRACT:
+        case Role.CORE | Role.KERNEL | Role.CONTRACT | Role.SHARED:
             return frozenset()
 
 
@@ -234,6 +239,10 @@ def _registrations_out_of_step(members: dict[str, Member]) -> dict[str, list[str
 
 def test_the_rules_find_the_core_the_kernel_a_contract_and_the_testing_package(members: dict[str, Member]) -> None:
     assert set(_roles(members).values()) >= {Role.CORE, Role.KERNEL, Role.CONTRACT, Role.TESTING}
+
+
+def test_the_rules_find_a_shared_package_and_do_not_take_it_for_a_contract(members: dict[str, Member]) -> None:
+    assert {name for name, role in _roles(members).items() if role is Role.SHARED} == SHARED
 
 
 def test_the_rules_tell_an_adapter_from_its_contract() -> None:

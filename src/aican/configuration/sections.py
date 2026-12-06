@@ -3,6 +3,7 @@ from typing import TYPE_CHECKING, ClassVar, cast
 
 from aican_kernel.discovery import Unfit, Unknown
 from aican_kernel.problems import Category, Problem
+from aican_speech.discovery import speech_adapter, speech_names
 from aican_tool_sound.discovery import tool_sound_adapter, tool_sound_names
 from aican_transport.discovery import transport_adapter, transport_names
 from pydantic import BaseModel, ConfigDict, ValidationError, create_model
@@ -10,8 +11,10 @@ from pydantic_settings import EnvSettingsSource
 
 from aican.configuration.settings import (
     APP_NAME,
+    REMOVED_ROOT_KEYS,
     AdaptedSection,
     Settings,
+    SpeechSynthesisSettings,
     ToolSoundSettings,
     TransportSettings,
     read_config,
@@ -93,7 +96,7 @@ class Adapted:
                     _problem(key, f"not a section of the adapter chosen, {adapter}") for key in sorted(tables)
                 )
                 own = tuple(
-                    replace(problem, detail=f"{adapter}.{problem.detail}")
+                    replace(problem, detail=f"{adapter}.{problem.detail}" if problem.detail else adapter)
                     for problem in found.problems(cast("Mapping[str, object]", table))
                 )
                 return strays + own
@@ -123,6 +126,9 @@ class Adapted:
 
 
 ADAPTED: dict[str, Adapted] = {
+    "speech_synthesis": Adapted(
+        name="speech_synthesis", model=SpeechSynthesisSettings, find=speech_adapter, names=speech_names
+    ),
     "tool_sound": Adapted(name="tool_sound", model=ToolSoundSettings, find=tool_sound_adapter, names=tool_sound_names),
     "transport": Adapted(name="transport", model=TransportSettings, find=transport_adapter, names=transport_names),
 }
@@ -155,7 +161,10 @@ def environment() -> dict[str, object]:
 
 def problems_of(values: Mapping[str, object]) -> dict[str, tuple[Problem, ...]]:
     owned = {each.name for each in OWNED}
-    unknown = tuple(_problem(key, "not a section of the settings") for key in sorted(values.keys() - owned))
+    unknown = tuple(
+        _problem(key, REMOVED_ROOT_KEYS.get(key, "not a section of the settings"))
+        for key in sorted(values.keys() - owned)
+    )
     found = {each.name: each.problems(values) for each in OWNED}
     found |= {name: adapted.problems(values) for name, adapted in ADAPTED.items() if not found[name]}
     return {name: problems for name, problems in {ROOT: unknown, **found}.items() if problems}

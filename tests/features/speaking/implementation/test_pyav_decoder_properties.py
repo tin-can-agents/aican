@@ -3,12 +3,12 @@ import wave
 from pathlib import Path
 
 import numpy as np
+from aican_audio.pcm import duration
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from aican.features.speaking.domain.audio import AudioUnreadable
 from aican.features.speaking.implementation.pyav_decoder import decode_audio
-from aican.libraries.audio.pcm import duration
 
 RATE = 48000
 TOLERANCE = 0.01

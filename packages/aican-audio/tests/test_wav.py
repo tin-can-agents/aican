@@ -3,8 +3,7 @@ import wave
 
 import numpy as np
 import pytest
-
-from aican.libraries.audio.wav import decode, encode, read
+from aican_audio.wav import decode, encode, read
 
 
 def raw_wav(frames: bytes, *, width: int, rate: int = 48000, channels: int = 1) -> bytes:

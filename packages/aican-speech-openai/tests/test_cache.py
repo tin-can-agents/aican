@@ -2,8 +2,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
-
-from aican.features.speaking.abilities.acknowledge.implementation.clip_cache import CachedVoice
+from aican_speech_openai.cache import CachedVoice
 
 pytestmark = pytest.mark.anyio
 
@@ -81,3 +80,14 @@ async def test_pruning_keeps_files_the_cache_did_not_write(tmp_path: Path) -> No
 async def test_pruning_a_cache_never_written_does_nothing(tmp_path: Path) -> None:
     await CachedVoice(voice=Voice(), directory=tmp_path / "clips", key="fr_female").prune()
     assert not (tmp_path / "clips").exists()
+
+
+async def test_a_clip_not_stored_is_not_read(tmp_path: Path) -> None:
+    assert await CachedVoice(voice=Voice(), directory=tmp_path, key="fr_female").stored("All right.") is None
+
+
+async def test_a_clip_stored_is_read_without_voicing_it(tmp_path: Path) -> None:
+    _ = await CachedVoice(voice=Voice(), directory=tmp_path, key="fr_female")("All right.")
+    voice = Voice()
+    assert await CachedVoice(voice=voice, directory=tmp_path, key="fr_female").stored("All right.") == SOUND
+    assert voice.asked == []

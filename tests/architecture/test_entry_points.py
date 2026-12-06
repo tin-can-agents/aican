@@ -82,7 +82,8 @@ def _entry_ids() -> list[str]:
 
 
 def _port(group: str) -> str:
-    return group.removeprefix(GROUP_PREFIX).removesuffix("s")
+    plural = group.removeprefix(GROUP_PREFIX)
+    return plural.removesuffix("es" if plural.endswith("ches") else "s")
 
 
 def _found(entry: EntryPoint) -> object:

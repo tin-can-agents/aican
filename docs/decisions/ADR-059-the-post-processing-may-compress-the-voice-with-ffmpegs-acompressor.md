@@ -9,7 +9,7 @@ The speech server's voice keeps the dynamics of each sentence: a soft word or th
 
 ## Decision
 
-- **FFmpeg's `acompressor`, right after `atempo`, in the same graph.** `FfmpegEffects` takes an optional compression and adds the filter, then an `aformat` back to 16-bit samples, since `acompressor` works in doubles. The voice is compressed at the server's rate, before resampling and gain, as [ADR-039](ADR-039-the-voice-goes-through-a-post-processing-port-and-its-speed-is-one-of-its-effects.md) keeps the stage.
+- **FFmpeg's `acompressor`, right after `atempo`, in the same graph.** `FfmpegEffects`, in the package of the speech adapter, takes an optional compression and adds the filter, then an `aformat` back to 16-bit samples, since `acompressor` works in doubles. The voice is compressed at the server's rate, before resampling and gain, as [ADR-039](ADR-039-the-voice-goes-through-a-post-processing-port-and-its-speed-is-one-of-its-effects.md) keeps the stage.
 - **Settings in `[post_processing.compressor]`, as a need of the stage.** The compressor is off unless enabled, and its values are said in the units of every compressor, dB and milliseconds, and handed to FFmpeg as the linear amplitudes it takes; their bounds are FFmpeg's own, and their starting values common ones for speech.
 - **The cache follows the compressor.** When enabled, the post-processing's fingerprint adds the compressor and its values, so a change voices the acknowledgements and announcements again, at a reload too. Disabled, the graph and the fingerprint are those of the pace alone: the voice and the cache stay as they were.
 

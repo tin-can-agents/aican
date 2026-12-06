@@ -29,3 +29,7 @@ def split_sentences(text: str) -> tuple[str, ...]:
 
 def for_the_ear(text: str) -> str:
     return reduce(lambda result, rule: rule[0].sub(rule[1], result), MARKDOWN_RULES, text).strip()
+
+
+def sentences_of(text: str) -> tuple[str, ...]:
+    return split_sentences(for_the_ear(text))

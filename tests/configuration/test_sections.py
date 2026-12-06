@@ -240,3 +240,28 @@ def test_the_schema_of_a_step_documents_every_adapter_installed() -> None:
         "none",
         "pipewire",
     ]
+
+
+def test_the_adapter_of_the_speech_synthesis_checks_its_own_table() -> None:
+    wrong = refused(MUMBLE + "[speech_synthesis.openai]\nvolume = 1\n").problems["speech_synthesis"]
+    assert wrong == (problem("openai.volume", "Extra inputs are not permitted"),)
+
+
+def test_a_problem_of_the_whole_table_of_the_speech_adapter_names_the_table() -> None:
+    wrong = refused(MUMBLE + "[speech_synthesis.openai]\nconnect_timeout = 200.0\n").problems["speech_synthesis"]
+    assert wrong == (problem("openai", "Value error, connect_timeout must not exceed timeout"),)
+
+
+def test_a_speech_adapter_that_is_not_installed_is_reported_with_the_ones_that_are() -> None:
+    wrong = refused(MUMBLE + '[speech_synthesis]\nadapter = "no-such-adapter"\n').problems["speech_synthesis"]
+    assert wrong == (problem("adapter", "no adapter named no-such-adapter is installed; installed: openai"),)
+
+
+def test_the_schema_of_the_speech_synthesis_documents_its_adapter() -> None:
+    definitions = cast("dict[str, dict[str, JsonValue]]", settings_schema()["$defs"])
+    assert sorted(cast("dict[str, JsonValue]", definitions["SpeechSynthesisSettings"]["properties"])) == [
+        "adapter",
+        "cache_directory",
+        "gain",
+        "openai",
+    ]

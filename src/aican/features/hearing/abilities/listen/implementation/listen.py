@@ -3,6 +3,7 @@ from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 import anyio
+from aican_audio.pcm import duration, level
 
 from aican.features.hearing.abilities.listen.domain.echo_delay import (
     Followed,
@@ -21,7 +22,6 @@ from aican.features.hearing.abilities.listen.domain.reference import (
 )
 from aican.features.hearing.abilities.listen.domain.voicing import Voicing, is_voiced
 from aican.features.hearing.domain.utterance import NOTHING_HEARD, Frame, Listening, UtteranceRules
-from aican.libraries.audio.pcm import duration, level
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterable, Awaitable, Callable

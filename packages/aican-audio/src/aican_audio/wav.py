@@ -4,7 +4,7 @@ from typing import Final
 
 import numpy as np
 
-from aican.libraries.audio.pcm import SAMPLE_BYTES, Samples, from_float, resample
+from aican_audio.pcm import SAMPLE_BYTES, Samples, from_float, resample
 
 UNSIGNED_8_BIT_CENTER: Final = 128.0
 FULL_SCALE_BY_WIDTH: Final = {1: 128.0, 2: 32768.0, 4: 2147483648.0}

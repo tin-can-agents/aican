@@ -1,7 +1,7 @@
 # ADR-039 — The voice goes through a post-processing port, and its speed is one of its effects
 
 **Date**: 2026-11-29
-**Status**: accepted, amends [ADR-022](ADR-022-the-bridge-sets-the-pace-of-the-speech-with-ffmpegs-atempo.md) for where the speed is set and who applies `atempo`
+**Status**: accepted, amends [ADR-022](ADR-022-the-bridge-sets-the-pace-of-the-speech-with-ffmpegs-atempo.md) for where the speed is set and who applies `atempo`; amended on 2026-12-06 (#242, #325): the stage lives in the package of the speech adapter, which reads `[post_processing]` for now
 
 ## Context
 
@@ -11,10 +11,11 @@
 
 ## Decision
 
-- **A post-processing port.** `speak/domain` has `PostProcessing`: given the rate of the audio, it gives an `Effect`, which takes PCM pushed in pieces and gives PCM, with `end` to flush what it holds back; and a `fingerprint` that names what it does. The synthesis adapter applies it to each sentence, streamed or whole.
-- **FFmpeg as its first adapter.** `FfmpegEffects` in the speak ability's `implementation` builds the `atempo` graph through PyAV from the speed, and lets the audio through at the natural speed, as `tempo.py` did; it leaves `libraries`.
+- **A post-processing port.** The speech adapter's package has `PostProcessing`: given the rate of the audio, it gives an `Effect`, which takes PCM pushed in pieces and gives PCM, with `end` to flush what it holds back; and a `fingerprint` that names what it does. The synthesis adapter applies it to each sentence, streamed or whole.
+- **FFmpeg as its first adapter.** `FfmpegEffects`, in `aican-speech-openai`, the package of the speech adapter, builds the `atempo` graph through PyAV from the speed, and lets the audio through at the natural speed, as `tempo.py` did; it leaves `libraries`.
 - **Settings by stage.** `[post_processing]` names its `adapter` and holds `speed`, the need, whatever the tool. The `ffmpeg` adapter has no value of its own, so no sub-section yet. `speech_synthesis.speed` is refused with a message that says where it went, as `clips` does for its removed keys.
 - **Nothing changes in the sound.** The stage still runs inside the synthesis adapter, at the server's rate, before resampling and gain: moving it between synthesis and the mix, or the gain into it, would change the voice, and stays with #121.
+- **The package that voices reads the section.** The stage runs inside the synthesis adapter, which is a package of its own and imports nothing of the core, so `[post_processing]` stays a section of the core, checked and documented there, and the bridge hands the adapter what it holds, as a key of the table it gives it. This coupling is provisional: the mixing console (#253) takes the gain to the voice channel and the speed and the compressor to the channel's chain of effects, and the adapter then reads none of it.
 - **The cache key follows the stage.** The synthesis fingerprint ends with the post-processing's, `atempo` and the speed, in place of the speed and the `atempo` the entry point added.
 
 ## Consequences

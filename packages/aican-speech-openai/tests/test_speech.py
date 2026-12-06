@@ -3,6 +3,7 @@ import socket
 from collections.abc import AsyncIterator, Generator
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field, replace
+from pathlib import Path
 from typing import cast
 
 import anyio
@@ -10,22 +11,19 @@ import httpx
 import numpy as np
 import pytest
 import stamina
-
-from aican.features.speaking.abilities.speak.domain.ports import (
+from aican_audio.wav import encode
+from aican_kernel.adapter import Publish
+from aican_kernel.events import Event, Failed, Ready
+from aican_kernel.problems import Category
+from aican_speech.ports import Synthesis, SynthesisFailed
+from aican_speech_openai.readiness import Readiness
+from aican_speech_openai.speech import (
     Effect,
-    PostProcessing,
-    Synthesis,
-    SynthesisFailed,
-)
-from aican.features.speaking.abilities.speak.implementation.openai_speech import (
     OpenAICompatibleSpeech,
-    SpeechSetup,
+    PostProcessing,
     client,
     health_answers,
-    openai_speech,
-    voice_readiness,
 )
-from aican.libraries.audio.wav import encode
 
 pytestmark = pytest.mark.anyio
 
@@ -89,11 +87,19 @@ def tailed() -> Processing:
     return Processing(effect=TailedEffect())
 
 
+@dataclass
+class Published:
+    events: list[Event] = field(default_factory=list[Event])
+
+    async def __call__(self, event: Event, /) -> None:
+        self.events.append(event)
+
+
 def engine(
     handler: httpx.MockTransport,
     gain: float = 1.0,
-    health: str = "/health",
     post_processing: PostProcessing | None = None,
+    published: Publish | None = None,
 ) -> OpenAICompatibleSpeech:
     return OpenAICompatibleSpeech(
         client=httpx.AsyncClient(transport=handler, base_url="http://speech"),
@@ -102,8 +108,9 @@ def engine(
         gain=gain,
         post_processing=unchanged() if post_processing is None else post_processing,
         rate=48000,
-        health=health,
         first_audio_timeout=WHOLE_TIMEOUT,
+        readiness=Readiness("speech", Published() if published is None else published),
+        cache_directory=Path("/nonexistent"),
     )
 
 
@@ -391,10 +398,6 @@ async def test_a_pause_after_the_first_audio_longer_than_the_first_audio_timeout
     assert await heard_from(speech) == [SAMPLES, OTHER_SAMPLES]
 
 
-async def test_the_server_is_ready_when_its_health_answers() -> None:
-    assert await engine(httpx.MockTransport(healthy)).ready()
-
-
 def client_of(handler: httpx.MockTransport) -> httpx.AsyncClient:
     return httpx.AsyncClient(transport=handler, base_url="http://speech")
 
@@ -407,8 +410,8 @@ async def test_the_health_does_not_answer_for_an_unreachable_speech_server() -> 
     assert not await health_answers(client_of(httpx.MockTransport(refusing)), "/health")
 
 
-async def test_the_server_is_not_ready_when_unreachable() -> None:
-    assert not await engine(httpx.MockTransport(refusing)).ready()
+async def test_a_server_without_a_health_route_is_taken_as_ready() -> None:
+    assert await health_answers(client_of(httpx.MockTransport(refusing)), "")
 
 
 def answering_on(path: str) -> httpx.MockTransport:
@@ -416,11 +419,7 @@ def answering_on(path: str) -> httpx.MockTransport:
 
 
 async def test_the_health_route_can_be_set_for_another_engine() -> None:
-    assert await engine(answering_on("/v1/models"), health="/v1/models").ready()
-
-
-async def test_an_engine_without_a_health_route_is_ready_at_once() -> None:
-    assert await engine(httpx.MockTransport(refusing), health="").ready()
+    assert await health_answers(client_of(answering_on("/v1/models")), "/v1/models")
 
 
 def healthy_after(*statuses: int) -> httpx.MockTransport:
@@ -428,13 +427,69 @@ def healthy_after(*statuses: int) -> httpx.MockTransport:
     return httpx.MockTransport(lambda _request: httpx.Response(next(answers)))
 
 
-async def test_waiting_for_a_ready_server_returns_at_once() -> None:
-    assert await engine(healthy_after(200)).wait_until_ready() is None
+def told_by(published: Published) -> list[str]:
+    return [type(event).__name__ for event in published.events]
 
 
-async def test_waiting_asks_the_health_again_until_the_server_is_ready() -> None:
+async def test_an_engine_that_answers_at_start_says_ready_once() -> None:
+    published = Published()
+    await engine(healthy_after(200), published=published).announce("/health")
+    assert published.events == [Ready(brick="speech")]
+
+
+async def test_an_engine_without_a_health_route_says_ready_at_once() -> None:
+    published = Published()
+    await engine(httpx.MockTransport(refusing), published=published).announce("")
+    assert told_by(published) == ["Ready"]
+
+
+async def test_an_engine_that_does_not_answer_at_start_says_it_is_in_trouble_then_ready() -> None:
+    published = Published()
     with stamina.set_testing(True, attempts=2):
-        assert await engine(healthy_after(503, 200)).wait_until_ready() is None
+        await engine(healthy_after(503, 503, 200), published=published).announce("/health")
+    assert told_by(published) == ["Failed", "Ready"]
+
+
+async def test_an_engine_not_answering_yet_is_in_trouble_but_recovering() -> None:
+    published = Published()
+    with stamina.set_testing(True, attempts=2):
+        await engine(healthy_after(503, 200), published=published).announce("/health")
+    failed = published.events[0]
+    assert isinstance(failed, Failed)
+    assert (failed.brick, failed.problem.category) == ("speech", Category.RECOVERING)
+
+
+async def test_a_request_that_fails_says_the_engine_failed_and_the_next_that_succeeds_says_ready() -> None:
+    published = Published()
+    speech = engine(httpx.MockTransport(failing), published=published)
+    _ = await speech.whole("Hello.")
+    working = replace(speech, client=client_of(httpx.MockTransport(answering_wav)))
+    _ = await working.whole("Hello.")
+    assert told_by(published) == ["Failed", "Ready"]
+
+
+async def test_a_failure_after_a_failure_is_not_told_again() -> None:
+    published = Published()
+    speech = engine(httpx.MockTransport(failing), published=published)
+    _ = await speech.whole("Hello.")
+    _ = await speech.whole("Hello again.")
+    assert told_by(published) == ["Failed"]
+
+
+async def test_a_success_after_a_success_is_not_told_again() -> None:
+    published = Published()
+    speech = engine(httpx.MockTransport(answering_wav), published=published)
+    _ = await speech.whole("Hello.")
+    _ = await speech.whole("Hello again.")
+    assert told_by(published) == ["Ready"]
+
+
+async def test_a_streamed_failure_and_success_are_told_like_a_whole_one() -> None:
+    published = Published()
+    refused = engine(httpx.MockTransport(failing), published=published)
+    _ = await streamed(refused)
+    _ = await streamed(replace(refused, client=client_of(streaming(SAMPLES))))
+    assert told_by(published) == ["Failed", "Ready"]
 
 
 async def test_the_openai_compatible_client_is_a_synthesis() -> None:
@@ -470,68 +525,33 @@ async def test_another_rate_changes_the_fingerprint() -> None:
     assert replace(SPEECH, rate=24000).fingerprint != SPEECH.fingerprint
 
 
-async def test_the_health_route_leaves_the_fingerprint_alone() -> None:
-    assert replace(SPEECH, health="/v1/models").fingerprint == SPEECH.fingerprint
-
-
 async def test_the_server_reached_leaves_the_fingerprint_alone() -> None:
     assert engine(httpx.MockTransport(refusing)).fingerprint == SPEECH.fingerprint
 
 
-def setup_at(url: str, health: str = "/health") -> SpeechSetup:
-    return SpeechSetup(
-        url=url,
-        timeout=WHOLE_TIMEOUT,
-        connect_timeout=SHORT_TIMEOUT,
-        first_audio_timeout=WHOLE_TIMEOUT,
-        health=health,
-        model="mistralai/Voxtral-4B-TTS-2603",
-        voice="fr_female",
-        gain=1.0,
-        rate=48000,
+async def test_the_engine_describes_itself_to_the_telemetry() -> None:
+    assert SPEECH.attributes == {
+        "aican.speech.model": "mistralai/Voxtral-4B-TTS-2603",
+        "aican.speech.voice": "fr_female",
+        "aican.speech.pace": "atempo",
+    }
+
+
+async def test_the_clips_of_the_engine_are_kept_in_a_folder_of_its_cache_directory(tmp_path: Path) -> None:
+    speech = replace(engine(httpx.MockTransport(answering_wav)), cache_directory=tmp_path)
+    assert await speech.cache("acknowledgements")("Hello.") == SAMPLES
+    assert len(list((tmp_path / "acknowledgements").glob("*.pcm"))) == 1
+
+
+async def test_a_sentence_the_engine_cannot_voice_has_no_clip(tmp_path: Path) -> None:
+    speech = replace(engine(httpx.MockTransport(failing)), cache_directory=tmp_path)
+    assert await speech.cache("announcements")("Hello.") is None
+
+
+async def test_a_clip_stored_is_read_without_asking_the_server(tmp_path: Path) -> None:
+    speech = replace(engine(httpx.MockTransport(answering_wav)), cache_directory=tmp_path)
+    _ = await speech.cache("announcements")("Hello.")
+    assert (
+        await replace(speech, client=client_of(httpx.MockTransport(failing))).cache("announcements").stored("Hello.")
+        == SAMPLES
     )
-
-
-async def test_the_engine_opened_from_its_setup_speaks_with_its_model_voice_and_rate() -> None:
-    async with openai_speech(setup_at("http://speech"), unchanged()) as speech:
-        assert speech.fingerprint == SPEECH.fingerprint
-
-
-async def test_the_engine_opened_from_its_setup_reaches_its_server_within_its_connect_timeout() -> None:
-    with unreachable() as url, anyio.fail_after(LONG_TIMEOUT):
-        async with openai_speech(setup_at(url), unchanged()) as speech:
-            assert isinstance(await speech.whole("Hello."), SynthesisFailed)
-
-
-async def test_the_engine_opened_from_its_setup_asks_its_health_route() -> None:
-    async with openai_speech(setup_at("http://speech", health=""), unchanged()) as speech:
-        assert await speech.ready()
-
-
-async def test_the_voice_is_ready_without_a_health_route_to_ask() -> None:
-    async with voice_readiness("http://speech", lambda: "") as ready:
-        assert await ready()
-
-
-async def test_the_voice_is_not_ready_while_its_server_is_unreachable() -> None:
-    with unreachable() as url, anyio.fail_after(LONG_TIMEOUT):
-        async with voice_readiness(url, lambda: "/health") as ready:
-            assert not await ready()
-
-
-class Routes:
-    def __init__(self, *routes: str) -> None:
-        self.routes: list[str] = list(routes)
-
-    def __call__(self) -> str:
-        return self.routes.pop(0)
-
-
-async def ready_twice_while_unreachable(routes: Routes) -> list[bool]:
-    with unreachable() as url, anyio.fail_after(LONG_TIMEOUT):
-        async with voice_readiness(url, routes) as ready:
-            return [await ready(), await ready()]
-
-
-async def test_the_voice_asks_the_health_route_it_is_given_at_each_check() -> None:
-    assert await ready_twice_while_unreachable(Routes("/health", "")) == [False, True]

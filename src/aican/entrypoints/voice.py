@@ -9,19 +9,19 @@ from functools import partial
 from typing import TYPE_CHECKING, Final, assert_never
 
 import anyio
+from aican_audio.pcm import SAMPLE_BYTES
 from aican_kernel.events import Ready
+from aican_speech.ports import SynthesisFailed
 from aican_transport.audio import RATE
 from aican_transport.received import Frame
 
 from aican.configuration.log_config import kept_days
 from aican.configuration.reload import hold_music_changed, kept_voice, voice_changed
 from aican.configuration.settings import (
-    CompressorSettings,
     FileSourceSettings,
     FolderSourceSettings,
     NoEchoFilterSettings,
     NoHoldMusicSettings,
-    PostProcessingSettings,
     RapidfuzzEchoFilterSettings,
     SilenceEndOfTurnSettings,
     SmartTurnEndOfTurnSettings,
@@ -32,8 +32,9 @@ from aican.configuration.settings import (
 from aican.configuration.telemetry import exports_telemetry, run_attributes
 from aican.entrypoints.acknowledgement import Acknowledged, PhrasingWiring, anticipate, phrasing
 from aican.entrypoints.input_processing import Processed, Unprocessed, chosen_input
-from aican.entrypoints.lifecycle import Switched, published, switched
+from aican.entrypoints.lifecycle import Standby, Switched, Watch, published, switched, watching
 from aican.entrypoints.recording import chosen_recording
+from aican.entrypoints.speech import SPEECH_SYNTHESIS, opened_speech, voice_of, voice_streamed
 from aican.entrypoints.telemetry import ChosenTelemetry, chosen_telemetry
 from aican.entrypoints.tool_sound import entered as tool_sound_entered
 from aican.entrypoints.tools import accepted_commands, declared_tools
@@ -114,7 +115,6 @@ from aican.features.speaking.abilities.acknowledge.implementation.acknowledge im
     record_acknowledgements,
 )
 from aican.features.speaking.abilities.acknowledge.implementation.claude_code import environment_of
-from aican.features.speaking.abilities.acknowledge.implementation.clip_cache import CachedVoice
 from aican.features.speaking.abilities.announce.domain.wording import Wording
 from aican.features.speaking.abilities.announce.implementation.announce import (
     Announcements,
@@ -126,20 +126,8 @@ from aican.features.speaking.abilities.mix.domain.mixing import Layer, Mix, empt
 from aican.features.speaking.abilities.mix.implementation.player import Channel, Player
 from aican.features.speaking.abilities.play_clip.implementation.clip_file import ClipStream
 from aican.features.speaking.abilities.relay_tools.implementation.relay_tools import relay_tools
-from aican.features.speaking.abilities.speak.domain.ports import SynthesisFailed
-from aican.features.speaking.abilities.speak.implementation.ffmpeg_effects import METHOD as PACE_METHOD
-from aican.features.speaking.abilities.speak.implementation.ffmpeg_effects import Compression, FfmpegEffects
-from aican.features.speaking.abilities.speak.implementation.openai_speech import (
-    OpenAICompatibleSpeech,
-    SpeechSetup,
-    openai_speech,
-)
-from aican.features.speaking.abilities.speak.implementation.speak import (
-    sentences_of,
-    voice_of,
-    voice_streamed,
-)
 from aican.features.speaking.domain.subsonic import random_songs_query, transcoding_query
+from aican.features.speaking.domain.text import sentences_of
 from aican.features.speaking.implementation.audio_file import AudioFile
 from aican.features.speaking.implementation.audio_folder import AudioFolder
 from aican.features.speaking.implementation.audio_stream import AudioStream
@@ -150,14 +138,13 @@ from aican.features.understanding.abilities.understand.implementation.stop_file 
 from aican.features.understanding.abilities.understand.implementation.understand import Understanding, follow
 from aican.features.understanding.domain.meaning import Route
 from aican.features.understanding.domain.text_stages import TextStage, through
-from aican.libraries.audio.pcm import SAMPLE_BYTES
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, AsyncIterable, Awaitable, Callable
+    from collections.abc import AsyncGenerator, AsyncIterable, Awaitable, Callable, Mapping
     from contextlib import AbstractAsyncContextManager
-    from pathlib import Path
 
     from aican_kernel.bus import Bus
+    from aican_speech.ports import Synthesis
     from aican_transport.ports import Transport
     from anyio.abc import ObjectReceiveStream, ObjectSendStream, TaskGroup, TaskStatus
     from anyio.streams.memory import MemoryObjectSendStream
@@ -192,14 +179,14 @@ logger = logging.getLogger(__name__)
 
 
 PATIENCE: Final = 0.05
-SPEECH_SYNTHESIS: Final = "speech_synthesis"
+VOICE: Final = "voice"
 HOLD_MUSIC: Final = "hold_music"
 CLIPS: Final = "clips"
 ECHO_FILTER: Final = "echo_filter"
 TELEMETRY: Final = "telemetry"
 ACKNOWLEDGEMENT: Final = "acknowledgement"
 RECORDING: Final = "recording"
-REBUILT_IN_THE_MOUTH: Final = frozenset({SPEECH_SYNTHESIS, HOLD_MUSIC, CLIPS})
+REBUILT_IN_THE_MOUTH: Final = frozenset({VOICE, HOLD_MUSIC, CLIPS})
 
 
 def _timed(judge: Callable[[bytes], float]) -> Callable[[bytes], float]:
@@ -555,38 +542,6 @@ class _FollowingStops:
         await self.assistant.close()
 
 
-def _compression(compressor: CompressorSettings) -> Compression | None:
-    if not compressor.enabled:
-        return None
-    return Compression(
-        threshold=compressor.threshold,
-        ratio=compressor.ratio,
-        attack=compressor.attack,
-        release=compressor.release,
-        makeup=compressor.makeup,
-    )
-
-
-def _post_processing(settings: PostProcessingSettings) -> FfmpegEffects:
-    return FfmpegEffects(speed=settings.speed, compression=_compression(settings.compressor))
-
-
-def _speech_setup(settings: Settings, language: LanguagePack, rate: int) -> SpeechSetup:
-    synthesis = settings.speech_synthesis
-    openai = synthesis.openai
-    return SpeechSetup(
-        url=str(openai.url),
-        timeout=openai.timeout,
-        connect_timeout=openai.connect_timeout,
-        first_audio_timeout=openai.first_audio_timeout,
-        health=openai.health,
-        model=openai.model,
-        voice=openai.voice or language.voice,
-        gain=synthesis.gain,
-        rate=rate,
-    )
-
-
 def _stalls_told(telemetry: Telemetry) -> Callable[[float], None]:
     def stalled(waited: float) -> None:
         telemetry(AudioStalled(waited=waited))
@@ -613,28 +568,24 @@ class _Telemetry:
         self.switch.current.telemetry(report)
 
 
-def _telemetry_of(settings: Settings, language: LanguagePack) -> ChosenTelemetry:
+def _telemetry_of(settings: Settings, speech: Mapping[str, str]) -> ChosenTelemetry:
     opentelemetry = settings.telemetry.opentelemetry
     return chosen_telemetry(
         anyio.current_time,
         opentelemetry.directory,
         kept_days(opentelemetry.retention),
-        run_attributes(settings, voice=settings.speech_synthesis.openai.voice or language.voice, pace=PACE_METHOD),
+        run_attributes(settings, speech=speech),
     )
 
 
-def _telemetry_inputs(settings: Settings, language: LanguagePack) -> tuple[object, ...]:
+def _telemetry_inputs(settings: Settings, speech: Mapping[str, str]) -> tuple[object, ...]:
     opentelemetry = settings.telemetry.opentelemetry
-    return (
-        opentelemetry.directory,
-        opentelemetry.retention,
-        run_attributes(settings, voice=settings.speech_synthesis.openai.voice or language.voice, pace=PACE_METHOD),
-    )
+    return (opentelemetry.directory, opentelemetry.retention, run_attributes(settings, speech=speech))
 
 
 @asynccontextmanager
-async def _telemetry_opened(settings: Settings, language: LanguagePack) -> AsyncGenerator[ChosenTelemetry]:
-    chosen = _telemetry_of(settings, language)
+async def _telemetry_opened(settings: Settings, speech: Mapping[str, str]) -> AsyncGenerator[ChosenTelemetry]:
+    chosen = _telemetry_of(settings, speech)
     try:
         yield chosen
     finally:
@@ -643,13 +594,14 @@ async def _telemetry_opened(settings: Settings, language: LanguagePack) -> Async
 
 @dataclass(slots=True, kw_only=True)
 class _Parts:
-    engine: OpenAICompatibleSpeech
+    engine: Synthesis
+    voice: Switched[Synthesis]
+    standing: Standby[Synthesis] | None
     clips: Clips
     announcements: Announcements
     recordings: ClipStream
     hold_music: HoldMusic | None
-    target: OpenAICompatibleSpeech
-    cache_directory: Path
+    target: Synthesis
     revoicing: anyio.CancelScope
     phrasing: Switched[Phrased | None]
 
@@ -676,29 +628,12 @@ def _clips(understanding: Understanding, language: LanguagePack, last: str | Non
     )
 
 
-def _cached(engine: OpenAICompatibleSpeech, directory: Path) -> CachedVoice:
-    return CachedVoice(voice=partial(voice_of, engine), directory=directory, key=engine.fingerprint)
+async def _recorded_before(announcements: Announcements, engine: Synthesis) -> None:
+    await record_announcements(announcements, engine.cache("announcements").stored)
 
 
-async def _never_voiced(_sentence: str) -> bytes | None:
-    return None
-
-
-async def _recorded_before(announcements: Announcements, engine: OpenAICompatibleSpeech, cache_directory: Path) -> None:
-    await record_announcements(
-        announcements,
-        CachedVoice(voice=_never_voiced, directory=cache_directory / "announcements", key=engine.fingerprint),
-    )
-
-
-async def _record(
-    clips: Clips,
-    announcements: Announcements,
-    engine: OpenAICompatibleSpeech,
-    cache_directory: Path,
-    language: LanguagePack,
-) -> None:
-    acknowledging = _cached(engine, cache_directory / "acknowledgements")
+async def _record(clips: Clips, announcements: Announcements, engine: Synthesis, language: LanguagePack) -> None:
+    acknowledging = engine.cache("acknowledgements")
     await record_acknowledgements(
         clips,
         acknowledging,
@@ -708,7 +643,7 @@ async def _record(
             language.neutral_question_acknowledgements,
         ],
     )
-    announcing = _cached(engine, cache_directory / "announcements")
+    announcing = engine.cache("announcements")
     await record_announcements(announcements, announcing)
     await acknowledging.prune()
     await announcing.prune()
@@ -717,6 +652,7 @@ async def _record(
 @dataclass(slots=True, kw_only=True)
 class _Running:
     settings: Settings
+    speech: Mapping[str, str]
     voice_ready: bool = False
 
 
@@ -732,6 +668,7 @@ class _Kit:
     orders: DirectOrders
     parts: _Parts
     bus: Bus
+    voice_watch: Watch
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -767,12 +704,13 @@ async def _rebuild_echo_filter(tunable: _Tunable, running: Settings, settings: S
 
 
 async def _rebuild_telemetry(tunable: _Tunable, running: Settings, settings: Settings) -> None:
-    if exports_telemetry(os.environ) or _telemetry_inputs(running, tunable.kit.language) == _telemetry_inputs(
-        settings, tunable.kit.language
-    ):
+    speech = tunable.kit.parts.target.attributes
+    before = _telemetry_inputs(running, tunable.running.speech)
+    tunable.running.speech = speech
+    if exports_telemetry(os.environ) or before == _telemetry_inputs(settings, speech):
         return
     await tunable.kit.telemetry.switch.switch(
-        published(TELEMETRY, _telemetry_opened(settings, tunable.kit.language), tunable.kit.bus.publish)
+        published(TELEMETRY, _telemetry_opened(settings, speech), tunable.kit.bus.publish)
     )
 
 
@@ -808,19 +746,6 @@ def _rebuild_recordings(tunable: _Tunable, running: Settings, settings: Settings
     tunable.kit.parts.recordings = replace(tunable.kit.parts.recordings, volume=settings.clips.volume)
 
 
-def _engine_of(engine: OpenAICompatibleSpeech, settings: Settings, language: LanguagePack) -> OpenAICompatibleSpeech:
-    synthesis = settings.speech_synthesis
-    return replace(
-        engine,
-        model=synthesis.openai.model,
-        voice=synthesis.openai.voice or language.voice,
-        gain=synthesis.gain,
-        post_processing=_post_processing(settings.post_processing),
-        health=synthesis.openai.health,
-        first_audio_timeout=synthesis.openai.first_audio_timeout,
-    )
-
-
 async def _unheard(_pcm: bytes) -> None:
     return None
 
@@ -828,40 +753,46 @@ async def _unheard(_pcm: bytes) -> None:
 async def _revoice(tunable: _Tunable) -> None:
     parts = tunable.kit.parts
     language = tunable.kit.language
-    engine = parts.target
+    engine, standing = parts.target, parts.standing
     with anyio.CancelScope() as scope:
         parts.revoicing.cancel()
         parts.revoicing = scope
         logger.info("voicing the clips for %s; the clips already voiced play until then", engine.fingerprint)
         clips = _clips(tunable.kit.understanding, language, parts.clips.last)
         announcements = Announcements(wording=_wording(language))
-        await _record(clips, announcements, engine, parts.cache_directory, language)
-        parts.engine = parts.target
+        await _record(clips, announcements, engine, language)
+        parts.engine = engine
+        if standing is not None:
+            standing.adopt()
+            parts.standing = None
         parts.clips = clips
         parts.announcements = announcements
-        await _send_rebuilt(tunable, SPEECH_SYNTHESIS)
+        await _send_rebuilt(tunable, VOICE)
 
 
 async def _rebuild_voice(tunable: _Tunable, running: Settings, settings: Settings) -> tuple[Settings, bool]:
     if not voice_changed(running, settings):
         return settings, False
     parts = tunable.kit.parts
-    engine = _engine_of(parts.target, settings, tunable.kit.language)
-    if engine.fingerprint == parts.target.fingerprint and settings.cache_directory == parts.cache_directory:
-        parts.target = engine
-        if parts.engine.fingerprint != engine.fingerprint:
-            return settings, False
-        parts.engine = engine
-        return settings, True
-    match await engine.stream(tunable.kit.language.voice_lost, _unheard):
+    language = tunable.kit.language
+    standby = await parts.voice.standby(opened_speech(settings, language, tunable.kit.bus.publish))
+    engine = standby.port
+    match await engine.stream(language.voice_lost, _unheard):
         case SynthesisFailed(reason=reason):
             logger.warning("the voice is kept, the speech server refused %s: %s", engine.fingerprint, reason)
+            standby.drop()
             return kept_voice(settings, running=running), False
         case None:
-            parts.target = engine
-            parts.cache_directory = settings.cache_directory
-            _ = tunable.tasks.start_soon(_revoice, tunable)
-            return settings, False
+            pass
+    if parts.standing is None and engine.fingerprint == parts.engine.fingerprint:
+        standby.adopt()
+        parts.engine = parts.target = engine
+        return settings, True
+    previous, parts.standing, parts.target = parts.standing, standby, engine
+    if previous is not None:
+        previous.drop()
+    _ = tunable.tasks.start_soon(_revoice, tunable)
+    return settings, False
 
 
 def _route_of(understanding: Understanding) -> Callable[[str], str | None]:
@@ -907,7 +838,7 @@ async def _rebuild(tunable: _Tunable, running: Settings, settings: Settings) -> 
     await _rebuild_telemetry(tunable, running, taken)
     await _rebuild_acknowledgement(tunable, running, taken)
     if swapped:
-        await _send_rebuilt(tunable, SPEECH_SYNTHESIS)
+        await _send_rebuilt(tunable, VOICE)
     if hold_music_changed(running, taken):
         await _send_rebuilt(tunable, HOLD_MUSIC)
     if running.clips != taken.clips:
@@ -956,11 +887,11 @@ async def _relay_updates(side: AssistantSide, events: ObjectSendStream[Event]) -
 
 
 async def _greet(tunable: _Tunable, greeting: str) -> None:
-    engine = tunable.kit.parts.engine
-    if not await engine.ready():
+    watch = tunable.kit.voice_watch
+    if not await watch.settled():
         logger.info("the speech server is loading: what is heard is dropped until it is ready")
         await tunable.events.send(VoiceLoading())
-    await engine.wait_until_ready()
+    await watch.until_ready()
     tunable.running.voice_ready = True
     logger.info("the speech server is ready: what is heard is taken from now on")
     await tunable.events.send(VoiceReady(sentences=sentences_of(tunable.kit.language.voice_ready)))
@@ -1148,7 +1079,7 @@ async def converse(
     tools = _tool_commands(settings)
     watch = _tool_watch(tools)
     orders = _direct_orders(settings, language, tools, watch)
-    running = _Running(settings=settings)
+    running = _Running(settings=settings, speech={})
 
     async with (
         events_in,
@@ -1176,16 +1107,13 @@ async def converse(
                 switched(published(ECHO_FILTER, _echo_filter_opened(settings), bus.publish))
             )
         )
+        voice_watch = await adapters.enter_async_context(watching(bus, SPEECH_SYNTHESIS))
+        voice = await adapters.enter_async_context(switched(opened_speech(settings, language, bus.publish)))
+        engine = voice.current
+        running.speech = engine.attributes
         telemetry = _Telemetry(
             switch=await adapters.enter_async_context(
-                switched(published(TELEMETRY, _telemetry_opened(settings, language), bus.publish))
-            )
-        )
-        engine = await adapters.enter_async_context(
-            published(
-                SPEECH_SYNTHESIS,
-                openai_speech(_speech_setup(settings, language, RATE), _post_processing(settings.post_processing)),
-                bus.publish,
+                switched(published(TELEMETRY, _telemetry_opened(settings, engine.attributes), bus.publish))
             )
         )
         acknowledging = await adapters.enter_async_context(switched(_routed_by_none()))
@@ -1210,6 +1138,8 @@ async def converse(
         greeting = secrets.choice(language.greetings)
         parts = _Parts(
             engine=engine,
+            voice=voice,
+            standing=None,
             clips=_clips(understanding, language, greeting),
             announcements=Announcements(wording=_wording(language)),
             recordings=ClipStream(
@@ -1219,11 +1149,10 @@ async def converse(
             ),
             hold_music=chosen_hold_music(settings.hold_music, RATE, player.channel(Layer.MUSIC)),
             target=engine,
-            cache_directory=settings.cache_directory,
             revoicing=anyio.CancelScope(),
             phrasing=acknowledging,
         )
-        await _recorded_before(parts.announcements, engine, settings.cache_directory)
+        await _recorded_before(parts.announcements, engine)
         kit = _Kit(
             language=language,
             rate=RATE,
@@ -1235,6 +1164,7 @@ async def converse(
             orders=orders,
             parts=parts,
             bus=bus,
+            voice_watch=voice_watch,
         )
         tasks = await adapters.enter_async_context(anyio.create_task_group())
         tunable = _Tunable(

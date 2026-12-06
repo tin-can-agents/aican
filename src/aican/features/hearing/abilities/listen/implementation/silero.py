@@ -7,8 +7,7 @@ import numpy.typing as npt
 import onnxruntime as ort
 import pooch
 import soxr
-
-from aican.libraries.audio.pcm import Samples, to_float
+from aican_audio.pcm import Samples, to_float
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence

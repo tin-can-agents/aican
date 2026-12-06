@@ -4,6 +4,8 @@ from importlib.resources import files
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, ClassVar, Literal, Self, cast, override
 
+from aican_speech.settings import DEFAULT_ADAPTER as SPEECH_DEFAULT_ADAPTER
+from aican_speech.settings import SCHEMA as SPEECH_SCHEMA
 from aican_tool_sound.settings import DEFAULT_ADAPTER as TOOL_SOUND_DEFAULT_ADAPTER
 from aican_tool_sound.settings import HELD as TOOL_SOUND_HELD
 from aican_tool_sound.settings import SCHEMA as TOOL_SOUND_SCHEMA
@@ -34,7 +36,7 @@ from pydantic import (
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Mapping
 
     from pydantic.config import JsonDict
 
@@ -69,8 +71,8 @@ def _refused_if_removed(data: object, removed_keys: dict[str, str]) -> object:
     return data
 
 
-def _shared(key: str) -> str:
-    properties = cast("dict[str, dict[str, str]]", TOOL_SOUND_SCHEMA["properties"])
+def _shared(schema: Mapping[str, object], key: str) -> str:
+    properties = cast("dict[str, dict[str, str]]", schema["properties"])
     return properties[key]["description"]
 
 
@@ -82,72 +84,18 @@ class Section(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(extra="forbid", frozen=True)
     reloadable: ClassVar[frozenset[str]] = frozenset()
     rebuilt: ClassVar[bool] = False
+    reloads_tables: ClassVar[bool] = False
 
 
-class OpenAISpeechSettings(Section):
-    reloadable: ClassVar[frozenset[str]] = frozenset({"model", "voice", "first_audio_timeout", "health"})
-    url: HttpUrl = Field(
-        default=HttpUrl("http://127.0.0.1:8123"),
-        description=(
-            "The speech server: Voxtral by default, or any server with the OpenAI speech API (`POST "
-            "/v1/audio/speech`) that streams raw PCM for the replies, with vLLM-Omni's `stream` field, "
-            "and returns WAV for the acknowledgements and announcements."
-        ),
-    )
-    model: str = Field(default="mistralai/Voxtral-4B-TTS-2603", description="The model the speech server is asked for.")
-    voice: str | None = Field(
-        default=None,
-        description=(
-            "A voice of the speech server, such as Voxtral's `neutral_female` or `fr_female`; unset, the language's."
-        ),
-    )
-    timeout: PositiveFloat = Field(
-        default=120.0,
-        description=(
-            "Seconds the bridge waits on the speech server for any step of a request, reading a whole "
-            "acknowledgement or announcement among them, before giving up on it; never below "
-            "`connect_timeout` and `first_audio_timeout`."
-        ),
-    )
-    connect_timeout: PositiveFloat = Field(
-        default=5.0,
-        description=(
-            "Seconds the bridge waits for the speech server to accept the connection before giving up on "
-            "the sentence and going on to the next. A cautious value rather than a measured one: it "
-            "leaves room for the two retries of a lost connection request that Linux sends after one and "
-            "three seconds."
-        ),
-    )
-    first_audio_timeout: PositiveFloat = Field(
-        default=10.0,
-        description=(
-            "Seconds the bridge waits from the request, connection included, to the first audio of a "
-            "reply's sentence before giving up on it and going on to the next; once the audio flows, only"
-            " `timeout` applies. Over 3,120 sentences the first audio came in 0.22 s at the 99th "
-            "percentile and 0.43 s at most (ADR-027)."
-        ),
-    )
-    health: str = Field(
-        default="/health",
-        description=(
-            "The route the bridge polls at start until the speech server answers, and asks before each "
-            "reply of Claude's; empty for a server without one, which is then taken as ready."
-        ),
-    )
+class AdaptedSection(Section):
+    model_config: ClassVar[ConfigDict] = ConfigDict(extra="allow", frozen=True)
+    adapter: Annotated[str, Field(min_length=1)]
 
-    @model_validator(mode="after")
-    def _the_connection_is_bounded_by_the_timeout(self) -> Self:
-        if self.connect_timeout > self.timeout:
-            message = "connect_timeout must not exceed timeout"
-            raise ValueError(message)
-        return self
+    def tables(self) -> dict[str, object]:
+        return dict(self.model_extra or {})
 
-    @model_validator(mode="after")
-    def _the_first_audio_is_bounded_by_the_timeout(self) -> Self:
-        if self.first_audio_timeout > self.timeout:
-            message = "first_audio_timeout must not exceed timeout"
-            raise ValueError(message)
-        return self
+    def keeps_adapter_of(self, other: AdaptedSection) -> bool:
+        return self.adapter == other.adapter
 
 
 REMOVED_SPEECH_SYNTHESIS_KEYS: dict[str, str] = {
@@ -155,16 +103,22 @@ REMOVED_SPEECH_SYNTHESIS_KEYS: dict[str, str] = {
 }
 
 
-class SpeechSynthesisSettings(Section):
-    reloadable: ClassVar[frozenset[str]] = frozenset({"gain", "openai"})
-    adapter: Literal["openai"] = Field(
-        default="openai", description="What voices the replies; a client of the OpenAI speech API is the only adapter."
+REMOVED_ROOT_KEYS: dict[str, str] = {
+    "cache_directory": "cache_directory moved to speech_synthesis.cache_directory, with the clips it keeps",
+}
+
+
+class SpeechSynthesisSettings(AdaptedSection):
+    reloadable: ClassVar[frozenset[str]] = frozenset({"gain", "cache_directory"})
+    reloads_tables: ClassVar[bool] = True
+    adapter: Annotated[str, Field(min_length=1)] = Field(
+        default=SPEECH_DEFAULT_ADAPTER, description=_shared(SPEECH_SCHEMA, "adapter")
     )
-    gain: float = Field(default=1.0, description="Loudness of the speech; values above 1 raise it without clipping.")
-    openai: OpenAISpeechSettings = Field(
-        default=OpenAISpeechSettings(),
-        description="The OpenAI speech API adapter's settings.",
-        json_schema_extra=_without_default,
+    gain: float = Field(default=1.0, description=_shared(SPEECH_SCHEMA, "gain"))
+    cache_directory: Path = Field(
+        default=user_cache_path(APP_NAME),
+        description=_shared(SPEECH_SCHEMA, "cache_directory"),
+        json_schema_extra={"default": "~/.cache/aican"},
     )
 
     @model_validator(mode="before")
@@ -651,20 +605,12 @@ class DuckingSettings(Section):
     rise: PositiveFloat = Field(default=1.5, description="The seconds it takes to rise from nothing to its full level.")
 
 
-class AdaptedSection(Section):
-    model_config: ClassVar[ConfigDict] = ConfigDict(extra="allow", frozen=True)
-    adapter: Annotated[str, Field(min_length=1)]
-
-    def tables(self) -> dict[str, object]:
-        return dict(self.model_extra or {})
-
-
 class ToolSoundSettings(AdaptedSection):
     reloadable: ClassVar[frozenset[str]] = frozenset({"held"})
     adapter: Annotated[str, Field(min_length=1)] = Field(
-        default=TOOL_SOUND_DEFAULT_ADAPTER, description=_shared("adapter")
+        default=TOOL_SOUND_DEFAULT_ADAPTER, description=_shared(TOOL_SOUND_SCHEMA, "adapter")
     )
-    held: PositiveFloat = Field(default=TOOL_SOUND_HELD, description=_shared("held"))
+    held: PositiveFloat = Field(default=TOOL_SOUND_HELD, description=_shared(TOOL_SOUND_SCHEMA, "held"))
 
     @model_validator(mode="before")
     @classmethod
@@ -1391,7 +1337,6 @@ class Settings(BaseSettings):
             "log_retention",
             "telemetry",
             "hang_after",
-            "cache_directory",
         }
     )
 
@@ -1529,14 +1474,6 @@ class Settings(BaseSettings):
             "Seconds the bridge's event loop may stay frozen before the stack of every thread is written "
             "to the `.crash` file; logged as a warning if the bridge resumes."
         ),
-    )
-    cache_directory: Path = Field(
-        default=user_cache_path(APP_NAME),
-        description=(
-            "Where the voiced acknowledgements and announcements are kept between starts; once they are "
-            "recorded, the clips this start did not ask for are removed; deleting it voices them again."
-        ),
-        json_schema_extra={"default": "~/.cache/aican"},
     )
     tools: Tools = Field(
         default=(),

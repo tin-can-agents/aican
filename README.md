@@ -201,7 +201,7 @@ sequenceDiagram
 uv sync --extra cuda
 ```
 
-The Mumble transport is a package of its own, `aican-transport-mumble`, which the bridge finds by its name through its entry point ([ADR-063](docs/decisions/ADR-063-each-port-has-a-contract-package-and-adapters-are-packages-found-through-their-entry-points.md)). `uv sync` installs it with the development group; without a clone, install it beside the bridge.
+The Mumble transport and the speech synthesis are packages of their own, `aican-transport-mumble` and `aican-speech-openai`, which the bridge finds by their names through their entry points ([ADR-063](docs/decisions/ADR-063-each-port-has-a-contract-package-and-adapters-are-packages-found-through-their-entry-points.md)). `uv sync` installs them with the development group; without a clone, install them beside the bridge.
 
 Voxtral runs in an environment of its own, locked in `scripts/voxtral/uv.lock`, with vLLM 0.32.0 and Python 3.12. Install it, and download the model, about 8 GB, once, with the network:
 
@@ -294,7 +294,7 @@ It sends `SIGHUP`, the standard signal for a reload, to the bridge named by its 
 
 A wait already under way, such as the settle after your words, keeps the length it started with. These are rebuilt, and taken between turns, once nothing is said, heard or held:
 
-- the voice: `speech_synthesis.gain`, `speech_synthesis.openai.model`, `voice`, `first_audio_timeout` and `health`, `post_processing.speed` and `[post_processing.compressor]`, and `cache_directory`. A new voice is first asked for one sentence: when the speech server refuses it, as Voxtral does for a model it does not serve, the running voice stays and the log gives the server's answer. Otherwise every acknowledgement and announcement is voiced again in the background, from the cache when it already holds them; the old voice says the replies and the old clips play until the whole set is ready, and only then is the cache pruned of the old voice's clips, so switching back voices them again. A change of `first_audio_timeout` or `health` alone voices nothing again;
+- the voice: `speech_synthesis.gain`, `speech_synthesis.cache_directory` and everything in `[speech_synthesis.openai]`, the address of the server included, `post_processing.speed` and `[post_processing.compressor]`. Any of them opens a new instance of the speech adapter beside the running one, with its own connection, which is first asked for one sentence: when the speech server refuses it, as Voxtral does for a model it does not serve, the running voice stays and the log gives the server's answer. Otherwise, when the new voice is not the running one, every acknowledgement and announcement is voiced again in the background, from the cache when it already holds them; the old voice says the replies and the old clips play until the whole set is ready, and only then is the cache pruned of the old voice's clips, so switching back voices them again, and the new instance takes over. A change that leaves the voice as it is, such as a timeout, takes over at once;
 - the hold music: `hold_music.volume`, `fade_in`, `fade_out` and `source`; a new source is read as it plays, as at start, so one that cannot be read gives silence, and a volume or fade changed on the same source keeps its place in it;
 - `clips.volume`;
 - the echo filter with its `adapter`, at once: going from `none` to `rapidfuzz`, the sentences said before are not known, so the first echo may get through;
@@ -433,6 +433,7 @@ An older `config.toml` has sections named after tools, such as `[mumble]`, and a
   - `short_pause`, `unfinished_silence` and `turn_threshold` go to `[end_of_turn.smart_turn]` with Smart Turn chosen, and are removed otherwise, since that section is refused when Smart Turn is not the adapter.
 - `voice_probability`, once in `[voice_activity]`, goes to `[voice_activity.silero]`: it is Silero's scale, which another detector would not share.
 - `[speech]` splits in three: `gain` goes to `[speech_synthesis]`, `speed` to `[post_processing]`; `url`, `model`, `voice`, `timeout` and `health` go to `[speech_synthesis.openai]`. A `speed` left in `[speech_synthesis]` is refused with a message that says where it went.
+- The top-level `cache_directory` becomes `cache_directory` in `[speech_synthesis]`; left at the root, it is refused with a message that says where it went.
 - `[speech_synthesis.openai]` also takes two new keys, `connect_timeout` and `first_audio_timeout`, `5.0` and `10.0` by default, which may not exceed `timeout`: an older `timeout` below ten seconds now stops the start unless they are set no higher, and a `timeout` of zero, once accepted, is refused.
 - `[understanding]` keeps `threshold`; `model` and `revision` go to `[understanding.onnx]`, and `stop_flag` to `[assistant.claude_code]`.
 - `[claude]` becomes `[assistant.claude_code]`, which also takes the top-level `claude_pid`, `activity_socket` and `instructions_file`.
@@ -858,7 +859,6 @@ src/aican/
     recording/     what the bridge hears and plays, cut into takes at silences, laid on one clock and kept as WAV files for a number of days; plugged in by the entry points only, when the settings ask
     control/       your tools: accepted or refused in the terminal before the session, their command sheets, drawn up from their MCP server, the D-Bus descriptions they link or their introspection (dbus-fast), their desktop entry, or the completion of cobra and argcomplete programs, the orders your own programs give on the session bus (dbus-fast), and the service that serves the accepted commands of an application on D-Bus over MCP (MCP SDK, dbus-fast, gio launch, or setsid for its own launch command)
   libraries/
-    audio/         PCM and WAV with numpy and soxr
     claude_code/   the input and the refusal of Claude Code's PreToolUse hook, the settings that register the hooks, choose the models and allow the accepted tools, and the MCP configuration of their servers
     rotation/      files rotated daily into gzip copies, kept a number of days (logging's TimedRotatingFileHandler)
     pid_file/      a PID file held with flock while its process runs, which tells a running process from a stale file
@@ -871,11 +871,14 @@ The bridge is moving to adapters that live in packages of their own, found by na
 ```
 packages/
   aican-kernel/      the lifecycle of an adapter, its problems, and the bus of the lifecycle and settings events (anyio)
+  aican-audio/       the PCM and WAV computations the core and the adapters share (numpy, soxr)
   aican-transport/   the contract of the transport port: its protocols, frames, capabilities, the keys of [transport], and the discovery of its adapters
   aican-testing/     the fake loopback transport and the conformance suites every adapter runs (pytest, pydantic)
   aican-tool-sound/            the contract of the tools' sound port: its protocols, the keys of [tool_sound], and the discovery of its adapters
   aican-tool-sound-pipewire/   the adapter that runs pw-record as an output of the bridge's own, or takes the sound of an existing one
   aican-tool-sound-none/       the adapter that brings in no sound
+  aican-speech/      the contract of the speech synthesis port: its protocols, the keys of [speech_synthesis], and the discovery of its adapters
+  aican-speech-openai/  the speech synthesis adapter for servers with the OpenAI speech API, such as Voxtral: its health, its FFmpeg post-processing (PyAV) and its clip cache
   aican-transport-mumble/  the Mumble transport, registered as `mumble`: pinned server certificate, reconnection, one speaker per certificate (pymumble-rev)
 ```
 
@@ -902,7 +905,7 @@ Turn taking is a pure state machine, `step(state, event) -> (state, commands)`, 
 
 [import-linter](https://import-linter.readthedocs.io) contracts in [`pyproject.toml`](pyproject.toml) check rules 1, 2, 3 and 7, and keep libraries below features; the allow lists of rules 4, 5 and 6 are checked by [`tests/architecture`](tests/architecture) on the import graph built by [grimp](https://grimp.readthedocs.io). No `__init__.py` re-exports an ability: entry points import each ability's module directly. Across the packages of `packages/`, one contract per member forbids it the members its role does not allow, so the core never imports an adapter's package and finds it through its entry point.
 
-Inside an ability's `implementation`, the module named after the ability is its shell, and the others are its adapters. Rule 6 is narrowed by [ADR-041](docs/decisions/ADR-041-only-the-adapters-that-declare-a-tool-import-it.md): a shell imports only its domains, the pure audio computations `pcm` and `wav`, and anyio; each outside engine, such as faster-whisper, ONNX Runtime or PyAV, is imported only by the adapters that declare it in its contract; numpy and soxr only by `libraries/audio` and adapters; the Claude Code library only by its adapter. A model's identifiers come from the settings, and each test file is named after the source file it exercises. An exception is one line next to the rule it relaxes, and fails once it is no longer needed.
+Inside an ability's `implementation`, the module named after the ability is its shell, and the others are its adapters. Rule 6 is narrowed by [ADR-041](docs/decisions/ADR-041-only-the-adapters-that-declare-a-tool-import-it.md): a shell imports only its domains, the pure audio computations `pcm` and `wav`, and anyio; each outside engine, such as faster-whisper, ONNX Runtime or PyAV, is imported only by the adapters that declare it in its contract; numpy and soxr only by the `aican-audio` package and adapters; the Claude Code library only by its adapter. A model's identifiers come from the settings, and each test file is named after the source file it exercises. An exception is one line next to the rule it relaxes, and fails once it is no longer needed.
 
 The diagram of the dependencies between these parts is drawn from the imports, never committed, so it cannot fall out of date:
 
