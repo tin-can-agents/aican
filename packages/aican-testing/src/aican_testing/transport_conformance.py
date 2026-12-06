@@ -1,0 +1,166 @@
+import itertools
+import time
+from collections.abc import Mapping
+from contextlib import aclosing
+from typing import TYPE_CHECKING, ClassVar, Final, cast
+
+import anyio
+import anyio.lowlevel
+import pytest
+from aican_kernel.adapter import Context, Section
+from aican_kernel.bus import Bus
+from aican_transport.audio import BLOCK_BYTES, WIDTH
+from aican_transport.received import Frame, Received
+
+if TYPE_CHECKING:
+    from aican_transport.ports import Transport, TransportAdapter
+
+PATIENCE: Final = 10.0
+FRAMES: Final = 8
+
+
+class Recorded:
+    def __init__(self) -> None:
+        self.asked: list[tuple[int, float]] = []
+
+    def __call__(self, size: int, due: float, /) -> bytes:
+        self.asked.append((size, due))
+        return bytes([len(self.asked) % 256]) * size
+
+
+def context() -> Context:
+    return Context(brick="transport", clock=time.monotonic, publish=Bus(buffer=1).publish)
+
+
+def nothing_wrong(wrongs: list[str]) -> None:
+    if wrongs:
+        raise AssertionError("\n".join(wrongs))
+
+
+def _frame(item: Received) -> list[Frame]:
+    return [item] if isinstance(item, Frame) else []
+
+
+async def _frames(transport: Transport, outgoing: Recorded, count: int) -> list[Frame]:
+    frames: list[Frame] = []
+    with anyio.fail_after(PATIENCE):
+        async with aclosing(transport.carry(outgoing)) as received:
+            while len(frames) < count:
+                frames.extend(_frame(await anext(received)))
+    return frames
+
+
+async def carried(adapter: TransportAdapter, section: Section, count: int) -> tuple[list[Frame], Recorded]:
+    outgoing = Recorded()
+    async with adapter.opened(section, context()) as transport:
+        frames = await _frames(transport, outgoing, count)
+    return frames, outgoing
+
+
+async def carried_after_a_discard(adapter: TransportAdapter, section: Section, count: int) -> list[Frame]:
+    async with adapter.opened(section, context()) as transport:
+        first = await _frames(transport, Recorded(), 1)
+        transport.discard()
+        return first + await _frames(transport, Recorded(), count)
+
+
+async def pulled_while_opening(adapter: TransportAdapter, section: Section) -> list[str]:
+    outgoing = Recorded()
+    async with adapter.opened(section, context()):
+        await anyio.lowlevel.checkpoint()
+    return [f"opening pulled {size} bytes due at {due}" for size, due in outgoing.asked]
+
+
+def undescribed(adapter: TransportAdapter) -> list[str]:
+    properties = adapter.schema.get("properties")
+    named: Mapping[str, object] = cast("Mapping[str, object]", properties) if isinstance(properties, Mapping) else {}
+    return [f"the setting {name} has no description" for name, field in named.items() if not _described(field)]
+
+
+def _described(field: object) -> bool:
+    return isinstance(field, Mapping) and bool(cast("Mapping[str, object]", field).get("description"))
+
+
+def problems(adapter: TransportAdapter, section: Section) -> list[str]:
+    return [f"{problem.category.value}: {problem.message} ({problem.detail})" for problem in adapter.problems(section)]
+
+
+def broken_blocks(sizes: list[int]) -> list[str]:
+    return [f"{size} bytes is not a whole number of 10 ms" for size in sizes if size <= 0 or size % BLOCK_BYTES]
+
+
+def uncounted(frames: list[Frame]) -> list[str]:
+    return [
+        f"position {later.position} follows {earlier.position} and its {len(earlier.pcm) // WIDTH} samples"
+        for earlier, later in itertools.pairwise(frames)
+        if later.position < earlier.position + len(earlier.pcm) // WIDTH
+    ]
+
+
+def backwards(frames: list[Frame]) -> list[str]:
+    return [
+        f"captured at {later.at} after a frame captured at {earlier.at}"
+        for earlier, later in itertools.pairwise(frames)
+        if later.at < earlier.at
+    ]
+
+
+def anonymous(frames: list[Frame]) -> list[str]:
+    return [f"the frame at position {frame.position} names no speaker" for frame in frames if not frame.speaker.id]
+
+
+def missing(frames: list[Frame], count: int) -> list[str]:
+    return [] if len(frames) == count else [f"{len(frames)} frames received instead of {count}"]
+
+
+class TransportConformance:
+    pytestmark: ClassVar[list[pytest.MarkDecorator]] = [pytest.mark.anyio]
+
+    def test_every_setting_of_the_adapter_has_a_description(self, transport_adapter: TransportAdapter) -> None:
+        nothing_wrong(undescribed(transport_adapter))
+
+    def test_the_settings_given_raise_no_problem(
+        self, transport_adapter: TransportAdapter, transport_section: Section
+    ) -> None:
+        nothing_wrong(problems(transport_adapter, transport_section))
+
+    async def test_opening_pulls_no_audio(
+        self, transport_adapter: TransportAdapter, transport_section: Section
+    ) -> None:
+        nothing_wrong(await pulled_while_opening(transport_adapter, transport_section))
+
+    async def test_each_frame_received_lasts_a_whole_number_of_ten_milliseconds(
+        self, transport_adapter: TransportAdapter, transport_section: Section
+    ) -> None:
+        frames, _ = await carried(transport_adapter, transport_section, FRAMES)
+        nothing_wrong(broken_blocks([len(frame.pcm) for frame in frames]))
+
+    async def test_each_size_pulled_is_a_whole_number_of_ten_milliseconds(
+        self, transport_adapter: TransportAdapter, transport_section: Section
+    ) -> None:
+        _, outgoing = await carried(transport_adapter, transport_section, FRAMES)
+        nothing_wrong(broken_blocks([size for size, _ in outgoing.asked]))
+
+    async def test_the_positions_count_samples(
+        self, transport_adapter: TransportAdapter, transport_section: Section
+    ) -> None:
+        frames, _ = await carried(transport_adapter, transport_section, FRAMES)
+        nothing_wrong(uncounted(frames))
+
+    async def test_the_capture_times_follow_one_another(
+        self, transport_adapter: TransportAdapter, transport_section: Section
+    ) -> None:
+        frames, _ = await carried(transport_adapter, transport_section, FRAMES)
+        nothing_wrong(backwards(frames))
+
+    async def test_every_frame_names_its_speaker(
+        self, transport_adapter: TransportAdapter, transport_section: Section
+    ) -> None:
+        frames, _ = await carried(transport_adapter, transport_section, FRAMES)
+        nothing_wrong(anonymous(frames))
+
+    async def test_the_sound_still_comes_after_a_discard(
+        self, transport_adapter: TransportAdapter, transport_section: Section
+    ) -> None:
+        frames = await carried_after_a_discard(transport_adapter, transport_section, FRAMES)
+        nothing_wrong(missing(frames, FRAMES + 1))

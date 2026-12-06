@@ -6,6 +6,14 @@ requires-python = "==3.14.*"
 exclude-newer = "0001-01-01T00:00:00Z" # This has no effect and is included for backwards compatibility when using relative exclude-newer values.
 exclude-newer-span = "P10D"
 
+[manifest]
+members = [
+    "aican",
+    "aican-kernel",
+    "aican-testing",
+    "aican-transport",
+]
+
 [[package]]
 name = "aican"
 version = "0.1.0"
@@ -60,6 +68,7 @@ sentry = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "aican-testing" },
     { name = "alint" },
     { name = "ast-grep-cli" },
     { name = "basedpyright" },
@@ -130,6 +139,7 @@ provides-extras = ["cuda", "otel", "sentry", "livekit"]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "aican-testing", editable = "packages/aican-testing" },
     { name = "alint", specifier = ">=0.20.1" },
     { name = "ast-grep-cli", specifier = ">=0.51.3" },
     { name = "basedpyright", specifier = ">=1.40.2" },
@@ -157,6 +167,49 @@ dev = [
     { name = "validate-pyproject-schema-store", specifier = ">=2026.10.30" },
     { name = "zizmor", specifier = ">=1.31.1" },
 ]
+
+[[package]]
+name = "aican-kernel"
+version = "0.1.0"
+source = { editable = "packages/aican-kernel" }
+dependencies = [
+    { name = "anyio" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "anyio", specifier = ">=4.15.1" }]
+
+[[package]]
+name = "aican-testing"
+version = "0.1.0"
+source = { editable = "packages/aican-testing" }
+dependencies = [
+    { name = "aican-kernel" },
+    { name = "aican-transport" },
+    { name = "anyio" },
+    { name = "pydantic" },
+    { name = "pytest" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aican-kernel", editable = "packages/aican-kernel" },
+    { name = "aican-transport", editable = "packages/aican-transport" },
+    { name = "anyio", specifier = ">=4.15.1" },
+    { name = "pydantic", specifier = ">=2.14.2" },
+    { name = "pytest", specifier = ">=9.2.0" },
+]
+
+[[package]]
+name = "aican-transport"
+version = "0.1.0"
+source = { editable = "packages/aican-transport" }
+dependencies = [
+    { name = "aican-kernel" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "aican-kernel", editable = "packages/aican-kernel" }]
 
 [[package]]
 name = "aiofiles"

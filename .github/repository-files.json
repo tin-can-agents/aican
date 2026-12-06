@@ -21,6 +21,7 @@
     "README.md",
     "config.example.toml",
     "interfaces",
+    "packages",
     "scripts",
     "src",
     "tests",
