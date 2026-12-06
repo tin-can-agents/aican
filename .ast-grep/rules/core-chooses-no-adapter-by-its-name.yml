@@ -1,0 +1,27 @@
+id: core-chooses-no-adapter-by-its-name
+language: python
+severity: error
+message: The core holds no adapter name and compares none; only the entry points of the adapters' packages name them (ADR-041).
+files: ["src/aican/**/*.py"]
+ignores:
+  - src/aican/configuration/settings.py
+  - src/aican/configuration/telemetry.py
+  - src/aican/entrypoints/input_processing.py
+  - src/aican/entrypoints/voice.py
+rule:
+  any:
+    - kind: comparison_operator
+      has:
+        kind: attribute
+        has:
+          field: attribute
+          regex: ^adapter$
+    - kind: match_statement
+      has:
+        field: subject
+        kind: attribute
+        has:
+          field: attribute
+          regex: ^adapter$
+    - pattern: "adapter: Literal[$$$NAMES]"
+    - pattern: "adapter: Literal[$$$NAMES] = $DEFAULT"

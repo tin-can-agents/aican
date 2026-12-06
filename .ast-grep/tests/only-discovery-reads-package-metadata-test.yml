@@ -1,0 +1,26 @@
+id: only-discovery-reads-package-metadata
+valid:
+  - |
+    from importlib import resources
+  - |
+    import importlib.abc
+  - |
+    def built(factory: Callable[[], object]) -> object:
+        return factory()
+invalid:
+  - |
+    from importlib.metadata import entry_points
+  - |
+    from importlib.metadata import version
+  - |
+    from importlib import metadata
+  - |
+    from importlib import import_module
+  - |
+    import importlib.metadata
+  - |
+    adapter = import_module("aican_transport_mumble")
+  - |
+    adapter = importlib.import_module("aican_transport_mumble")
+  - |
+    adapter = __import__("aican_transport_mumble")

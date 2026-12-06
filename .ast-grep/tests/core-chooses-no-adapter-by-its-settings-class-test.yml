@@ -1,0 +1,24 @@
+id: core-chooses-no-adapter-by-its-settings-class
+valid:
+  - |
+    def chosen(name: str) -> Adapter:
+        return found(entries, name, Adapter)
+  - |
+    def kept(value: object) -> bool:
+        return isinstance(value, str)
+  - |
+    match outcome:
+        case Refused():
+            pass
+invalid:
+  - |
+    match settings:
+        case SmartTurnEndOfTurnSettings():
+            pass
+  - |
+    match settings:
+        case FileSourceSettings(file=file):
+            pass
+  - |
+    def chosen(settings: object) -> bool:
+        return isinstance(settings, PipeWireToolSoundSettings)
