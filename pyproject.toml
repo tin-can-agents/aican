@@ -75,6 +75,7 @@ livekit = [
 
 [dependency-groups]
 dev = [
+    "aican-testing",
     "alint>=0.20.1",
     "ast-grep-cli>=0.51.3",
     "basedpyright>=1.40.2",
@@ -111,6 +112,12 @@ build-backend = "uv_build"
 required-version = ">=0.13.7"
 exclude-newer = "10 days"
 
+[tool.uv.workspace]
+members = ["packages/*"]
+
+[tool.uv.sources]
+aican-testing = { workspace = true }
+
 [tool.ruff]
 line-length = 120
 
@@ -120,7 +127,7 @@ ignore = ["D", "CPY", "COM812"]
 
 [tool.ruff.lint.per-file-ignores]
 "!src/aican/features/**/domain/**" = ["TID251"]
-"tests/**" = ["S101", "PLR2004", "INP001", "TC001", "TC002", "TC003"]
+"{tests,packages/*/tests}/**" = ["S101", "PLR2004", "INP001", "TC001", "TC002", "TC003"]
 "src/aican/entrypoints/input_processing.py" = ["PLC0415"]
 "src/aican/entrypoints/telemetry.py" = ["PLC0415"]
 "src/aican/features/control/abilities/describe_tools/implementation/dbus_description.py" = ["S314"]
@@ -145,19 +152,20 @@ ban-relative-imports = "all"
 
 [tool.basedpyright]
 typeCheckingMode = "all"
-include = ["src", "tests"]
+include = ["src", "tests", "packages"]
+extraPaths = ["src", "packages/aican-kernel/src", "packages/aican-transport/src", "packages/aican-testing/src"]
 stubPath = "typings"
 
 [tool.pytest]
 minversion = "9.2"
 strict = true
-testpaths = ["tests"]
+testpaths = ["tests", "packages"]
 addopts = ["-ra", "--import-mode=importlib", "--cov", "--cov-branch", "--cov-report=term-missing:skip-covered"]
 filterwarnings = ["error"]
 timeout = "60"
 
 [tool.coverage.run]
-source = ["aican"]
+source = ["aican", "aican_kernel", "aican_transport", "aican_testing"]
 omit = [
     "*/aican/entrypoints/activity_hook.py",
     "*/aican/entrypoints/channel.py",

@@ -1,0 +1,23 @@
+[project]
+name = "aican-kernel"
+version = "0.1.0"
+description = "The lifecycle of an Aican adapter, its problems, and the bus of its lifecycle and settings events"
+license = "MIT"
+license-files = ["LICENSE"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Programming Language :: Python :: 3.14",
+    "Typing :: Typed",
+]
+requires-python = ">=3.14"
+dependencies = [
+    "anyio>=4.15.1",
+]
+
+[project.urls]
+Repository = "https://github.com/tin-can-agents/aican"
+Issues = "https://github.com/tin-can-agents/aican/issues"
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14"]
+build-backend = "uv_build"
