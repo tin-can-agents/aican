@@ -1,0 +1,28 @@
+id: core-chooses-no-adapter-by-its-name
+valid:
+  - |
+    def chosen(settings: Section) -> Adapter:
+        return found(entries, settings["adapter"], Adapter)
+  - |
+    class Kept:
+        adapter: str
+  - |
+    def same(running: Section, loaded: Section) -> bool:
+        return running.block == loaded.block
+invalid:
+  - |
+    def off(settings: Section) -> bool:
+        return settings.adapter == "none"
+  - |
+    def same(running: Section, loaded: Section) -> bool:
+        return running.adapter != loaded.adapter
+  - |
+    match settings.adapter:
+        case "dbus":
+            pass
+  - |
+    class SileroSettings:
+        adapter: Literal["silero"] = Field(default="silero")
+  - |
+    class OrdersSettings:
+        adapter: Literal["dbus", "none"]

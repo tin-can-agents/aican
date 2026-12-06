@@ -60,8 +60,8 @@ The owner's direction: in the end, the user picks their adapters, with a default
 
 - The kernel and the transport contract import only the standard library, anyio and, for the contract, the kernel; a test on the import graph fails otherwise.
 - Until #320, the core still builds its transport itself; the contract and the loopback are used by their own tests only. The root project lists `aican-testing` in its `dev` group only, so the package published today does not depend on workspace members that are not on PyPI.
-- The root's tests, type checks and coverage take in `packages/`. The checks per package, the graph between packages, Griffe, the licences and the environment per package come with #321.
-- The packages carry no `py.typed` marker yet, because the rule that refuses empty files would need an exception; the repository's type checker reads their sources directly. A contract published without it would not be typed for its users, so the marker is needed before #17.
+- The root's tests, type checks and coverage take in `packages/`. The checks per package, the graph between packages, Griffe, the licences and the environment per package are those of [ADR-041](ADR-041-only-the-adapters-that-declare-a-tool-import-it.md).
+- Every package carries the empty `py.typed` marker of [PEP 561](https://peps.python.org/pep-0561/), so that a contract is typed for its users; it is the one empty file, other than an `__init__.py`, that the rule refusing empty files lets through.
 
 ## Alternatives considered
 

@@ -69,6 +69,94 @@ rules:
     message: "src holds only the aican package, no file."
     paths: ["src/*"]
 
+  - id: packages-hold-folders
+    kind: file_absent
+    level: error
+    message: "packages holds one folder per member of the workspace, and no file."
+    paths: ["packages/*"]
+
+  - id: package-names
+    kind: dir_absent
+    level: error
+    message: "A package is aican-<port>, aican-<port>-<adapter>, aican-kernel or aican-testing: lower-case words joined by single hyphens, at most three after aican (ADR-063)."
+    paths:
+      - "packages/*"
+      - "!packages/aican-*"
+      - "packages/*[^a-z0-9/-]*"
+      - "packages/*--*"
+      - "packages/*-"
+      - "packages/aican-*-*-*-*"
+
+  - id: a-package-holds-its-project
+    kind: for_each_dir
+    level: error
+    message: "A package holds its pyproject.toml, its LICENSE, its code in src and its tests in tests (ADR-063)."
+    select: ["packages/*"]
+    require:
+      - kind: file_exists
+        paths: "{path}/pyproject.toml"
+      - kind: file_exists
+        paths: "{path}/LICENSE"
+      - kind: dir_exists
+        paths: "{path}/src"
+      - kind: dir_exists
+        paths: "{path}/tests"
+
+  - id: a-package-holds-nothing-else
+    kind: dir_only_contains
+    level: error
+    message: "At the root of a package, only its pyproject.toml and its LICENSE."
+    select: "packages/*"
+    allow: ["pyproject.toml", "LICENSE"]
+
+  - id: a-package-has-no-other-folder
+    kind: dir_absent
+    level: error
+    message: "A package holds only src and tests."
+    paths:
+      - "packages/*/*"
+      - "!packages/*/src"
+      - "!packages/*/tests"
+
+  - id: the-src-of-a-package-holds-its-module
+    kind: file_absent
+    level: error
+    message: "The src of a package holds its one module, named after the package, and no file."
+    paths: ["packages/*/src/*"]
+
+  - id: package-tests-mirror-one-word-sources
+    kind: file_graph
+    level: error
+    message: "A test of a package is named after the source file it exercises, in the mirrored folder (ADR-041)."
+    nodes: "packages/aican-*/tests/**/test_*.py"
+    edges:
+      derive_target:
+        from: '^packages/aican-([a-z0-9]+)/tests/(.+/)?test_(.+?)(_properties|_scenarios)?\.py$'
+        to: "packages/aican-${1}/src/aican_${1}/${2}${3}.py"
+    require: no_dangling
+
+  - id: package-tests-mirror-two-word-sources
+    kind: file_graph
+    level: error
+    message: "A test of a package is named after the source file it exercises, in the mirrored folder (ADR-041)."
+    nodes: "packages/aican-*-*/tests/**/test_*.py"
+    edges:
+      derive_target:
+        from: '^packages/aican-([a-z0-9]+)-([a-z0-9]+)/tests/(.+/)?test_(.+?)(_properties|_scenarios)?\.py$'
+        to: "packages/aican-${1}-${2}/src/aican_${1}_${2}/${3}${4}.py"
+    require: no_dangling
+
+  - id: package-tests-mirror-three-word-sources
+    kind: file_graph
+    level: error
+    message: "A test of a package is named after the source file it exercises, in the mirrored folder (ADR-041)."
+    nodes: "packages/aican-*-*-*/tests/**/test_*.py"
+    edges:
+      derive_target:
+        from: '^packages/aican-([a-z0-9]+)-([a-z0-9]+)-([a-z0-9]+)/tests/(.+/)?test_(.+?)(_properties|_scenarios)?\.py$'
+        to: "packages/aican-${1}-${2}-${3}/src/aican_${1}_${2}_${3}/${4}${5}.py"
+    require: no_dangling
+
   - id: folders-that-hold-only-folders
     kind: dir_only_contains
     level: error
@@ -83,6 +171,8 @@ rules:
     select:
       - "src/aican"
       - "src/aican/**"
+      - "packages/*/src/*"
+      - "packages/*/src/*/**"
       - "!src/aican/configuration/languages"
       - "!src/aican/configuration/music"
       - "!**/__pycache__"
@@ -94,7 +184,7 @@ rules:
     kind: file_max_size
     level: error
     message: "An __init__.py stays empty: nothing is re-exported, entry points import each module directly (ADR-005)."
-    paths: ["src/**/__init__.py"]
+    paths: ["src/**/__init__.py", "packages/*/src/**/__init__.py"]
     max_bytes: 0
 
   - id: no-empty-file
@@ -104,6 +194,7 @@ rules:
     paths:
       - "**"
       - "!**/__init__.py"
+      - "!packages/*/src/*/py.typed"
 
   - id: no-blank-file
     kind: file_content_matches
@@ -118,8 +209,31 @@ rules:
     kind: dir_only_contains
     level: error
     message: "The code holds Python only; the languages hold their TOML pack and their instructions in Markdown."
-    select: "src/aican/{configuration,entrypoints,features/*/domain,features/*/implementation,features/*/abilities/*/domain,features/*/abilities/*/implementation,libraries/*}"
+    select: "{src/aican/{configuration,entrypoints,features/*/domain,features/*/implementation,features/*/abilities/*/domain,features/*/abilities/*/implementation,libraries/*},packages/*/src/*/**}"
     allow: ["*.py"]
+
+  - id: a-package-module-holds-python-and-its-marker
+    kind: dir_only_contains
+    level: error
+    message: "The module of a package holds Python and its py.typed marker only."
+    select: "packages/*/src/*"
+    allow: ["*.py", "py.typed"]
+
+  - id: a-package-is-typed
+    kind: for_each_dir
+    level: error
+    message: "The module of a package carries the py.typed marker of PEP 561, empty, so that its users' type checkers read its types."
+    select: ["packages/*/src/*"]
+    require:
+      - kind: file_exists
+        paths: "{path}/py.typed"
+
+  - id: a-type-marker-stays-empty
+    kind: file_max_size
+    level: error
+    message: "The py.typed marker of PEP 561 is empty: the packages are typed whole, not partly."
+    paths: ["packages/*/src/*/py.typed"]
+    max_bytes: 0
 
   - id: a-language-holds-its-pack-and-instructions
     kind: dir_only_contains
@@ -161,6 +275,7 @@ rules:
       - "src/**/*.py"
       - "tests/**/*.py"
       - "typings/**/*.pyi"
+      - "packages/*/{src,tests}/**/*.py"
     pattern: '^(__init__|[a-z][a-z0-9]*(_[a-z0-9]+)*)\.pyi?$'
 
   - id: folder-names
@@ -168,10 +283,10 @@ rules:
     level: error
     message: "A folder of the code, its tests or its stubs is named in snake_case: lower-case words joined by single underscores."
     paths:
-      - "{src,tests,typings}/**/*[^a-z0-9_/]*"
-      - "{src,tests,typings}/**/_*"
-      - "{src,tests,typings}/**/*_"
-      - "{src,tests,typings}/**/*__*"
+      - "{src,tests,typings,packages/*/src,packages/*/tests}/**/*[^a-z0-9_/]*"
+      - "{src,tests,typings,packages/*/src,packages/*/tests}/**/_*"
+      - "{src,tests,typings,packages/*/src,packages/*/tests}/**/*_"
+      - "{src,tests,typings,packages/*/src,packages/*/tests}/**/*__*"
       - "!**/__pycache__"
 
   - id: tests-are-run
@@ -180,17 +295,20 @@ rules:
     message: "A Python file of the tests is a test_<name>.py, which pytest runs, or a conftest.py."
     paths:
       - "tests/**/*.py"
+      - "packages/*/tests/**/*.py"
       - "!tests/**/test_*.py"
       - "!tests/**/conftest.py"
+      - "!packages/*/tests/**/test_*.py"
+      - "!packages/*/tests/**/conftest.py"
 
   - id: tests-stay-in-tests
     kind: file_absent
     level: error
     message: "Tests, their configuration and their scenarios live under tests, never in the code."
     paths:
-      - "src/**/test_*.py"
-      - "src/**/conftest.py"
-      - "src/**/*.feature"
+      - "{src,packages/*/src}/**/test_*.py"
+      - "{src,packages/*/src}/**/conftest.py"
+      - "{src,packages/*/src}/**/*.feature"
 
   - id: scenarios-beside-a-domain
     kind: file_absent
@@ -214,7 +332,7 @@ rules:
     kind: dir_only_contains
     level: error
     message: "A test folder holds tests, their conftest.py and their scenarios; data goes to tests/fixtures."
-    select: "{tests,tests/{architecture,configuration,entrypoints,features,libraries}{,/**}}"
+    select: "{tests,tests/{architecture,configuration,entrypoints,features,libraries}{,/**},packages/*/tests{,/**}}"
     allow: ["test_*.py", "conftest.py", "*.feature"]
 
   - id: stubs-only-in-typings
@@ -266,6 +384,7 @@ rules:
     paths:
       - "src/**"
       - "tests/**"
+      - "packages/**"
     max_files: 32
 
   - id: no-case-conflicts

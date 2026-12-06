@@ -1,0 +1,19 @@
+id: only-discovery-reads-package-metadata
+language: python
+severity: error
+message: Only a discovery module reads the metadata of the installed packages or imports a module by its name (ADR-041).
+files: ["src/**/*.py", "packages/*/src/**/*.py"]
+ignores:
+  - "**/discovery.py"
+  - src/aican/features/control/abilities/serve_tools/implementation/tool_server.py
+  - src/aican/features/conversation/abilities/hold_conversation/implementation/claude_channel.py
+rule:
+  any:
+    - kind: import_from_statement
+      regex: ^from\s+importlib(\.metadata\s|\s+import\s.*\b(metadata|import_module)\b)
+    - kind: import_statement
+      regex: \bimportlib\.metadata\b
+    - kind: call
+      has:
+        field: function
+        regex: ^(__import__|import_module|importlib\.import_module)$

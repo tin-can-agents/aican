@@ -10,8 +10,11 @@
     "CONTRIBUTING.md",
     "SECURITY.md",
     "docs",
+    "packages/*/pyproject.toml",
     "pyproject.toml",
     "renovate.json",
+    "scripts/package-environments.sh",
+    "scripts/public-surface.sh",
     "sgconfig.yml",
     "tests/architecture"
   ],
