@@ -1,7 +1,7 @@
 # ADR-030 — The transport pulls what it sends from one player
 
 **Date**: 2026-11-16
-**Status**: accepted, details the audio output of [ADR-027](ADR-027-every-brick-of-the-voice-chain-is-swappable-behind-a-port.md)
+**Status**: accepted, details the audio output of [ADR-027](ADR-027-every-brick-of-the-voice-chain-is-swappable-behind-a-port.md); amended on 2026-12-06 (#262, #318): the transport gives the time each pulled frame leaves the speaker, the reference is dated by it, and the port's audio has one canonical format
 
 ## Context
 
@@ -11,14 +11,17 @@ The issue asks for no change in what the speaker hears.
 
 ## Decision
 
-- **The transport pulls.** Its port loses `play` and `stop`; `carry` takes an `Outgoing` port, which gives the next frame of a size the transport asks for, or nothing until a whole frame is ready. Mumble hands it to pymumble as the audio source of each connection. A transport that takes pushed frames runs its own loop and pulls the same port.
+- **The transport pulls.** Its port loses `play` and `stop`; `carry` takes an `Outgoing` port, which gives the next frame of a size the transport asks for, or nothing until a whole frame is ready. Mumble hands it to pymumble as the audio source of each connection. A transport that takes pushed frames runs its own loop and pulls the same port. The clock of the device or of the network is the master: the bridge never paces what it sends.
+- **Each pull says when it will be heard.** `Outgoing` takes, beside the size, `due`: the transport's best estimate of the time the first sample of the frame leaves the speaker, on the bridge's clock, from its library's latency figures. The size is a whole multiple of 10 ms.
+- **One canonical format.** The port's audio is PCM s16, mono, at 48 kHz, in both directions, the highest format any transport studied needs. Each adapter converts to and from what its library takes; the rate is no longer a property of the transport that callers read.
 - **One player owns the mix**, in the `mix` ability of the speaking feature, and is that `Outgoing` port. Producers play through a channel, one per layer: the voice layer for the voice, the acknowledgements, the announcements and the clips, which turn taking already orders as sentences of a reply; the music layer for the hold music. Each producer keeps its own `Speaker` port, since features never import each other; the entry point hands each the channel of its layer.
 - **The mix is pure**, in the ability's `domain`, with the standard library only: how the layers follow and meet is a rule of that domain, and changing it, such as the music fading under the voice, changes that rule alone.
-- **The reference is each frame pulled**, handed to a `Reference` port with the time of the bridge's clock at which the transport took it: what was sent, when it was sent, mixed. Until #35 listens to it, nobody does.
+- **The reference is each frame pulled**, handed to a `Reference` port dated by the `due` the transport gave with the pull, not by the time of the pull: what was sent, when it is heard, mixed. A transport that cannot estimate it exactly says so through its capabilities, and the bridge then follows the delay of the echo itself.
 
 ## Consequences
 
-- Mixing happens as a frame leaves, so a sound queued late still mixes with what has not been sent yet, and the reference is exact without guessing what the transport still holds.
+- Mixing happens as a frame leaves, so a sound queued late still mixes with what has not been sent yet, and the reference no longer guesses what the transport still holds: the transport, which knows its buffers, dates it.
+- The code of the Mumble adapter still has the former port, a size alone and its own rate, until it moves to the transport contract package with #323.
 - The queue has no bound, where pymumble's buffer had one; what each producer queues ahead keeps it short.
 - Summing in pure Python costs about 0.12 ms per frame of 20 ms with both layers, measured on the development machine, on the event loop. A layer keeps its position in its audio rather than slicing it, so a long clip costs no more per frame.
 - The recorder, which sends nothing, gives a silent `Outgoing`.

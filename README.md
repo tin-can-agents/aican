@@ -858,6 +858,15 @@ src/aican/
   entrypoints/     aican-channel, aican-tool-hook, aican-activity-hook, aican-claude-settings, aican-authorize, aican-sheets, aican-serve-tool, aican-reload
 ```
 
+The bridge is moving to adapters that live in packages of their own, found by name through their entry points, as [ADR-063](docs/decisions/ADR-063-each-port-has-a-contract-package-and-adapters-are-packages-found-through-their-entry-points.md) decides. The packages sit in a uv workspace under `packages/`, each with its `src` and `tests`; no adapter has moved there yet:
+
+```
+packages/
+  aican-kernel/      the lifecycle of an adapter, its problems, and the bus of the lifecycle and settings events (anyio)
+  aican-transport/   the contract of the transport port: its protocols, frames, capabilities, the keys of [transport], and the discovery of its adapters
+  aican-testing/     the fake loopback transport and the conformance suite every transport adapter runs (pytest, pydantic)
+```
+
 Each feature holds code shared by its abilities, and each ability is a vertical slice:
 
 ```
