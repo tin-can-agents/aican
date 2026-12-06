@@ -43,7 +43,6 @@ from aican.features.control.abilities.recognize_orders.domain.direct_orders impo
     Command,
     NotAnOrder,
     Order,
-    Recognition,
     ToolCommands,
     Unnamed,
     Unrunnable,
@@ -97,6 +96,10 @@ from aican.features.hearing.abilities.listen.implementation.smart_turn import co
 from aican.features.hearing.abilities.transcribe.domain.own_words import EchoRules
 from aican.features.hearing.abilities.transcribe.implementation.rapidfuzz_likeness import RapidfuzzLikeness
 from aican.features.hearing.abilities.transcribe.implementation.recent_sayings import RecentSayings
+from aican.features.hearing.abilities.transcribe.implementation.text_filters import (
+    HallucinationFilter,
+    OwnWordsFilter,
+)
 from aican.features.hearing.abilities.transcribe.implementation.transcribe import (
     Transcription,
     transcribe_utterances,
@@ -150,6 +153,7 @@ from aican.features.understanding.abilities.understand.implementation.embeddings
 from aican.features.understanding.abilities.understand.implementation.stop_file import StopFile
 from aican.features.understanding.abilities.understand.implementation.understand import Understanding, follow
 from aican.features.understanding.domain.meaning import Route
+from aican.features.understanding.domain.text_stages import TextStage, through
 from aican.libraries.audio.pcm import SAMPLE_BYTES
 
 if TYPE_CHECKING:
@@ -305,19 +309,20 @@ def _retune_echo_filter(echo_filter: RecentSayings | Unfiltered, settings: Setti
             pass
 
 
-async def _transcription(settings: Settings, language: LanguagePack, rate: int, echo_filter: OwnWords) -> Transcription:
+async def _transcription(settings: Settings, language: LanguagePack, rate: int) -> Transcription:
     whisper = settings.speech_recognition.faster_whisper
     recognizer = await load_whisper(
         whisper.model, revision=whisper.revision, device=whisper.device, compute_type=whisper.compute_type
     )
+    return Transcription(recognizer=recognizer, rate=rate, language=language.code)
+
+
+type _Reply = Order | Unrunnable | Unnamed
+
+
+def _text_stages(language: LanguagePack, echo_filter: OwnWords, orders: DirectOrders) -> tuple[TextStage[_Reply], ...]:
     hallucinations = Hallucinations(texts=language.hallucinations, prefixes=language.hallucination_prefixes)
-    return Transcription(
-        recognizer=recognizer,
-        rate=rate,
-        language=language.code,
-        hallucinations=hallucinations,
-        own_words=echo_filter,
-    )
+    return (HallucinationFilter(hallucinations), OwnWordsFilter(echo_filter), orders)
 
 
 async def _route(
@@ -971,14 +976,22 @@ class _Hearing:
     player: Player
     understanding: Understanding
     language: LanguagePack
-    orders: DirectOrders
+    stages: tuple[TextStage[_Reply], ...]
     acknowledging: Acknowledging
 
     async def heard(self, each: Heard) -> None:
         await _route(each, self.events, self.utterances, self.running.settings.end_of_turn.silence, self.player)
 
-    async def transcribed(self, text: str, *, noise: bool) -> None:
-        ordered = None if noise else _ordering(self.orders.recognize(text))
+    async def transcribed(self, text: str, /) -> None:
+        match through(self.stages, text):
+            case None:
+                await self._send(text, noise=True, ordered=None)
+            case str() as words:
+                await self._send(words, noise=False, ordered=None)
+            case reply:
+                await self._send(text, noise=False, ordered=_ordering(reply))
+
+    async def _send(self, text: str, *, noise: bool, ordered: Ordering | None) -> None:
         meaning = None if noise else self.understanding(text)
         stops = meaning is not None and meaning.stops
         answered = meaning is not None and meaning.answers
@@ -998,14 +1011,12 @@ class _Hearing:
         )
 
 
-def _ordering(recognition: Recognition) -> Ordering | None:
-    match recognition:
+def _ordering(reply: _Reply) -> Ordering:
+    match reply:
         case Order() | Unrunnable():
             return Ordering.NAMED
         case Unnamed():
             return Ordering.UNNAMED
-        case NotAnOrder():
-            return None
 
 
 def _tool_commands(settings: Settings) -> tuple[ToolCommands, ...]:
@@ -1121,7 +1132,7 @@ async def converse(
     tunings_in, tunings_out = anyio.create_memory_object_stream[Tuning](math.inf)
     rebuilds_in, rebuilds_out = anyio.create_memory_object_stream[Mouth](math.inf)
     echo_filter = _SwitchedEcho(current=_echo_filter(settings))
-    transcription = await _transcription(settings, language, transport.rate, echo_filter)
+    transcription = await _transcription(settings, language, transport.rate)
     player = Player(
         clock=anyio.current_time,
         reference=input_processing.played(recording.played),
@@ -1143,7 +1154,7 @@ async def converse(
         player=player,
         understanding=understanding,
         language=language,
-        orders=orders,
+        stages=_text_stages(language, echo_filter, orders),
         acknowledging=acknowledging,
     )
 

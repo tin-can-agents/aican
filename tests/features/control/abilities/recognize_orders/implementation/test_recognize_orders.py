@@ -122,6 +122,20 @@ def test_anything_else_is_not_an_order() -> None:
     assert recognize("hello", None) == NotAnOrder()
 
 
+def test_as_a_text_stage_an_order_is_its_reply() -> None:
+    assert orders(None)("Player pause") == PAUSING
+
+
+def test_as_a_text_stage_an_unnamed_order_is_its_reply() -> None:
+    assert orders(Intent(name="HassMediaPause", tool=None, slots=()))("pause") == Unnamed(
+        intent="HassMediaPause", slots=()
+    )
+
+
+def test_as_a_text_stage_words_that_are_no_order_pass_unchanged() -> None:
+    assert orders(None)("hello") == "hello"
+
+
 UNRUNNABLE_LOG: Final = (
     "direct order: 'next on the player' asks HassMediaNext of Player, which cannot run: "
     f"Player has no accepted command {PLAYER}.Next"
