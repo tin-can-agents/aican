@@ -1,7 +1,7 @@
 # ADR-027 — Every brick of the voice chain is swappable behind a port
 
 **Date**: 2026-11-16
-**Status**: accepted
+**Status**: accepted; amended on 2026-12-06 (#242, #320): each section of the settings is checked, documented and reloaded by what owns it, and the composition root only assembles them
 
 ## Context
 
@@ -35,6 +35,9 @@ Every brick of the chain is reached through a port in an ability's `domain`, wit
 - **Listening pipeline, third.** Listening is a pipeline of four steps, each with its own port and adapters: audio decoding, voice activity detection, end of turn and speech recognition. One tool may serve several steps by default, as faster-whisper does today, but each step must be swappable alone. The first change cuts the hidden dependencies: Silero from its own source, Smart Turn's features without faster-whisper, audio files decoded with PyAV directly. Then voice detection gets a port that takes Silero's state out of the shell, and speech recognition a port in `transcribe/domain` with a neutral transcript and a neutral language code.
 - **Acknowledgement routing, fourth.** No new port: the embedding model's repository and revision become settings, before #56 tries a trained model.
 - **Settings by port, fifth.** The settings are organised by step, that is by port: each step's section names its chosen adapter, and the adapter's own settings sit in a sub-section named after it, such as `[transport]` with `adapter = "mumble"` and `[transport.mumble]`. What belongs to the step whatever the adapter, such as the hearing thresholds, stays in the step's section. Smart Turn's boolean becomes the end of turn's adapter, and telemetry's adapter is chosen the same way while the OpenTelemetry adapter keeps reading the standard `OTEL_*` variables. The current `config.toml` breaks once; the README documents the migration, section by section, in the same pull request.
+- **Each section belongs to what fills it.** The bridge knows each step and the keys every adapter of a step shares; what is specific to an adapter is that adapter's. A section is checked, documented and reloaded by what owns it, never by a list in the composition root: its owner gives the problems of its section, all at once, each naming its key; the schema of its section, a `description` on every field; and the keys of its own settings that a reload may apply. Until an adapter moves into a package of its own, the pydantic model of its section, in the core, plays that part.
+- **A file is checked whole before anything starts.** The composition root reads the file once, lays the `AICAN_*` variables over it with pydantic-settings' own environment source, the one place where the priority of the environment over the file is applied, then hands each owner its section. It gathers every problem, adds those of a table no section owns and of the checks that span two sections, and reports them section by section; one problem, and nothing starts. No check spans two sections today.
+- **The documentation is assembled.** The settings documentation is the concatenation of the schemas of every section, their definitions gathered at the root; no schema of the whole file is written by hand.
 - **Audio output.** One player, behind a port, mixes everything the speaker hears, the bridge's voice, the clips of `play` and the hold music, and sends it to the headset through the transport. It also gives the signal it played as the reference for echo cancellation (#35), so that the echo is subtracted from what was really sent, not from what each producer thought it sent.
 - **Audio sources.** A source port, shared by `play` and the hold music, gives audio to the player: a file, a folder, a radio stream, Navidrome, as #75 describes. Its settings follow the scheme of the settings by port: the step's section names the adapter, and the adapter's own settings sit in a sub-section named after it. This replaces #75's `kind` key.
 - **Speech synthesis, last.** A port in `speak/domain`, with the OpenAI-compatible client as its first adapter. Its value is for engines embedded in the bridge, online services with another API, and a proper key for the clip cache, taken from the adapter rather than from the client's fields.
@@ -61,6 +64,8 @@ The other open issues fit in this frame:
 - The player becomes the only writer to the transport's sending side; the voice, the clips and the hold music become its clients, and their mix, such as the hold music fading under the voice, is decided in one place.
 - `play` and the hold music share one decoder and one set of sources, so a radio or Navidrome works for both, and #75 is reworked on the source port.
 - Each unit changes wiring and settings, so the entry point and `config.toml` change several times before the settings are reorganised; the settings break only once, in their own unit.
+- An adapter that moves into a package of its own brings its section's schema, problems and reloadable keys with it; the composition root changes for it only where its port is chosen.
+- Since every section is checked before the bridge opens anything, a wrong file is told whole, and nothing is left half started.
 
 ## Alternatives considered
 
@@ -73,3 +78,5 @@ The other open issues fit in this frame:
 - **A source port for the hold music only**, with #75's `kind` key. `play` would keep its own decoding, and the settings would follow a second scheme beside the settings by port.
 - **One flat section per tool**, as today. It hides which step a tool fills and cannot say that two tools are alternatives for the same step.
 - **A key per brick at the top level**, such as `transport = "mumble"` beside a `[mumble]` section, as the study suggested. It separates the choice from the step it belongs to.
+- **One model of the whole file, validated at once.** It reports every error too, but its schema and its checks belong to the core, so an adapter outside it could neither describe nor check its own section.
+- **Each adapter reading the environment itself.** Every adapter would redo the priority of the environment over the file, and two could disagree on it.
