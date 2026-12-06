@@ -14,6 +14,7 @@ requires-python = ">=3.14,<3.15"
 dependencies = [
     "aican-kernel>=0.1,<1",
     "aican-tool-sound>=0.1,<1",
+    "aican-transport>=0.1,<1",
     "anyio>=4.15.1",
     "av>=19.0.2",
     "dbus-fast>=5.2.0",
@@ -33,7 +34,6 @@ dependencies = [
     "pooch>=1.9.0",
     "pydantic>=2.14.2",
     "pydantic-settings>=2.16.2",
-    "pymumble-rev==0.1.0",
     "rapidfuzz>=3.14.6",
     "soxr>=1.1.0",
     "stamina>=26.1.0",
@@ -80,6 +80,7 @@ dev = [
     "aican-testing",
     "aican-tool-sound-none",
     "aican-tool-sound-pipewire",
+    "aican-transport-mumble",
     "alint>=0.23.0",
     "ast-grep-cli>=0.51.3",
     "basedpyright>=1.40.2",
@@ -129,6 +130,8 @@ aican-testing = { workspace = true }
 aican-tool-sound = { workspace = true }
 aican-tool-sound-none = { workspace = true }
 aican-tool-sound-pipewire = { workspace = true }
+aican-transport = { workspace = true }
+aican-transport-mumble = { workspace = true }
 
 [tool.ruff]
 line-length = 120
@@ -172,6 +175,7 @@ extraPaths = [
     "packages/aican-tool-sound-none/src",
     "packages/aican-tool-sound-pipewire/src",
     "packages/aican-tool-sound/src",
+    "packages/aican-transport-mumble/src",
     "packages/aican-transport/src",
 ]
 stubPath = "typings"
@@ -193,6 +197,7 @@ source = [
     "aican_tool_sound_none",
     "aican_tool_sound_pipewire",
     "aican_transport",
+    "aican_transport_mumble",
 ]
 omit = [
     "*/aican/entrypoints/activity_hook.py",
@@ -201,7 +206,7 @@ omit = [
     "*/aican/entrypoints/logs.py",
     "*/aican/entrypoints/tool_hook.py",
     "*/aican/entrypoints/voice.py",
-    "*/aican/features/transport/abilities/carry/implementation/mumble_connection.py",
+    "*/aican_transport_mumble/connection.py",
 ]
 
 [tool.coverage.report]
@@ -217,6 +222,7 @@ root_packages = [
     "aican_tool_sound_none",
     "aican_tool_sound_pipewire",
     "aican_transport",
+    "aican_transport_mumble",
 ]
 include_external_packages = true
 
@@ -224,7 +230,12 @@ include_external_packages = true
 name = "The core imports no adapter: it finds one through its entry point"
 type = "forbidden"
 source_modules = ["aican"]
-forbidden_modules = ["aican_testing", "aican_tool_sound_none", "aican_tool_sound_pipewire"]
+forbidden_modules = [
+    "aican_testing",
+    "aican_tool_sound_none",
+    "aican_tool_sound_pipewire",
+    "aican_transport_mumble",
+]
 
 [[tool.importlinter.contracts]]
 name = "The kernel imports no other package of the workspace"
@@ -237,13 +248,14 @@ forbidden_modules = [
     "aican_tool_sound_none",
     "aican_tool_sound_pipewire",
     "aican_transport",
+    "aican_transport_mumble",
 ]
 
 [[tool.importlinter.contracts]]
 name = "The testing package imports only the kernel and the contracts"
 type = "forbidden"
 source_modules = ["aican_testing"]
-forbidden_modules = ["aican", "aican_tool_sound_none", "aican_tool_sound_pipewire"]
+forbidden_modules = ["aican", "aican_tool_sound_none", "aican_tool_sound_pipewire", "aican_transport_mumble"]
 
 [[tool.importlinter.contracts]]
 name = "The transport contract imports only the kernel"
@@ -255,6 +267,7 @@ forbidden_modules = [
     "aican_tool_sound",
     "aican_tool_sound_none",
     "aican_tool_sound_pipewire",
+    "aican_transport_mumble",
 ]
 
 [[tool.importlinter.contracts]]
@@ -267,19 +280,44 @@ forbidden_modules = [
     "aican_tool_sound_none",
     "aican_tool_sound_pipewire",
     "aican_transport",
+    "aican_transport_mumble",
 ]
 
 [[tool.importlinter.contracts]]
 name = "The adapter that brings in no tool sound imports only the kernel and its contract"
 type = "forbidden"
 source_modules = ["aican_tool_sound_none"]
-forbidden_modules = ["aican", "aican_testing", "aican_tool_sound_pipewire", "aican_transport"]
+forbidden_modules = [
+    "aican",
+    "aican_testing",
+    "aican_tool_sound_pipewire",
+    "aican_transport",
+    "aican_transport_mumble",
+]
 
 [[tool.importlinter.contracts]]
 name = "The PipeWire tool sound imports only the kernel and its contract"
 type = "forbidden"
 source_modules = ["aican_tool_sound_pipewire"]
-forbidden_modules = ["aican", "aican_testing", "aican_tool_sound_none", "aican_transport"]
+forbidden_modules = [
+    "aican",
+    "aican_testing",
+    "aican_tool_sound_none",
+    "aican_transport",
+    "aican_transport_mumble",
+]
+
+[[tool.importlinter.contracts]]
+name = "The Mumble transport imports only the kernel and the transport contract"
+type = "forbidden"
+source_modules = ["aican_transport_mumble"]
+forbidden_modules = [
+    "aican",
+    "aican_testing",
+    "aican_tool_sound",
+    "aican_tool_sound_none",
+    "aican_tool_sound_pipewire",
+]
 
 [[tool.importlinter.contracts]]
 name = "Entry points wire configuration and features, which rest on libraries"
@@ -323,8 +361,8 @@ name = "Only the Mumble adapter imports pymumble-rev and its Opus codec"
 type = "protected"
 protected_modules = ["pymumble_rev"]
 allowed_importers = [
-    "aican.features.transport.abilities.carry.implementation.mumble",
-    "aican.features.transport.abilities.carry.implementation.mumble_connection",
+    "aican_transport_mumble.transport",
+    "aican_transport_mumble.connection",
 ]
 
 [[tool.importlinter.contracts]]

@@ -53,7 +53,7 @@ flowchart LR
 ```
 
 1. **Your Mumble app** sends your voice to a Mumble server.
-2. **The bridge** listens to one person only: the user whose client certificate matches `transport.mumble.speaker_certificate_hash`. A sound counts as voice when it is loud enough and [Silero VAD](https://github.com/snakers4/silero-vad) recognises speech in it, so a loud noise alone is neither transcribed nor taken for an interruption. Before that, with `livekit` as `input_processing.adapter`, WebRTC's echo canceller takes out of what is heard the bridge's own sound coming back through the phone's microphone, set against what the bridge played as long before as the echo comes back, a delay the bridge follows as it changes, so that its echo is not taken for your voice ([ADR-052](docs/decisions/ADR-052-the-sound-heard-goes-through-an-input-processing-stage-and-cancelling-the-echo-is-its-first-adapter.md), [ADR-058](docs/decisions/ADR-058-the-bridge-follows-the-delay-of-the-echo-with-gcc-phat-from-pyroomacoustics.md)). Silero's model, 2 MB, is downloaded from its repository at a pinned commit and checked against its SHA-256 on first start. About 0.8 s of silence ends a sentence; with `smart_turn` as `end_of_turn.adapter`, [Smart Turn](https://github.com/pipecat-ai/smart-turn) judges from the audio after a 0.2 s pause whether you have finished: it ends the sentence there when you have, and waits up to 2 s of silence when you have not.
+2. **The bridge** listens to the people named in `transport.listened`, by the identifier the transport gives them: with Mumble, the hash of their client certificate. A sound counts as voice when it is loud enough and [Silero VAD](https://github.com/snakers4/silero-vad) recognises speech in it, so a loud noise alone is neither transcribed nor taken for an interruption. Before that, with `livekit` as `input_processing.adapter`, WebRTC's echo canceller takes out of what is heard the bridge's own sound coming back through the phone's microphone, set against what the bridge played as long before as the echo comes back, a delay the bridge follows as it changes, so that its echo is not taken for your voice ([ADR-052](docs/decisions/ADR-052-the-sound-heard-goes-through-an-input-processing-stage-and-cancelling-the-echo-is-its-first-adapter.md), [ADR-058](docs/decisions/ADR-058-the-bridge-follows-the-delay-of-the-echo-with-gcc-phat-from-pyroomacoustics.md)). Silero's model, 2 MB, is downloaded from its repository at a pinned commit and checked against its SHA-256 on first start. About 0.8 s of silence ends a sentence; with `smart_turn` as `end_of_turn.adapter`, [Smart Turn](https://github.com/pipecat-ai/smart-turn) judges from the audio after a 0.2 s pause whether you have finished: it ends the sentence there when you have, and waits up to 2 s of silence when you have not.
 3. **Whisper**, through [faster-whisper](https://github.com/SYSTRAN/faster-whisper) on the GPU, transcribes the sentence. Without headphones, the phone's microphone picks up the bridge's own voice, which comes back as words; the bridge keeps each sentence it said with the moment it began to play, and drops as noise the words that match one of the sentences of the last `echo_filter.window` seconds ([ADR-034](docs/decisions/ADR-034-the-bridge-drops-its-own-sentences-heard-back-in-the-transcripts.md)). [RapidFuzz](https://github.com/rapidfuzz/RapidFuzz) compares them, letting through a transcript that is distorted or cut: four words or more count as an echo when they are at least `echo_filter.likeness` alike with a stretch of what was said, sentences joined in the order they played; fewer words only when they match one whole sentence, such as an acknowledgement, so that a « oui » or an option you repeat from a question still reaches Claude.
 4. **The `voice` channel** pushes the text into the Claude Code session once you have kept silent for `end_of_turn.settle` since the end of your voice, 1.2 s by default: speaking again within it holds the words back, and the sentences said with pauses reach Claude as one message, so Claude neither hears nor answers half a thought ([ADR-012](docs/decisions/ADR-012-words-wait-for-the-speakers-silence-before-reaching-claude.md)). With them, the bridge plays a short acknowledgement in Claude's voice, without waiting for Claude: none if Claude is still voicing or saying a reply, or if one already played since Claude last replied, otherwise one suited to what you said: a small multilingual model, MiniLM, turns your words into a vector of their meaning and compares it with the example sentences of fourteen routes set in one TOML file per language in [`languages/`](src/aican/configuration/languages), such as a request, a question, a reported problem, an unfinished sentence, a compliment, a yes that launches an action or one that only agrees, or a stop; the closest route above its threshold gives one of its sentences, a neutral one that only says the message arrived plays when no route is close enough, or, when the words end with a question mark, one that only says the bridge looks into it, such as « Je regarde. », and the same sentence never plays twice in a row, even from two routes ([ADR-010](docs/decisions/ADR-010-semantic-routing-chooses-the-acknowledgement-and-detects-a-stop.md)). The sentences are synthesized once, when Voxtral is ready, kept in memory, and cached on disk under `cache_directory`, so later starts do not voice them again. The acknowledgement is chosen as your words are pushed, and they reach Claude with it in an `acknowledgement` attribute, so the instructions tell Claude not to acknowledge a second time. With `acknowledgement.adapter = "claude_code"`, a Claude model may write it instead, as [Acknowledgements written by Claude](#acknowledgements-written-by-claude) says.
    When your words ask to stop, such as « stop », « laisse tomber » or « ne fais pas ça », the bridge creates the file `assistant.claude_code.stop_flag`, and the next sentence that does not ask to stop removes it. While it exists, `aican-tool-hook`, a `PreToolUse` hook the launcher registers, refuses Claude and its agents every tool but `reply`, `TaskStop`, `ToolSearch`, which loads `TaskStop` when Claude Code defers it, `SubagentHandback`, with which a stopped agent hands back what it did, and the tools of your accepted applications, so Claude stops from its next tool call; a tool already running still runs to its end ([ADR-050](docs/decisions/ADR-050-a-stop-lets-taskstop-be-loaded-and-a-stopped-agent-hand-back.md)). The router hears the verb, not what it is aimed at, so « Tu peux l'arrêter, c'est bon », said of a video playing, is taken as a stop and acknowledged as one; your applications' tools stay allowed so that Claude can still stop the one you meant ([ADR-051](docs/decisions/ADR-051-a-stop-spares-the-tools-of-the-users-applications.md)).
@@ -200,6 +200,8 @@ sequenceDiagram
 ```bash
 uv sync --extra cuda
 ```
+
+The Mumble transport is a package of its own, `aican-transport-mumble`, which the bridge finds by its name through its entry point ([ADR-063](docs/decisions/ADR-063-each-port-has-a-contract-package-and-adapters-are-packages-found-through-their-entry-points.md)). `uv sync` installs it with the development group; without a clone, install it beside the bridge.
 
 Voxtral runs in an environment of its own, locked in `scripts/voxtral/uv.lock`, with vLLM 0.32.0 and Python 3.12. Install it, and download the model, about 8 GB, once, with the network:
 
@@ -422,7 +424,7 @@ dbus_description = ["https://raw.githubusercontent.com/tin-can-agents/aican/<com
 
 An older `config.toml` has sections named after tools, such as `[mumble]`, and after functions, such as `[hearing]`. Each step now has its own section ([ADR-027](docs/decisions/ADR-027-every-brick-of-the-voice-chain-is-swappable-behind-a-port.md)), and an older file stops the bridge at start on its first unknown key. Move each old section as follows; the keys keep their names unless said otherwise, and the keys not listed stay where they are: `language`, `log_file`, `log_retention`, `logging`, `hang_after` and `cache_directory`.
 
-- `[mumble]` becomes `[transport.mumble]`.
+- `[mumble]` becomes `[transport.mumble]`, and its `speaker_certificate_hash` leaves it to become the one entry of `listened` in `[transport]`, `listened = ["…"]`. `[transport]` has no default adapter any more: it names `adapter = "mumble"`.
 - `[whisper]` becomes `[speech_recognition.faster_whisper]`.
 - `[hearing]` splits in two:
   - `volume_threshold`, `longest`, `shortest_voice`, `preroll`, `barge_in` and `barge_window` go to `[voice_activity]`, and `voice_probability` to `[voice_activity.silero]`;
@@ -692,10 +694,16 @@ openssl s_client -connect voice.example.org:64738 </dev/null 2>/dev/null \
 
 ### The speaker's certificate
 
-A Mumble user name proves nothing: anyone with the server password can take it. The bridge only listens to the client certificate your Mumble app holds. To find its hash, start the bridge with any value, connect from your phone and say something: the bridge ignores you and logs the hash to copy into `transport.mumble.speaker_certificate_hash`.
+A Mumble user name proves nothing: anyone with the server password can take it. The Mumble transport names each person by the hash of the client certificate their app holds, and the bridge listens to the people listed in `transport.listened`. Left empty, it listens to everyone and warns at start. To find your hash, start the bridge with a hash that is not yours, connect from your phone and say something: the bridge ignores you and logs the hash to copy into `transport.listened`.
 
 ```
-ignored a transmission from 'you', certificate hash 6f0b58787b96ff978ba512c74a1c3ca4aabab441
+ignored a transmission from 'you', speaker 6f0b58787b96ff978ba512c74a1c3ca4aabab441
+```
+
+```toml
+[transport]
+adapter = "mumble"
+listened = ["6f0b58787b96ff978ba512c74a1c3ca4aabab441"]
 ```
 
 ## Run
@@ -724,7 +732,7 @@ To stop, leave Claude Code with `/exit`, or say goodbye. The launcher runs Claud
 
 ## Diagnose
 
-The log tells every step of a turn, timestamped to the millisecond: what was heard with Whisper's scores per segment, each end-of-turn decision of Smart Turn with its probability and the time it saved, what was forwarded to Claude, which acknowledgement was played, when its reply arrived, how long each sentence took to its first audio and to its whole voice, when playback started, which synthesis an interruption cancelled, how fast an interruption stopped it, every stall of more than 100 ms in the audio reaching the bridge with how much audio arrived in the 200 ms after it, about 1x real time after a pause of the client and well above after a network stall, and every user joining, leaving or changing channel on the Mumble server with their session, the speaker marked as such: a disconnection and a reconnection of the speaker leave two lines, the second with a new session. A connection of the bridge that drops logs `disconnected from the transport` with its reason, and `reconnected to the transport` once it is back.
+The log tells every step of a turn, timestamped to the millisecond: what was heard with Whisper's scores per segment, each end-of-turn decision of Smart Turn with its probability and the time it saved, what was forwarded to Claude, which acknowledgement was played, when its reply arrived, how long each sentence took to its first audio and to its whole voice, when playback started, which synthesis an interruption cancelled, how fast an interruption stopped it, every stall of more than 100 ms in the audio reaching the bridge with how much audio arrived in the 200 ms after it, about 1x real time after a pause of the client and well above after a network stall, and every user joining, leaving or changing channel on the Mumble server with their session: a disconnection and a reconnection of the speaker leave two lines, the second with a new session. A connection of the bridge that drops logs `disconnected from the transport` with its reason, and `reconnected to the transport` once it is back.
 
 ```bash
 tail -f ~/.local/state/aican/log/aican.log
@@ -746,7 +754,7 @@ tail -f ~/.local/state/aican/log/aican.log
 | No acknowledgement after you speak | `acknowledgements ready` in the log: until Voxtral has voiced them, the bridge has none to play |
 | `server:voice · no MCP server configured with that name` | The session was not started with `scripts/claude-voice.sh` |
 | The bridge hears you but Claude never answers | `/mcp` in the session, then the log for `forwarded` lines |
-| Nothing you say appears in the log | Look for `ignored a transmission`: the certificate hash differs from `transport.mumble.speaker_certificate_hash` |
+| Nothing you say appears in the log | Look for `ignored a transmission`: the speaker, which with Mumble is the certificate hash, is not in `transport.listened` |
 | `certificate verify failed` | The server has a new certificate: export it again |
 | A slow turn, without knowing which step took the time | The turn's trace in `traces.jsonl` shows each step, and the [median of each step](#read-the-traces-and-metrics) over all turns; with [telemetry exported](#export-traces-metrics-and-the-log), the same trace in your backend. The log's timing lines tell the same, one by one |
 | Claude's voice or your audio stutters, with no stall in the log | Short freezes of the event loop: add `PYTHONASYNCIODEBUG=1` to `~/.config/aican/environment` for a session, and asyncio's [debug mode](https://docs.python.org/3/library/asyncio-dev.html#debug-mode) logs every step that held the loop more than 0.1 s, the length of five audio frames, as `Executing … took … seconds`; it slows everything a little, so remove it afterwards |
@@ -788,7 +796,7 @@ Inside the bridge, one task per stage passes events along; turn taking decides, 
 flowchart LR
     mumble["Mumble server"]
     subgraph bridge["Aican"]
-        transport["Transport<br/>Mumble: pinned certificate, one speaker,<br/>reconnection"]
+        transport["Transport<br/>Mumble: pinned certificate,<br/>reconnection"]
         player["Player<br/>mixes the voice, the clips, the tools' sound and the hold music,<br/>ducks each below the voice by its priority, keeps what was sent"]
         relay["Tools' sound<br/>tool sound adapter, whole samples, no silence"]
         processing["Input processing<br/>echo cancelled against what was played,<br/>only when the settings turn it on"]
@@ -810,7 +818,7 @@ flowchart LR
     collector["OTLP collector<br/>when an endpoint is set"]
     wavs["YYYY-MM-DD/HHMMSS.mmm-heard.wav, -played.wav"]
 
-    mumble -->|"speaker's audio"| transport -->|"frames at the transport's rate"| processing -->|"frames, the echo taken out"| ears
+    mumble -->|"speaker's audio"| transport -->|"frames, 48 kHz"| processing -->|"frames, the echo taken out"| ears
     player -->|"each frame sent, the reference"| processing
     ears -->|"utterance"| whisper
     ears -->|"voice detected"| turns
@@ -848,7 +856,6 @@ src/aican/
     conversation/  turn taking, interruptions, turn traces and events, the board of agents, the assistant port shaped like ACP and its adapter: Claude Code (MCP channel, hooks, delegation by the main agent)
     understanding/ routes by meaning for acknowledgements and stops (MiniLM on ONNX Runtime), and the one shape of the text stages before Claude, which the filters of hearing and the direct orders of control take
     recording/     what the bridge hears and plays, cut into takes at silences, laid on one clock and kept as WAV files for a number of days; plugged in by the entry points only, when the settings ask
-    transport/     the transport port: audio in at the transport's rate and out pulled from the player, the speaker's frames, stalls and reconnections; Mumble its first adapter, with the pinned connection and the speaker's certificate (pymumble-rev)
     control/       your tools: accepted or refused in the terminal before the session, their command sheets, drawn up from their MCP server, the D-Bus descriptions they link or their introspection (dbus-fast), their desktop entry, or the completion of cobra and argcomplete programs, the orders your own programs give on the session bus (dbus-fast), and the service that serves the accepted commands of an application on D-Bus over MCP (MCP SDK, dbus-fast, gio launch, or setsid for its own launch command)
   libraries/
     audio/         PCM and WAV with numpy and soxr
@@ -869,6 +876,7 @@ packages/
   aican-tool-sound/            the contract of the tools' sound port: its protocols, the keys of [tool_sound], and the discovery of its adapters
   aican-tool-sound-pipewire/   the adapter that runs pw-record as an output of the bridge's own, or takes the sound of an existing one
   aican-tool-sound-none/       the adapter that brings in no sound
+  aican-transport-mumble/  the Mumble transport, registered as `mumble`: pinned server certificate, reconnection, one speaker per certificate (pymumble-rev)
 ```
 
 Each feature holds code shared by its abilities, and each ability is a vertical slice:

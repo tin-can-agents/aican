@@ -4,6 +4,7 @@ from pathlib import Path
 
 import anyio
 import pytest
+from aican_transport.received import Frame, Speaker
 
 from aican.configuration.settings import (
     FilesRecordingSettings,
@@ -15,13 +16,12 @@ from aican.entrypoints.recording import Recording, Unrecorded, chosen_recording,
 from aican.features.recording.abilities.record.implementation.wav_files import WavFiles
 from aican.features.recording.domain.take import Sound, Stream
 from aican.features.speaking.abilities.mix.domain.played import Played
-from aican.features.transport.abilities.carry.domain.received import Frame
 
 pytestmark = pytest.mark.anyio
 
 TWENTY_MS = b"\x01\x00" * 960
 STARTED = datetime.fromtimestamp(1_790_000_000.0, tz=UTC).astimezone()
-FRAME = Frame(pcm=TWENTY_MS, at=2.5, frame_number=0, last=False)
+FRAME = Frame(pcm=TWENTY_MS, at=2.5, position=0, speaker=Speaker(id="someone", name="Someone"))
 PLAYED = Played(pcm=TWENTY_MS, at=3.0)
 
 

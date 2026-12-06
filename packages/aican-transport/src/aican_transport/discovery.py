@@ -10,3 +10,7 @@ GROUP: Final = "aican.transports"
 
 def transport_adapter(name: str, /) -> TransportAdapter | Unknown | Unfit:
     return found(entry_points(group=GROUP), name, TransportAdapter)
+
+
+def transport_names() -> tuple[str, ...]:
+    return tuple(sorted(entry_points(group=GROUP).names))

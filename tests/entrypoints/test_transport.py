@@ -1,60 +1,187 @@
-from pathlib import Path
+from collections.abc import AsyncGenerator
+from dataclasses import dataclass, field
 
-from pydantic import SecretStr
-from pymumble_rev import User
-
-from aican.configuration.settings import MumbleSettings, MumbleTransportSettings
-from aican.entrypoints.transport import build_transport, mumble_access
-from aican.features.transport.abilities.carry.domain.ports import Transport
-from aican.features.transport.abilities.carry.implementation.mumble import Mumble
-from aican.features.transport.abilities.carry.implementation.mumble_connection import Access
-
-SPEAKER_HASH = "6f0b58787b96ff978ba512c74a1c3ca4aabab441"
-
-MUMBLE = MumbleSettings(
-    host="voice.example.org",
-    port=64739,
-    password=SecretStr("secret"),
-    username="claude",
-    server_certificate=Path("/etc/aican/server.pem"),
-    speaker_certificate_hash=SPEAKER_HASH,
+import anyio
+import pytest
+from aican_kernel.adapter import Context
+from aican_kernel.bus import Bus
+from aican_transport.capabilities import Capabilities
+from aican_transport.discovery import transport_adapter
+from aican_transport.ports import Outgoing, Transport
+from aican_transport.received import (
+    Frame,
+    Overrun,
+    Received,
+    Speaker,
+    SpeakerJoined,
+    SpeakerLeft,
+    Speaking,
+    Stalled,
+    TransmissionEnded,
+    Underrun,
 )
+from aican_transport_mumble.adapter import MumbleTransportAdapter
 
-SPEAKER = User(session=1, name="marc", cert_hash=SPEAKER_HASH)
-STRANGER = User(session=2, name="marc", cert_hash="someone else")
+from aican.configuration.settings import TransportSettings
+from aican.entrypoints.transport import carry, opened_transport, with_pauses
 
+pytestmark = pytest.mark.anyio
 
-def unmoving() -> float:
-    return 0.0
-
-
-def mumble_for() -> Mumble:
-    transport: Transport = build_transport(MumbleTransportSettings(mumble=MUMBLE), unmoving)
-    assert isinstance(transport, Mumble)
-    return transport
-
-
-def test_mumble_carries_the_voice_when_the_settings_choose_it() -> None:
-    assert mumble_for().rate == 48000
+TEN_MS = bytes(960)
+MARC = Speaker(id="marc-hash", name="Marc")
+STRANGER = Speaker(id="stranger-hash", name="Stranger")
+PATIENCE = 30.0
+NO_FRAME_PATIENCE = 0.01
 
 
-def test_the_transport_keeps_the_time_of_the_clock_it_is_given() -> None:
-    assert mumble_for().clock is unmoving
+def frame_of(speaker: Speaker) -> Frame:
+    return Frame(pcm=TEN_MS, at=1.0, position=0, speaker=speaker)
 
 
-def test_the_bridge_reaches_the_mumble_server_of_the_settings() -> None:
-    assert mumble_access(MUMBLE) == Access(
-        host="voice.example.org",
-        port=64739,
-        username="claude",
-        password=MUMBLE.password.get_secret_value(),
-        server_certificate=Path("/etc/aican/server.pem"),
+@dataclass(frozen=True, slots=True, kw_only=True)
+class FakeTransport:
+    received: tuple[Received, ...]
+    sent: list[bytes] = field(default_factory=list[bytes])
+
+    @property
+    def capabilities(self) -> Capabilities:
+        return Capabilities()
+
+    async def carry(self, outgoing: Outgoing, /) -> AsyncGenerator[Received]:
+        self.sent.append(outgoing(len(TEN_MS), 5.0))
+        for each in self.received:
+            yield each
+
+    def discard(self) -> None:
+        return None
+
+
+def outgoing_audio(size: int, _due: float, /) -> bytes:
+    return b"\x01" * size
+
+
+@dataclass(frozen=True, slots=True)
+class Delivered:
+    frames: list[Frame] = field(default_factory=list[Frame])
+    stalls: list[float] = field(default_factory=list[float])
+
+    async def frame(self, frame: Frame) -> None:
+        self.frames.append(frame)
+
+
+MARC_ONLY = frozenset({MARC.id})
+
+
+async def delivered(*received: Received, listened: frozenset[str] = MARC_ONLY) -> Delivered:
+    delivery = Delivered()
+    transport: Transport = FakeTransport(received=received)
+    await carry(transport, outgoing_audio, delivery.frame, delivery.stalls.append, listened)
+    return delivery
+
+
+async def test_the_transport_sends_what_the_outgoing_audio_gives() -> None:
+    transport = FakeTransport(received=())
+    await carry(transport, outgoing_audio, Delivered().frame, Delivered().stalls.append, MARC_ONLY)
+    assert transport.sent == [outgoing_audio(len(TEN_MS), 5.0)]
+
+
+async def test_the_frames_of_the_people_listened_to_are_passed_on() -> None:
+    assert (await delivered(frame_of(MARC))).frames == [frame_of(MARC)]
+
+
+async def test_the_frames_of_the_others_are_not_passed_on() -> None:
+    assert (await delivered(frame_of(STRANGER))).frames == []
+
+
+async def test_everyone_is_listened_to_when_nobody_is_named() -> None:
+    assert (await delivered(frame_of(STRANGER), listened=frozenset())).frames == [frame_of(STRANGER)]
+
+
+async def test_listening_to_everyone_is_warned_at_start(caplog: pytest.LogCaptureFixture) -> None:
+    _ = await delivered(listened=frozenset())
+    assert "transport.listened is empty: the bridge listens to everyone on the transport" in caplog.text
+
+
+async def test_listening_to_named_people_is_not_warned(caplog: pytest.LogCaptureFixture) -> None:
+    _ = await delivered()
+    assert caplog.text == ""
+
+
+async def test_the_end_of_a_transmission_of_another_is_logged_with_who_it_was(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO")
+    _ = await delivered(TransmissionEnded(speaker=STRANGER))
+    assert "ignored a transmission from 'Stranger', speaker stranger-hash" in caplog.text
+
+
+async def test_the_end_of_a_transmission_of_the_speaker_is_not_logged(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO")
+    _ = await delivered(TransmissionEnded(speaker=MARC))
+    assert caplog.text == ""
+
+
+async def test_a_stall_is_passed_on_with_its_wait() -> None:
+    assert (await delivered(Stalled(waited=0.5))).stalls == [0.5]
+
+
+async def test_a_stall_is_not_a_frame() -> None:
+    assert (await delivered(Stalled(waited=0.5))).frames == []
+
+
+async def test_people_coming_and_going_and_speaking_pass_nothing_on() -> None:
+    assert (
+        await delivered(SpeakerJoined(speaker=MARC), SpeakerLeft(speaker=MARC), Speaking(speaker=MARC)) == Delivered()
     )
 
 
-def test_the_bridge_listens_to_the_speakers_certificate() -> None:
-    assert mumble_for().listened(SPEAKER)
+async def test_an_overrun_is_logged_with_the_samples_dropped(caplog: pytest.LogCaptureFixture) -> None:
+    _ = await delivered(Overrun(dropped=960))
+    assert "the transport dropped 960 samples of audio: its queue was full" in caplog.text
 
 
-def test_the_bridge_ignores_another_certificate_under_the_speakers_name() -> None:
-    assert not mumble_for().listened(STRANGER)
+async def test_an_underrun_is_logged_with_the_samples_missed(caplog: pytest.LogCaptureFixture) -> None:
+    _ = await delivered(Underrun(missed=480))
+    assert "the transport missed 480 samples of audio to send" in caplog.text
+
+
+def context() -> Context:
+    return Context(brick="transport", clock=lambda: 0.0, publish=Bus(buffer=1).publish)
+
+
+def settings_of(adapter: str) -> TransportSettings:
+    return TransportSettings.model_validate({"adapter": adapter, "loopback": {"real_time": False}})
+
+
+async def test_the_transport_named_in_the_settings_is_opened_with_its_section() -> None:
+    async with opened_transport(settings_of("loopback"), context()) as transport:
+        assert transport.capabilities.exact_timing
+
+
+def test_the_mumble_transport_installed_with_the_bridge_is_found_by_its_name() -> None:
+    assert isinstance(transport_adapter("mumble"), MumbleTransportAdapter)
+
+
+def test_a_transport_no_package_registers_is_refused() -> None:
+    with pytest.raises(LookupError, match="nothing"):
+        _ = opened_transport(settings_of("nothing"), context())
+
+
+async def paced(*frames: Frame, patience: float) -> list[Frame | None]:
+    sent, received = anyio.create_memory_object_stream[Frame](10)
+    async with received:
+        async with sent:
+            for frame in frames:
+                sent.send_nowait(frame)
+        return [tick async for tick in with_pauses(received, patience)]
+
+
+async def test_frames_come_through_as_they_arrive() -> None:
+    assert await paced(frame_of(MARC), patience=PATIENCE) == [frame_of(MARC)]
+
+
+async def test_a_pause_comes_through_when_no_frame_arrives_in_time() -> None:
+    sent, received = anyio.create_memory_object_stream[Frame](10)
+    async with sent, received:
+        ticks = with_pauses(received, NO_FRAME_PATIENCE)
+        tick = await anext(ticks)
+        await ticks.aclose()
+    assert tick is None

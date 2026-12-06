@@ -1,7 +1,7 @@
 # ADR-001 — pymumble-rev as the Mumble client
 
 **Date**: 2026-11-10
-**Status**: accepted — tested against a Mumble 1.6.1001 server on 2026-11-10
+**Status**: accepted — tested against a Mumble 1.6.1001 server on 2026-11-10; amended on 2026-12-06 (#323): the client lives in the package of the Mumble transport
 
 ## Context
 
@@ -15,7 +15,7 @@ Upstream fixed the Python 3.12 issue in November 2023 but never published a rele
 
 ## Decision
 
-Use **pymumble-rev**, pinned to an exact version, behind `aican.libraries.mumble`. It is the only Python client that is released, asynchronous and typed, runs on Python 3.12 to 3.14, takes an `SSLContext`, exposes each user's certificate hash, keeps the server state immutable and calls the system libopus directly, without protobuf 3.
+Use **pymumble-rev**, pinned to an exact version, behind the Mumble transport, the package `aican-transport-mumble`, whose modules are the only ones to import it. It is the only Python client that is released, asynchronous and typed, runs on Python 3.12 to 3.14, takes an `SSLContext`, exposes each user's certificate hash, keeps the server state immutable and calls the system libopus directly, without protobuf 3.
 
 It was checked against the Mumble server the bridge uses, version 1.6.1001, before adopting it: the connection with the server's certificate pinned succeeds, another certificate is refused before the password is sent, the phone's certificate hash reaches the bridge, and audio arrives split by session.
 

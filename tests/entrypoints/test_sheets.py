@@ -9,11 +9,13 @@ from aican.entrypoints.authorize import main as authorize
 from aican.entrypoints.sheets import main
 
 TRANSPORT: Final = """
+[transport]
+adapter = "mumble"
+
 [transport.mumble]
 host = "voice.example.org"
 password = "secret"
 server_certificate = "/etc/aican/server.pem"
-speaker_certificate_hash = "6f0b58787b96ff978ba512c74a1c3ca4aabab441"
 """
 STOPWATCH: Final = """
 import pathlib

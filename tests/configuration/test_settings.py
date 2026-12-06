@@ -31,7 +31,6 @@ from aican.configuration.settings import (
     LiveKitSettings,
     LocalControlSettings,
     McpServerSettings,
-    MumbleTransportSettings,
     NoEchoFilterSettings,
     NoHoldMusicSettings,
     NoInputProcessingSettings,
@@ -43,6 +42,7 @@ from aican.configuration.settings import (
     RecordingFilesSettings,
     RecordingSettings,
     RouterAcknowledgementSettings,
+    Settings,
     SileroSettings,
     SmartTurnEndOfTurnSettings,
     SmartTurnSettings,
@@ -56,23 +56,20 @@ from aican.configuration.settings import (
     default_config_file,
 )
 
+FROM_THE_ENVIRONMENT = "from-the-environment"
+
 MINIMAL = """
+[transport]
+adapter = "mumble"
+
 [transport.mumble]
 host = "voice.example.org"
 password = "secret"
 server_certificate = "/etc/aican/server.pem"
-speaker_certificate_hash = "6f0b58787b96ff978ba512c74a1c3ca4aabab441"
 """
 
 JSON_TRANSPORT = json.dumps(
-    {
-        "mumble": {
-            "host": "env.example.org",
-            "password": "p",
-            "server_certificate": "/s.pem",
-            "speaker_certificate_hash": "a",
-        }
-    }
+    {"adapter": "mumble", "mumble": {"host": "env.example.org", "password": "p", "server_certificate": "/s.pem"}}
 )
 
 SMART_TURN = (
@@ -139,24 +136,57 @@ def config_file(tmp_path: Path) -> Path:
     return path
 
 
+def mumble_of(settings: Settings) -> dict[str, object]:
+    return cast("dict[str, object]", settings.transport.tables()["mumble"])
+
+
 def test_english_is_the_default_language(config_file: Path) -> None:
     assert load_settings(config_file).language == "en"
 
 
-def test_the_mumble_server_comes_from_the_config_file(config_file: Path) -> None:
-    assert load_settings(config_file).transport.mumble.host == "voice.example.org"
+def test_the_transport_adapter_comes_from_the_config_file(config_file: Path) -> None:
+    assert load_settings(config_file).transport.adapter == "mumble"
 
 
-def test_the_standard_mumble_port_is_the_default(config_file: Path) -> None:
-    assert load_settings(config_file).transport.mumble.port == 64738
+def test_the_settings_of_the_transport_adapter_come_from_the_config_file(config_file: Path) -> None:
+    assert mumble_of(load_settings(config_file))["host"] == "voice.example.org"
 
 
-def test_the_password_is_hidden_when_printed(config_file: Path) -> None:
+def test_the_people_listened_to_are_nobody_in_particular_by_default(config_file: Path) -> None:
+    assert load_settings(config_file).transport.listened == frozenset()
+
+
+def test_the_people_listened_to_come_from_the_config_file(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    _ = path.write_text(
+        MINIMAL.replace('adapter = "mumble"', 'adapter = "mumble"\nlistened = ["abc"]'), encoding="utf-8"
+    )
+    assert load_settings(path).transport.listened == frozenset({"abc"})
+
+
+def test_no_capability_is_distrusted_by_default(config_file: Path) -> None:
+    assert load_settings(config_file).transport.distrusted == frozenset()
+
+
+def test_a_capability_can_be_distrusted(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    _ = path.write_text(
+        MINIMAL.replace('adapter = "mumble"', 'adapter = "mumble"\ndistrusted = ["cancels_echo"]'), encoding="utf-8"
+    )
+    assert load_settings(path).transport.distrusted == frozenset({"cancels_echo"})
+
+
+def test_a_capability_that_does_not_exist_cannot_be_distrusted(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    _ = path.write_text(
+        MINIMAL.replace('adapter = "mumble"', 'adapter = "mumble"\ndistrusted = ["sings"]'), encoding="utf-8"
+    )
+    with pytest.raises(SystemExit, match="sings"):
+        _ = load_settings(path)
+
+
+def test_the_settings_of_the_transport_adapter_are_hidden_when_printed(config_file: Path) -> None:
     assert "secret" not in repr(load_settings(config_file))
-
-
-def test_the_password_is_still_readable_on_purpose(config_file: Path) -> None:
-    assert load_settings(config_file).transport.mumble.password.get_secret_value() == "secret"
 
 
 def test_an_environment_variable_overrides_the_config_file(config_file: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -168,27 +198,17 @@ def test_a_nested_environment_variable_overrides_the_config_file(
     config_file: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("AICAN_TRANSPORT__MUMBLE__HOST", "other.example.org")
-    assert load_settings(config_file).transport.mumble.host == "other.example.org"
+    assert mumble_of(load_settings(config_file))["host"] == "other.example.org"
 
 
 def test_an_adapters_secret_is_read_from_the_environment(config_file: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("AICAN_TRANSPORT__MUMBLE__PASSWORD", "from-the-environment")
-    assert load_settings(config_file).transport.mumble.password.get_secret_value() == "from-the-environment"
-
-
-def test_mumble_carries_the_voice_by_default(config_file: Path) -> None:
-    assert load_settings(config_file).transport.adapter == "mumble"
-
-
-def test_the_transport_named_in_the_settings_brings_its_adapters_settings(tmp_path: Path) -> None:
-    path = tmp_path / "config.toml"
-    _ = path.write_text('[transport]\nadapter = "mumble"\n' + MINIMAL, encoding="utf-8")
-    assert isinstance(load_settings(path).transport, MumbleTransportSettings)
+    monkeypatch.setenv("AICAN_TRANSPORT__MUMBLE__PASSWORD", FROM_THE_ENVIRONMENT)
+    assert mumble_of(load_settings(config_file))["password"] == FROM_THE_ENVIRONMENT
 
 
 def test_an_unknown_transport_stops_the_start(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
-    _ = path.write_text('[transport]\nadapter = "discord"\n' + MINIMAL, encoding="utf-8")
+    _ = path.write_text(MINIMAL.replace("mumble", "discord"), encoding="utf-8")
     with pytest.raises(SystemExit, match="adapter"):
         _ = load_settings(path)
 
@@ -250,7 +270,7 @@ def test_a_missing_config_file_falls_back_to_the_environment(tmp_path: Path, mon
         "AICAN_TRANSPORT",
         JSON_TRANSPORT,
     )
-    assert load_settings(tmp_path / "absent.toml").transport.mumble.host == "env.example.org"
+    assert mumble_of(load_settings(tmp_path / "absent.toml"))["host"] == "env.example.org"
 
 
 def test_faster_whisper_recognizes_the_speech_by_default(config_file: Path) -> None:
@@ -468,7 +488,7 @@ def test_a_retention_is_read_from_the_environment(config_file: Path, monkeypatch
 
 
 def test_the_example_config_file_starts_the_bridge() -> None:
-    assert load_settings(EXAMPLE).transport.mumble.host == "voice.example.org"
+    assert mumble_of(load_settings(EXAMPLE))["host"] == "voice.example.org"
 
 
 def test_the_default_config_file_is_named_after_the_bridge() -> None:

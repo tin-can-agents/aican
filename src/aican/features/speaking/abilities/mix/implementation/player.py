@@ -61,10 +61,10 @@ class Player:
     def retune(self, *, ducking: DuckingRules, held: int) -> None:
         self.mix = retuned(self.mix, ducking=ducking, held=held)
 
-    def __call__(self, size: int, /) -> bytes:
+    def __call__(self, size: int, due: float, /) -> bytes:
         pcm, self.mix = pull(self.mix, size)
         if pcm:
-            self.reference(Played(pcm=pcm, at=self.clock()))
+            self.reference(Played(pcm=pcm, at=due))
         self._tell_pause()
         return pcm
 

@@ -10,6 +10,8 @@ from typing import TYPE_CHECKING, Final, assert_never
 
 import anyio
 from aican_kernel.events import Ready
+from aican_transport.audio import RATE
+from aican_transport.received import Frame
 
 from aican.configuration.log_config import kept_days
 from aican.configuration.reload import hold_music_changed, kept_voice, voice_changed
@@ -35,6 +37,7 @@ from aican.entrypoints.recording import chosen_recording
 from aican.entrypoints.telemetry import ChosenTelemetry, chosen_telemetry
 from aican.entrypoints.tool_sound import entered as tool_sound_entered
 from aican.entrypoints.tools import accepted_commands, declared_tools
+from aican.entrypoints.transport import carry, with_pauses
 from aican.features.control.abilities.recognize_orders.domain.direct_orders import (
     Command,
     NotAnOrder,
@@ -142,8 +145,6 @@ from aican.features.speaking.implementation.audio_folder import AudioFolder
 from aican.features.speaking.implementation.audio_stream import AudioStream
 from aican.features.speaking.implementation.pyav_decoder import StreamDecoder, decode_audio
 from aican.features.speaking.implementation.subsonic_library import SubsonicLibrary, subsonic_client
-from aican.features.transport.abilities.carry.domain.received import Frame
-from aican.features.transport.abilities.carry.implementation.carry import carry, with_pauses
 from aican.features.understanding.abilities.understand.implementation.embeddings import load_encoder, router
 from aican.features.understanding.abilities.understand.implementation.stop_file import StopFile
 from aican.features.understanding.abilities.understand.implementation.understand import Understanding, follow
@@ -157,6 +158,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from aican_kernel.bus import Bus
+    from aican_transport.ports import Transport
     from anyio.abc import ObjectReceiveStream, ObjectSendStream, TaskGroup, TaskStatus
     from anyio.streams.memory import MemoryObjectSendStream
 
@@ -184,7 +186,6 @@ if TYPE_CHECKING:
     from aican.features.speaking.abilities.mix.domain.played import Pause
     from aican.features.speaking.abilities.mix.domain.ports import Pauses
     from aican.features.speaking.domain.ports import AudioSource
-    from aican.features.transport.abilities.carry.domain.ports import Transport
     from aican.features.understanding.abilities.understand.domain.ports import Flag
 
 logger = logging.getLogger(__name__)
@@ -1142,7 +1143,7 @@ async def converse(
     utterances_in, utterances_out = anyio.create_memory_object_stream[bytes](math.inf)
     tunings_in, tunings_out = anyio.create_memory_object_stream[Tuning](math.inf)
     rebuilds_in, rebuilds_out = anyio.create_memory_object_stream[Mouth](math.inf)
-    input_processing = chosen_input(settings.input_processing, transport.rate)
+    input_processing = chosen_input(settings.input_processing, RATE)
     understanding = await anyio.to_thread.run_sync(_understanding, settings, language)
     tools = _tool_commands(settings)
     watch = _tool_watch(tools)
@@ -1165,7 +1166,7 @@ async def converse(
         recording = await adapters.enter_async_context(
             published(
                 RECORDING,
-                chosen_recording(settings.recording, transport.rate, anyio.current_time, time.time),
+                chosen_recording(settings.recording, RATE, anyio.current_time, time.time),
                 bus.publish,
             )
         )
@@ -1183,20 +1184,18 @@ async def converse(
         engine = await adapters.enter_async_context(
             published(
                 SPEECH_SYNTHESIS,
-                openai_speech(
-                    _speech_setup(settings, language, transport.rate), _post_processing(settings.post_processing)
-                ),
+                openai_speech(_speech_setup(settings, language, RATE), _post_processing(settings.post_processing)),
                 bus.publish,
             )
         )
         acknowledging = await adapters.enter_async_context(switched(_routed_by_none()))
         readies = await adapters.enter_async_context(bus.subscribed(Ready))
-        transcription = await _transcription(settings, language, transport.rate)
+        transcription = await _transcription(settings, language, RATE)
         player = Player(
             clock=anyio.current_time,
             reference=input_processing.played(recording.played),
             pauses=_told_pauses(events_in),
-            mix=_mix(settings, transport.rate),
+            mix=_mix(settings, RATE),
         )
         hearing = _Hearing(
             events=events_in,
@@ -1214,11 +1213,11 @@ async def converse(
             clips=_clips(understanding, language, greeting),
             announcements=Announcements(wording=_wording(language)),
             recordings=ClipStream(
-                source=audio_source(settings.clips.source, transport.rate),
+                source=audio_source(settings.clips.source, RATE),
                 volume=settings.clips.volume,
-                rate=transport.rate,
+                rate=RATE,
             ),
-            hold_music=chosen_hold_music(settings.hold_music, transport.rate, player.channel(Layer.MUSIC)),
+            hold_music=chosen_hold_music(settings.hold_music, RATE, player.channel(Layer.MUSIC)),
             target=engine,
             cache_directory=settings.cache_directory,
             revoicing=anyio.CancelScope(),
@@ -1227,7 +1226,7 @@ async def converse(
         await _recorded_before(parts.announcements, engine, settings.cache_directory)
         kit = _Kit(
             language=language,
-            rate=transport.rate,
+            rate=RATE,
             player=player,
             input_processing=input_processing,
             echo_filter=echo_filter,
@@ -1255,6 +1254,7 @@ async def converse(
             player,
             recording.heard(input_processing.heard(frames_in.send)),
             _stalls_told(telemetry),
+            settings.transport.listened,
         )
         _ = tasks.start_soon(recording.keep)
         _ = tasks.start_soon(input_processing.follow)
@@ -1262,7 +1262,7 @@ async def converse(
             _ = tasks.start_soon(relay_tools, tool_sound, player.channel(Layer.TOOLS))
         _ = tasks.start_soon(
             listen,
-            _ears(settings, transport.rate),
+            _ears(settings, RATE),
             with_pauses(frames_out, PATIENCE),
             hearing.heard,
             anyio.current_time,

@@ -18,11 +18,13 @@ from aican.configuration.reload import (
 from aican.configuration.settings import Settings
 
 MUMBLE: Final = """
+[transport]
+adapter = "mumble"
+
 [transport.mumble]
 host = "voice.example.org"
 password = "secret"
 server_certificate = "/etc/aican/server.pem"
-speaker_certificate_hash = "6f0b58787b96ff978ba512c74a1c3ca4aabab441"
 """
 
 SMART_TURN: Final = """
@@ -428,7 +430,7 @@ def test_an_invalid_value_is_refused_without_the_value(tmp_path: Path) -> None:
 
 def test_an_invalid_value_is_refused_with_the_path_to_it(tmp_path: Path) -> None:
     text = MUMBLE.replace('password = "secret"', 'password = ["hunter2"]')
-    assert "transport.mumble.mumble.password" in reason_of(read_settings(written(tmp_path, text)))
+    assert "mumble.password: Input should be a valid string" in reason_of(read_settings(written(tmp_path, text)))
 
 
 def settings_of(*sections: str) -> Settings:

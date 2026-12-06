@@ -10,6 +10,7 @@ from aican.features.speaking.abilities.mix.domain.ports import Pauses, Reference
 from aican.features.speaking.abilities.mix.implementation.player import Player
 
 FRAME = len(array("h", (0, 0)).tobytes())
+DUE = 9.25
 
 
 def samples(*values: int) -> bytes:
@@ -25,7 +26,7 @@ class RecordedReference:
 
 
 def pulled(player: Player, count: int) -> list[bytes]:
-    return [player(FRAME) for _ in range(count)]
+    return [player(FRAME, DUE) for _ in range(count)]
 
 
 def player_heard_by(reference: Reference) -> Player:
@@ -35,13 +36,13 @@ def player_heard_by(reference: Reference) -> Player:
 def test_the_player_gives_the_transport_what_it_was_asked_to_play() -> None:
     player = Player(clock=lambda: 0.0)
     player.play(Layer.VOICE, samples(1, 2))
-    assert player(FRAME) == samples(1, 2)
+    assert player(FRAME, DUE) == samples(1, 2)
 
 
 def test_the_player_gives_nothing_while_it_has_no_whole_frame() -> None:
     player = Player(clock=lambda: 0.0)
     player.play(Layer.VOICE, samples(1))
-    assert player(FRAME) == b""
+    assert player(FRAME, DUE) == b""
 
 
 def test_the_player_mixes_the_layers() -> None:
@@ -56,27 +57,27 @@ def test_stopping_a_layer_drops_it() -> None:
     player = Player(clock=lambda: 0.0)
     player.play(Layer.MUSIC, samples(3, 4))
     player.stop(Layer.MUSIC)
-    assert player(FRAME) == b""
+    assert player(FRAME, DUE) == b""
 
 
-def test_each_frame_played_is_given_as_the_reference_with_its_time() -> None:
+def test_each_frame_played_is_given_as_the_reference_with_the_time_it_is_due() -> None:
     reference = RecordedReference()
     player = player_heard_by(reference)
     player.play(Layer.VOICE, samples(1, 2))
-    _ = player(FRAME)
-    assert reference.played == [Played(pcm=samples(1, 2), at=7.5)]
+    _ = player(FRAME, DUE)
+    assert reference.played == [Played(pcm=samples(1, 2), at=DUE)]
 
 
 def test_no_reference_is_given_when_nothing_is_played() -> None:
     reference = RecordedReference()
-    _ = player_heard_by(reference)(FRAME)
+    _ = player_heard_by(reference)(FRAME, DUE)
     assert reference.played == []
 
 
 def test_a_player_without_a_reference_plays_all_the_same() -> None:
     player = Player(clock=lambda: 0.0)
     player.play(Layer.VOICE, samples(1, 2))
-    assert player(FRAME) == samples(1, 2)
+    assert player(FRAME, DUE) == samples(1, 2)
 
 
 def test_a_channel_plays_on_its_layer() -> None:
@@ -90,14 +91,14 @@ def test_a_channel_stops_its_own_layer_only() -> None:
     player = Player(clock=lambda: 0.0)
     player.play(Layer.VOICE, samples(1, 2))
     player.channel(Layer.MUSIC).stop()
-    assert player(FRAME) == samples(1, 2)
+    assert player(FRAME, DUE) == samples(1, 2)
 
 
 def test_the_voice_s_channel_stops_the_clip_in_turn_too() -> None:
     player = Player(clock=lambda: 0.0)
     player.play(Layer.CLIP, samples(1, 2))
     player.channel(Layer.VOICE).stop()
-    assert player(FRAME) == b""
+    assert player(FRAME, DUE) == b""
 
 
 def test_the_first_audio_played_is_logged(caplog: pytest.LogCaptureFixture) -> None:
@@ -119,7 +120,7 @@ def test_stopping_keeps_the_sound_of_the_tools() -> None:
     player = Player(clock=lambda: 0.0)
     player.play(Layer.TOOLS, samples(1, 2))
     player.channel(Layer.VOICE).stop()
-    assert player(FRAME) == samples(1, 2)
+    assert player(FRAME, DUE) == samples(1, 2)
 
 
 def test_the_speaker_s_voice_lowers_the_tools() -> None:
@@ -129,7 +130,7 @@ def test_the_speaker_s_voice_lowers_the_tools() -> None:
     )
     player.play(Layer.TOOLS, samples(100, 100))
     player.hear(talking=True)
-    assert player(FRAME) == samples(100, 75)
+    assert player(FRAME, DUE) == samples(100, 75)
 
 
 def test_the_sound_of_the_tools_is_not_logged(caplog: pytest.LogCaptureFixture) -> None:
@@ -163,7 +164,7 @@ def test_a_retuned_player_mixes_by_the_new_rules() -> None:
 def test_a_channel_tells_what_its_layer_still_has_to_play() -> None:
     player = Player(clock=lambda: 0.0)
     player.play(Layer.MUSIC, samples(1, 2, 3))
-    _ = player(FRAME)
+    _ = player(FRAME, DUE)
     assert player.channel(Layer.MUSIC).queued() == len(samples(3))
 
 
