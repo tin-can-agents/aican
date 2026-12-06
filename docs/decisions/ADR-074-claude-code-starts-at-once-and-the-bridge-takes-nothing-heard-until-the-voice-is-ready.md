@@ -1,7 +1,7 @@
 # ADR-074 — Claude Code starts at once and the bridge takes nothing heard until the voice is ready
 
 **Date**: 2026-12-02
-**Status**: proposed, supersedes the launcher's wait of [ADR-042](ADR-042-the-launcher-waits-for-the-voice-before-starting-the-bridge.md) and keeps its unit readiness, its warning and the check of the `reply` tool; amends [ADR-011](ADR-011-a-goodbye-ends-claude-code-with-sigterm.md): the SIGTERM of a goodbye reaches the launcher, which passes it on to Claude Code
+**Status**: proposed, supersedes the launcher's wait of [ADR-042](ADR-042-the-launcher-waits-for-the-voice-before-starting-the-bridge.md) and keeps its unit readiness, its warning and the check of the `reply` tool; amends [ADR-011](ADR-011-a-goodbye-ends-claude-code-with-sigterm.md): the SIGTERM of a goodbye reaches the launcher, which passes it on to Claude Code; amended by [ADR-076](ADR-076-voxtral-starts-offline-from-a-locked-environment-and-its-unit-fails-when-it-dies.md): a Voxtral whose process ends fails its unit at once, not after ten minutes
 
 ## Context
 

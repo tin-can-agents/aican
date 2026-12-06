@@ -1,0 +1,14 @@
+[project]
+name = "aican-voxtral"
+version = "0.1.0"
+description = "The vLLM server that runs Voxtral for Aican, with its dependencies locked"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "mistral-common[audio]==1.13.1",
+    "vllm==0.32.0",
+    "vllm-omni==0.32.0",
+]
+
+[tool.uv]
+required-version = ">=0.13.7"
+package = false

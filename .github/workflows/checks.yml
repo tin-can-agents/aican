@@ -31,7 +31,8 @@ jobs:
       - &sync
         run: uv sync --locked
       - run: uv run --frozen prek run --all-files --show-diff-on-failure check-merge-conflict check-added-large-files end-of-file-fixer trailing-whitespace check-toml check-yaml
-      - run: uv run --frozen validate-pyproject pyproject.toml
+      - run: uv run --frozen validate-pyproject pyproject.toml scripts/voxtral/pyproject.toml
+      - run: uv lock --check --project scripts/voxtral
       - run: uv run --frozen shellcheck scripts/*.sh
       - run: uv run --frozen typos
       - if: github.event_name == 'pull_request'

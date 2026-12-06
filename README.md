@@ -201,6 +201,14 @@ sequenceDiagram
 uv sync --extra cuda
 ```
 
+Voxtral runs in an environment of its own, locked in `scripts/voxtral/uv.lock`, with vLLM 0.32.0 and Python 3.12. Install it, and download the model, about 8 GB, once, with the network:
+
+```bash
+scripts/voxtral.sh install
+```
+
+Voxtral then starts without the network: from the environment the lock describes, with uv offline, and from the model in the Hugging Face cache, with `HF_HUB_OFFLINE=1` ([ADR-076](docs/decisions/ADR-076-voxtral-starts-offline-from-a-locked-environment-and-its-unit-fails-when-it-dies.md)). Run `install` again after an update of Aican that changes the lock: until then, Voxtral does not start and its log names the missing package.
+
 The `cuda` extra brings cuBLAS and cuDNN for CUDA 12, about a gigabyte, which `scripts/with-cuda.sh` points Whisper at and the launcher adds itself ([ADR-004](docs/decisions/ADR-004-cuda-libraries-from-pip.md)). Without it, `uv sync` installs no NVIDIA package: Whisper then runs on the CPU, or on the GPU with the CUDA libraries of the system.
 
 OpenTelemetry's SDK and its file exporter come with every install, to [keep traces and metrics on the machine](#read-the-traces-and-metrics). `uv sync --extra otel` adds zero-code instrumentation and the OTLP and Prometheus exporters, to [export traces, metrics and the log](#export-traces-metrics-and-the-log) to a collector instead; `--extra sentry` adds Sentry, to [report errors](#report-errors-to-sentry). The launcher adds them itself when [their variables are set](#one-tool-per-signal). `--extra livekit` adds LiveKit's SDK, about 30 MB, whose WebRTC echo canceller [cancels the echo](#cancel-the-echo) when the settings choose it, and pyroomacoustics with SciPy, about 40 MB, which follow its delay; the launcher does not add it, so install it with `uv sync --extra cuda --extra livekit`.
@@ -701,7 +709,7 @@ While it runs:
 
 To stop, leave Claude Code with `/exit`, or say goodbye. The launcher runs Claude Code as a child and stops Voxtral when it exits, whoever started it, so that the GPU is free again; the next session loads it again ([ADR-074](docs/decisions/ADR-074-claude-code-starts-at-once-and-the-bridge-takes-nothing-heard-until-the-voice-is-ready.md)).
 
-`scripts/voxtral.sh` takes `start`, `stop`, `status` and `logs`; it runs Voxtral with [vLLM](https://docs.vllm.ai) as a systemd user unit, which is active only once Voxtral's health answers, so `start` returns when the voice is ready, or fails after ten minutes, and `start --no-block`, which the launcher uses, returns at once.
+`scripts/voxtral.sh` takes `install`, `start`, `stop`, `status` and `logs`; it runs Voxtral with [vLLM](https://docs.vllm.ai) as a systemd user unit, which is active only once Voxtral's health answers, so `start` returns when the voice is ready, fails as soon as vLLM's process ends before, or fails after ten minutes, and `start --no-block`, which the launcher uses, returns at once.
 
 ## Diagnose
 
@@ -713,7 +721,7 @@ tail -f ~/.local/state/aican/log/aican.log
 
 | Symptom | Where to look |
 |---|---|
-| No greeting | `scripts/voxtral.sh status`, then the log: `the speech server is loading` without `the speech server is ready` means Voxtral never answered; `scripts/voxtral.sh logs` tells whether the unit failed or its health did not answer within ten minutes |
+| No greeting | `scripts/voxtral.sh status`, then the log: `the speech server is loading` without `the speech server is ready` means Voxtral never answered; `scripts/voxtral.sh logs` tells whether the unit failed or its health did not answer within ten minutes; `Network connectivity is disabled, but the requested data wasn't found in the cache` means the lock changed since `scripts/voxtral.sh install`, which must be run again |
 | What you said at the start got no answer | `dropped while the voice is not ready` in the log: the bridge takes nothing until Voxtral answers |
 | Silence instead of the notice that the voice is starting | `no recorded notice says that the voice is starting` in the log: a first start, or a new voice, has no recording of it yet; it is recorded once the voice is ready |
 | The bridge says it has lost its voice | `the voice is lost` in the log: the speech server stopped answering during the session, often because Voxtral restarted. The sentences asked meanwhile are lost, and Claude's next replies are refused with `not said` until Voxtral's health answers again; `scripts/voxtral.sh status` tells whether it is coming back |
