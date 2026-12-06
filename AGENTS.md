@@ -73,7 +73,11 @@ What each gate holds:
 
 ## Decisions and documentation
 
-- Record a decision in `docs/decisions/ADR-NNN-title-in-words.md` when it picks a library, a protocol, a security rule or a project rule, or sets aside a plausible alternative. Follow the existing ADRs: Date, Status, then Context, Decision, Consequences, Alternatives considered. When a decision replaces an earlier one, update the earlier one's status.
+- Record a decision in `docs/decisions/ADR-NNN-title-in-words.md` when it picks a library, a protocol, a security rule or a project rule, or sets aside a plausible alternative. Follow the existing ADRs: Date, Status, then Context, Decision, Consequences, Alternatives considered.
+- An ADR cites only ADRs of a lower number.
+- When a decision changes, the ADR where it was taken is amended in place, keeping its number; no new ADR supersedes or amends it, and no ADR is marked « superseded by » another.
+- An ADR holds only architecture decisions, with their context, consequences and alternatives, and nothing that lives elsewhere: default values and ranges go in the `description` of their setting's `Field`, the bridge's sentences in the language packs, behaviours in the test scenarios, commands and diagnostics in the README. Nothing is written in both places.
+- An ADR left with no architecture decision is deleted.
 - The Mermaid diagrams in the README are written by hand ([ADR-007](docs/decisions/ADR-007-hand-written-mermaid-for-the-system.md)): a change to a protocol, a process or turn taking updates them in the same pull request.
 - The dependency diagram is generated with `uv run pydeps src/aican` and never committed ([ADR-006](docs/decisions/ADR-006-generated-diagrams-never-committed.md)). Nothing that a build produces is committed.
 - Keep the README in step with what the code does: commands, diagnostics. A setting is documented by the `description` of its `Field`, which a test requires; `scripts/settings-doc.sh` generates the documentation from the schema, never committed.

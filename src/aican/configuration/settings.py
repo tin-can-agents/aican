@@ -883,7 +883,7 @@ class RouterAcknowledgementSettings(Section):
 
 
 REMOVED_ACKNOWLEDGEMENT_KEYS: dict[str, str] = {
-    "most_words": "acknowledgement.most_words is gone: a written sentence is said whatever its length (ADR-072)",
+    "most_words": "acknowledgement.most_words is gone: a written sentence is said whatever its length",
 }
 
 

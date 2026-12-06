@@ -5,25 +5,25 @@
 
 ## Context
 
-[ADR-010](ADR-010-semantic-routing-chooses-the-acknowledgement-and-detects-a-stop.md) routes each sentence by its nearest examples, with MiniLM embeddings, and a sentence routed `stop` hoists the flag that refuses Claude's tools until the next sentence. [ADR-049](ADR-049-each-declared-tool-is-accepted-or-refused-in-the-terminal-before-the-voice-session-opens.md) kept the tools of the accepted servers, `mcp__tool-<alias>`, refused after a stop like any other; [ADR-062](ADR-062-a-stop-lets-taskstop-be-loaded-and-a-stopped-agent-hand-back.md) lets only `reply`, `TaskStop`, `ToolSearch` and `SubagentHandback` through.
+[ADR-010](ADR-010-semantic-routing-chooses-the-acknowledgement-and-detects-a-stop.md) routes each sentence by its nearest examples, with MiniLM embeddings, and a sentence routed `stop` hoists the flag that refuses Claude's tools until the next sentence. [ADR-049](ADR-049-each-declared-tool-is-accepted-or-refused-in-the-terminal-before-the-voice-session-opens.md) kept the tools of the accepted servers, `mcp__tool-<alias>`, refused after a stop like any other; [ADR-062](ADR-062-a-stop-lets-taskstop-be-loaded-and-a-stopped-agent-hand-back.md) lets only the tools that speak, stop tasks, load a schema or hand back through.
 
-On 2026-11-30, in the trial of #213, the speaker asked twice to stop VLC, which the assistant drives through its accepted server (#214). « Arrête VLC », transcribed « Arrête, Velsi. », was routed `stop` at 0.79, and « tu peux l'arrêter c'est bon », said of the video playing, at 0.82, both above the stop threshold of 0.75. Each was acknowledged with « J'arrête tout de suite. », and the tool that would have stopped VLC was refused until the next sentence; VLC was closed only after three more requests.
+On 2026-11-30, in the trial of #213, the speaker asked twice to stop VLC, which the assistant drives through its accepted server (#214). « Arrête VLC », transcribed « Arrête, Velsi. », and « tu peux l'arrêter c'est bon », said of the video playing, were both routed `stop`, above its threshold. Each was acknowledged as a stop, and the tool that would have stopped VLC was refused until the next sentence; VLC was closed only after three more requests. The scores are kept in #287.
 
-An embedding carries the topic of a sentence, not the object of its verb: ADR-010 already notes that it cannot see a negation or a quotation. « Tu peux l'arrêter, c'est bon » says nothing of what « l' » stands for, and differs by one pronoun from « Tu peux arrêter s'il te plaît ? », one of the stop's examples, whatever it is said about. Measured on the router's tests of each language, the equivalents take the route their words are closest to: in French, the words as transcribed and « Tu peux l'arrêter, c'est bon. » are stops while « Arrête VLC. » is neutral; in German, « Du kannst es stoppen, ist gut. » is a stop; elsewhere, « Stop VLC. » and its equivalents are neutral, and « You can stop it, that's fine. » and its equivalents are a yes, or a request in Italian. No route holds requests to stop an application, so nothing competes with `stop`.
+An embedding carries the topic of a sentence, not the object of its verb: ADR-010 already notes that it cannot see a negation or a quotation. « Tu peux l'arrêter, c'est bon » says nothing of what « l' » stands for, and differs by one pronoun from « Tu peux arrêter s'il te plaît ? », one of the stop's examples, whatever it is said about. Measured on the router's tests of each language, the equivalents take the route their words are closest to, which is a stop in some languages and not in others. No route holds requests to stop an application, so nothing competes with `stop`.
 
 ## Decision
 
-- After a stop, the hook lets through the tools of the accepted servers, every tool `served_by` one of the servers the launcher passes it, for every agent, besides the four tools of ADR-062. The rule names no tool and no application.
+- After a stop, the hook lets through the tools of the accepted servers, every tool `served_by` one of the servers the launcher passes it, for every agent, besides those of ADR-062. The rule names no tool and no application.
 - The routes do not change: a sentence asking to stop an application stays a stop when its words are closest to the stop examples, as they are to the router. Its acknowledgement stays the stop's.
 - The cut by a local program hoists the same flag, so the tools of the accepted servers stay allowed after a cut too.
-- The instructions tell the assistant that when a stop is aimed at one of the user's applications, such as « arrête VLC » or « tu peux l'arrêter » while a video plays, it stops that application with its tool. The instructions, `stop_refusal`, `cut_while_talking` and `cut_while_silent` name these tools by their prefix, `mcp__tool-`, in every language.
-- The router's tests of each language hold a request to stop an application by name and one by a pronoun, each with the route it takes today.
+- The assistant is told, in the instructions of every language pack, to stop the application a stop is aimed at with its tool, and what it is told after a stop or a cut names these tools by their prefix.
+- The router's tests of each language pin the route that a request to stop an application takes today.
 
 ## Consequences
 
 - A stop aimed at an application still reaches it: the assistant can call the application's tool, which the user accepted in the terminal before the session.
 - A true stop no longer freezes the user's applications: a call to one of their tools still runs after a stop, such as a `Play` the assistant was about to send. The work on the machine, commands, files and agents, is still refused.
-- « J'arrête tout de suite. » is still said when only an application is meant, and the background agents at work are still refused their tools until the next sentence, as after any stop.
+- The stop's acknowledgement is still said when only an application is meant, and the background agents at work are still refused their tools until the next sentence, as after any stop.
 - Whether a request to stop an application is a stop depends on its words and their transcription: the same request may be a stop in one language and not in another, as the router's tests show.
 
 ## Alternatives considered
