@@ -858,7 +858,6 @@ src/aican/
     recording/     what the bridge hears and plays, cut into takes at silences, laid on one clock and kept as WAV files for a number of days; plugged in by the entry points only, when the settings ask
     control/       your tools: accepted or refused in the terminal before the session, their command sheets, drawn up from their MCP server, the D-Bus descriptions they link or their introspection (dbus-fast), their desktop entry, or the completion of cobra and argcomplete programs, the orders your own programs give on the session bus (dbus-fast), and the service that serves the accepted commands of an application on D-Bus over MCP (MCP SDK, dbus-fast, gio launch, or setsid for its own launch command)
   libraries/
-    audio/         PCM and WAV with numpy and soxr
     claude_code/   the input and the refusal of Claude Code's PreToolUse hook, the settings that register the hooks, choose the models and allow the accepted tools, and the MCP configuration of their servers
     rotation/      files rotated daily into gzip copies, kept a number of days (logging's TimedRotatingFileHandler)
     pid_file/      a PID file held with flock while its process runs, which tells a running process from a stale file
@@ -871,6 +870,7 @@ The bridge is moving to adapters that live in packages of their own, found by na
 ```
 packages/
   aican-kernel/      the lifecycle of an adapter, its problems, and the bus of the lifecycle and settings events (anyio)
+  aican-audio/       the PCM and WAV computations the core and the adapters share (numpy, soxr)
   aican-transport/   the contract of the transport port: its protocols, frames, capabilities, the keys of [transport], and the discovery of its adapters
   aican-testing/     the fake loopback transport and the conformance suites every adapter runs (pytest, pydantic)
   aican-tool-sound/            the contract of the tools' sound port: its protocols, the keys of [tool_sound], and the discovery of its adapters
@@ -902,7 +902,7 @@ Turn taking is a pure state machine, `step(state, event) -> (state, commands)`, 
 
 [import-linter](https://import-linter.readthedocs.io) contracts in [`pyproject.toml`](pyproject.toml) check rules 1, 2, 3 and 7, and keep libraries below features; the allow lists of rules 4, 5 and 6 are checked by [`tests/architecture`](tests/architecture) on the import graph built by [grimp](https://grimp.readthedocs.io). No `__init__.py` re-exports an ability: entry points import each ability's module directly. Across the packages of `packages/`, one contract per member forbids it the members its role does not allow, so the core never imports an adapter's package and finds it through its entry point.
 
-Inside an ability's `implementation`, the module named after the ability is its shell, and the others are its adapters. Rule 6 is narrowed by [ADR-041](docs/decisions/ADR-041-only-the-adapters-that-declare-a-tool-import-it.md): a shell imports only its domains, the pure audio computations `pcm` and `wav`, and anyio; each outside engine, such as faster-whisper, ONNX Runtime or PyAV, is imported only by the adapters that declare it in its contract; numpy and soxr only by `libraries/audio` and adapters; the Claude Code library only by its adapter. A model's identifiers come from the settings, and each test file is named after the source file it exercises. An exception is one line next to the rule it relaxes, and fails once it is no longer needed.
+Inside an ability's `implementation`, the module named after the ability is its shell, and the others are its adapters. Rule 6 is narrowed by [ADR-041](docs/decisions/ADR-041-only-the-adapters-that-declare-a-tool-import-it.md): a shell imports only its domains, the pure audio computations `pcm` and `wav`, and anyio; each outside engine, such as faster-whisper, ONNX Runtime or PyAV, is imported only by the adapters that declare it in its contract; numpy and soxr only by the `aican-audio` package and adapters; the Claude Code library only by its adapter. A model's identifiers come from the settings, and each test file is named after the source file it exercises. An exception is one line next to the rule it relaxes, and fails once it is no longer needed.
 
 The diagram of the dependencies between these parts is drawn from the imports, never committed, so it cannot fall out of date:
 

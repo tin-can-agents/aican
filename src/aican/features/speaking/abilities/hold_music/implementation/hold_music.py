@@ -3,9 +3,9 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Final
 
 import anyio
+from aican_audio.pcm import SAMPLE_BYTES, ramp, scaled
 
 from aican.features.speaking.domain.audio import AudioRefused, AudioUnreadable
-from aican.libraries.audio.pcm import SAMPLE_BYTES, ramp, scaled
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable

@@ -4,10 +4,10 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
 import anyio
+from aican_audio.pcm import duration
+from aican_audio.wav import encode
 
 from aican.features.recording.domain.take import Take, expired, file_name, laid, longest_gap
-from aican.libraries.audio.pcm import duration
-from aican.libraries.audio.wav import encode
 
 if TYPE_CHECKING:
     from collections.abc import Callable

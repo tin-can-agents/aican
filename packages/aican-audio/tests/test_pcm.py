@@ -1,7 +1,6 @@
 import numpy as np
 import pytest
-
-from aican.libraries.audio.pcm import (
+from aican_audio.pcm import (
     boost,
     duration,
     from_float,

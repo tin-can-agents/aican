@@ -9,6 +9,7 @@ exclude-newer-span = "P10D"
 [manifest]
 members = [
     "aican",
+    "aican-audio",
     "aican-kernel",
     "aican-testing",
     "aican-tool-sound",
@@ -23,6 +24,7 @@ name = "aican"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "aican-audio" },
     { name = "aican-kernel" },
     { name = "aican-tool-sound" },
     { name = "aican-transport" },
@@ -112,6 +114,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "aican-audio", editable = "packages/aican-audio" },
     { name = "aican-kernel", editable = "packages/aican-kernel" },
     { name = "aican-tool-sound", editable = "packages/aican-tool-sound" },
     { name = "aican-transport", editable = "packages/aican-transport" },
@@ -188,6 +191,21 @@ dev = [
     { name = "validate-pyproject", extras = ["all"], specifier = ">=0.27" },
     { name = "validate-pyproject-schema-store", specifier = ">=2026.10.30" },
     { name = "zizmor", specifier = ">=1.31.1" },
+]
+
+[[package]]
+name = "aican-audio"
+version = "0.1.0"
+source = { editable = "packages/aican-audio" }
+dependencies = [
+    { name = "numpy" },
+    { name = "soxr" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "numpy", specifier = ">=2.4.6" },
+    { name = "soxr", specifier = ">=1.1.0" },
 ]
 
 [[package]]

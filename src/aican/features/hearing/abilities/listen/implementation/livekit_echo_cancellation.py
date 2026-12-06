@@ -1,9 +1,8 @@
 from dataclasses import dataclass, field
 from typing import Final
 
+from aican_audio.pcm import SAMPLE_BYTES
 from livekit import rtc
-
-from aican.libraries.audio.pcm import SAMPLE_BYTES
 
 BLOCK: Final = 0.01
 

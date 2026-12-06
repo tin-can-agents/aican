@@ -4,11 +4,11 @@ from pathlib import Path
 
 import anyio
 import pytest
+from aican_audio.wav import decode
 
 from aican.features.recording.abilities.record.domain.ports import Takes
 from aican.features.recording.abilities.record.implementation.wav_files import WavFiles
 from aican.features.recording.domain.take import Sound, Stream, Take, begin, extend, file_name
-from aican.libraries.audio.wav import decode
 
 TWENTY_MS = b"\x01\x00" * 960
 

@@ -10,6 +10,7 @@ import httpx
 import numpy as np
 import pytest
 import stamina
+from aican_audio.wav import encode
 
 from aican.features.speaking.abilities.speak.domain.ports import (
     Effect,
@@ -25,7 +26,6 @@ from aican.features.speaking.abilities.speak.implementation.openai_speech import
     openai_speech,
     voice_readiness,
 )
-from aican.libraries.audio.wav import encode
 
 pytestmark = pytest.mark.anyio
 

@@ -8,6 +8,7 @@ import pytest
 ROOT: Final = "aican"
 FEATURES: Final = f"{ROOT}.features"
 LIBRARIES: Final = f"{ROOT}.libraries"
+AUDIO: Final = "aican_audio"
 LANGUAGE_EXTENSIONS: Final = frozenset[str]()
 DOMAIN_STANDARD_LIBRARY: Final = frozenset(
     {
@@ -26,12 +27,12 @@ DOMAIN_STANDARD_LIBRARY: Final = frozenset(
     }
 )
 SHELL_PACKAGES: Final = frozenset({"anyio"})
-PURE_AUDIO: Final = (f"{LIBRARIES}.audio.pcm", f"{LIBRARIES}.audio.wav")
+PURE_AUDIO: Final = (f"{AUDIO}.pcm", f"{AUDIO}.wav")
 
 
 @pytest.fixture(scope="module")
 def graph() -> grimp.ImportGraph:
-    return grimp.build_graph(ROOT, include_external_packages=True, cache_dir=None)
+    return grimp.build_graph(ROOT, AUDIO, include_external_packages=True, cache_dir=None)
 
 
 def _within(module: str, package: str) -> bool:

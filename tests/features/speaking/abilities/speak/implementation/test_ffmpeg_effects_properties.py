@@ -1,11 +1,11 @@
 from itertools import pairwise
 
 import numpy as np
+from aican_audio.pcm import duration
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from aican.features.speaking.abilities.speak.implementation.ffmpeg_effects import pace, stretch
-from aican.libraries.audio.pcm import duration
 
 RATE = 24000
 TOLERANCE = 0.1

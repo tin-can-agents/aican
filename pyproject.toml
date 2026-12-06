@@ -12,6 +12,7 @@ classifiers = [
 ]
 requires-python = ">=3.14,<3.15"
 dependencies = [
+    "aican-audio>=0.1,<1",
     "aican-kernel>=0.1,<1",
     "aican-tool-sound>=0.1,<1",
     "aican-transport>=0.1,<1",
@@ -125,6 +126,7 @@ exclude-newer = "10 days"
 members = ["packages/*"]
 
 [tool.uv.sources]
+aican-audio = { workspace = true }
 aican-kernel = { workspace = true }
 aican-testing = { workspace = true }
 aican-tool-sound = { workspace = true }
@@ -170,6 +172,7 @@ typeCheckingMode = "all"
 include = ["src", "tests", "packages"]
 extraPaths = [
     "src",
+    "packages/aican-audio/src",
     "packages/aican-kernel/src",
     "packages/aican-testing/src",
     "packages/aican-tool-sound-none/src",
@@ -191,6 +194,7 @@ timeout = "60"
 [tool.coverage.run]
 source = [
     "aican",
+    "aican_audio",
     "aican_kernel",
     "aican_testing",
     "aican_tool_sound",
@@ -216,6 +220,7 @@ exclude_also = ["assert_never\\("]
 [tool.importlinter]
 root_packages = [
     "aican",
+    "aican_audio",
     "aican_kernel",
     "aican_testing",
     "aican_tool_sound",
@@ -243,6 +248,21 @@ type = "forbidden"
 source_modules = ["aican_kernel"]
 forbidden_modules = [
     "aican",
+    "aican_audio",
+    "aican_testing",
+    "aican_tool_sound",
+    "aican_tool_sound_none",
+    "aican_tool_sound_pipewire",
+    "aican_transport",
+]
+
+[[tool.importlinter.contracts]]
+name = "The audio package imports no other package of the workspace"
+type = "forbidden"
+source_modules = ["aican_audio"]
+forbidden_modules = [
+    "aican",
+    "aican_kernel",
     "aican_testing",
     "aican_tool_sound",
     "aican_tool_sound_none",
@@ -255,7 +275,13 @@ forbidden_modules = [
 name = "The testing package imports only the kernel and the contracts"
 type = "forbidden"
 source_modules = ["aican_testing"]
-forbidden_modules = ["aican", "aican_tool_sound_none", "aican_tool_sound_pipewire", "aican_transport_mumble"]
+forbidden_modules = [
+    "aican",
+    "aican_audio",
+    "aican_tool_sound_none",
+    "aican_tool_sound_pipewire",
+    "aican_transport_mumble",
+]
 
 [[tool.importlinter.contracts]]
 name = "The transport contract imports only the kernel"
@@ -263,6 +289,7 @@ type = "forbidden"
 source_modules = ["aican_transport"]
 forbidden_modules = [
     "aican",
+    "aican_audio",
     "aican_testing",
     "aican_tool_sound",
     "aican_tool_sound_none",
@@ -276,6 +303,7 @@ type = "forbidden"
 source_modules = ["aican_tool_sound"]
 forbidden_modules = [
     "aican",
+    "aican_audio",
     "aican_testing",
     "aican_tool_sound_none",
     "aican_tool_sound_pipewire",
@@ -468,11 +496,11 @@ allowed_importers = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "Only the audio library and adapters import numpy and soxr"
+name = "Only the audio package and adapters import numpy and soxr"
 type = "protected"
 protected_modules = ["numpy", "soxr"]
 allowed_importers = [
-    "aican.libraries.audio",
+    "aican_audio",
     "aican.features.*.implementation",
     "aican.features.*.abilities.*.implementation",
 ]
