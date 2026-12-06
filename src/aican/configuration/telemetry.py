@@ -1,7 +1,5 @@
 from typing import TYPE_CHECKING, Final
 
-from aican.configuration.settings import SmartTurnEndOfTurnSettings
-
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
@@ -27,21 +25,16 @@ def reports_errors(environ: Mapping[str, str]) -> bool:
     return bool(environ.get("SENTRY_DSN"))
 
 
-def run_attributes(settings: Settings, *, speech: Mapping[str, str]) -> dict[str, str | float | bool]:
+def run_attributes(
+    settings: Settings, *, hearing: Mapping[str, str | float | bool], speech: Mapping[str, str]
+) -> dict[str, str | float | bool]:
     end_of_turn = settings.end_of_turn
     claude_code = settings.assistant.claude_code
-    judged = (
-        {"aican.hearing.turn_threshold": end_of_turn.smart_turn.turn_threshold}
-        if isinstance(end_of_turn, SmartTurnEndOfTurnSettings)
-        else {}
-    )
     return {
         "aican.language": settings.language,
         "aican.hearing.silence": end_of_turn.silence,
         "aican.hearing.settle": end_of_turn.settle,
-        "aican.hearing.smart_turn": end_of_turn.adapter == "smart_turn",
-        **judged,
-        "aican.whisper.model": settings.speech_recognition.faster_whisper.model,
+        **hearing,
         **speech,
         "aican.speech.speed": settings.post_processing.speed,
         "aican.claude.model": claude_code.model or "default",

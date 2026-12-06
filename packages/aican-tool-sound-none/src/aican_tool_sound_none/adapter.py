@@ -1,23 +1,16 @@
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Final, override
+from typing import TYPE_CHECKING, override
 
 from aican_kernel.problems import Category, Problem
 from aican_tool_sound.ports import ToolSound, ToolSoundAdapter
+
+from aican_tool_sound_none.settings import SCHEMA
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
 
     from aican_kernel.adapter import Context, Schema, Section
-
-SCHEMA: Final[Schema] = {
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "title": "none",
-    "description": "The settings of the tool sound that brings in no sound: it has none.",
-    "type": "object",
-    "properties": {},
-    "additionalProperties": False,
-}
 
 
 @dataclass(frozen=True, slots=True)

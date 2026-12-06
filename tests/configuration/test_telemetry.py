@@ -56,9 +56,10 @@ SMART_TURN: dict[str, object] = {
     "adapter": "smart_turn",
     "settle": 1.5,
     "silence": 0.7,
-    "smart_turn": {"turn_threshold": 0.6},
 }
 
+
+HEARING: dict[str, str | float | bool] = {"aican.hearing.smart_turn": True, "aican.whisper.model": "large-v3"}
 
 SPEECH = {
     "aican.speech.model": "mistralai/Voxtral-4B-TTS-2603",
@@ -80,21 +81,19 @@ def settings(claude: dict[str, str], end_of_turn: dict[str, object] = SMART_TURN
                     "server_certificate": "/etc/aican/server.pem",
                 },
             },
-            "speech_recognition": {"faster_whisper": {"model": "large-v3"}},
             "end_of_turn": end_of_turn,
             "post_processing": {"speed": 1.2},
         }
     )
 
 
-def test_the_run_is_described_by_the_settings_that_shape_a_turn() -> None:
+def test_the_run_is_described_by_the_settings_that_shape_a_turn_and_what_the_adapters_say() -> None:
     claude = {"model": "sonnet", "subagent_model": "claude-opus-5-5"}
-    assert run_attributes(settings(claude), speech=SPEECH) == {
+    assert run_attributes(settings(claude), hearing=HEARING, speech=SPEECH) == {
         "aican.language": "fr",
         "aican.hearing.silence": 0.7,
         "aican.hearing.settle": 1.5,
         "aican.hearing.smart_turn": True,
-        "aican.hearing.turn_threshold": 0.6,
         "aican.whisper.model": "large-v3",
         "aican.speech.model": "mistralai/Voxtral-4B-TTS-2603",
         "aican.speech.voice": "fr_female",
@@ -106,18 +105,8 @@ def test_the_run_is_described_by_the_settings_that_shape_a_turn() -> None:
 
 
 def test_a_run_on_claude_codes_own_models_names_them_default() -> None:
-    attributes = run_attributes(settings({}), speech=SPEECH)
+    attributes = run_attributes(settings({}), hearing=HEARING, speech=SPEECH)
     assert (attributes["aican.claude.model"], attributes["aican.claude.subagent_model"]) == (
         "default",
         "default",
     )
-
-
-def test_a_run_ended_by_silence_alone_names_no_turn_threshold() -> None:
-    attributes = run_attributes(settings({}, {"silence": 0.7}), speech=SPEECH)
-    assert "aican.hearing.turn_threshold" not in attributes
-
-
-def test_a_run_ended_by_silence_alone_says_smart_turn_is_off() -> None:
-    attributes = run_attributes(settings({}, {"silence": 0.7}), speech=SPEECH)
-    assert attributes["aican.hearing.smart_turn"] is False

@@ -23,8 +23,15 @@ members = [
     "aican-tool-sound",
     "aican-tool-sound-none",
     "aican-tool-sound-pipewire",
+    "aican-transcriber",
+    "aican-transcriber-faster-whisper",
     "aican-transport",
     "aican-transport-mumble",
+    "aican-turn-detector",
+    "aican-turn-detector-silence",
+    "aican-turn-detector-smart-turn",
+    "aican-voice-detector",
+    "aican-voice-detector-silero",
 ]
 
 [[package]]
@@ -37,10 +44,12 @@ dependencies = [
     { name = "aican-kernel" },
     { name = "aican-speech" },
     { name = "aican-tool-sound" },
+    { name = "aican-transcriber" },
     { name = "aican-transport" },
+    { name = "aican-turn-detector" },
+    { name = "aican-voice-detector" },
     { name = "anyio" },
     { name = "dbus-fast" },
-    { name = "faster-whisper" },
     { name = "hassil" },
     { name = "home-assistant-intents" },
     { name = "httpx" },
@@ -53,13 +62,11 @@ dependencies = [
     { name = "opentelemetry-exporter-otlp-json-file" },
     { name = "opentelemetry-sdk" },
     { name = "platformdirs" },
-    { name = "pooch" },
     { name = "pydantic" },
     { name = "pydantic-settings" },
     { name = "rapidfuzz" },
     { name = "soxr" },
     { name = "tokenizers" },
-    { name = "transformers" },
 ]
 
 [package.optional-dependencies]
@@ -93,7 +100,11 @@ dev = [
     { name = "aican-testing" },
     { name = "aican-tool-sound-none" },
     { name = "aican-tool-sound-pipewire" },
+    { name = "aican-transcriber-faster-whisper" },
     { name = "aican-transport-mumble" },
+    { name = "aican-turn-detector-silence" },
+    { name = "aican-turn-detector-smart-turn" },
+    { name = "aican-voice-detector-silero" },
     { name = "alint" },
     { name = "ast-grep-cli" },
     { name = "basedpyright" },
@@ -133,10 +144,12 @@ requires-dist = [
     { name = "aican-kernel", editable = "packages/aican-kernel" },
     { name = "aican-speech", editable = "packages/aican-speech" },
     { name = "aican-tool-sound", editable = "packages/aican-tool-sound" },
+    { name = "aican-transcriber", editable = "packages/aican-transcriber" },
     { name = "aican-transport", editable = "packages/aican-transport" },
+    { name = "aican-turn-detector", editable = "packages/aican-turn-detector" },
+    { name = "aican-voice-detector", editable = "packages/aican-voice-detector" },
     { name = "anyio", specifier = ">=4.15.1" },
     { name = "dbus-fast", specifier = ">=5.2.0" },
-    { name = "faster-whisper" },
     { name = "hassil", specifier = ">=3.12.1" },
     { name = "home-assistant-intents", specifier = ">=2026.10.27" },
     { name = "httpx", specifier = ">=0.28.1" },
@@ -157,7 +170,6 @@ requires-dist = [
     { name = "opentelemetry-instrumentation-system-metrics", marker = "extra == 'otel'", specifier = ">=0.66b2" },
     { name = "opentelemetry-sdk", specifier = ">=1.45.2" },
     { name = "platformdirs", specifier = ">=4.14.0" },
-    { name = "pooch", specifier = ">=1.9.0" },
     { name = "pydantic", specifier = ">=2.14.2" },
     { name = "pydantic-settings", specifier = ">=2.16.2" },
     { name = "pyroomacoustics", marker = "extra == 'livekit'", specifier = ">=0.10.1" },
@@ -165,7 +177,6 @@ requires-dist = [
     { name = "sentry-sdk", marker = "extra == 'sentry'", specifier = ">=3.0.0" },
     { name = "soxr", specifier = ">=1.1.0" },
     { name = "tokenizers", specifier = ">=0.23.3" },
-    { name = "transformers", specifier = ">=5.22.2" },
 ]
 provides-extras = ["cuda", "otel", "sentry", "livekit"]
 
@@ -180,7 +191,11 @@ dev = [
     { name = "aican-testing", editable = "packages/aican-testing" },
     { name = "aican-tool-sound-none", editable = "packages/aican-tool-sound-none" },
     { name = "aican-tool-sound-pipewire", editable = "packages/aican-tool-sound-pipewire" },
+    { name = "aican-transcriber-faster-whisper", editable = "packages/aican-transcriber-faster-whisper" },
     { name = "aican-transport-mumble", editable = "packages/aican-transport-mumble" },
+    { name = "aican-turn-detector-silence", editable = "packages/aican-turn-detector-silence" },
+    { name = "aican-turn-detector-smart-turn", editable = "packages/aican-turn-detector-smart-turn" },
+    { name = "aican-voice-detector-silero", editable = "packages/aican-voice-detector-silero" },
     { name = "alint", specifier = ">=0.23.0" },
     { name = "ast-grep-cli", specifier = ">=0.51.3" },
     { name = "basedpyright", specifier = ">=1.40.2" },
@@ -396,7 +411,10 @@ dependencies = [
     { name = "aican-kernel" },
     { name = "aican-speech" },
     { name = "aican-tool-sound" },
+    { name = "aican-transcriber" },
     { name = "aican-transport" },
+    { name = "aican-turn-detector" },
+    { name = "aican-voice-detector" },
     { name = "anyio" },
     { name = "pydantic" },
     { name = "pytest" },
@@ -408,7 +426,10 @@ requires-dist = [
     { name = "aican-kernel", editable = "packages/aican-kernel" },
     { name = "aican-speech", editable = "packages/aican-speech" },
     { name = "aican-tool-sound", editable = "packages/aican-tool-sound" },
+    { name = "aican-transcriber", editable = "packages/aican-transcriber" },
     { name = "aican-transport", editable = "packages/aican-transport" },
+    { name = "aican-turn-detector", editable = "packages/aican-turn-detector" },
+    { name = "aican-voice-detector", editable = "packages/aican-voice-detector" },
     { name = "anyio", specifier = ">=4.15.1" },
     { name = "pydantic", specifier = ">=2.14.2" },
     { name = "pytest", specifier = ">=9.2.0" },
@@ -460,6 +481,40 @@ requires-dist = [
 ]
 
 [[package]]
+name = "aican-transcriber"
+version = "0.1.0"
+source = { editable = "packages/aican-transcriber" }
+dependencies = [
+    { name = "aican-kernel" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "aican-kernel", editable = "packages/aican-kernel" }]
+
+[[package]]
+name = "aican-transcriber-faster-whisper"
+version = "0.1.0"
+source = { editable = "packages/aican-transcriber-faster-whisper" }
+dependencies = [
+    { name = "aican-audio" },
+    { name = "aican-kernel" },
+    { name = "aican-transcriber" },
+    { name = "anyio" },
+    { name = "faster-whisper" },
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aican-audio", editable = "packages/aican-audio" },
+    { name = "aican-kernel", editable = "packages/aican-kernel" },
+    { name = "aican-transcriber", editable = "packages/aican-transcriber" },
+    { name = "anyio", specifier = ">=4.15.1" },
+    { name = "faster-whisper", specifier = ">=1.2.1" },
+    { name = "pydantic", specifier = ">=2.14.2" },
+]
+
+[[package]]
 name = "aican-transport"
 version = "0.1.0"
 source = { editable = "packages/aican-transport" }
@@ -491,6 +546,103 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.14.2" },
     { name = "pymumble-rev", specifier = "==0.1.0" },
     { name = "stamina", specifier = ">=26.1.0" },
+]
+
+[[package]]
+name = "aican-turn-detector"
+version = "0.1.0"
+source = { editable = "packages/aican-turn-detector" }
+dependencies = [
+    { name = "aican-kernel" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "aican-kernel", editable = "packages/aican-kernel" }]
+
+[[package]]
+name = "aican-turn-detector-silence"
+version = "0.1.0"
+source = { editable = "packages/aican-turn-detector-silence" }
+dependencies = [
+    { name = "aican-kernel" },
+    { name = "aican-turn-detector" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aican-kernel", editable = "packages/aican-kernel" },
+    { name = "aican-turn-detector", editable = "packages/aican-turn-detector" },
+]
+
+[[package]]
+name = "aican-turn-detector-smart-turn"
+version = "0.1.0"
+source = { editable = "packages/aican-turn-detector-smart-turn" }
+dependencies = [
+    { name = "aican-audio" },
+    { name = "aican-kernel" },
+    { name = "aican-turn-detector" },
+    { name = "anyio" },
+    { name = "huggingface-hub" },
+    { name = "numpy" },
+    { name = "onnxruntime" },
+    { name = "pydantic" },
+    { name = "soxr" },
+    { name = "transformers" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aican-audio", editable = "packages/aican-audio" },
+    { name = "aican-kernel", editable = "packages/aican-kernel" },
+    { name = "aican-turn-detector", editable = "packages/aican-turn-detector" },
+    { name = "anyio", specifier = ">=4.15.1" },
+    { name = "huggingface-hub", specifier = ">=2.4.0" },
+    { name = "numpy", specifier = ">=2.4.6" },
+    { name = "onnxruntime", specifier = ">=1.26.0" },
+    { name = "pydantic", specifier = ">=2.14.2" },
+    { name = "soxr", specifier = ">=1.1.0" },
+    { name = "transformers", specifier = ">=5.22.2" },
+]
+
+[[package]]
+name = "aican-voice-detector"
+version = "0.1.0"
+source = { editable = "packages/aican-voice-detector" }
+dependencies = [
+    { name = "aican-kernel" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "aican-kernel", editable = "packages/aican-kernel" }]
+
+[[package]]
+name = "aican-voice-detector-silero"
+version = "0.1.0"
+source = { editable = "packages/aican-voice-detector-silero" }
+dependencies = [
+    { name = "aican-audio" },
+    { name = "aican-kernel" },
+    { name = "aican-voice-detector" },
+    { name = "anyio" },
+    { name = "numpy" },
+    { name = "onnxruntime" },
+    { name = "pooch" },
+    { name = "pydantic" },
+    { name = "soxr" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aican-audio", editable = "packages/aican-audio" },
+    { name = "aican-kernel", editable = "packages/aican-kernel" },
+    { name = "aican-voice-detector", editable = "packages/aican-voice-detector" },
+    { name = "anyio", specifier = ">=4.15.1" },
+    { name = "numpy", specifier = ">=2.4.6" },
+    { name = "onnxruntime", specifier = ">=1.26.0" },
+    { name = "pooch", specifier = ">=1.9.0" },
+    { name = "pydantic", specifier = ">=2.14.2" },
+    { name = "soxr", specifier = ">=1.1.0" },
 ]
 
 [[package]]

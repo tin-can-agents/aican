@@ -6,7 +6,10 @@ from aican_kernel.discovery import Unfit, Unknown
 from aican_kernel.problems import Category, Problem
 from aican_speech.discovery import speech_adapter, speech_names
 from aican_tool_sound.discovery import tool_sound_adapter, tool_sound_names
+from aican_transcriber.discovery import transcriber_adapter, transcriber_names
 from aican_transport.discovery import transport_adapter, transport_names
+from aican_turn_detector.discovery import turn_detector_adapter, turn_detector_names
+from aican_voice_detector.discovery import voice_detector_adapter, voice_detector_names
 from pydantic import BaseModel, ConfigDict, ValidationError, create_model
 from pydantic_settings import EnvSettingsSource
 
@@ -15,12 +18,15 @@ from aican.configuration.settings import (
     REMOVED_ROOT_KEYS,
     AdaptedSection,
     ClipsSourceSettings,
+    EndOfTurnSettings,
     HoldMusicSettings,
     Settings,
+    SpeechRecognitionSettings,
     SpeechSynthesisSettings,
     StartupMusicSettings,
     ToolSoundSettings,
     TransportSettings,
+    VoiceActivitySettings,
     read_config,
 )
 
@@ -165,6 +171,22 @@ class Adapted:
 
 
 ADAPTED: dict[str, tuple[Adapted, ...]] = {
+    "end_of_turn": (
+        Adapted(name="end_of_turn", model=EndOfTurnSettings, find=turn_detector_adapter, names=turn_detector_names),
+    ),
+    "speech_recognition": (
+        Adapted(
+            name="speech_recognition",
+            model=SpeechRecognitionSettings,
+            find=transcriber_adapter,
+            names=transcriber_names,
+        ),
+    ),
+    "voice_activity": (
+        Adapted(
+            name="voice_activity", model=VoiceActivitySettings, find=voice_detector_adapter, names=voice_detector_names
+        ),
+    ),
     "speech_synthesis": (
         Adapted(name="speech_synthesis", model=SpeechSynthesisSettings, find=speech_adapter, names=speech_names),
     ),

@@ -285,8 +285,8 @@ uv run aican-reload
 
 It sends `SIGHUP`, the standard signal for a reload, to the bridge named by its PID file, `$XDG_RUNTIME_DIR/aican/bridge.pid`, which the bridge writes at start and removes when it ends; `kill -HUP` on that process does the same, but not `pkill -HUP`, which also reaches `uv`. Saving the file does nothing by itself: a file is read only when you ask, never half written. The bridge reads it again in the background and validates it whole; a file that cannot be read, is not TOML or holds an invalid value keeps the running settings, and the log says why. Otherwise these apply from the next frame, utterance or wait, while the conversation goes on:
 
-- the thresholds and durations of `[voice_activity]`, `voice_activity.silero.voice_probability` included;
-- `end_of_turn.silence` and `end_of_turn.settle`, and with Smart Turn its `short_pause`, `unfinished_silence` and `turn_threshold`;
+- the thresholds and durations of `[voice_activity]`;
+- `end_of_turn.silence` and `end_of_turn.settle`;
 - `echo_filter.window`, `fewest_words` and `likeness`;
 - `input_processing.reference_delay` and `jitter`, `input_processing.livekit.stream_delay`, and `every`, `window`, `longest`, `strength` and `agreement` of `[input_processing.follow]`, which keep the delay followed;
 - `lowered`, `drop`, `fade`, `quiet` and `rise` of `[ducking]`, and `tool_sound.held`;
@@ -297,13 +297,14 @@ A wait already under way, such as the settle after your words, keeps the length 
 - the voice: `speech_synthesis.gain`, `speech_synthesis.cache_directory` and everything in `[speech_synthesis.openai]`, the address of the server included, `post_processing.speed` and `[post_processing.compressor]`. Any of them opens a new instance of the speech adapter beside the running one, with its own connection, which is first asked for one sentence: when the speech server refuses it, as Voxtral does for a model it does not serve, the running voice stays and the log gives the server's answer. Otherwise, when the new voice is not the running one, every acknowledgement and announcement is voiced again in the background, from the cache when it already holds them; the old voice says the replies and the old clips play until the whole set is ready, and only then is the cache pruned of the old voice's clips, so switching back voices them again, and the new instance takes over. A change that leaves the voice as it is, such as a timeout, takes over at once;
 - the hold music: `hold_music.adapter`, its table, `volume`, `fade_in` and `fade_out`; the new music is made ready before it replaces the running one, and it starts again with a new pick rather than where the last one stopped; one that cannot be read gives silence, as at start. `[hold_music.startup]` needs a restart;
 - `clips.volume`;
+- the voice detector, the end of turn and the speech recognizer, each as a whole section: a change to `[voice_activity]`, `[end_of_turn]` or `[speech_recognition]`, its `adapter` or its table (`voice_activity.silero.voice_probability`, the `short_pause`, `unfinished_silence` and `turn_threshold` of Smart Turn, the model of Whisper) loads the new adapter while the old one goes on listening or transcribing, then swaps it in. One that cannot start, for a model that does not download or a `short_pause` that is not shorter than `silence`, leaves the whole section as it was, and the log says why;
 - the echo filter with its `adapter`, at once: going from `none` to `rapidfuzz`, the sentences said before are not known, so the first echo may get through;
 - `[logging]` and `log_retention`, at once: a section `dictConfig` refuses keeps the running logging, and the log says why;
 - `telemetry.opentelemetry.directory` and `retention`, at once, when the telemetry is written to files; the new files also carry the voice, speed, silence and settle now running;
 - `hang_after`, at once;
 - `[acknowledgement]`, at once: the router answers until the new Claude Code sessions are warm.
 
-Every other setting that changed is named in the log as needing a restart, and keeps its running value until then: `language`, which Claude Code receives once in the channel's instructions; the speech server's `url`, `timeout` and `connect_timeout`; `clips.source`, listed to Claude once in the `play` tool's description; `log_file`, given to the hooks in Claude Code's settings; a `first_audio_timeout` above the running `timeout`; the models of Whisper, Silero, Smart Turn and the understanding; Mumble and PipeWire. So does a whole section whose `adapter` changed, except the keys every adapter of the step shares, such as `settle` and `silence` of `[end_of_turn]`, `tool_sound.held` and `reference_delay` and `jitter` of `[input_processing]`, which apply when the running adapter's settings still hold with them, and `[echo_filter]` and `[acknowledgement]`, whose new adapter is built. A key set by a `AICAN_*` variable wins over the file at every reload, and the log names the variable when the file changes it.
+Every other setting that changed is named in the log as needing a restart, and keeps its running value until then: `language`, which Claude Code receives once in the channel's instructions; the speech server's `url`, `timeout` and `connect_timeout`; `clips.source`, listed to Claude once in the `play` tool's description; `log_file`, given to the hooks in Claude Code's settings; a `first_audio_timeout` above the running `timeout`; the model of the understanding; Mumble and PipeWire. So does a whole section whose `adapter` changed, except the keys every adapter of the step shares, such as `settle` and `silence` of `[end_of_turn]`, `tool_sound.held` and `reference_delay` and `jitter` of `[input_processing]`, which apply when the running adapter's settings still hold with them, and `[voice_activity]`, `[end_of_turn]`, `[speech_recognition]`, `[echo_filter]` and `[acknowledgement]`, whose new adapter is built. A key set by a `AICAN_*` variable wins over the file at every reload, and the log names the variable when the file changes it.
 
 ### Authorize your tools
 
@@ -879,6 +880,13 @@ packages/
   aican-audio-source/          the contract of the audio source port, read by the hold music and by `play`: its protocols, the audio and the discovery of its adapters
   aican-audio-source-file/     the adapter that loops a file, with the track shipped by default; -folder, -stream, -subsonic and -none give a shuffled folder, a live stream, the songs of a Subsonic server and no audio
   aican-transport-mumble/  the Mumble transport, registered as `mumble`: pinned server certificate, reconnection, one speaker per certificate (pymumble-rev)
+  aican-voice-detector/                    the contract of the voice detection port: its protocols, the key of [voice_activity] its adapters share, and the discovery of its adapters
+  aican-voice-detector-silero/             Silero VAD on ONNX Runtime, registered as `silero`
+  aican-turn-detector/                     the contract of the end of turn port: its protocols, the key of [end_of_turn] its adapters share, and the discovery of its adapters
+  aican-turn-detector-smart-turn/          Pipecat's Smart Turn on ONNX Runtime, registered as `smart_turn`
+  aican-turn-detector-silence/             the detector that judges nothing and leaves the silence to end a sentence, registered as `silence`
+  aican-transcriber/                 the contract of the speech recognition port: its protocols, its transcript, the key of [speech_recognition] its adapters share, and the discovery of its adapters
+  aican-transcriber-faster-whisper/  Whisper through faster-whisper, registered as `faster_whisper`
 ```
 
 Each feature holds code shared by its abilities, and each ability is a vertical slice:

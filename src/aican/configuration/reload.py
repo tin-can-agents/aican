@@ -203,6 +203,10 @@ def voice_changed(before: Settings, after: Settings) -> bool:
     return (before.speech_synthesis, before.post_processing) != (after.speech_synthesis, after.post_processing)
 
 
+def kept(settings: Settings, running: Settings, name: str) -> Settings:
+    return settings.model_copy(update={name: _value(running, name)})
+
+
 def kept_voice(settings: Settings, *, running: Settings) -> Settings:
     return settings.model_copy(
         update={

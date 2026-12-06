@@ -159,7 +159,25 @@ def test_the_schema_of_a_section_is_its_owners() -> None:
 
 def test_the_schema_gathers_the_definitions_of_every_section() -> None:
     definitions = cast("dict[str, JsonValue]", settings_schema()["$defs"])
-    assert {"TransportSettings", "SileroSettings", "ClaudeCodePhrasingSettings"} <= definitions.keys()
+    assert {"TransportSettings", "VoiceActivitySettings", "ClaudeCodePhrasingSettings"} <= definitions.keys()
+
+
+def _properties_of(definition: str) -> dict[str, JsonValue]:
+    definitions = cast("dict[str, dict[str, JsonValue]]", settings_schema()["$defs"])
+    return cast("dict[str, JsonValue]", definitions[definition]["properties"])
+
+
+@pytest.mark.parametrize(
+    ("definition", "adapter"),
+    [
+        ("VoiceActivitySettings", "silero"),
+        ("EndOfTurnSettings", "smart_turn"),
+        ("EndOfTurnSettings", "silence"),
+        ("SpeechRecognitionSettings", "faster_whisper"),
+    ],
+)
+def test_the_schema_holds_the_table_of_every_adapter_installed(definition: str, adapter: str) -> None:
+    assert adapter in _properties_of(definition)
 
 
 def _transport_properties() -> dict[str, JsonValue]:

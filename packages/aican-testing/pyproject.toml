@@ -15,8 +15,11 @@ dependencies = [
     "aican-audio-source>=0.1,<1",
     "aican-kernel>=0.1,<1",
     "aican-speech>=0.1,<1",
+    "aican-transcriber>=0.1,<1",
     "aican-tool-sound>=0.1,<1",
     "aican-transport>=0.1,<1",
+    "aican-turn-detector>=0.1,<1",
+    "aican-voice-detector>=0.1,<1",
     "anyio>=4.15.1",
     "pydantic>=2.14.2",
     "pytest>=9.2.0",
@@ -33,8 +36,11 @@ Issues = "https://github.com/tin-can-agents/aican/issues"
 aican-audio-source = { workspace = true }
 aican-kernel = { workspace = true }
 aican-speech = { workspace = true }
+aican-transcriber = { workspace = true }
 aican-tool-sound = { workspace = true }
 aican-transport = { workspace = true }
+aican-turn-detector = { workspace = true }
+aican-voice-detector = { workspace = true }
 
 [build-system]
 requires = ["uv_build>=0.13.7,<0.14"]

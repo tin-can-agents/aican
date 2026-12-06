@@ -1,0 +1,36 @@
+[project]
+name = "aican-transcriber-faster-whisper"
+version = "0.1.0"
+description = "An Aican speech recognizer that runs Whisper models with faster-whisper"
+license = "MIT"
+license-files = ["LICENSE"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Programming Language :: Python :: 3.14",
+    "Typing :: Typed",
+]
+requires-python = ">=3.14"
+dependencies = [
+    "aican-audio>=0.1,<1",
+    "aican-kernel>=0.1,<1",
+    "aican-transcriber>=0.1,<1",
+    "anyio>=4.15.1",
+    "faster-whisper>=1.2.1",
+    "pydantic>=2.14.2",
+]
+
+[project.entry-points."aican.transcribers"]
+faster_whisper = "aican_transcriber_faster_whisper.adapter:FasterWhisperRecognizerAdapter"
+
+[project.urls]
+Repository = "https://github.com/tin-can-agents/aican"
+Issues = "https://github.com/tin-can-agents/aican/issues"
+
+[tool.uv.sources]
+aican-audio = { workspace = true }
+aican-kernel = { workspace = true }
+aican-transcriber = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14"]
+build-backend = "uv_build"

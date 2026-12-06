@@ -35,7 +35,7 @@ rules:
   - id: allowed-test-folders
     kind: dir_absent
     level: error
-    message: "Tests mirror the source folders, plus architecture and fixtures."
+    message: "Tests mirror the source folders, plus architecture, fixtures and integration."
     paths:
       - "tests/**"
       - "!tests/architecture"
@@ -52,6 +52,7 @@ rules:
       - "!tests/libraries"
       - "!tests/libraries/*"
       - "!tests/fixtures"
+      - "!tests/integration"
       - "!**/__pycache__"
 
   - id: source-root
@@ -331,7 +332,7 @@ rules:
     kind: dir_only_contains
     level: error
     message: "A test folder holds tests, their conftest.py and their scenarios; data goes to tests/fixtures."
-    select: "{tests,tests/{architecture,configuration,entrypoints,features,libraries}{,/**},packages/*/tests{,/**}}"
+    select: "{tests,tests/{architecture,configuration,entrypoints,features,integration,libraries}{,/**},packages/*/tests{,/**}}"
     allow: ["test_*.py", "conftest.py", "*.feature"]
 
   - id: stubs-only-in-typings

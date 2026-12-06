@@ -4,8 +4,10 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Final
 
-SOURCE: Final = Path(__file__).parents[2] / "src" / "aican"
+ROOT: Final = Path(__file__).parents[2]
+SOURCE: Final = ROOT / "src" / "aican"
 SETTINGS: Final = SOURCE / "configuration"
+PACKAGES: Final = ROOT / "packages"
 FETCHERS: Final = frozenset(
     {
         "faster_whisper.WhisperModel",
@@ -22,7 +24,11 @@ type Fetch = tuple[str, int, str]
 
 
 def _sources() -> list[Path]:
-    return sorted(path for path in SOURCE.rglob("*.py") if not path.is_relative_to(SETTINGS))
+    return sorted(
+        path
+        for path in (*SOURCE.rglob("*.py"), *PACKAGES.glob("*/src/*/*.py"))
+        if not path.is_relative_to(SETTINGS) and path.name != "settings.py"
+    )
 
 
 def _tree(path: Path) -> ast.Module:
@@ -65,7 +71,7 @@ def _calls(function: ast.FunctionDef | ast.AsyncFunctionDef) -> Iterator[ast.Cal
 def _fetches(path: Path) -> Iterator[Fetch]:
     return (
         (
-            f"{path.relative_to(SOURCE)}:{call.lineno}",
+            f"{path.relative_to(ROOT)}:{call.lineno}",
             sum(not _from_the_caller(argument, _parameters(function)) for argument in arguments),
             ast.unparse(call),
         )
@@ -82,7 +88,7 @@ def _all_fetches() -> list[Fetch]:
 def _identifiers(path: Path) -> Iterator[str]:
     for node in ast.walk(_tree(path)):
         if isinstance(node, ast.Constant) and isinstance(node.value, str) and IDENTIFIER.search(node.value):
-            yield f"{path.relative_to(SOURCE)}:{node.lineno} {node.value!r}"
+            yield f"{path.relative_to(ROOT)}:{node.lineno} {node.value!r}"
 
 
 def test_the_rule_finds_where_models_are_fetched() -> None:

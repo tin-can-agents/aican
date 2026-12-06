@@ -8,6 +8,7 @@ from aican.configuration.reload import (
     Reloaded,
     Unreadable,
     hold_music_changed,
+    kept,
     kept_logging,
     kept_voice,
     logging_changed,
@@ -91,14 +92,19 @@ def test_the_settings_applied_are_named() -> None:
     assert changed("", "[end_of_turn]\nsettle = 2.0").applied == ("end_of_turn.settle",)
 
 
-def test_a_changed_whisper_model_is_not_applied() -> None:
+def test_a_changed_whisper_model_is_applied() -> None:
     reload = changed("", '[speech_recognition.faster_whisper]\nmodel = "small"')
-    assert reload.settings.speech_recognition.faster_whisper.model == "large-v3-turbo"
+    assert reload.settings.speech_recognition.tables() == {"faster_whisper": {"model": "small"}}
 
 
-def test_a_changed_whisper_model_is_named_as_needing_a_restart() -> None:
+def test_a_changed_whisper_model_is_named_as_applied() -> None:
     reload = changed("", '[speech_recognition.faster_whisper]\nmodel = "small"')
-    assert reload.restart == ("speech_recognition.faster_whisper.model",)
+    assert reload.applied == ("speech_recognition.faster_whisper.model",)
+
+
+def test_a_changed_whisper_model_needs_no_restart() -> None:
+    reload = changed("", '[speech_recognition.faster_whisper]\nmodel = "small"')
+    assert reload.restart == ()
 
 
 def test_a_setting_applied_needs_no_restart() -> None:
@@ -157,20 +163,31 @@ def test_the_timings_and_threshold_of_smart_turn_are_applied() -> None:
 
 
 def test_the_settle_is_applied_when_the_end_of_turn_changes_adapter() -> None:
-    assert changed("", SMART_TURN + "settle = 2.0").applied == ("end_of_turn.settle",)
+    assert "end_of_turn.settle" in changed("", SMART_TURN + "settle = 2.0").applied
 
 
-def test_a_new_end_of_turn_adapter_needs_a_restart() -> None:
-    assert "end_of_turn.adapter" in changed("", SMART_TURN).restart
+def test_a_new_end_of_turn_adapter_is_applied() -> None:
+    assert "end_of_turn.adapter" in changed("", SMART_TURN).applied
+
+
+def test_a_new_end_of_turn_adapter_needs_no_restart() -> None:
+    assert changed("", SMART_TURN).restart == ()
 
 
 def test_the_silence_every_end_of_turn_shares_is_applied_when_the_adapter_changes() -> None:
     assert "end_of_turn.silence" in changed("", SMART_TURN + "silence = 1.0").applied
 
 
-def test_a_shared_key_the_running_adapter_refuses_waits_for_a_restart() -> None:
-    reload = changed(SMART_TURN, '[end_of_turn]\nadapter = "silence"\nsilence = 0.1\nsettle = 2.0')
-    assert ("end_of_turn.silence" in reload.restart, reload.applied) == (True, ("end_of_turn.settle",))
+def test_the_table_of_an_adapter_left_behind_goes_with_it() -> None:
+    reload = changed(
+        SMART_TURN + "[end_of_turn.smart_turn]\nturn_threshold = 0.7", '[end_of_turn]\nadapter = "silence"'
+    )
+    assert reload.settings.end_of_turn.tables() == {}
+
+
+def test_a_new_voice_detector_table_is_applied() -> None:
+    reload = changed("", "[voice_activity.silero]\nvoice_probability = 0.6")
+    assert reload.applied == ("voice_activity.silero.voice_probability",)
 
 
 def test_the_echo_filter_rules_are_applied() -> None:
@@ -515,6 +532,23 @@ def test_a_kept_voice_keeps_the_running_voice() -> None:
 def test_a_kept_voice_keeps_the_other_settings() -> None:
     kept = kept_voice(settings_of(ANOTHER_VOICE, "[end_of_turn]\nsettle = 2.0"), running=settings_of())
     assert kept.end_of_turn.settle == 2.0
+
+
+def test_a_value_that_no_longer_holds_is_left_out_and_the_others_of_its_section_are_applied() -> None:
+    running = settings_of()
+    ducking = running.ducking.model_copy(update={"lowered": 2.0, "drop": 0.3})
+    applied = tuned(running, running.model_copy(update={"ducking": ducking})).ducking
+    assert (applied.lowered, applied.drop) == (running.ducking.lowered, 0.3)
+
+
+def test_a_kept_section_is_the_running_one() -> None:
+    running = settings_of("[end_of_turn]\nsilence = 0.6")
+    assert kept(settings_of("[end_of_turn]\nsilence = 1.0"), running, "end_of_turn").end_of_turn == running.end_of_turn
+
+
+def test_a_kept_section_leaves_the_other_settings_as_they_are() -> None:
+    running = settings_of("[end_of_turn]\nsilence = 0.6")
+    assert kept(settings_of("[voice_activity]\nlongest = 20.0"), running, "end_of_turn").voice_activity.longest == 20.0
 
 
 def test_a_kept_logging_keeps_the_running_logging() -> None:

@@ -1,22 +1,15 @@
 from contextlib import asynccontextmanager
-from typing import TYPE_CHECKING, Final, override
+from typing import TYPE_CHECKING, override
 
 from aican_audio_source.ports import AudioSource, AudioSourceAdapter
 from aican_kernel.problems import Category, Problem
+
+from aican_audio_source_none.settings import SCHEMA
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
 
     from aican_kernel.adapter import Context, Schema, Section
-
-SCHEMA: Final[Schema] = {
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "title": "none",
-    "description": "The settings of the audio source that gives no audio: it has none.",
-    "type": "object",
-    "properties": {},
-    "additionalProperties": False,
-}
 
 
 class NoAudioSourceAdapter(AudioSourceAdapter):

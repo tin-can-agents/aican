@@ -1,0 +1,39 @@
+[project]
+name = "aican-voice-detector-silero"
+version = "0.1.0"
+description = "An Aican voice detector that runs Silero VAD on ONNX Runtime"
+license = "MIT"
+license-files = ["LICENSE"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Programming Language :: Python :: 3.14",
+    "Typing :: Typed",
+]
+requires-python = ">=3.14"
+dependencies = [
+    "aican-audio>=0.1,<1",
+    "aican-kernel>=0.1,<1",
+    "aican-voice-detector>=0.1,<1",
+    "anyio>=4.15.1",
+    "numpy>=2.4.6",
+    "onnxruntime>=1.26.0",
+    "pooch>=1.9.0",
+    "pydantic>=2.14.2",
+    "soxr>=1.1.0",
+]
+
+[project.entry-points."aican.voice_detectors"]
+silero = "aican_voice_detector_silero.adapter:SileroVoiceDetectorAdapter"
+
+[project.urls]
+Repository = "https://github.com/tin-can-agents/aican"
+Issues = "https://github.com/tin-can-agents/aican/issues"
+
+[tool.uv.sources]
+aican-audio = { workspace = true }
+aican-kernel = { workspace = true }
+aican-voice-detector = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14"]
+build-backend = "uv_build"

@@ -65,9 +65,13 @@ def listen(session: Session, state: Silero, pcm: bytes, rate: int) -> Silero:
 @dataclass(slots=True, kw_only=True)
 class SileroDetector:
     session: Session
-    rate: int
+    threshold: float
     state: Silero = field(default_factory=Silero)
 
-    def __call__(self, pcm: bytes, /) -> float:
-        self.state = listen(self.session, self.state, pcm, self.rate)
+    def probability(self, pcm: bytes, rate: int, /) -> float:
+        self.state = listen(self.session, self.state, pcm, rate)
         return self.state.probability
+
+
+def opened_detector(url: str, known_hash: str, threshold: float) -> SileroDetector:
+    return SileroDetector(session=load_silero(url, known_hash), threshold=threshold)
