@@ -7,16 +7,17 @@ from typing import TYPE_CHECKING, Final
 import anyio
 import httpx
 import stamina
+from aican_audio.pcm import SAMPLE_BYTES, boost, resample, resampling
+from aican_audio.wav import read
 
 from aican.features.speaking.abilities.speak.domain.ports import SynthesisFailed
-from aican.libraries.audio.pcm import SAMPLE_BYTES, boost, resample, resampling
-from aican.libraries.audio.wav import read
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Awaitable, Callable
 
+    from aican_audio.pcm import Resampling, Unresampled
+
     from aican.features.speaking.abilities.speak.domain.ports import Effect, PostProcessing
-    from aican.libraries.audio.pcm import Resampling, Unresampled
 
 HEALTH_TIMEOUT: Final = 2.0
 RATE_HEADER: Final = "X-Audio-Sample-Rate"

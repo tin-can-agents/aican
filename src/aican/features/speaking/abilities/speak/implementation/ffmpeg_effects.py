@@ -5,8 +5,7 @@ import av
 import av.error
 import av.filter
 import numpy as np
-
-from aican.libraries.audio.pcm import SAMPLE_BYTES
+from aican_audio.pcm import SAMPLE_BYTES
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, assert_never
 
 import anyio
+from aican_audio.pcm import duration
 
 from aican.features.conversation.abilities.hold_conversation.domain.assistant import Prompt
 from aican.features.conversation.abilities.hold_conversation.domain.news import told
@@ -60,7 +61,6 @@ from aican.features.conversation.domain.turn_trace import (
     forwarded,
     observe,
 )
-from aican.libraries.audio.pcm import duration
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterable, Awaitable, Callable

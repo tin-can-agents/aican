@@ -3,6 +3,7 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
+from aican_audio.pcm import duration
 
 from aican.features.speaking.abilities.speak.implementation.ffmpeg_effects import (
     Compression,
@@ -10,7 +11,6 @@ from aican.features.speaking.abilities.speak.implementation.ffmpeg_effects impor
     pace,
     stretch,
 )
-from aican.libraries.audio.pcm import duration
 
 RATE = 24000
 SPEECH_COMPRESSION = Compression(threshold=-20.0, ratio=3.0, attack=10.0, release=150.0, makeup=4.0)

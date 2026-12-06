@@ -1,10 +1,11 @@
 import wave
 from pathlib import Path
 
+from aican_audio.pcm import level, scaled
+
 from aican.features.hearing.abilities.listen.implementation.livekit_echo_cancellation import (
     LiveKitEchoCancellation,
 )
-from aican.libraries.audio.pcm import level, scaled
 
 RATE = 48000
 TWENTY_MS = 960 * 2

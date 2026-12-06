@@ -2,11 +2,11 @@ import wave
 from pathlib import Path
 
 import numpy as np
+from aican_audio.pcm import from_float, level
 
 from aican.configuration.settings import SileroSettings
 from aican.features.hearing.abilities.listen.domain.voicing import Voicing, is_voiced
 from aican.features.hearing.abilities.listen.implementation.silero import SileroDetector, load_silero
-from aican.libraries.audio.pcm import from_float, level
 
 RATE = 48000
 PACKET_BYTES = 960 * 2

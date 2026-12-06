@@ -9,6 +9,7 @@ from functools import partial
 from typing import TYPE_CHECKING, Final, assert_never
 
 import anyio
+from aican_audio.pcm import SAMPLE_BYTES
 from aican_kernel.events import Ready
 from aican_transport.audio import RATE
 from aican_transport.received import Frame
@@ -150,7 +151,6 @@ from aican.features.understanding.abilities.understand.implementation.stop_file 
 from aican.features.understanding.abilities.understand.implementation.understand import Understanding, follow
 from aican.features.understanding.domain.meaning import Route
 from aican.features.understanding.domain.text_stages import TextStage, through
-from aican.libraries.audio.pcm import SAMPLE_BYTES
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, AsyncIterable, Awaitable, Callable
