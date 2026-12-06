@@ -9,7 +9,7 @@ Decision 16 of #89 set how the rules of the repository change: a change to a che
 
 A pull request often holds several commits that change a rule: the change, its tests, the decision that records it. On 2026-11-30 the night's merges opened several issues for each decision: the maintainer reviewed each decision in pieces, spread over issues closed one by one.
 
-Pull requests are merged by a fast-forward push of their branch to `main`, as the [Merging](../../README.md#merging) section of the README says, so one push to `main` brings one merged pull request.
+Pull requests are merged through GitHub's merge queue, one at a time, each squashed into one commit titled after the pull request with its number and carrying its body as message, as the [Merging](../../README.md#merging) section of the README says, so one push to `main` brings one merged pull request.
 
 ## Decision
 
@@ -21,7 +21,7 @@ Pull requests are merged by a fast-forward push of their branch to `main`, as th
 
 ## Consequences
 
-- One issue per merged pull request: the maintainer reviews a decision as a whole, with its commits in order, and closes one issue for it.
+- One issue per merged pull request: the maintainer reviews a decision as a whole, in the squashed commit and the justification of the pull request's body, and closes one issue for it.
 - A direct push of several commits, or a push that brings several pull requests at once, also opens a single issue, titled after the range when no pull request has its head.
 - A large pull request shows its differences cut; the whole one is a link away, on the comparison view.
 - Finding the pull request depends on GitHub's API answering during the run; when it does not, the issue is still opened, titled after the commit or the range.

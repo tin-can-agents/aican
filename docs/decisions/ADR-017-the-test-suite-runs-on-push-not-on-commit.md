@@ -7,7 +7,7 @@
 
 Every prek hook ran at each commit and again at each push, pytest included. On 2026-11-13, `uv run prek run --all-files --verbose` timed the whole suite with branch coverage at 51 s, while every other hook took under 4 s: basedpyright 3.6 s, validate-pyproject 2.9 s, the import-linter contracts 0.3 s, gitleaks 0.3 s, the rest 0.1 s or less.
 
-Work goes test first, one small commit per behaviour, so a minute of waiting at each commit makes commits fewer and larger, and history harder to read. The tests concerned by a change already ran while writing it. History stays linear and commits are never squashed, so each commit is meant to read well on its own.
+Work goes test first, one small commit per behaviour, so a minute of waiting at each commit makes commits fewer and larger, and history harder to read. The tests concerned by a change already ran while writing it. Each commit of a pull request is meant to read well on its own.
 
 ## Decision
 
