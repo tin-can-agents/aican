@@ -7,7 +7,7 @@
 
 [ADR-057](ADR-057-the-bridge-reloads-its-free-settings-on-sighup.md) made a SIGHUP reload the settings that change for free. The inventory of #88 counted more that need a value or an adapter rebuilt between turns, with no model to load and no connection to open, and the maintainer chose them as the second step: the voice, which voices every clip again, the hold music, the clips, the echo filter's adapter, the logging, the telemetry files and the wait before a hang is reported.
 
-These differ from the free settings in three ways. Swapping them at any moment could change the voice in the middle of a reply or the hold music while it plays. Building them can fail where a threshold cannot: Voxtral serves a single model, so another model is refused until vLLM restarts, and `dictConfig` validates the free-form `[logging]` section only when it applies it, after closing the running handlers. And a new voice changes the fingerprint of every cached clip: every acknowledgement and announcement has to be voiced again, which from a cold cache takes Voxtral a while. The figures are kept in #205.
+These differ from the free settings in three ways. Swapping them at any moment could change the voice in the middle of a reply or the hold music while it plays. Building them can fail where a threshold cannot: Voxtral serves a single model, so another model is refused until vLLM restarts, and `dictConfig` validates the free-form `[logging]` section only when it applies it, after closing the running handlers. And a new voice changes the fingerprint of every cached clip: every acknowledgement and announcement has to be voiced again, which from a cold cache takes Voxtral a while. The figures are kept in #287.
 
 ## Decision
 
