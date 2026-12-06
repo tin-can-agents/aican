@@ -50,7 +50,7 @@ What each gate holds:
 
 ## Writing tests
 
-- Work test first, running only the tests concerned between commits, such as `uv run pytest tests/features/conversation --no-cov`; the push runs the whole suite. Commit each behaviour on its own, test and code together, so that history reads well: it stays linear and commits are never squashed.
+- Work test first, running only the tests concerned between commits, such as `uv run pytest tests/features/conversation --no-cov`; the push runs the whole suite. Commit each behaviour on its own, test and code together, so that the pull request reads well commit by commit; the merge queue then squashes it into one commit on `main`.
 - Tests pass fakes written as small classes or functions, never mocks. `monkeypatch` is only used to set environment variables.
 - Keep logic out of test bodies: no loop, branch or counting in a test. Build inputs in named helpers.
 - Test names are sentences that state the behaviour, such as `test_an_asked_sentence_is_played`.
@@ -66,10 +66,11 @@ What each gate holds:
 ## Commits and pull requests
 
 - [Conventional Commits](https://www.conventionalcommits.org): `feat`, `fix`, `refactor`, `test`, `docs`, `build`. The subject is a lower-case sentence saying what the change does, without a final period; the body says why.
-- A change to a rule or a setting of the repository is justified in its commit message: once it reaches `main`, CI opens a `rule change` issue for the push that brings it, one per pull request, as the [contributing guide](CONTRIBUTING.md#rule-changes) says.
+- A change to a rule or a setting of the repository is justified in its commit message and in the body of its pull request, in a paragraph that starts with `Rule change:`: the commit that reaches `main` carries the pull request's body, and CI opens a `rule change` issue for it, as the [contributing guide](CONTRIBUTING.md#rule-changes) says.
 - One change per pull request, on a branch named after its type, such as `fix/log-dismissed-sounds`.
-- `main` requires signed commits, a linear history and both CI jobs, `checks` and `secrets`, green. Pull requests are merged by fast-forward from a local clone, not with GitHub's button; the README's [Merging](README.md#merging) section gives the commands. Never push to `main` or force-push without being asked.
-- Asking to merge a green pull request is that request: the maintainer has authorized the [Merging](README.md#merging) procedure for it, so follow it without asking again which merge method to use. Rebase with signatures, force-push only the pull request's branch with `--force-with-lease`, wait for both checks to pass, then fast-forward with `git push origin <branch>:main`. Never force-push `main`.
+- A pull request that settles an issue closes it with a keyword in its body, such as `Closes #12`, not in a commit message, since only the body reaches `main`. An issue that must stay open, such as one waiting for a trial in real use, is linked with `Refs #12` instead. The [pull request template](.github/pull_request_template.md) starts with that line.
+- `main` requires signed commits, a linear history and both CI jobs, `checks` and `secrets`, green. Pull requests are merged through GitHub's merge queue, which squashes each one into a single commit signed by GitHub, titled after the pull request and with its body as message, never a merge commit; the README's [Merging](README.md#merging) section gives the commands. Never push to `main` or force-push without being asked.
+- Asking to merge a green pull request is that request: the maintainer has authorized the [Merging](README.md#merging) procedure for it, so follow it without asking again. When `main` has moved on, rebase the branch onto it with signatures and force-push only that branch with `--force-with-lease`; wait for both checks to pass on its head, then add it to the merge queue. Never force-push `main`.
 
 ## Decisions and documentation
 

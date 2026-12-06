@@ -914,7 +914,9 @@ Besides example tests, [Hypothesis](https://hypothesis.readthedocs.io) checks pr
 
 ### Merging
 
-Every change goes through a pull request on a branch named after its Conventional Commits type, such as `feat/…` or `fix/…`. `main` requires signed commits, a linear history and both CI jobs green. GitHub cannot sign the commits its rebase merge recreates, so its merge buttons are refused: the branch is rebased and signed in a local clone, then `main` is fast-forwarded to it.
+Every change goes through a pull request on a branch named after its Conventional Commits type, such as `feat/…` or `fix/…`. `main` requires signed commits, a linear history and both CI jobs green, and takes pull requests only through GitHub's merge queue ([ADR-061](docs/decisions/ADR-061-the-secrets-job-runs-the-gitleaks-command-line-and-the-checks-run-in-a-merge-queue.md)). The queue runs both checks again on the pull request applied to the latest `main`, then squashes it into one commit signed by GitHub, titled after the pull request with its number and carrying its body as message; there is never a merge commit. A pull request that settles an issue closes it with `Closes #N` in its body, which the squashed commit carries to `main`.
+
+When `main` has moved on, the branch is first rebased onto it with signatures; then, once both checks pass on its head, the pull request joins the queue:
 
 ```bash
 git fetch origin
@@ -922,10 +924,11 @@ git switch feat/something
 git rebase --gpg-sign origin/main
 git push --force-with-lease origin feat/something
 gh pr checks feat/something --watch
-git push origin feat/something:main
+gh api graphql -f id="$(gh pr view feat/something --json id --jq .id)" \
+  -f query='mutation($id: ID!) { enqueuePullRequest(input: {pullRequestId: $id}) { mergeQueueEntry { position } } }'
 ```
 
-Only the pull request's branch is force-pushed, with `--force-with-lease` so that a commit pushed by someone else is never overwritten. `main` only moves forward and is never force-pushed. The last command succeeds once both checks have passed on the rebased branch; GitHub then marks the pull request as merged.
+Only the pull request's branch is force-pushed, with `--force-with-lease` so that a commit pushed by someone else is never overwritten. `main` only moves forward and is never force-pushed. GitHub marks the pull request as merged once the queue has pushed its commit to `main`.
 
 ## Limits
 
