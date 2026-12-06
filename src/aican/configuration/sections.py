@@ -1,6 +1,7 @@
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, ClassVar, cast
 
+from aican_acknowledgement.discovery import acknowledgement_adapter, acknowledgement_names
 from aican_audio_source.discovery import audio_source_adapter, audio_source_names
 from aican_kernel.discovery import Unfit, Unknown
 from aican_kernel.problems import Category, Problem
@@ -16,6 +17,7 @@ from pydantic_settings import EnvSettingsSource
 from aican.configuration.settings import (
     APP_NAME,
     REMOVED_ROOT_KEYS,
+    AcknowledgementSettings,
     AdaptedSection,
     ClipsSourceSettings,
     EndOfTurnSettings,
@@ -105,33 +107,26 @@ class Adapted:
             found = cast("Mapping[str, object]", found).get(step) if isinstance(found, dict) else None
         return self._default() if found is None else self.model.model_validate(found)
 
-    def problems(self, values: Mapping[str, object]) -> tuple[Problem, ...]:
-        chosen = self.chosen(values)
-        adapter = chosen.adapter
-        tables = chosen.tables()
+    def _of(self, key: str, adapter: str, tables: dict[str, object]) -> tuple[Problem, ...]:
         match self.find(adapter):
             case Unknown(known=known):
                 return (
                     _problem(
-                        f"{self.prefix}adapter",
+                        f"{self.prefix}{key}",
                         f"no adapter named {adapter} is installed; installed: {', '.join(known)}",
                     ),
                 )
             case Unfit(value=value):
                 return (
                     _problem(
-                        f"{self.prefix}adapter", f"{adapter} is registered as {value}, which does not fill this step"
+                        f"{self.prefix}{key}", f"{adapter} is registered as {value}, which does not fill this step"
                     ),
                 )
             case found:
-                table = tables.pop(adapter, {})
+                table = tables.get(adapter, {})
                 if not isinstance(table, dict):
                     return (_problem(f"{self.prefix}{adapter}", "must be a table"),)
-                strays = tuple(
-                    _problem(f"{self.prefix}{key}", f"not a section of the adapter chosen, {adapter}")
-                    for key in sorted(tables)
-                )
-                own = tuple(
+                return tuple(
                     replace(
                         problem,
                         detail=f"{self.prefix}{adapter}.{problem.detail}"
@@ -140,7 +135,19 @@ class Adapted:
                     )
                     for problem in found.problems(cast("Mapping[str, object]", table))
                 )
-                return strays + own
+
+    def problems(self, values: Mapping[str, object]) -> tuple[Problem, ...]:
+        chosen = self.chosen(values)
+        tables = chosen.tables()
+        used = {chosen.adapter: "adapter", **dict.fromkeys(chosen.beside(), "fallback")}
+        own = tuple(problem for adapter, key in used.items() for problem in self._of(key, adapter, tables))
+        if isinstance(self.find(chosen.adapter), Unknown | Unfit):
+            return own
+        strays = tuple(
+            _problem(f"{self.prefix}{key}", f"not a section of the adapter chosen, {chosen.adapter}")
+            for key in sorted(tables.keys() - used.keys())
+        )
+        return strays + own
 
     def documented(self, schema: dict[str, JsonValue]) -> dict[str, JsonValue]:
         installed = {name: self.find(name) for name in self.names()}
@@ -171,6 +178,14 @@ class Adapted:
 
 
 ADAPTED: dict[str, tuple[Adapted, ...]] = {
+    "acknowledgement": (
+        Adapted(
+            name="acknowledgement",
+            model=AcknowledgementSettings,
+            find=acknowledgement_adapter,
+            names=acknowledgement_names,
+        ),
+    ),
     "end_of_turn": (
         Adapted(name="end_of_turn", model=EndOfTurnSettings, find=turn_detector_adapter, names=turn_detector_names),
     ),

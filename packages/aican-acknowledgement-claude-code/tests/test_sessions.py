@@ -8,8 +8,7 @@ from typing import Final, cast
 
 import anyio
 import pytest
-
-from aican.features.speaking.abilities.acknowledge.implementation.claude_code import (
+from aican_acknowledgement_claude_code.sessions import (
     SETTINGS,
     ClaudeCode,
     ClaudeCodeSetup,

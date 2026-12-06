@@ -1,5 +1,22 @@
 from typing import Protocol
 
 
-class Voice(Protocol):
+class Cache(Protocol):
     async def __call__(self, sentence: str, /) -> bytes | None: ...
+    async def prune(self) -> None: ...
+
+
+class Voice(Protocol):
+    @property
+    def fingerprint(self) -> str: ...
+    def cache(self, name: str, /) -> Cache: ...
+
+
+class Stored(Protocol):
+    async def stored(self, sentence: str, /) -> bytes | None: ...
+
+
+class Recalled(Protocol):
+    @property
+    def fingerprint(self) -> str: ...
+    def cache(self, name: str, /) -> Stored: ...

@@ -12,6 +12,7 @@ classifiers = [
 ]
 requires-python = ">=3.14,<3.15"
 dependencies = [
+    "aican-acknowledgement>=0.1,<1",
     "aican-audio>=0.1,<1",
     "aican-audio-source>=0.1,<1",
     "aican-kernel>=0.1,<1",
@@ -78,6 +79,8 @@ livekit = [
 
 [dependency-groups]
 dev = [
+    "aican-acknowledgement-claude-code",
+    "aican-acknowledgement-router",
     "aican-audio-source-file",
     "aican-audio-source-folder",
     "aican-audio-source-none",
@@ -136,6 +139,9 @@ exclude-newer = "10 days"
 members = ["packages/*"]
 
 [tool.uv.sources]
+aican-acknowledgement = { workspace = true }
+aican-acknowledgement-claude-code = { workspace = true }
+aican-acknowledgement-router = { workspace = true }
 aican-audio = { workspace = true }
 aican-audio-source = { workspace = true }
 aican-audio-source-file = { workspace = true }
@@ -197,6 +203,9 @@ typeCheckingMode = "all"
 include = ["src", "tests", "packages"]
 extraPaths = [
     "src",
+    "packages/aican-acknowledgement-claude-code/src",
+    "packages/aican-acknowledgement-router/src",
+    "packages/aican-acknowledgement/src",
     "packages/aican-audio-source-file/src",
     "packages/aican-audio-source-folder/src",
     "packages/aican-audio-source-none/src",
@@ -234,6 +243,9 @@ timeout = "60"
 [tool.coverage.run]
 source = [
     "aican",
+    "aican_acknowledgement",
+    "aican_acknowledgement_claude_code",
+    "aican_acknowledgement_router",
     "aican_audio",
     "aican_audio_source",
     "aican_audio_source_file",
@@ -275,6 +287,9 @@ exclude_also = ["assert_never\\("]
 [tool.importlinter]
 root_packages = [
     "aican",
+    "aican_acknowledgement",
+    "aican_acknowledgement_claude_code",
+    "aican_acknowledgement_router",
     "aican_audio",
     "aican_audio_source",
     "aican_audio_source_file",
@@ -306,6 +321,8 @@ name = "The core imports no adapter: it finds one through its entry point"
 type = "forbidden"
 source_modules = ["aican"]
 forbidden_modules = [
+    "aican_acknowledgement_claude_code",
+    "aican_acknowledgement_router",
     "aican_audio_source_file",
     "aican_audio_source_folder",
     "aican_audio_source_none",
@@ -327,6 +344,9 @@ name = "The kernel imports no other package of the workspace"
 type = "forbidden"
 source_modules = ["aican_kernel"]
 forbidden_modules = [
+    "aican_acknowledgement",
+    "aican_acknowledgement_claude_code",
+    "aican_acknowledgement_router",
     "aican",
     "aican_audio",
     "aican_audio_source",
@@ -357,6 +377,9 @@ name = "The audio package imports no other package of the workspace"
 type = "forbidden"
 source_modules = ["aican_audio"]
 forbidden_modules = [
+    "aican_acknowledgement",
+    "aican_acknowledgement_claude_code",
+    "aican_acknowledgement_router",
     "aican",
     "aican_audio_source",
     "aican_audio_source_file",
@@ -387,6 +410,8 @@ name = "The testing package imports only the kernel and the contracts"
 type = "forbidden"
 source_modules = ["aican_testing"]
 forbidden_modules = [
+    "aican_acknowledgement_claude_code",
+    "aican_acknowledgement_router",
     "aican",
     "aican_audio",
     "aican_audio_source_file",
@@ -409,6 +434,9 @@ name = "The transport contract imports only the kernel"
 type = "forbidden"
 source_modules = ["aican_transport"]
 forbidden_modules = [
+    "aican_acknowledgement",
+    "aican_acknowledgement_claude_code",
+    "aican_acknowledgement_router",
     "aican",
     "aican_audio",
     "aican_audio_source",
@@ -438,6 +466,9 @@ name = "The tool sound contract imports only the kernel"
 type = "forbidden"
 source_modules = ["aican_tool_sound"]
 forbidden_modules = [
+    "aican_acknowledgement",
+    "aican_acknowledgement_claude_code",
+    "aican_acknowledgement_router",
     "aican",
     "aican_audio",
     "aican_audio_source",
@@ -467,6 +498,9 @@ name = "The speech contract imports only the kernel"
 type = "forbidden"
 source_modules = ["aican_speech"]
 forbidden_modules = [
+    "aican_acknowledgement",
+    "aican_acknowledgement_claude_code",
+    "aican_acknowledgement_router",
     "aican",
     "aican_audio",
     "aican_audio_source",
@@ -496,6 +530,9 @@ name = "The audio source contract imports only the kernel"
 type = "forbidden"
 source_modules = ["aican_audio_source"]
 forbidden_modules = [
+    "aican_acknowledgement",
+    "aican_acknowledgement_claude_code",
+    "aican_acknowledgement_router",
     "aican",
     "aican_audio",
     "aican_audio_source_file",
@@ -525,6 +562,9 @@ name = "The adapter that brings in no tool sound imports only the kernel and its
 type = "forbidden"
 source_modules = ["aican_tool_sound_none"]
 forbidden_modules = [
+    "aican_acknowledgement",
+    "aican_acknowledgement_claude_code",
+    "aican_acknowledgement_router",
     "aican",
     "aican_audio_source",
     "aican_audio_source_file",
@@ -552,6 +592,9 @@ name = "The PipeWire tool sound imports only the kernel and its contract"
 type = "forbidden"
 source_modules = ["aican_tool_sound_pipewire"]
 forbidden_modules = [
+    "aican_acknowledgement",
+    "aican_acknowledgement_claude_code",
+    "aican_acknowledgement_router",
     "aican",
     "aican_audio_source",
     "aican_audio_source_file",
@@ -579,6 +622,9 @@ name = "The Mumble transport imports only the kernel and the transport contract"
 type = "forbidden"
 source_modules = ["aican_transport_mumble"]
 forbidden_modules = [
+    "aican_acknowledgement",
+    "aican_acknowledgement_claude_code",
+    "aican_acknowledgement_router",
     "aican",
     "aican_audio_source",
     "aican_audio_source_file",
@@ -606,6 +652,9 @@ name = "The OpenAI speech synthesis imports only the kernel, the shared audio pa
 type = "forbidden"
 source_modules = ["aican_speech_openai"]
 forbidden_modules = [
+    "aican_acknowledgement",
+    "aican_acknowledgement_claude_code",
+    "aican_acknowledgement_router",
     "aican",
     "aican_audio_source",
     "aican_audio_source_file",
@@ -633,6 +682,9 @@ name = "The file audio source imports only the kernel, its contract and the audi
 type = "forbidden"
 source_modules = ["aican_audio_source_file"]
 forbidden_modules = [
+    "aican_acknowledgement",
+    "aican_acknowledgement_claude_code",
+    "aican_acknowledgement_router",
     "aican",
     "aican_audio_source_folder",
     "aican_audio_source_none",
@@ -660,6 +712,9 @@ name = "The folder audio source imports only the kernel, its contract and the au
 type = "forbidden"
 source_modules = ["aican_audio_source_folder"]
 forbidden_modules = [
+    "aican_acknowledgement",
+    "aican_acknowledgement_claude_code",
+    "aican_acknowledgement_router",
     "aican",
     "aican_audio_source_file",
     "aican_audio_source_none",
@@ -687,6 +742,9 @@ name = "The adapter that gives no audio imports only the kernel, its contract an
 type = "forbidden"
 source_modules = ["aican_audio_source_none"]
 forbidden_modules = [
+    "aican_acknowledgement",
+    "aican_acknowledgement_claude_code",
+    "aican_acknowledgement_router",
     "aican",
     "aican_audio_source_file",
     "aican_audio_source_folder",
@@ -714,6 +772,9 @@ name = "The stream audio source imports only the kernel, its contract and the au
 type = "forbidden"
 source_modules = ["aican_audio_source_stream"]
 forbidden_modules = [
+    "aican_acknowledgement",
+    "aican_acknowledgement_claude_code",
+    "aican_acknowledgement_router",
     "aican",
     "aican_audio_source_file",
     "aican_audio_source_folder",
@@ -741,6 +802,9 @@ name = "The Subsonic audio source imports only the kernel, its contract and the 
 type = "forbidden"
 source_modules = ["aican_audio_source_subsonic"]
 forbidden_modules = [
+    "aican_acknowledgement",
+    "aican_acknowledgement_claude_code",
+    "aican_acknowledgement_router",
     "aican",
     "aican_audio_source_file",
     "aican_audio_source_folder",
@@ -768,6 +832,9 @@ name = "The voice detector contract imports only the kernel"
 type = "forbidden"
 source_modules = ["aican_voice_detector"]
 forbidden_modules = [
+    "aican_acknowledgement",
+    "aican_acknowledgement_claude_code",
+    "aican_acknowledgement_router",
     "aican",
     "aican_audio",
     "aican_audio_source",
@@ -797,6 +864,9 @@ name = "The turn detector contract imports only the kernel"
 type = "forbidden"
 source_modules = ["aican_turn_detector"]
 forbidden_modules = [
+    "aican_acknowledgement",
+    "aican_acknowledgement_claude_code",
+    "aican_acknowledgement_router",
     "aican",
     "aican_audio",
     "aican_audio_source",
@@ -826,6 +896,9 @@ name = "The transcriber contract imports only the kernel"
 type = "forbidden"
 source_modules = ["aican_transcriber"]
 forbidden_modules = [
+    "aican_acknowledgement",
+    "aican_acknowledgement_claude_code",
+    "aican_acknowledgement_router",
     "aican",
     "aican_audio",
     "aican_audio_source",
@@ -855,6 +928,9 @@ name = "The Silero voice detector imports only the kernel, its contract and the 
 type = "forbidden"
 source_modules = ["aican_voice_detector_silero"]
 forbidden_modules = [
+    "aican_acknowledgement",
+    "aican_acknowledgement_claude_code",
+    "aican_acknowledgement_router",
     "aican",
     "aican_audio_source",
     "aican_audio_source_file",
@@ -882,6 +958,9 @@ name = "The Smart Turn detector imports only the kernel, its contract and the au
 type = "forbidden"
 source_modules = ["aican_turn_detector_smart_turn"]
 forbidden_modules = [
+    "aican_acknowledgement",
+    "aican_acknowledgement_claude_code",
+    "aican_acknowledgement_router",
     "aican",
     "aican_audio_source",
     "aican_audio_source_file",
@@ -909,6 +988,9 @@ name = "The silence turn detector imports only the kernel and its contract"
 type = "forbidden"
 source_modules = ["aican_turn_detector_silence"]
 forbidden_modules = [
+    "aican_acknowledgement",
+    "aican_acknowledgement_claude_code",
+    "aican_acknowledgement_router",
     "aican",
     "aican_audio_source",
     "aican_audio_source_file",
@@ -936,6 +1018,9 @@ name = "The faster-whisper transcriber imports only the kernel, its contract and
 type = "forbidden"
 source_modules = ["aican_transcriber_faster_whisper"]
 forbidden_modules = [
+    "aican_acknowledgement",
+    "aican_acknowledgement_claude_code",
+    "aican_acknowledgement_router",
     "aican",
     "aican_audio_source",
     "aican_audio_source_file",
@@ -949,6 +1034,98 @@ forbidden_modules = [
     "aican_tool_sound",
     "aican_tool_sound_none",
     "aican_tool_sound_pipewire",
+    "aican_transport",
+    "aican_transport_mumble",
+    "aican_turn_detector",
+    "aican_turn_detector_silence",
+    "aican_turn_detector_smart_turn",
+    "aican_voice_detector",
+    "aican_voice_detector_silero",
+]
+
+[[tool.importlinter.contracts]]
+name = "The acknowledgement contract imports only the kernel"
+type = "forbidden"
+source_modules = ["aican_acknowledgement"]
+forbidden_modules = [
+    "aican",
+    "aican_acknowledgement_claude_code",
+    "aican_acknowledgement_router",
+    "aican_audio",
+    "aican_audio_source",
+    "aican_audio_source_file",
+    "aican_audio_source_folder",
+    "aican_audio_source_none",
+    "aican_audio_source_stream",
+    "aican_audio_source_subsonic",
+    "aican_speech",
+    "aican_speech_openai",
+    "aican_testing",
+    "aican_tool_sound",
+    "aican_tool_sound_none",
+    "aican_tool_sound_pipewire",
+    "aican_transcriber",
+    "aican_transcriber_faster_whisper",
+    "aican_transport",
+    "aican_transport_mumble",
+    "aican_turn_detector",
+    "aican_turn_detector_silence",
+    "aican_turn_detector_smart_turn",
+    "aican_voice_detector",
+    "aican_voice_detector_silero",
+]
+
+[[tool.importlinter.contracts]]
+name = "The router acknowledgement imports only the kernel and its contract"
+type = "forbidden"
+source_modules = ["aican_acknowledgement_router"]
+forbidden_modules = [
+    "aican",
+    "aican_acknowledgement_claude_code",
+    "aican_audio_source",
+    "aican_audio_source_file",
+    "aican_audio_source_folder",
+    "aican_audio_source_none",
+    "aican_audio_source_stream",
+    "aican_audio_source_subsonic",
+    "aican_speech",
+    "aican_speech_openai",
+    "aican_testing",
+    "aican_tool_sound",
+    "aican_tool_sound_none",
+    "aican_tool_sound_pipewire",
+    "aican_transcriber",
+    "aican_transcriber_faster_whisper",
+    "aican_transport",
+    "aican_transport_mumble",
+    "aican_turn_detector",
+    "aican_turn_detector_silence",
+    "aican_turn_detector_smart_turn",
+    "aican_voice_detector",
+    "aican_voice_detector_silero",
+]
+
+[[tool.importlinter.contracts]]
+name = "The Claude Code acknowledgement imports only the kernel and its contract"
+type = "forbidden"
+source_modules = ["aican_acknowledgement_claude_code"]
+forbidden_modules = [
+    "aican",
+    "aican_acknowledgement_router",
+    "aican_audio_source",
+    "aican_audio_source_file",
+    "aican_audio_source_folder",
+    "aican_audio_source_none",
+    "aican_audio_source_stream",
+    "aican_audio_source_subsonic",
+    "aican_speech",
+    "aican_speech_openai",
+    "aican_testing",
+    "aican_tool_sound",
+    "aican_tool_sound_none",
+    "aican_tool_sound_pipewire",
+    "aican_transcriber",
+    "aican_transcriber_faster_whisper",
     "aican_transport",
     "aican_transport_mumble",
     "aican_turn_detector",

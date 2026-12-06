@@ -5,7 +5,7 @@ import pytest
 
 from aican.configuration.language import language_pack
 from aican.configuration.settings import Language, OnnxEncoderSettings, UnderstandingSettings
-from aican.features.speaking.abilities.acknowledge.domain.candidates import fallback
+from aican.features.speaking.abilities.acknowledge.domain.kinds import fallback
 from aican.features.understanding.abilities.understand.implementation.embeddings import (
     Encoder,
     Router,

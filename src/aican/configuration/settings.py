@@ -3,6 +3,9 @@ from dataclasses import fields
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, ClassVar, Literal, Self, cast, override
 
+from aican_acknowledgement.settings import DEFAULT_ADAPTER as ACKNOWLEDGEMENT_DEFAULT_ADAPTER
+from aican_acknowledgement.settings import DEFAULT_FALLBACK as ACKNOWLEDGEMENT_DEFAULT_FALLBACK
+from aican_acknowledgement.settings import SCHEMA as ACKNOWLEDGEMENT_SCHEMA
 from aican_speech.settings import DEFAULT_ADAPTER as SPEECH_DEFAULT_ADAPTER
 from aican_speech.settings import SCHEMA as SPEECH_SCHEMA
 from aican_tool_sound.settings import DEFAULT_ADAPTER as TOOL_SOUND_DEFAULT_ADAPTER
@@ -93,6 +96,9 @@ class AdaptedSection(Section):
 
     def tables(self) -> dict[str, object]:
         return dict(self.model_extra or {})
+
+    def beside(self) -> tuple[str, ...]:
+        return ()
 
     def keeps_adapter_of(self, other: AdaptedSection) -> bool:
         return self.adapter == other.adapter
@@ -620,100 +626,30 @@ class UnderstandingSettings(Section):
     )
 
 
-type Effort = Literal["low", "medium", "high", "xhigh", "max"]
-
-
-class ClaudeCodePhrasingSettings(Section):
-    reloadable: ClassVar[frozenset[str]] = frozenset({"model", "effort", "executable", "turns", "timeout", "retry"})
-    model: ClaudeModel = Field(
-        default="haiku",
-        description="The model that writes the acknowledgements, an alias such as `haiku` or a full name.",
-    )
-    effort: Effort = Field(default="low", description="The effort of that model, with its thinking turned off.")
-    executable: str = Field(
-        default="claude",
-        description=(
-            "The Claude Code program, found on the `PATH` and run as it is, logged in to a Claude subscription: "
-            "a session that an API key would pay for is refused, and no key or token is ever given to it."
-        ),
-    )
-    turns: PositiveInt = Field(
-        default=5,
-        description=(
-            "How many acknowledgements a Claude Code session writes before a spare one, already warmed by a "
-            "first turn, takes over, so that what it wrote before weighs little on what it writes next."
-        ),
-    )
-    timeout: PositiveFloat = Field(
-        default=15.0,
-        description="Seconds a session has to answer, its first turn included, before it is ended and replaced.",
-    )
-    retry: PositiveFloat = Field(
-        default=30.0, description="Seconds before a session that could not start or warm up is tried again."
-    )
-
-
-class RouterAcknowledgementSettings(Section):
-    rebuilt: ClassVar[bool] = True
-    adapter: Literal["router"] = Field(
-        default="router",
-        description="The sentences of the language, chosen by the routes of their meaning (ADR-010).",
-    )
-
-
 REMOVED_ACKNOWLEDGEMENT_KEYS: dict[str, str] = {
     "most_words": "acknowledgement.most_words is gone: a written sentence is said whatever its length",
+    "wait": "acknowledgement.wait moved to acknowledgement.claude_code.wait",
+    "routed": "acknowledgement.routed moved to acknowledgement.claude_code.routed",
 }
 
 
-class ClaudeCodeAcknowledgementSettings(Section):
-    reloadable: ClassVar[frozenset[str]] = frozenset({"wait", "routed", "claude_code"})
-    rebuilt: ClassVar[bool] = True
-    adapter: Literal["claude_code"] = Field(
-        default="claude_code",
-        description=(
-            "A short sentence written by a Claude model through Claude Code, asked as soon as your first "
-            "words are transcribed; the router's sentence is said instead when it comes late, fails or breaks "
-            "a rule of the acknowledgements (ADR-057)."
-        ),
+class AcknowledgementSettings(AdaptedSection):
+    replaced: ClassVar[bool] = True
+    adapter: Annotated[str, Field(min_length=1)] = Field(
+        default=ACKNOWLEDGEMENT_DEFAULT_ADAPTER, description=_shared(ACKNOWLEDGEMENT_SCHEMA, "adapter")
     )
-    wait: NonNegativeFloat = Field(
-        default=0.6,
-        description=(
-            "Seconds your words wait, once they are ready to reach Claude, for the written sentence to be "
-            "voiced, before the router's sentence is said instead; your words reach Claude that much later "
-            "at most."
-        ),
+    fallback: Annotated[str, Field(min_length=1)] = Field(
+        default=ACKNOWLEDGEMENT_DEFAULT_FALLBACK, description=_shared(ACKNOWLEDGEMENT_SCHEMA, "fallback")
     )
-    routed: tuple[str, ...] = Field(
-        default=("stop", "end"),
-        description="The routes whose words always get the router's sentence, never a written one.",
-    )
-    claude_code: ClaudeCodePhrasingSettings = Field(
-        default=ClaudeCodePhrasingSettings(),
-        description="The Claude Code adapter's settings.",
-        json_schema_extra=_without_default,
-    )
+
+    @override
+    def beside(self) -> tuple[str, ...]:
+        return () if self.fallback == self.adapter else (self.fallback,)
 
     @model_validator(mode="before")
     @classmethod
     def _removed_keys_say_what_replaced_them(cls, data: object) -> object:
         return _refused_if_removed(data, REMOVED_ACKNOWLEDGEMENT_KEYS)
-
-
-def _acknowledgement_adapter(value: object) -> object:
-    match value:
-        case {"adapter": object() as adapter}:
-            return adapter
-        case _:
-            return getattr(value, "adapter", "router")
-
-
-type AcknowledgementSettings = Annotated[
-    Annotated[RouterAcknowledgementSettings, Tag("router")]
-    | Annotated[ClaudeCodeAcknowledgementSettings, Tag("claude_code")],
-    Discriminator(_acknowledgement_adapter),
-]
 
 
 class OpenTelemetrySettings(Section):
@@ -1231,10 +1167,10 @@ class Settings(BaseSettings):
         json_schema_extra=_without_default,
     )
     acknowledgement: AcknowledgementSettings = Field(
-        default=RouterAcknowledgementSettings(),
+        default=AcknowledgementSettings(),
         description=(
             "What says the short acknowledgement after your words: `router`, the default, or `claude_code`, "
-            "which has a Claude model write it and falls back on the router."
+            "which has a Claude model write it and falls back on the `fallback`."
         ),
         json_schema_extra=_without_default,
     )

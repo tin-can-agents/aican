@@ -4,7 +4,6 @@ severity: error
 message: The core chooses no adapter by the class of its settings; it finds the adapter by the name the settings give, through its entry point (ADR-041).
 files: ["src/aican/**/*.py"]
 ignores:
-  - src/aican/entrypoints/acknowledgement.py
   - src/aican/entrypoints/input_processing.py
   - src/aican/entrypoints/recording.py
   - src/aican/entrypoints/voice.py

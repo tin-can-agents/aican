@@ -38,6 +38,7 @@ adapter = "rapidfuzz"
 
 [acknowledgement]
 adapter = "router"
+fallback = "router"
 
 [understanding]
 adapter = "onnx"

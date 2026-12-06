@@ -23,7 +23,7 @@ from aican.configuration.settings import (
     RapidfuzzEchoFilterSettings,
 )
 from aican.configuration.telemetry import exports_telemetry, run_attributes
-from aican.entrypoints.acknowledgement import Acknowledged, PhrasingWiring, anticipate, phrasing
+from aican.entrypoints.acknowledgement import Acknowledged, Opening, bridge_of, request_of
 from aican.entrypoints.hearing import (
     Detecting,
     Judging,
@@ -42,6 +42,7 @@ from aican.entrypoints.telemetry import ChosenTelemetry, chosen_telemetry
 from aican.entrypoints.tool_sound import entered as tool_sound_entered
 from aican.entrypoints.tools import accepted_commands, declared_tools
 from aican.entrypoints.transport import carry, with_pauses
+from aican.entrypoints.voices import Voices
 from aican.features.control.abilities.recognize_orders.domain.direct_orders import (
     Command,
     NotAnOrder,
@@ -109,17 +110,9 @@ from aican.features.hearing.abilities.transcribe.implementation.unfiltered impor
 from aican.features.hearing.domain.approval import approves
 from aican.features.hearing.domain.noise import Hallucinations
 from aican.features.hearing.domain.utterance import Dismissed, UtteranceRules
-from aican.features.speaking.abilities.acknowledge.domain.candidates import fallback, pool_of
-from aican.features.speaking.abilities.acknowledge.implementation.acknowledge import (
-    Clips,
-    record_acknowledgements,
-)
-from aican.features.speaking.abilities.acknowledge.implementation.claude_code import environment_of
+from aican.features.speaking.abilities.acknowledge.domain.kinds import fallback
 from aican.features.speaking.abilities.announce.domain.wording import Wording
-from aican.features.speaking.abilities.announce.implementation.announce import (
-    Announcements,
-    record_announcements,
-)
+from aican.features.speaking.abilities.announce.implementation.announce import Announcements
 from aican.features.speaking.abilities.mix.domain.ducking import DuckingRules
 from aican.features.speaking.abilities.mix.domain.mixing import Layer, Mix, empty_mix
 from aican.features.speaking.abilities.mix.implementation.player import Channel, Player
@@ -136,6 +129,7 @@ if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, AsyncIterable, Awaitable, Callable, Mapping
     from contextlib import AbstractAsyncContextManager
 
+    from aican_acknowledgement.ports import Acknowledgement
     from aican_audio_source.ports import AudioSource
     from aican_kernel.bus import Bus
     from aican_speech.ports import Synthesis
@@ -164,7 +158,6 @@ if TYPE_CHECKING:
     from aican.features.conversation.abilities.hold_conversation.implementation.work_board import WorkBoard
     from aican.features.conversation.domain.turn_trace import Report
     from aican.features.hearing.abilities.transcribe.domain.ports import OwnWords
-    from aican.features.speaking.abilities.acknowledge.implementation.acknowledge import Phrased
     from aican.features.speaking.abilities.hold_music.implementation.hold_music import HoldMusic
     from aican.features.speaking.abilities.mix.domain.played import Pause
     from aican.features.speaking.abilities.mix.domain.ports import Pauses
@@ -506,60 +499,32 @@ async def _telemetry_opened(settings: Settings, told: _Told) -> AsyncGenerator[C
 
 @dataclass(slots=True, kw_only=True)
 class _Parts:
-    engine: Synthesis
+    voices: Voices
     voice: Switched[Synthesis]
     standing: Standby[Synthesis] | None
-    clips: Clips
     announcements: Announcements
     recordings: ClipStream
     hold_music: Switched[HoldMusic | None]
     startup_music: HoldMusic | None
-    target: Synthesis
     revoicing: anyio.CancelScope
-    phrasing: Switched[Phrased | None]
+    acknowledging: Switched[Acknowledgement]
+    route_of: Callable[[str], str | None]
 
 
 def _mouth_of(base: Mouth, parts: _Parts) -> Mouth:
+    engine = parts.voices.engine
+    spoken = parts.announcements.spoken_in(engine.fingerprint)
     return replace(
         base,
-        voice=partial(voice_streamed, parts.engine),
+        voice=partial(voice_streamed, engine),
         recordings=parts.recordings,
-        acknowledgement=Acknowledged(phrasing=parts.phrasing, clips=parts.clips),
-        announcement=parts.announcements,
-        voice_lost=parts.announcements.voice_lost,
-        voice_starting=parts.announcements.voice_starting,
+        acknowledgement=Acknowledged(switch=parts.acknowledging, route_of=parts.route_of, voice=engine.fingerprint),
+        announcement=spoken,
+        voice_lost=spoken.voice_lost,
+        voice_starting=spoken.voice_starting,
         hold_music=parts.hold_music.current,
-        notification_voice=partial(voice_of, parts.engine),
+        notification_voice=partial(voice_of, engine),
     )
-
-
-def _clips(understanding: Understanding, language: LanguagePack, last: str | None) -> Clips:
-    return Clips(
-        draw=secrets.choice,
-        kind=lambda words: pool_of(understanding(words).route, words, routes=len(language.acknowledgements)),
-        last=last,
-    )
-
-
-async def _recorded_before(announcements: Announcements, engine: Synthesis) -> None:
-    await record_announcements(announcements, engine.cache("announcements").stored)
-
-
-async def _record(clips: Clips, announcements: Announcements, engine: Synthesis, language: LanguagePack) -> None:
-    acknowledging = engine.cache("acknowledgements")
-    await record_acknowledgements(
-        clips,
-        acknowledging,
-        [
-            *(route.sentences for route in language.acknowledgements),
-            language.neutral_acknowledgements,
-            language.neutral_question_acknowledgements,
-        ],
-    )
-    announcing = engine.cache("announcements")
-    await record_announcements(announcements, announcing)
-    await acknowledging.prune()
-    await announcing.prune()
 
 
 @dataclass(slots=True, kw_only=True)
@@ -602,6 +567,8 @@ async def _send_rebuilt(tunable: _Tunable, brick: str) -> None:
 
 async def _rebuilt_into_the_mouth(readies: AsyncIterable[Ready], tunable: _Tunable) -> None:
     async for ready in readies:
+        if ready.brick == SPEECH_SYNTHESIS:
+            _ = tunable.tasks.start_soon(tunable.kit.parts.voices.refresh)
         if ready.brick in REBUILT_IN_THE_MOUTH:
             await tunable.rebuilds.send(_mouth_of(tunable.base, tunable.kit.parts))
             await tunable.events.send(Rebuilt())
@@ -642,7 +609,7 @@ async def _rebuild_echo_filter(tunable: _Tunable, running: Settings, settings: S
 
 
 async def _rebuild_telemetry(tunable: _Tunable, running: Settings, settings: Settings) -> None:
-    told = _Told(hearing=tunable.kit.ports.attributes(), speech=tunable.kit.parts.target.attributes)
+    told = _Told(hearing=tunable.kit.ports.attributes(), speech=tunable.kit.parts.voices.target.attributes)
     before = _telemetry_inputs(running, tunable.running.told)
     tunable.running.told = told
     if exports_telemetry(os.environ) or before == _telemetry_inputs(settings, told):
@@ -662,23 +629,19 @@ async def _unheard(_pcm: bytes) -> None:
     return None
 
 
-async def _revoice(tunable: _Tunable) -> None:
+async def _voice_taken(tunable: _Tunable) -> None:
     parts = tunable.kit.parts
-    language = tunable.kit.language
-    engine, standing = parts.target, parts.standing
+    voices = parts.voices
+    engine, standing = voices.target, parts.standing
     with anyio.CancelScope() as scope:
         parts.revoicing.cancel()
         parts.revoicing = scope
         logger.info("voicing the clips for %s; the clips already voiced play until then", engine.fingerprint)
-        clips = _clips(tunable.kit.understanding, language, parts.clips.last)
-        announcements = Announcements(wording=_wording(language))
-        await _record(clips, announcements, engine, language)
-        parts.engine = engine
+        await voices.prepare(engine)
+        voices.engine = engine
         if standing is not None:
             standing.adopt()
             parts.standing = None
-        parts.clips = clips
-        parts.announcements = announcements
         await _send_rebuilt(tunable, VOICE)
 
 
@@ -686,6 +649,7 @@ async def _rebuild_voice(tunable: _Tunable, running: Settings, settings: Setting
     if not voice_changed(running, settings):
         return settings, False
     parts = tunable.kit.parts
+    voices = parts.voices
     language = tunable.kit.language
     standby = await parts.voice.standby(opened_speech(settings, language, tunable.kit.bus.publish))
     engine = standby.port
@@ -696,15 +660,22 @@ async def _rebuild_voice(tunable: _Tunable, running: Settings, settings: Setting
             return kept_voice(settings, running=running), False
         case None:
             pass
-    if parts.standing is None and engine.fingerprint == parts.engine.fingerprint:
+    if parts.standing is None and engine.fingerprint == voices.engine.fingerprint:
         standby.adopt()
-        parts.engine = parts.target = engine
+        voices.engine = voices.target = engine
         return settings, True
-    previous, parts.standing, parts.target = parts.standing, standby, engine
+    previous, parts.standing, voices.target = parts.standing, standby, engine
     if previous is not None:
         previous.drop()
-    _ = tunable.tasks.start_soon(_revoice, tunable)
+    _ = tunable.tasks.start_soon(_voice_taken, tunable)
     return settings, False
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _Opened:
+    language: LanguagePack
+    voices: Voices
+    telemetry: _Telemetry
 
 
 def _route_of(understanding: Understanding) -> Callable[[str], str | None]:
@@ -715,31 +686,27 @@ def _route_of(understanding: Understanding) -> Callable[[str], str | None]:
     return route_of
 
 
-def _phrasing_wiring(tunable: _Tunable) -> PhrasingWiring:
-    parts = tunable.kit.parts
-
-    async def voice(sentence: str) -> bytes | None:
-        return await voice_of(parts.engine, sentence)
-
-    return PhrasingWiring(
-        voice=voice,
-        route_of=_route_of(tunable.kit.understanding),
-        telemetry=tunable.kit.telemetry,
-        wording=tunable.kit.language.phrasing,
-        environment=environment_of(os.environ),
+def _acknowledgement_opened(settings: Settings, kit: _Opened, bus: Bus) -> AbstractAsyncContextManager[Acknowledgement]:
+    opening = Opening(
+        settings=settings.acknowledgement,
+        language=kit.language,
+        bridge=bridge_of(kit.voices, kit.language, kit.telemetry),
+        context=Context(brick=ACKNOWLEDGEMENT, clock=anyio.current_time, publish=bus.publish),
     )
+    return published(ACKNOWLEDGEMENT, opening.opened(), bus.publish)
 
 
-def _acknowledgement_opened(tunable: _Tunable, settings: Settings) -> AbstractAsyncContextManager[Phrased | None]:
-    return published(
-        ACKNOWLEDGEMENT, phrasing(settings.acknowledgement, _phrasing_wiring(tunable)), tunable.kit.bus.publish
-    )
-
-
-async def _rebuild_acknowledgement(tunable: _Tunable, running: Settings, settings: Settings) -> None:
+async def _rebuild_acknowledgement(tunable: _Tunable, running: Settings, settings: Settings) -> Settings:
     if running.acknowledgement == settings.acknowledgement:
-        return
-    await tunable.kit.parts.phrasing.switch(_acknowledgement_opened(tunable, settings))
+        return settings
+    kit = tunable.kit
+    opened = _Opened(language=kit.language, voices=kit.parts.voices, telemetry=kit.telemetry)
+    try:
+        await kit.parts.acknowledging.switch(_acknowledgement_opened(settings, opened, kit.bus))
+    except (LookupError, OSError, RuntimeError, ValueError) as error:
+        logger.warning("the acknowledgement is kept, the new one could not start: %s", error)
+        return kept(settings, running, "acknowledgement")
+    return settings
 
 
 def _tables_changed(before: AdaptedSection, after: AdaptedSection) -> bool:
@@ -802,7 +769,7 @@ async def _rebuild(tunable: _Tunable, running: Settings, settings: Settings) -> 
     _rebuild_recordings(tunable, running, heard)
     taken, swapped = await _rebuild_voice(tunable, running, heard)
     await _rebuild_telemetry(tunable, running, taken)
-    await _rebuild_acknowledgement(tunable, running, taken)
+    taken = await _rebuild_acknowledgement(tunable, running, taken)
     if swapped:
         await _send_rebuilt(tunable, VOICE)
     if hold_music_changed(running, taken):
@@ -859,10 +826,11 @@ async def _greet(tunable: _Tunable, greeting: str) -> None:
         await tunable.events.send(VoiceLoading())
     await watch.until_ready()
     tunable.running.voice_ready = True
+    tunable.kit.parts.voices.ready = True
     logger.info("the speech server is ready: what is heard is taken from now on")
     await tunable.events.send(VoiceReady(sentences=sentences_of(tunable.kit.language.voice_ready)))
     await tunable.events.send(Asked(sentences=sentences_of(greeting), ending=False))
-    await _revoice(tunable)
+    await _voice_taken(tunable)
 
 
 type Retune = Callable[[Settings], Awaitable[Settings]]
@@ -877,7 +845,9 @@ class _Hearing:
     understanding: Understanding
     language: LanguagePack
     stages: tuple[TextStage[_Reply], ...]
-    phrasing: Switched[Phrased | None]
+    acknowledging: Switched[Acknowledgement]
+    route_of: Callable[[str], str | None]
+    voices: Voices
 
     async def heard(self, each: Heard) -> None:
         await _route(each, self.events, self.utterances, self.running.settings.end_of_turn.silence, self.player)
@@ -897,7 +867,8 @@ class _Hearing:
         answered = meaning is not None and meaning.answers
         approving = not noise and approves(text, self.language.approvals)
         if not noise and ordered is None and self.running.voice_ready:
-            anticipate(self.phrasing, text)
+            request = request_of(text, self.route_of, self.voices.engine.fingerprint)
+            self.acknowledging.current.anticipate(request)
         await self.events.send(
             Transcribed(
                 ordered=ordered,
@@ -975,9 +946,11 @@ class _RunningOrders:
 
 def _base_mouth(settings: Settings, side: AssistantSide, kit: _Kit) -> Mouth:
     parts = kit.parts
+    engine = parts.voices.engine
+    spoken = parts.announcements.spoken_in(engine.fingerprint)
     understanding = kit.understanding
     return Mouth(
-        voice=partial(voice_streamed, parts.engine),
+        voice=partial(voice_streamed, engine),
         recordings=parts.recordings,
         speaker=kit.player.channel(Layer.VOICE),
         clip_speaker=kit.player.channel(Layer.CLIP),
@@ -988,10 +961,10 @@ def _base_mouth(settings: Settings, side: AssistantSide, kit: _Kit) -> Mouth:
         ),
         rate=kit.rate,
         clock=anyio.current_time,
-        acknowledgement=Acknowledged(phrasing=parts.phrasing, clips=parts.clips),
+        acknowledgement=Acknowledged(switch=parts.acknowledging, route_of=parts.route_of, voice=engine.fingerprint),
         understood=_interpreting(understanding),
-        announcement=parts.announcements,
-        voice_lost=parts.announcements.voice_lost,
+        announcement=spoken,
+        voice_lost=spoken.voice_lost,
         settle=settings.end_of_turn.settle,
         hold_music=parts.hold_music.current,
         hold_music_delay=settings.hold_music.delay,
@@ -1001,10 +974,10 @@ def _base_mouth(settings: Settings, side: AssistantSide, kit: _Kit) -> Mouth:
         said_aloud=kit.echo_filter.said,
         refuse_tools=StopFile(settings.assistant.claude_code.stop_flag).hoist,
         news=_news(kit.language),
-        notification_voice=partial(voice_of, parts.engine),
+        notification_voice=partial(voice_of, engine),
         orders=_RunningOrders(direct=kit.orders),
         voice_ready=False,
-        voice_starting=parts.announcements.voice_starting,
+        voice_starting=spoken.voice_starting,
         startup_music=parts.startup_music,
     )
 
@@ -1023,8 +996,20 @@ class Wiring:
     clips: AudioSource
 
 
-def _routed_by_none() -> AbstractAsyncContextManager[Phrased | None]:
-    return nullcontext(None)
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _Spoken:
+    voices: Voices
+    announcements: Announcements
+    acknowledging: Switched[Acknowledgement]
+
+
+async def _entered_speakers(adapters: AsyncExitStack, settings: Settings, opened: _Opened, bus: Bus) -> _Spoken:
+    voices = opened.voices
+    announcements = Announcements(wording=_wording(opened.language))
+    await announcements.recall(voices.engine)
+    _ = await adapters.enter_async_context(voices.following(announcements.prepare))
+    acknowledging = await adapters.enter_async_context(switched(_acknowledgement_opened(settings, opened, bus)))
+    return _Spoken(voices=voices, announcements=announcements, acknowledging=acknowledging)
 
 
 async def converse(
@@ -1084,7 +1069,10 @@ async def converse(
                 switched(published(TELEMETRY, _telemetry_opened(settings, running.told), bus.publish))
             )
         )
-        acknowledging = await adapters.enter_async_context(switched(_routed_by_none()))
+        spoken = await _entered_speakers(
+            adapters, settings, _Opened(language=language, voices=Voices(engine), telemetry=telemetry), bus
+        )
+        route_of = _route_of(understanding)
         player = Player(
             clock=anyio.current_time,
             reference=input_processing.played(recording.played),
@@ -1103,15 +1091,17 @@ async def converse(
             understanding=understanding,
             language=language,
             stages=_text_stages(language, echo_filter, orders),
-            phrasing=acknowledging,
+            acknowledging=spoken.acknowledging,
+            route_of=route_of,
+            voices=spoken.voices,
         )
         greeting = secrets.choice(language.greetings)
+        spoken.acknowledging.current.said(greeting)
         parts = _Parts(
-            engine=engine,
+            voices=spoken.voices,
             voice=voice,
             standing=None,
-            clips=_clips(understanding, language, greeting),
-            announcements=Announcements(wording=_wording(language)),
+            announcements=spoken.announcements,
             recordings=ClipStream(
                 source=wiring.clips,
                 volume=settings.clips.volume,
@@ -1119,11 +1109,10 @@ async def converse(
             ),
             hold_music=hold_music,
             startup_music=startup_music,
-            target=engine,
             revoicing=anyio.CancelScope(),
-            phrasing=acknowledging,
+            acknowledging=spoken.acknowledging,
+            route_of=route_of,
         )
-        await _recorded_before(parts.announcements, engine)
         kit = _Kit(
             language=language,
             rate=RATE,
@@ -1181,5 +1170,4 @@ async def converse(
         _ = tasks.start_soon(_take_orders, settings.local_control, events_in)
         _ = tasks.start_soon(partial(watch_tools, watch, address=None))
         _ = tasks.start_soon(_greet, tunable, greeting)
-        await acknowledging.switch(_acknowledgement_opened(tunable, settings))
         task_status.started(partial(_retune, tunable))

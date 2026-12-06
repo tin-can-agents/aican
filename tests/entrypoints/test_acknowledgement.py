@@ -1,121 +1,132 @@
-import sys
-from collections.abc import Sequence
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Final, cast
 
 import anyio
 import pytest
+from aican_acknowledgement.ports import Clip, Outcome, Prepare, Refused, Request
+from aican_kernel.adapter import Context
+from aican_kernel.bus import Bus
 
-from aican.configuration.language import PhrasingWording
-from aican.configuration.settings import (
-    ClaudeCodeAcknowledgementSettings,
-    ClaudeCodePhrasingSettings,
-    RouterAcknowledgementSettings,
-)
+from aican.configuration.language import LanguagePack, PhrasingWording, language_pack
+from aican.configuration.settings import AcknowledgementSettings
 from aican.entrypoints.acknowledgement import (
-    GRACE,
     Acknowledged,
-    PhrasingWiring,
-    anticipate,
+    Opening,
+    adapter_of,
+    bridge_of,
     chosen,
-    claude_code_setup,
-    phrasing,
+    request_of,
+    review_of,
+    section_of,
 )
-from aican.entrypoints.lifecycle import Switched, switched
+from aican.entrypoints.lifecycle import switched
 from aican.features.conversation.domain.turn_trace import AcknowledgementChosen, Report
-from aican.features.speaking.abilities.acknowledge.domain.phrase import PhraseOutcome
-from aican.features.speaking.abilities.acknowledge.implementation.acknowledge import Clips, Phrased
-from aican.features.speaking.abilities.acknowledge.implementation.claude_code import ClaudeCode, ClaudeCodeSetup
 
 pytestmark = pytest.mark.anyio
 
-PATIENCE: Final = 10.0
 SOUND: Final = b"\x01\x00" * 480
 WORDING: Final = PhrasingWording(prompt="Acknowledge.", warm_up="Hello.", forbidden=(r"\bI will\b",))
-FAKE: Final = """
-import json, sys
-for line in sys.stdin:
-    print(json.dumps({"type": "system", "subtype": "init", "apiKeySource": "none"}), flush=True)
-    print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": "Go on."}), flush=True)
-"""
+ENGLISH: Final = language_pack("en")
 
 
-def first(sentences: Sequence[str]) -> str:
-    return sentences[0]
+class Cache:
+    async def __call__(self, _sentence: str, /) -> bytes | None:
+        return SOUND
+
+    async def prune(self) -> None:
+        pass
 
 
-def fake_claude(directory: Path) -> str:
-    path = directory / "claude"
-    _ = path.write_text(f"#!{sys.executable}\n{FAKE}", encoding="utf-8")
-    path.chmod(0o755)
-    return str(path)
+class Voice:
+    @property
+    def fingerprint(self) -> str:
+        return "first"
+
+    def cache(self, _name: str, /) -> Cache:
+        return Cache()
 
 
-def claude_code_settings(directory: Path) -> ClaudeCodeAcknowledgementSettings:
-    return ClaudeCodeAcknowledgementSettings(
-        wait=PATIENCE, claude_code=ClaudeCodePhrasingSettings(executable=fake_claude(directory))
-    )
+class Voices:
+    @asynccontextmanager
+    async def following(self, prepare: Prepare, /) -> AsyncGenerator[None]:
+        await prepare(Voice(), live="first")
+        yield
+
+    async def whole(self, _sentence: str, /) -> bytes | None:
+        return SOUND
 
 
-async def voiced(sentence: str) -> bytes | None:
-    return SOUND if sentence else None
+def no_route(_words: str) -> str | None:
+    return None
 
 
-def stop_route(words: str) -> str | None:
-    return "stop" if words.startswith("Stop") else None
+def language(wording: PhrasingWording | None) -> LanguagePack:
+    return ENGLISH.model_copy(update={"phrasing": wording})
 
 
-async def clips() -> Clips:
-    recorded = Clips(draw=first)
-    recorded.pools = [{"Let me see.": SOUND}]
-    return recorded
+def settings(**values: object) -> AcknowledgementSettings:
+    return AcknowledgementSettings.model_validate(values)
 
 
 @dataclass(slots=True)
-class Wired:
+class Told:
     reports: list[Report] = field(default_factory=list)
 
-    def wiring(self, wording: PhrasingWording | None = WORDING) -> PhrasingWiring:
-        return PhrasingWiring(
-            voice=voiced,
-            route_of=stop_route,
-            telemetry=self.reports.append,
-            wording=wording,
-            environment={"PATH": "/usr/bin:/bin"},
+    def opening(self, chosen_settings: AcknowledgementSettings, wording: PhrasingWording | None = None) -> Opening:
+        return Opening(
+            settings=chosen_settings,
+            language=language(wording),
+            bridge=bridge_of(Voices(), language(wording), self.reports.append),
+            context=Context(brick="acknowledgement", clock=anyio.current_time, publish=Bus(buffer=1).publish),
         )
 
 
-async def warm(switch: Switched[Phrased | None]) -> None:
-    assert switch.current is not None
-    writing = cast("ClaudeCode", switch.current.phrase)
-    with anyio.fail_after(PATIENCE):
-        while True:
-            if writing.spares.statistics().tasks_waiting_send > 0:
-                return
-            await anyio.sleep(0.01)
+def neutral(clip: Clip | None) -> bool:
+    return clip is not None and clip[0] in ENGLISH.neutral_acknowledgements
 
 
-async def said(switch: Switched[Phrased | None], words: str) -> object:
-    return await Acknowledged(phrasing=switch, clips=await clips())(words)
+async def said(opening: Opening) -> Clip | None:
+    async with switched(opening.opened()) as switch:
+        return await Acknowledged(switch=switch, route_of=no_route, voice="first")("The repository is clean.")
 
 
-def test_the_claude_code_setup_takes_the_settings_and_the_wording_of_the_language() -> None:
-    assert claude_code_setup(ClaudeCodePhrasingSettings(model="sonnet"), WORDING) == ClaudeCodeSetup(
-        executable="claude",
-        model="sonnet",
-        effort="low",
-        prompt="Acknowledge.",
-        warm_up="Hello.",
-        turns=5,
-        timeout=15.0,
-        retry=30.0,
-        grace=GRACE,
+def test_an_unknown_acknowledgement_is_refused() -> None:
+    with pytest.raises(LookupError, match="ollama"):
+        _ = adapter_of("ollama")
+
+
+def test_an_adapter_is_handed_its_table_and_the_sentences_of_the_language() -> None:
+    section = section_of(
+        settings(adapter="claude_code", claude_code={"model": "sonnet"}), language(WORDING), "claude_code"
+    )
+    sentences = cast("dict[str, list[str]]", section["sentences"])
+    assert (section["model"], section["prompt"], section["warm_up"]) == ("sonnet", "Acknowledge.", "Hello.")
+    assert sentences["neutral_question"] == list(ENGLISH.neutral_question_acknowledgements)
+
+
+def test_a_language_without_wording_hands_no_prompt_nor_review() -> None:
+    assert "prompt" not in section_of(settings(), language(None), "router")
+    assert review_of(None) is None
+
+
+def test_the_rules_of_the_domain_review_a_written_phrase() -> None:
+    review = review_of(WORDING)
+    assert review is not None
+    assert review("Go on.", last=None) == "Go on."
+    assert review("I will see.", last=None) == Refused(reason="forbidden", phrase="I will see.", matched="I will")
+
+
+def test_a_request_carries_the_route_the_fallback_and_the_voice() -> None:
+    assert request_of("Where are we?", no_route, "first") == Request(
+        words="Where are we?", route=None, fallback="neutral_question", voice="first"
     )
 
 
 def test_an_outcome_is_reported_as_the_acknowledgement_chosen_at_its_time() -> None:
-    outcome = PhraseOutcome(
+    outcome = Outcome(
         words="Hi?", sentence="Go on.", source="phrased", reason=None, phrasing=0.5, voicing=0.2, waited=0.1
     )
     assert chosen(outcome, 3.0) == AcknowledgementChosen(
@@ -123,50 +134,26 @@ def test_an_outcome_is_reported_as_the_acknowledgement_chosen_at_its_time() -> N
     )
 
 
+async def test_an_outcome_told_to_the_bridge_reaches_the_telemetry() -> None:
+    told = Told()
+    outcome = Outcome(
+        words="Hi?", sentence=None, source="routed", reason="late", phrasing=None, voicing=None, waited=0.1
+    )
+    bridge_of(Voices(), language(None), told.reports.append).tell(outcome)
+    assert [type(report) for report in told.reports] == [AcknowledgementChosen]
+
+
 async def test_the_router_says_the_acknowledgement_by_default() -> None:
-    async with switched(phrasing(RouterAcknowledgementSettings(), Wired().wiring())) as switch:
-        anticipate(switch, "Where are we?")
-        assert await said(switch, "Where are we?") == ("Let me see.", SOUND)
+    assert neutral(await said(Told().opening(settings())))
 
 
-async def test_claude_code_writes_the_acknowledgement_once_chosen(tmp_path: Path) -> None:
-    async with switched(phrasing(claude_code_settings(tmp_path), Wired().wiring())) as switch:
-        await warm(switch)
-        anticipate(switch, "Where are we?")
-        assert await said(switch, "Where are we?") == ("Go on.", SOUND)
+async def test_claude_code_falls_back_on_the_router_named_by_the_settings(tmp_path: Path) -> None:
+    claude = settings(adapter="claude_code", claude_code={"executable": str(tmp_path / "absent")})
+    assert neutral(await said(Told().opening(claude, WORDING)))
 
 
-async def test_the_acknowledgement_chosen_is_reported(tmp_path: Path) -> None:
-    wired = Wired()
-    async with switched(phrasing(claude_code_settings(tmp_path), wired.wiring())) as switch:
-        await warm(switch)
-        _ = await said(switch, "Where are we?")
-    assert [
-        (report.source, report.sentence) for report in wired.reports if isinstance(report, AcknowledgementChosen)
-    ] == [("phrased", "Go on.")]
-
-
-async def test_the_words_of_a_routed_route_keep_the_routers_acknowledgement(tmp_path: Path) -> None:
-    async with switched(phrasing(claude_code_settings(tmp_path), Wired().wiring())) as switch:
-        assert await said(switch, "Stop it.") == ("Let me see.", SOUND)
-
-
-async def test_a_language_without_wording_keeps_the_router(tmp_path: Path) -> None:
-    async with switched(phrasing(claude_code_settings(tmp_path), Wired().wiring(None))) as switch:
-        assert switch.current is None
-
-
-async def test_going_back_to_the_router_closes_claude_code(tmp_path: Path) -> None:
-    async with switched(phrasing(claude_code_settings(tmp_path), Wired().wiring())) as switch:
-        written = switch.current
-        await switch.switch(phrasing(RouterAcknowledgementSettings(), Wired().wiring()))
-        await anyio.wait_all_tasks_blocked()
-        assert (switch.current, written is not None and written.closed) == (None, True)
-
-
-async def test_new_settings_start_a_new_claude_code(tmp_path: Path) -> None:
-    settings = claude_code_settings(tmp_path)
-    async with switched(phrasing(settings, Wired().wiring())) as switch:
-        before = switch.current
-        await switch.switch(phrasing(settings.model_copy(update={"wait": 0.1}), Wired().wiring()))
-        assert (switch.current is not before, switch.current is not None) == (True, True)
+async def test_a_fallback_that_is_the_adapter_is_opened_once_with_nothing_behind(tmp_path: Path) -> None:
+    claude = settings(
+        adapter="claude_code", fallback="claude_code", claude_code={"executable": str(tmp_path / "absent")}
+    )
+    assert await said(Told().opening(claude, WORDING)) is None

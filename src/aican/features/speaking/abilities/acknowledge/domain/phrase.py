@@ -23,17 +23,6 @@ class PhraseRefused:
     matched: str | None
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
-class PhraseOutcome:
-    words: str
-    sentence: str | None
-    source: str
-    reason: str | None
-    phrasing: float | None
-    voicing: float | None
-    waited: float
-
-
 def _forbidden(phrase: str, rules: PhraseRules) -> str | None:
     found = (re.search(pattern, phrase, re.IGNORECASE) for pattern in rules.forbidden)
     return next((match.group(0) for match in found if match is not None), None)
