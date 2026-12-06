@@ -25,5 +25,5 @@ The [C4 model](https://c4model.com) is the standard for describing a system rath
 
 ## Alternatives considered
 
-- **Structurizr DSL.** One model for every view and the reference implementation of C4, at the cost of an export to commit or a publication to maintain. Worth it once the system spans more than this repository, such as the whole homelab.
+- **Structurizr DSL.** One model for every view and the reference implementation of C4, at the cost of an export to commit or a publication to maintain. Worth it once the system spans more than this repository, such as a whole infrastructure.
 - **Words only**, as before. Nothing to maintain, but the topology and the interruption stay hard to picture.
