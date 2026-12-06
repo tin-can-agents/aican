@@ -11,19 +11,19 @@ The standard answer is acoustic echo cancellation on the audio, with the signal 
 
 ## Decision
 
-- **A first step filters the transcripts.** After speech recognition, the bridge compares each transcript with the sentences it began to play in the last `echo_filter.window` seconds, 20 by default, and reports a match as noise: turn taking resumes the reply it cut, as after a cough, and nothing reaches Claude. The log says `dropped '…', the bridge's own words heard back`.
-- **Turn taking tells each sentence with the moment it begins to play**, a `Spoken` command issued with the first piece of its voice that plays, at the end of the voice before it; recordings are not told. The conversation's shell hands it to a `SaidAloud` port, and does the same for the acknowledgements, the announcements and the warning that the voice is lost, which it plays itself.
-- **The rule is pure**, in the `transcribe` ability's domain: four words or more, `echo_filter.fewest_words`, are an echo when they are at least `echo_filter.likeness` alike, 0.75 by default, with a stretch of what was said, the sentences joined in the order they played, so that a cut echo or one spanning several sentences matches; fewer words are an echo only when they match one whole sentence, such as the acknowledgement « Continue. », so that a « oui » or an option repeated from a question passes. A transcript longer than all that was said is compared whole, so that a short acknowledgement inside a long sentence of the speaker's does not drop it.
-- **The likeness is a port**, `Likeness`, with [RapidFuzz](https://github.com/rapidfuzz/RapidFuzz) as its adapter: `ratio` for a whole comparison and `partial_ratio` for the best stretch, a normalised Indel similarity, scaled to 0 to 1.
+- **A first step filters the transcripts.** After speech recognition, the bridge compares each transcript with the sentences it began to play shortly before, and reports a match as noise: turn taking treats it as it treats a cough, and nothing reaches Claude.
+- **Turn taking tells each sentence with the moment it begins to play**, as a `Spoken` command. The conversation's shell hands it to a `SaidAloud` port, and does the same for the clips it plays itself.
+- **The rule is pure**, in the `transcribe` ability's domain, and its values are settings.
+- **The likeness is a port**, `Likeness`, with [RapidFuzz](https://github.com/rapidfuzz/RapidFuzz) as its adapter, for its normalised Indel similarity over a whole text and over its best stretch.
 - **The audio step is another port, not this one.** Echo cancellation takes the microphone's frames and the reference frames, timed, before voice detection, and gives cleaned frames; this filter takes a transcript and the sentences said, after recognition, and gives a verdict. One port for both would have no input or output in common, so each step keeps its own: this one is `OwnWords`, in `transcribe/domain`; echo cancellation will be a port of the `listen` ability, fed by `Reference`. Both may run together, the filter catching what the cancellation lets through.
-- **The settings follow the settings by port**: `[echo_filter]` names the adapter, `rapidfuzz` by default, or `none` to let every transcript through, and holds the three rules, which speak of the need, not of the tool.
+- **The settings follow the settings by port**: `[echo_filter]` names the adapter, or `none` to let every transcript through, and holds the rule's values, which speak of the need, not of the tool.
 
 ## Consequences
 
 - Speaking through the speaker no longer loops through Claude: the echo is neither forwarded nor acknowledged.
 - The echo still cuts the reply. Voice detection hears it before it is transcribed, so the reply stops, then resumes its sentence from the start once the echo is dropped, and the resumed sentence may come back again: the speaker can hear the same start several times. Only a step before voice detection, echo cancellation on the audio, removes that.
-- With headphones, nothing comes back, and the filter only costs a risk: words of the speaker's that repeat four words or more of a sentence said in the last 20 s at least 0.75 alike, such as reading a sentence back, are dropped. The log line tells it, and `none` turns the filter off.
-- The window counts from the start of a sentence, so a sentence longer than about 15 s whose echo ends late may come back after the window and pass.
+- With headphones, nothing comes back, and the filter only costs a risk: words of the speaker's that repeat a sentence the bridge just said, such as reading a sentence back, are dropped. The log line tells it, and `none` turns the filter off.
+- The window counts from the start of a sentence, so the echo of a long sentence that ends late may come back after the window and pass.
 - Only one example of the trial has its sentence known; the others are matched against sentences rebuilt from them, so the threshold rests on few measures. The traces of a next trial without headphones calibrate it.
 - RapidFuzz adds one compiled package, without dependencies.
 

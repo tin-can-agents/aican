@@ -1,7 +1,7 @@
 # ADR-047 — Command sheets are MCP tool listings drawn up from machine-readable sources only
 
 **Date**: 2026-11-29
-**Status**: accepted, amended by [ADR-049](ADR-049-each-declared-tool-is-accepted-or-refused-in-the-terminal-before-the-voice-session-opens.md): a sheet is drawn up only for an accepted tool, and `aican-sheets` draws up again only those; amended by [ADR-051](ADR-051-an-application-on-d-bus-is-described-by-the-files-it-publishes-and-served-by-the-bridge.md): a D-Bus tool that links its descriptions is never introspected, its desktop entry gives its launch, and `desktop-launch` joins the actions
+**Status**: accepted
 
 ## Context
 
@@ -17,7 +17,7 @@ The same day, a `--help` given to one of the user's own scripts ran a real synch
 - **A port for the sources.** `CommandSource` in the `describe_tools` ability of a new `control` feature answers, for one tool, an attempt: the source, its outcome and the commands it listed. The adapters, tried in the order of `command_sheets.sources`:
   - `mcp`: `tools/list` through the MCP SDK's stdio client, every page, with the tools' annotations;
   - `dbus`: `org.freedesktop.DBus.Introspectable.Introspect` on every object from `/`, through [dbus-fast](https://github.com/Bluetooth-Devices/dbus-fast), with the `NO_AUTO_START` flag so that a request never starts an application; methods become commands, readable properties a `Get` marked read-only, writable ones a `Set`, and the standard `org.freedesktop.DBus.*` interfaces are left out; D-Bus types become JSON Schema, and a member taking a file descriptor is left out;
-  - `cobra`: `<program> __complete <words> ""`, two levels deep by default, the answer accepted only when it ends with cobra's directive line and without its error bit; cobra's own `help` and `completion` are left out;
+  - `cobra`: `<program> __complete <words> ""`, as many levels deep as the settings say, the answer accepted only when it ends with cobra's directive line and without its error bit; cobra's own `help` and `completion` are left out;
   - `argcomplete`: the program run with argcomplete's environment, `_ARGCOMPLETE=1`, `COMP_LINE`, `COMP_POINT` and `_ARGCOMPLETE_STDOUT_FILENAME`, which writes the answer to a file rather than to descriptor 8, so that no shell is needed.
 - **The first source that lists a command makes the sheet**, and the next ones are not tried, so no program runs that is not needed. A command keeps a name MCP accepts, `[A-Za-z0-9_.-]{1,128}`, the first of two with the same name only.
 - **Refused by default.** A program is run only when it is known, from its bytes alone, to answer the request:
@@ -28,7 +28,7 @@ The same day, a `--help` given to one of the user's own scripts ran a real synch
 - **Run without a shell.** A fixed argument list, the real path of the program after its links, the same file that was read; input closed, an empty temporary directory, an environment of `PATH`, `HOME`, `C.UTF-8`, `NO_COLOR` and `TERM=dumb` only; its own session, killed as a group past the timeout; an answer over 1 MiB refused, a non-zero exit taken as no answer.
 - **The sheet is an MCP tool listing.** A sheet is the result of `tools/list`, written with the SDK's own `mcp_types` models: `tools`, each with `name`, `title`, `description`, `inputSchema` and `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), the hints #130 reads to tell what can be undone. Extensions sit in `_meta`, the place the MCP specification gives them, under the `aican/` prefix: for the sheet, `alias`, `source` and `tried`, every source tried with its outcome; for each command, `action`, how it is run, in a closed family: `argv`, `mcp-tool`, `dbus-method`, `dbus-property`.
 - **No sheet, no file.** A tool no source describes gets no file, and its previous sheet is deleted, so it is never taken as usable for direct orders.
-- **A known directory.** `~/.local/share/aican/sheets`, `$XDG_DATA_HOME` by platformdirs, one `<alias>.json` per tool, replaced atomically; `command_sheets.directory` moves it.
+- **A known directory**, in the user's data directory by platformdirs and moved by a setting, one `<alias>.json` per tool, replaced atomically.
 - **One command.** `aican-sheets` draws up the sheets of every declared tool, or of those named with `--alias`, and says where each went and what was tried.
 
 ## Consequences
@@ -36,7 +36,7 @@ The same day, a `--help` given to one of the user's own scripts ran a real synch
 - An MCP server, an MPRIS player, gh, docker, pipx or ansible-playbook gets an exact sheet; a tool without one of these four formats gets none, which the user sees in the command's output.
 - A sheet lists the commands and how to run them; nothing yet runs them, authorizes the tools at start (#125) or recognizes an order. Those parts read the sheets as they are.
 - Completion code is the tool's own code. Cobra's runs the program's hooks and its completion functions, and docker lists its CLI plugins by running them; argcomplete runs the script's code up to its call to argcomplete. That is what a shell runs at every Tab, for a tool the user declared; the bridge adds no other right.
-- Two levels of cobra subcommands keep the groups themselves, such as `pr` beside `pr create`, and the arguments a leaf completes may come back as commands. Deeper levels and one more check are left to the trials of #130.
+- Two levels of cobra subcommands, the depth tried, keep the groups themselves, such as `pr` beside `pr create`, and the arguments a leaf completes may come back as commands. Deeper levels and one more check are left to the trials of #130.
 - A script whose shebang goes through `/usr/bin/env` is refused: the interpreter is not known before running it.
 - D-Bus gives no hint on what a method does: methods are « cannot be undone » by default until the mapping of MPRIS that #130 leaves open is decided; only reading a property is marked read-only, from the access the introspection states.
 - The tests start a private `dbus-daemon` with no service directory, so a system `dbus-daemon` is needed, as `libopus0` is; the CI installs it.
