@@ -6,11 +6,17 @@ from typing import TYPE_CHECKING, Annotated, ClassVar, Literal, Self, cast, over
 from aican_acknowledgement.settings import DEFAULT_ADAPTER as ACKNOWLEDGEMENT_DEFAULT_ADAPTER
 from aican_acknowledgement.settings import DEFAULT_FALLBACK as ACKNOWLEDGEMENT_DEFAULT_FALLBACK
 from aican_acknowledgement.settings import SCHEMA as ACKNOWLEDGEMENT_SCHEMA
+from aican_grammar.settings import DEFAULT_ADAPTER as GRAMMAR_DEFAULT_ADAPTER
+from aican_grammar.settings import SCHEMA as GRAMMAR_SCHEMA
+from aican_local_control.settings import DEFAULT_ADAPTER as LOCAL_CONTROL_DEFAULT_ADAPTER
+from aican_local_control.settings import SCHEMA as LOCAL_CONTROL_SCHEMA
 from aican_speech.settings import DEFAULT_ADAPTER as SPEECH_DEFAULT_ADAPTER
 from aican_speech.settings import SCHEMA as SPEECH_SCHEMA
 from aican_tool_sound.settings import DEFAULT_ADAPTER as TOOL_SOUND_DEFAULT_ADAPTER
 from aican_tool_sound.settings import HELD as TOOL_SOUND_HELD
 from aican_tool_sound.settings import SCHEMA as TOOL_SOUND_SCHEMA
+from aican_tool_watch.settings import DEFAULT_ADAPTER as TOOL_WATCH_DEFAULT_ADAPTER
+from aican_tool_watch.settings import SCHEMA as TOOL_WATCH_SCHEMA
 from aican_transcriber.settings import DEFAULT_ADAPTER as TRANSCRIBER_DEFAULT_ADAPTER
 from aican_transcriber.settings import SCHEMA as TRANSCRIBER_SCHEMA
 from aican_transport.capabilities import Capabilities
@@ -451,20 +457,27 @@ class TransportSettings(AdaptedSection):
     )
 
 
-class LocalControlSettings(Section):
-    adapter: Literal["dbus", "none"] = Field(
-        default="dbus",
-        description=(
-            "How your own programs, such as a timer, reach the bridge: `dbus`, the interface "
-            "`io.github.tin_can_agents.Aican` on your session bus, or `none`."
-        ),
+class LocalControlSettings(AdaptedSection):
+    replaced: ClassVar[bool] = True
+    adapter: Annotated[str, Field(min_length=1)] = Field(
+        default=LOCAL_CONTROL_DEFAULT_ADAPTER, description=_shared(LOCAL_CONTROL_SCHEMA, "adapter")
     )
     notifications: Annotated[dict[str, PositiveFloat], Field(min_length=1)] = Field(
-        default={"timer": 60.0, "task": 600.0},
-        description=(
-            "The kinds of notification a program may ask the bridge to say, each with the seconds it may"
-            " wait for a pause; after them it is never said, and Claude is told so."
-        ),
+        default={"timer": 60.0, "task": 600.0}, description=_shared(LOCAL_CONTROL_SCHEMA, "notifications")
+    )
+
+
+class ToolWatchSettings(AdaptedSection):
+    replaced: ClassVar[bool] = True
+    adapter: Annotated[str, Field(min_length=1)] = Field(
+        default=TOOL_WATCH_DEFAULT_ADAPTER, description=_shared(TOOL_WATCH_SCHEMA, "adapter")
+    )
+
+
+class GrammarSettings(AdaptedSection):
+    replaced: ClassVar[bool] = True
+    adapter: Annotated[str, Field(min_length=1)] = Field(
+        default=GRAMMAR_DEFAULT_ADAPTER, description=_shared(GRAMMAR_SCHEMA, "adapter")
     )
 
 
@@ -1070,6 +1083,9 @@ class Settings(BaseSettings):
             "input_processing",
             "hold_music",
             "tool_sound",
+            "local_control",
+            "tool_watch",
+            "grammar",
             "ducking",
             "understanding",
             "assistant",
@@ -1159,6 +1175,16 @@ class Settings(BaseSettings):
     local_control: LocalControlSettings = Field(
         default=LocalControlSettings(),
         description="How your own programs cut the bridge off or have it say a notification.",
+        json_schema_extra=_without_default,
+    )
+    tool_watch: ToolWatchSettings = Field(
+        default=ToolWatchSettings(),
+        description="What tells which of your tools run, for the orders that name none.",
+        json_schema_extra=_without_default,
+    )
+    grammar: GrammarSettings = Field(
+        default=GrammarSettings(),
+        description="What recognises the words of an order to your tools.",
         json_schema_extra=_without_default,
     )
     understanding: UnderstandingSettings = Field(

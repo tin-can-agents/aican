@@ -1,0 +1,26 @@
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from aican.features.control.abilities.take_orders.domain.orders import Notification, Refused, notification_of, refused
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Mapping
+
+    from aican.features.control.abilities.take_orders.domain.ports import Bridge
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class TakenOrders:
+    bridge: Bridge
+    expiries: Callable[[], Mapping[str, float]]
+
+    def cut(self) -> None:
+        self.bridge.cut()
+
+    def notify(self, sentence: str, kind: str, /) -> Refused | None:
+        match notification_of(sentence, kind, self.expiries()):
+            case Notification() as notification:
+                self.bridge.notify(notification)
+                return None
+            case refusal:
+                return refused(refusal)

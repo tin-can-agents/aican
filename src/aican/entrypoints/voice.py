@@ -10,9 +10,12 @@ from typing import TYPE_CHECKING, Final, assert_never
 
 import anyio
 from aican_audio.pcm import SAMPLE_BYTES
+from aican_grammar.discovery import grammar_adapter
 from aican_kernel.adapter import Context
 from aican_kernel.events import Ready
+from aican_local_control.discovery import local_control_adapter
 from aican_speech.ports import SynthesisFailed
+from aican_tool_watch.discovery import tool_watch_adapter
 from aican_transport.audio import RATE
 from aican_transport.received import Frame
 
@@ -24,6 +27,7 @@ from aican.configuration.settings import (
 )
 from aican.configuration.telemetry import exports_telemetry, run_attributes
 from aican.entrypoints.acknowledgement import Acknowledged, Opening, bridge_of, request_of
+from aican.entrypoints.adapters import adapter_of, section_of
 from aican.entrypoints.hearing import (
     Detecting,
     Judging,
@@ -36,6 +40,20 @@ from aican.entrypoints.hearing import (
 from aican.entrypoints.hold_music import music_opened
 from aican.entrypoints.input_processing import Processed, Unprocessed, chosen_input
 from aican.entrypoints.lifecycle import Standby, Switched, Watch, published, switched, watching
+from aican.entrypoints.orders import (
+    AskedOfTheConversation,
+    Players,
+    controlled,
+    no_grammar,
+    recognizing,
+    switched_to,
+    vocabulary_of,
+    watched,
+    watched_tools,
+)
+from aican.entrypoints.orders import (
+    Recognizing as RecognizingOrders,
+)
 from aican.entrypoints.recording import chosen_recording
 from aican.entrypoints.speech import SPEECH_SYNTHESIS, opened_speech, voice_of, voice_streamed
 from aican.entrypoints.telemetry import ChosenTelemetry, chosen_telemetry
@@ -50,14 +68,9 @@ from aican.features.control.abilities.recognize_orders.domain.direct_orders impo
     ToolCommands,
     Unnamed,
     Unrunnable,
-    names_of,
-    standard_domains,
 )
-from aican.features.control.abilities.recognize_orders.implementation.hassil_grammar import hassil_grammar
 from aican.features.control.abilities.recognize_orders.implementation.recognize_orders import DirectOrders
-from aican.features.control.abilities.take_orders.implementation.session_bus import take_orders
-from aican.features.control.abilities.watch_tools.domain.watch import watched_of
-from aican.features.control.abilities.watch_tools.implementation.session_watch import ToolWatch, watch_tools
+from aican.features.control.abilities.take_orders.implementation.take_orders import TakenOrders
 from aican.features.control.domain.ports import Done, Failed
 from aican.features.control.implementation.session_bus import SessionBus
 from aican.features.conversation.abilities.hold_conversation.domain.assistant import AgentMessageChunk
@@ -68,9 +81,7 @@ from aican.features.conversation.abilities.hold_conversation.implementation.hold
 )
 from aican.features.conversation.domain.turn_taking import (
     Asked,
-    CutAsked,
     Event,
-    NotificationAsked,
     Ordering,
     PlaybackPaused,
     PlaybackResumed,
@@ -131,6 +142,7 @@ if TYPE_CHECKING:
 
     from aican_acknowledgement.ports import Acknowledgement
     from aican_audio_source.ports import AudioSource
+    from aican_grammar.ports import Recognizer
     from aican_kernel.bus import Bus
     from aican_speech.ports import Synthesis
     from aican_transcriber.ports import Transcriber
@@ -144,11 +156,10 @@ if TYPE_CHECKING:
     from aican.configuration.settings import (
         AdaptedSection,
         DuckingSettings,
-        LocalControlSettings,
         Settings,
         ToolSoundSettings,
     )
-    from aican.features.control.abilities.take_orders.domain.orders import Notification
+    from aican.features.control.abilities.watch_tools.implementation.tool_watch import ToolWatch
     from aican.features.conversation.abilities.hold_conversation.domain.assistant import Prompt, SessionUpdate
     from aican.features.conversation.abilities.hold_conversation.domain.ports import (
         Assistant,
@@ -342,31 +353,6 @@ def _mix(settings: Settings, rate: int) -> Mix:
     return empty_mix(ducking=_ducking(settings.ducking, rate), held=_held(settings.tool_sound, rate))
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
-class _OrdersTaken:
-    events: MemoryObjectSendStream[Event]
-
-    def cut(self) -> None:
-        self.events.send_nowait(CutAsked(at=anyio.current_time()))
-
-    def notify(self, notification: Notification) -> None:
-        self.events.send_nowait(
-            NotificationAsked(
-                sentence=notification.sentence, kind=notification.kind, expires_after=notification.expires_after
-            )
-        )
-
-
-async def _take_orders(settings: LocalControlSettings, events: MemoryObjectSendStream[Event]) -> None:
-    match settings.adapter:
-        case "dbus":
-            await take_orders(_OrdersTaken(events=events), settings.notifications, address=None)
-        case "none":
-            logger.info("local control is off: its adapter is none")
-        case _:
-            assert_never(settings.adapter)
-
-
 def _routes(settings: Settings, language: LanguagePack) -> tuple[Route, ...]:
     return tuple(
         Route(
@@ -544,6 +530,7 @@ class _Kit:
     telemetry: _Telemetry
     understanding: Understanding
     orders: DirectOrders
+    local: _Local
     parts: _Parts
     ports: _Ports
     bus: Bus
@@ -762,8 +749,28 @@ async def _rebuild_hearing(tunable: _Tunable, running: Settings, settings: Setti
     return await _rebuild_transcriber(tunable, running, judged)
 
 
+def _chosen(section: AdaptedSection) -> tuple[str, object]:
+    return section.adapter, section_of(section)
+
+
+async def _rebuild_local(tunable: _Tunable, running: Settings, settings: Settings) -> Settings:
+    local, bus = tunable.kit.local, tunable.kit.bus
+    taken = settings
+    if _chosen(running.local_control) != _chosen(taken.local_control) and not await _open_local_control(
+        local, taken, bus
+    ):
+        taken = kept(taken, running, "local_control")
+    if _chosen(running.tool_watch) != _chosen(taken.tool_watch) and not await _open_tool_watch(local, taken, bus):
+        taken = kept(taken, running, "tool_watch")
+    if _chosen(running.grammar) != _chosen(taken.grammar) and not await _open_grammar(
+        local, taken, tunable.kit.language, bus
+    ):
+        taken = kept(taken, running, "grammar")
+    return taken
+
+
 async def _rebuild(tunable: _Tunable, running: Settings, settings: Settings) -> Settings:
-    heard = await _rebuild_hearing(tunable, running, settings)
+    heard = await _rebuild_local(tunable, running, await _rebuild_hearing(tunable, running, settings))
     await _rebuild_echo_filter(tunable, running, heard)
     await _rebuild_hold_music(tunable, running, heard)
     _rebuild_recordings(tunable, running, heard)
@@ -903,21 +910,80 @@ def _tool_commands(settings: Settings) -> tuple[ToolCommands, ...]:
     )
 
 
-def _tool_watch(tools: tuple[ToolCommands, ...]) -> ToolWatch:
-    watched = (watched_of(tool.alias, tuple(each.action for each in tool.commands)) for tool in tools)
-    return ToolWatch(tools=tuple(each for each in watched if each is not None))
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _Local:
+    tools: tuple[ToolCommands, ...]
+    control: Switched[None]
+    watch: Switched[ToolWatch | None]
+    grammar: Switched[Recognizer]
+    orders: TakenOrders
 
 
-def _direct_orders(
-    settings: Settings, language: LanguagePack, tools: tuple[ToolCommands, ...], watch: ToolWatch
-) -> DirectOrders:
-    grammar = hassil_grammar(language.code, language.orders, standard_domains(), names_of(tools))
+async def _entered_local(
+    adapters: AsyncExitStack,
+    events: MemoryObjectSendStream[Event],
+    running: _Running,
+    language: LanguagePack,
+    bus: Bus,
+) -> _Local:
+    def expiries() -> Mapping[str, float]:
+        return running.settings.local_control.notifications
+
+    local = _Local(
+        tools=_tool_commands(running.settings),
+        control=await adapters.enter_async_context(switched(nullcontext(None))),
+        watch=await adapters.enter_async_context(switched(_unwatched())),
+        grammar=await adapters.enter_async_context(switched(no_grammar())),
+        orders=TakenOrders(bridge=AskedOfTheConversation(events=events), expiries=expiries),
+    )
+    _ = await _open_grammar(local, running.settings, language, bus)
+    return local
+
+
+def _unwatched() -> AbstractAsyncContextManager[ToolWatch | None]:
+    return nullcontext(None)
+
+
+async def _open_local_control(local: _Local, settings: Settings, bus: Bus) -> bool:
+    chosen = settings.local_control
+    adapter = adapter_of(local_control_adapter, chosen, "local control")
+    opening = controlled(adapter, section_of(chosen), local.orders, bus.publish)
+    return await switched_to(local.control, opening, "local control is off")
+
+
+async def _open_tool_watch(local: _Local, settings: Settings, bus: Bus) -> bool:
+    watch = watched_tools(local.tools)
+    if watch is None:
+        return True
+    chosen = settings.tool_watch
+    adapter = adapter_of(tool_watch_adapter, chosen, "tool watch")
+    opening = watched(adapter, section_of(chosen), watch, bus.publish)
+    return await switched_to(local.watch, opening, "watched tools: off")
+
+
+async def _open_listeners(local: _Local, settings: Settings, bus: Bus) -> None:
+    _ = await _open_local_control(local, settings, bus)
+    _ = await _open_tool_watch(local, settings, bus)
+
+
+async def _open_grammar(local: _Local, settings: Settings, language: LanguagePack, bus: Bus) -> bool:
+    vocabulary = vocabulary_of(language.code, language.orders, local.tools)
+    if vocabulary is None:
+        return True
+    chosen = settings.grammar
+    adapter = adapter_of(grammar_adapter, chosen, "grammar")
+    opening = recognizing(adapter, section_of(chosen), vocabulary, bus.publish)
+    return await switched_to(local.grammar, opening, "orders are heard by their titles only, the grammar is off")
+
+
+def _direct_orders(settings: Settings, local: _Local) -> DirectOrders:
+    tools = local.tools
     logger.info("direct orders: %d tools with %d accepted commands", len(tools), sum(len(t.commands) for t in tools))
     return DirectOrders(
-        grammar=grammar,
+        grammar=RecognizingOrders(switch=local.grammar),
         tools=tools,
         bus=SessionBus(timeout=settings.command_sheets.dbus.timeout),
-        players=watch.running,
+        players=Players(switch=local.watch),
     )
 
 
@@ -1028,9 +1094,6 @@ async def converse(
     rebuilds_in, rebuilds_out = anyio.create_memory_object_stream[Mouth](math.inf)
     input_processing = chosen_input(settings.input_processing, RATE)
     understanding = await anyio.to_thread.run_sync(_understanding, settings, language)
-    tools = _tool_commands(settings)
-    watch = _tool_watch(tools)
-    orders = _direct_orders(settings, language, tools, watch)
     running = _Running(settings=settings, told=_Told(hearing={}, speech={}))
 
     async with (
@@ -1046,6 +1109,8 @@ async def converse(
         rebuilds_out,
         AsyncExitStack() as adapters,
     ):
+        local = await _entered_local(adapters, events_in, running, language, bus)
+        orders = _direct_orders(settings, local)
         recording = await adapters.enter_async_context(
             published(
                 RECORDING,
@@ -1122,6 +1187,7 @@ async def converse(
             telemetry=telemetry,
             understanding=understanding,
             orders=orders,
+            local=local,
             parts=parts,
             ports=ports,
             bus=bus,
@@ -1167,7 +1233,6 @@ async def converse(
         )
         _ = tasks.start_soon(hold_conversation, tunable.base, events_out, events_in.clone(), rebuilds_out)
         _ = tasks.start_soon(_relay_updates, side, events_in)
-        _ = tasks.start_soon(_take_orders, settings.local_control, events_in)
-        _ = tasks.start_soon(partial(watch_tools, watch, address=None))
+        await _open_listeners(local, settings, bus)
         _ = tasks.start_soon(_greet, tunable, greeting)
         task_status.started(partial(_retune, tunable))

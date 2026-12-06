@@ -377,6 +377,8 @@ An order to one of your running tools, such as « pause VLC », runs on the sess
 - the sentences of [Home Assistant's intents](https://github.com/OHF-Voice/intents) that name a tool, matched with [hassil](https://github.com/OHF-Voice/hassil), for the intents of the standard tables: pause, resume, next, previous and volume on an MPRIS player;
 - the language pack's `[orders]` sentences, `stop` for the MPRIS `Stop` and `quit` for its `Quit`, which win over Home Assistant's.
 
+The sentences are matched by the grammar named in `[grammar]`, `aican-grammar-hassil` by default, and the running tools are followed by the watch named in `[tool_watch]`, `aican-tool-watch-dbus` by default. Neither starts without a tool it serves.
+
 Only accepted commands of accepted tools run, as with `aican-serve-tool`. Once you stay silent, the bridge runs the order and says nothing. An order it cannot run, because the tool has no such accepted command or is not running, or because the call fails, reaches Claude as your words, with the reason in the `order_failed` attribute of the channel message, so that Claude does it another way. Naming the tool wins over the stop route: « stop VLC » stops the player and leaves Claude's voice alone.
 
 An order said without a name, such as « pause », « mets la musique en pause », « suivant » or « règle le volume à 30 % », is recognised from Home Assistant's sentences without a name, and only for an order that can be undone: stop and quit always need the name ([ADR-055](docs/decisions/ADR-055-an-order-without-a-name-reaches-the-tools-that-play-as-the-bridge-watches-them-on-the-session-bus.md)). The bridge watches, on the session bus, which accepted tools are running, under their own name or under an instance name below it such as `org.mpris.MediaPlayer2.vlc.instance4242`, and which of them play, from the MPRIS `PlaybackStatus`:
@@ -413,7 +415,8 @@ systemd-run --user --on-active=10min busctl --user call io.github.tin_can_agents
 
 - `local_control.notifications` names the kinds a program may ask for and the seconds each may wait for a pause: a `timer` a minute and a `task` ten by default. The program chooses neither the priority nor the delay.
 - Only your own session reaches your session bus, so no other user's program reaches the bridge. Every call is logged with its caller.
-- A second bridge finds the name taken and runs without local control; `local_control.adapter = "none"` leaves the session bus alone.
+- A second bridge finds the name taken and runs without local control; `local_control.adapter = "none"` takes no order on the session bus. The local control is a package too, `aican-local-control-dbus` by default or `aican-local-control-none`, installed like the others.
+- On a server with no desktop, the session bus comes from the `dbus-user-session` package, and `loginctl enable-linger` keeps it, with your user services, once you log out. A bridge started outside systemd, such as from cron, has no `DBUS_SESSION_BUS_ADDRESS` unless you give it one, such as `unix:path=/run/user/$(id -u)/bus`: it starts, without local control and without watching your tools.
 - The interface file can be linked as a tool's `dbus_description`, so that Claude, too, may cut the bridge or have it say something, once you accept it:
 
 ```toml
@@ -858,7 +861,7 @@ src/aican/
     conversation/  turn taking, interruptions, turn traces and events, the board of agents, the assistant port shaped like ACP and its adapter: Claude Code (MCP channel, hooks, delegation by the main agent)
     understanding/ routes by meaning for acknowledgements and stops (MiniLM on ONNX Runtime), and the one shape of the text stages before Claude, which the filters of hearing and the direct orders of control take
     recording/     what the bridge hears and plays, cut into takes at silences, laid on one clock and kept as WAV files for a number of days; plugged in by the entry points only, when the settings ask
-    control/       your tools: accepted or refused in the terminal before the session, their command sheets, drawn up from their MCP server, the D-Bus descriptions they link or their introspection (dbus-fast), their desktop entry, or the completion of cobra and argcomplete programs, the orders your own programs give on the session bus (dbus-fast), and the service that serves the accepted commands of an application on D-Bus over MCP (MCP SDK, dbus-fast, gio launch, or setsid for its own launch command)
+    control/       your tools: accepted or refused in the terminal before the session, their command sheets, drawn up from their MCP server, the D-Bus descriptions they link or their introspection (dbus-fast), their desktop entry, or the completion of cobra and argcomplete programs, the orders your own programs give, what the bridge knows of your running tools, and the service that serves the accepted commands of an application on D-Bus over MCP (MCP SDK, dbus-fast, gio launch, or setsid for its own launch command)
   libraries/
     claude_code/   the input and the refusal of Claude Code's PreToolUse hook, the settings that register the hooks, choose the models and allow the accepted tools, and the MCP configuration of their servers
     rotation/      files rotated daily into gzip copies, kept a number of days (logging's TimedRotatingFileHandler)
@@ -878,6 +881,13 @@ packages/
   aican-tool-sound/            the contract of the tools' sound port: its protocols, the keys of [tool_sound], and the discovery of its adapters
   aican-tool-sound-pipewire/   the adapter that runs pw-record as an output of the bridge's own, or takes the sound of an existing one
   aican-tool-sound-none/       the adapter that brings in no sound
+  aican-local-control/         the contract of the local control port: its protocols, the keys of [local_control], and the discovery of its adapters
+  aican-local-control-dbus/    the interface of the bridge on the session bus (dbus-fast)
+  aican-local-control-none/    the adapter that takes no order
+  aican-tool-watch/            the contract of the tool watch port: its protocols, the key of [tool_watch], and the discovery of its adapters
+  aican-tool-watch-dbus/       follows the tools on the session bus (dbus-fast)
+  aican-grammar/               the contract of the grammar port: its protocols, its vocabulary, the key of [grammar], and the discovery of its adapters
+  aican-grammar-hassil/        Home Assistant's sentences matched with hassil
   aican-speech/      the contract of the speech synthesis port: its protocols, the keys of [speech_synthesis], and the discovery of its adapters
   aican-speech-openai/  the speech synthesis adapter for servers with the OpenAI speech API, such as Voxtral: its health, its FFmpeg post-processing (PyAV) and its clip cache
   aican-acknowledgement/              the contract of the acknowledgement port: its protocols, the keys of [acknowledgement] its adapters share, and the discovery of its adapters

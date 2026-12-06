@@ -1,47 +1,85 @@
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
-from functools import partial
 from pathlib import Path
 from typing import Final
 
 import anyio
 import pytest
+from aican_kernel.adapter import Context
+from aican_kernel.events import Event, Failed
+from aican_kernel.problems import Category
+from aican_local_control.ports import Orders
+from aican_local_control_dbus.engine import INTERFACE, NAME, PATH, opened_control
+from aican_testing.session_bus import running_bus
 from anyio.abc import Process
 from dbus_fast import Message, MessageType
 from dbus_fast.aio import MessageBus
 from dbus_fast.introspection import Node
 
-from aican.features.control.abilities.take_orders.domain.orders import Notification
-from aican.features.control.abilities.take_orders.domain.ports import Bridge
-from aican.features.control.abilities.take_orders.implementation.session_bus import (
-    INTERFACE,
-    NAME,
-    PATH,
-    take_orders,
-)
-
 pytestmark = pytest.mark.anyio
 
-EXPIRIES: Final = {"timer": 60.0, "task": 600.0}
-PUBLISHED: Final = Path(__file__).parents[6] / "interfaces" / f"{NAME}.xml"
+PUBLISHED: Final = Path(__file__).parents[3] / "interfaces" / f"{NAME}.xml"
+
+
+@pytest.fixture
+def anyio_backend() -> str:
+    return "asyncio"
+
+
+@pytest.fixture
+async def stoppable_bus(tmp_path: Path) -> AsyncIterator[tuple[str, Process]]:
+    async with running_bus(tmp_path) as running:
+        yield running
+
+
+@pytest.fixture
+def bus(stoppable_bus: tuple[str, Process]) -> str:
+    return stoppable_bus[0]
+
+
+@dataclass(frozen=True, slots=True)
+class Refusal:
+    name: str
+    reason: str
 
 
 @dataclass(slots=True)
-class FakeBridge:
-    orders: list[str | Notification] = field(default_factory=list[str | Notification])
+class FakeOrders:
+    orders: list[str] = field(default_factory=list[str])
 
     def cut(self) -> None:
         self.orders.append("cut")
 
-    def notify(self, notification: Notification, /) -> None:
-        self.orders.append(notification)
+    def notify(self, sentence: str, kind: str, /) -> Refusal | None:
+        if kind != "timer":
+            return Refusal(name="UnknownKind", reason=f"unknown kind {kind!r}")
+        self.orders.append(f"{kind}: {sentence}")
+        return None
+
+
+@dataclass(slots=True)
+class Published:
+    events: list[Event] = field(default_factory=list[Event])
+
+    async def __call__(self, event: Event, /) -> None:
+        self.events.append(event)
+
+    def failures(self) -> list[Category]:
+        return [event.problem.category for event in self.events if isinstance(event, Failed)]
+
+
+def context(published: Published) -> Context:
+    return Context(brick="local_control", clock=anyio.current_time, publish=published)
 
 
 @asynccontextmanager
-async def serving(address: str, bridge: Bridge) -> AsyncGenerator[MessageBus]:
-    async with anyio.create_task_group() as tasks:
-        await tasks.start(partial(take_orders, bridge, EXPIRIES, address=address))
+async def serving(address: str, orders: Orders, published: Published | None = None) -> AsyncGenerator[MessageBus]:
+    async with (
+        opened_control(address, context(published or Published())) as control,
+        anyio.create_task_group() as tasks,
+    ):
+        await tasks.start(control.serve, orders)
         client = await MessageBus(bus_address=address).connect()
         yield client
         client.disconnect()
@@ -67,11 +105,11 @@ def reply_of(message: Message | None) -> Reply:
     return Reply(kind=message.message_type, error=message.error_name, body=message.body)
 
 
-async def called(address: str, message: Message) -> tuple[Reply, list[str | Notification]]:
-    bridge = FakeBridge()
-    async with serving(address, bridge) as client:
+async def called(address: str, message: Message) -> tuple[Reply, list[str]]:
+    orders = FakeOrders()
+    async with serving(address, orders) as client:
         reply = await client.call(message)
-    return reply_of(reply), bridge.orders
+    return reply_of(reply), orders.orders
 
 
 async def test_a_cut_asked_on_the_session_bus_reaches_the_bridge(bus: str) -> None:
@@ -84,22 +122,14 @@ async def test_a_cut_is_answered_once_done(bus: str) -> None:
     assert reply.kind is MessageType.METHOD_RETURN
 
 
-async def test_an_announcement_of_a_known_kind_reaches_the_bridge_with_its_delay(bus: str) -> None:
+async def test_an_announcement_reaches_the_bridge_with_its_kind(bus: str) -> None:
     _, orders = await called(bus, order("Announce", "ss", ["Your tea is ready.", "timer"]))
-    assert orders == [Notification(sentence="Your tea is ready.", kind="timer", expires_after=60.0)]
+    assert orders == ["timer: Your tea is ready."]
 
 
-async def test_an_announcement_of_an_unknown_kind_is_refused_with_its_reason(bus: str) -> None:
+async def test_an_announcement_the_bridge_refuses_is_an_error_with_its_reason(bus: str) -> None:
     reply, _ = await called(bus, order("Announce", "ss", ["Your tea is ready.", "alarm"]))
-    assert (reply.error, reply.body) == (
-        f"{NAME}.Error.UnknownKind",
-        ["unknown kind 'alarm': the kinds are task, timer"],
-    )
-
-
-async def test_an_announcement_refused_reaches_nothing(bus: str) -> None:
-    _, orders = await called(bus, order("Announce", "ss", ["  ", "timer"]))
-    assert orders == []
+    assert (reply.error, reply.body) == (f"{NAME}.Error.UnknownKind", ["unknown kind 'alarm'"])
 
 
 async def test_an_announcement_with_other_arguments_is_an_unknown_method(bus: str) -> None:
@@ -126,12 +156,12 @@ async def test_every_call_is_logged_with_its_caller(bus: str, caplog: pytest.Log
 
 async def test_an_announcement_refused_is_logged_with_its_reason(bus: str, caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level("INFO")
-    _ = await called(bus, order("Announce", "ss", ["  ", "timer"]))
-    assert "refused: the sentence says nothing" in caplog.text
+    _ = await called(bus, order("Announce", "ss", ["Your tea is ready.", "alarm"]))
+    assert "refused: unknown kind 'alarm'" in caplog.text
 
 
 async def introspected(address: str) -> Node:
-    async with serving(address, FakeBridge()) as client:
+    async with serving(address, FakeOrders()) as client:
         return await client.introspect(NAME, PATH)
 
 
@@ -150,25 +180,22 @@ async def test_a_name_owned_by_another_program_leaves_local_control_off(
 ) -> None:
     other = await MessageBus(bus_address=bus).connect()
     _ = await other.request_name(NAME)
-    async with serving(bus, FakeBridge()):
+    published = Published()
+    async with serving(bus, FakeOrders(), published):
         pass
     other.disconnect()
     assert "local control is off: another program, maybe another bridge, owns" in caplog.text
+    assert published.failures() == [Category.COULD_NOT_START]
 
 
-async def test_a_session_bus_out_of_reach_leaves_local_control_off(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
-) -> None:
-    await take_orders(FakeBridge(), EXPIRIES, address=f"unix:path={tmp_path / 'none'}")
-    assert "local control is off: the session bus cannot be reached" in caplog.text
-
-
-async def test_a_session_bus_that_goes_away_leaves_local_control_off(
+async def test_a_session_bus_that_goes_away_is_told_as_a_failure(
     stoppable_bus: tuple[str, Process], caplog: pytest.LogCaptureFixture
 ) -> None:
     address, daemon = stoppable_bus
-    async with anyio.create_task_group() as tasks:
-        await tasks.start(partial(take_orders, FakeBridge(), EXPIRIES, address=address))
+    published = Published()
+    async with opened_control(address, context(published)) as control, anyio.create_task_group() as tasks:
+        await tasks.start(control.serve, FakeOrders())
         daemon.terminate()
         _ = await daemon.wait()
     assert "local control is off: the session bus went away" in caplog.text
+    assert published.failures() == [Category.STOPPED_WHILE_RUNNING]

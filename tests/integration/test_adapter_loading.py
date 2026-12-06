@@ -10,7 +10,15 @@ import pytest
 from aican_kernel.discovery import Unfit, Unknown
 
 GROUP_PREFIX: Final = "aican."
-ENGINES: Final = ("ctranslate2", "faster_whisper", "onnxruntime", "transformers")
+ENGINES: Final = (
+    "ctranslate2",
+    "dbus_fast",
+    "faster_whisper",
+    "hassil",
+    "home_assistant_intents",
+    "onnxruntime",
+    "transformers",
+)
 SPY: Final = """
 import importlib
 import os

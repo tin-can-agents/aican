@@ -19,13 +19,20 @@ members = [
     "aican-audio-source-none",
     "aican-audio-source-stream",
     "aican-audio-source-subsonic",
+    "aican-grammar",
+    "aican-grammar-hassil",
     "aican-kernel",
+    "aican-local-control",
+    "aican-local-control-dbus",
+    "aican-local-control-none",
     "aican-speech",
     "aican-speech-openai",
     "aican-testing",
     "aican-tool-sound",
     "aican-tool-sound-none",
     "aican-tool-sound-pipewire",
+    "aican-tool-watch",
+    "aican-tool-watch-dbus",
     "aican-transcriber",
     "aican-transcriber-faster-whisper",
     "aican-transport",
@@ -45,17 +52,18 @@ dependencies = [
     { name = "aican-acknowledgement" },
     { name = "aican-audio" },
     { name = "aican-audio-source" },
+    { name = "aican-grammar" },
     { name = "aican-kernel" },
+    { name = "aican-local-control" },
     { name = "aican-speech" },
     { name = "aican-tool-sound" },
+    { name = "aican-tool-watch" },
     { name = "aican-transcriber" },
     { name = "aican-transport" },
     { name = "aican-turn-detector" },
     { name = "aican-voice-detector" },
     { name = "anyio" },
     { name = "dbus-fast" },
-    { name = "hassil" },
-    { name = "home-assistant-intents" },
     { name = "httpx" },
     { name = "huggingface-hub" },
     { name = "mcp" },
@@ -102,10 +110,14 @@ dev = [
     { name = "aican-audio-source-none" },
     { name = "aican-audio-source-stream" },
     { name = "aican-audio-source-subsonic" },
+    { name = "aican-grammar-hassil" },
+    { name = "aican-local-control-dbus" },
+    { name = "aican-local-control-none" },
     { name = "aican-speech-openai" },
     { name = "aican-testing" },
     { name = "aican-tool-sound-none" },
     { name = "aican-tool-sound-pipewire" },
+    { name = "aican-tool-watch-dbus" },
     { name = "aican-transcriber-faster-whisper" },
     { name = "aican-transport-mumble" },
     { name = "aican-turn-detector-silence" },
@@ -148,17 +160,18 @@ requires-dist = [
     { name = "aican-acknowledgement", editable = "packages/aican-acknowledgement" },
     { name = "aican-audio", editable = "packages/aican-audio" },
     { name = "aican-audio-source", editable = "packages/aican-audio-source" },
+    { name = "aican-grammar", editable = "packages/aican-grammar" },
     { name = "aican-kernel", editable = "packages/aican-kernel" },
+    { name = "aican-local-control", editable = "packages/aican-local-control" },
     { name = "aican-speech", editable = "packages/aican-speech" },
     { name = "aican-tool-sound", editable = "packages/aican-tool-sound" },
+    { name = "aican-tool-watch", editable = "packages/aican-tool-watch" },
     { name = "aican-transcriber", editable = "packages/aican-transcriber" },
     { name = "aican-transport", editable = "packages/aican-transport" },
     { name = "aican-turn-detector", editable = "packages/aican-turn-detector" },
     { name = "aican-voice-detector", editable = "packages/aican-voice-detector" },
     { name = "anyio", specifier = ">=4.15.1" },
     { name = "dbus-fast", specifier = ">=5.2.0" },
-    { name = "hassil", specifier = ">=3.12.1" },
-    { name = "home-assistant-intents", specifier = ">=2026.10.27" },
     { name = "httpx", specifier = ">=0.28.1" },
     { name = "huggingface-hub", specifier = ">=2.4.0" },
     { name = "livekit", marker = "extra == 'livekit'", specifier = ">=1.3.0" },
@@ -196,10 +209,14 @@ dev = [
     { name = "aican-audio-source-none", editable = "packages/aican-audio-source-none" },
     { name = "aican-audio-source-stream", editable = "packages/aican-audio-source-stream" },
     { name = "aican-audio-source-subsonic", editable = "packages/aican-audio-source-subsonic" },
+    { name = "aican-grammar-hassil", editable = "packages/aican-grammar-hassil" },
+    { name = "aican-local-control-dbus", editable = "packages/aican-local-control-dbus" },
+    { name = "aican-local-control-none", editable = "packages/aican-local-control-none" },
     { name = "aican-speech-openai", editable = "packages/aican-speech-openai" },
     { name = "aican-testing", editable = "packages/aican-testing" },
     { name = "aican-tool-sound-none", editable = "packages/aican-tool-sound-none" },
     { name = "aican-tool-sound-pipewire", editable = "packages/aican-tool-sound-pipewire" },
+    { name = "aican-tool-watch-dbus", editable = "packages/aican-tool-watch-dbus" },
     { name = "aican-transcriber-faster-whisper", editable = "packages/aican-transcriber-faster-whisper" },
     { name = "aican-transport-mumble", editable = "packages/aican-transport-mumble" },
     { name = "aican-turn-detector-silence", editable = "packages/aican-turn-detector-silence" },
@@ -408,6 +425,38 @@ requires-dist = [
 ]
 
 [[package]]
+name = "aican-grammar"
+version = "0.1.0"
+source = { editable = "packages/aican-grammar" }
+dependencies = [
+    { name = "aican-kernel" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "aican-kernel", editable = "packages/aican-kernel" }]
+
+[[package]]
+name = "aican-grammar-hassil"
+version = "0.1.0"
+source = { editable = "packages/aican-grammar-hassil" }
+dependencies = [
+    { name = "aican-grammar" },
+    { name = "aican-kernel" },
+    { name = "anyio" },
+    { name = "hassil" },
+    { name = "home-assistant-intents" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aican-grammar", editable = "packages/aican-grammar" },
+    { name = "aican-kernel", editable = "packages/aican-kernel" },
+    { name = "anyio", specifier = ">=4.15.1" },
+    { name = "hassil", specifier = ">=3.12.1" },
+    { name = "home-assistant-intents", specifier = ">=2026.10.27" },
+]
+
+[[package]]
 name = "aican-kernel"
 version = "0.1.0"
 source = { editable = "packages/aican-kernel" }
@@ -417,6 +466,57 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [{ name = "anyio", specifier = ">=4.15.1" }]
+
+[[package]]
+name = "aican-local-control"
+version = "0.1.0"
+source = { editable = "packages/aican-local-control" }
+dependencies = [
+    { name = "aican-kernel" },
+    { name = "anyio" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aican-kernel", editable = "packages/aican-kernel" },
+    { name = "anyio", specifier = ">=4.15.1" },
+]
+
+[[package]]
+name = "aican-local-control-dbus"
+version = "0.1.0"
+source = { editable = "packages/aican-local-control-dbus" }
+dependencies = [
+    { name = "aican-kernel" },
+    { name = "aican-local-control" },
+    { name = "anyio" },
+    { name = "dbus-fast" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aican-kernel", editable = "packages/aican-kernel" },
+    { name = "aican-local-control", editable = "packages/aican-local-control" },
+    { name = "anyio", specifier = ">=4.15.1" },
+    { name = "dbus-fast", specifier = ">=5.2.0" },
+]
+
+[[package]]
+name = "aican-local-control-none"
+version = "0.1.0"
+source = { editable = "packages/aican-local-control-none" }
+dependencies = [
+    { name = "aican-kernel" },
+    { name = "aican-local-control" },
+    { name = "anyio" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aican-kernel", editable = "packages/aican-kernel" },
+    { name = "aican-local-control", editable = "packages/aican-local-control" },
+    { name = "anyio", specifier = ">=4.15.1" },
+]
 
 [[package]]
 name = "aican-speech"
@@ -465,9 +565,12 @@ source = { editable = "packages/aican-testing" }
 dependencies = [
     { name = "aican-acknowledgement" },
     { name = "aican-audio-source" },
+    { name = "aican-grammar" },
     { name = "aican-kernel" },
+    { name = "aican-local-control" },
     { name = "aican-speech" },
     { name = "aican-tool-sound" },
+    { name = "aican-tool-watch" },
     { name = "aican-transcriber" },
     { name = "aican-transport" },
     { name = "aican-turn-detector" },
@@ -481,9 +584,12 @@ dependencies = [
 requires-dist = [
     { name = "aican-acknowledgement", editable = "packages/aican-acknowledgement" },
     { name = "aican-audio-source", editable = "packages/aican-audio-source" },
+    { name = "aican-grammar", editable = "packages/aican-grammar" },
     { name = "aican-kernel", editable = "packages/aican-kernel" },
+    { name = "aican-local-control", editable = "packages/aican-local-control" },
     { name = "aican-speech", editable = "packages/aican-speech" },
     { name = "aican-tool-sound", editable = "packages/aican-tool-sound" },
+    { name = "aican-tool-watch", editable = "packages/aican-tool-watch" },
     { name = "aican-transcriber", editable = "packages/aican-transcriber" },
     { name = "aican-transport", editable = "packages/aican-transport" },
     { name = "aican-turn-detector", editable = "packages/aican-turn-detector" },
@@ -536,6 +642,40 @@ requires-dist = [
     { name = "aican-tool-sound", editable = "packages/aican-tool-sound" },
     { name = "anyio", specifier = ">=4.15.1" },
     { name = "pydantic", specifier = ">=2.14.2" },
+]
+
+[[package]]
+name = "aican-tool-watch"
+version = "0.1.0"
+source = { editable = "packages/aican-tool-watch" }
+dependencies = [
+    { name = "aican-kernel" },
+    { name = "anyio" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aican-kernel", editable = "packages/aican-kernel" },
+    { name = "anyio", specifier = ">=4.15.1" },
+]
+
+[[package]]
+name = "aican-tool-watch-dbus"
+version = "0.1.0"
+source = { editable = "packages/aican-tool-watch-dbus" }
+dependencies = [
+    { name = "aican-kernel" },
+    { name = "aican-tool-watch" },
+    { name = "anyio" },
+    { name = "dbus-fast" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aican-kernel", editable = "packages/aican-kernel" },
+    { name = "aican-tool-watch", editable = "packages/aican-tool-watch" },
+    { name = "anyio", specifier = ">=4.15.1" },
+    { name = "dbus-fast", specifier = ">=5.2.0" },
 ]
 
 [[package]]

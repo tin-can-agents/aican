@@ -1,19 +1,21 @@
 import logging
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, cast
 
 import anyio
+from aican_kernel.events import Failed
+from aican_kernel.problems import Category, Problem
 from dbus_fast import ArgDirection, DBusFastError, ErrorType, Message, MessageType, NameFlag, RequestNameReply
 from dbus_fast.aio import MessageBus
 from dbus_fast.introspection import Arg, Interface, Method, Node
 
-from aican.features.control.abilities.take_orders.domain.orders import Notification, notification_of, reason
-
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import AsyncGenerator, Callable
 
+    from aican_kernel.adapter import Context
+    from aican_local_control.ports import Orders
     from anyio.abc import TaskStatus
-
-    from aican.features.control.abilities.take_orders.domain.ports import Bridge
 
 NAME: Final = "io.github.tin_can_agents.Aican"
 PATH: Final = "/io/github/tin_can_agents/Aican"
@@ -46,30 +48,28 @@ def description() -> str:
     return node.tostring()
 
 
-def _cut(bridge: Bridge, message: Message) -> Message:
-    bridge.cut()
+def _cut(orders: Orders, message: Message) -> Message:
+    orders.cut()
     logger.info("local control: everything cut, as %s asked", message.sender)
     return Message.new_method_return(message)
 
 
-def _announce(bridge: Bridge, expiries: Mapping[str, float], message: Message) -> Message:
+def _announce(orders: Orders, message: Message) -> Message:
     sentence, kind = cast("list[str]", message.body)
-    match notification_of(sentence, kind, expiries):
-        case Notification() as notification:
-            bridge.notify(notification)
-            logger.info("local control: a %s notification asked by %s: %r", kind, message.sender, notification.sentence)
-            return Message.new_method_return(message)
-        case refusal:
-            logger.info("local control: a notification of %s refused: %s", message.sender, reason(refusal))
-            return Message.new_error(message, f"{NAME}.Error.{type(refusal).__name__}", reason(refusal))
+    refused = orders.notify(sentence, kind)
+    if refused is None:
+        logger.info("local control: a %s notification asked by %s: %r", kind, message.sender, sentence)
+        return Message.new_method_return(message)
+    logger.info("local control: a notification of %s refused: %s", message.sender, refused.reason)
+    return Message.new_error(message, f"{NAME}.Error.{refused.name}", refused.reason)
 
 
-def _answer(bridge: Bridge, expiries: Mapping[str, float], message: Message) -> Message | None:
+def _answer(orders: Orders, message: Message) -> Message | None:
     called = (message.interface, message.member, message.signature)
     if called == (INTERFACE, "Cut", ""):
-        return _cut(bridge, message)
+        return _cut(orders, message)
     if called == (INTERFACE, "Announce", "ss"):
-        return _announce(bridge, expiries, message)
+        return _announce(orders, message)
     if called == (INTROSPECTABLE, "Introspect", ""):
         return Message.new_method_return(message, "s", [description()])
     if message.interface == INTERFACE:
@@ -77,22 +77,14 @@ def _answer(bridge: Bridge, expiries: Mapping[str, float], message: Message) -> 
     return None
 
 
-def answering(bridge: Bridge, expiries: Mapping[str, float]) -> Callable[[Message], Message | None]:
+def answering(orders: Orders) -> Callable[[Message], Message | None]:
     def answer(message: Message) -> Message | None:
         if message.message_type is not MessageType.METHOD_CALL or message.path != PATH:
             return None
         logger.info("local control: %s.%s called by %s", message.interface, message.member, message.sender)
-        return _answer(bridge, expiries, message)
+        return _answer(orders, message)
 
     return answer
-
-
-async def _connected(address: str | None) -> MessageBus | None:
-    try:
-        return await MessageBus(bus_address=address).connect()
-    except (OSError, DBusFastError, ValueError) as error:
-        logger.warning("local control is off: the session bus cannot be reached (%s)", error)
-        return None
 
 
 async def _until_gone(bus: MessageBus) -> None:
@@ -102,25 +94,35 @@ async def _until_gone(bus: MessageBus) -> None:
         logger.warning("local control is off: the session bus went away (%r)", error)
 
 
-async def take_orders(
-    bridge: Bridge,
-    expiries: Mapping[str, float],
-    *,
-    address: str | None,
-    task_status: TaskStatus[None] = anyio.TASK_STATUS_IGNORED,
-) -> None:
-    bus = await _connected(address)
-    if bus is None:
-        task_status.started()
-        return
-    try:
-        bus.add_message_handler(answering(bridge, expiries))
-        if await bus.request_name(NAME, NameFlag.DO_NOT_QUEUE) not in OWNED:
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DbusLocalControl:
+    bus: MessageBus
+    context: Context
+
+    async def _failed(self, category: Category, message: str) -> None:
+        problem = Problem(category=category, message=message, detail=NAME)
+        await self.context.publish(Failed(brick=self.context.brick, problem=problem))
+
+    async def serve(self, orders: Orders, /, *, task_status: TaskStatus[None] = anyio.TASK_STATUS_IGNORED) -> None:
+        self.bus.add_message_handler(answering(orders))
+        if await self.bus.request_name(NAME, NameFlag.DO_NOT_QUEUE) not in OWNED:
             logger.warning("local control is off: another program, maybe another bridge, owns %s", NAME)
+            await self._failed(Category.COULD_NOT_START, "another program owns the name of the bridge")
             task_status.started()
             return
         logger.info("local control listens on the session bus as %s", NAME)
         task_status.started()
-        await _until_gone(bus)
+        await _until_gone(self.bus)
+        await self._failed(Category.STOPPED_WHILE_RUNNING, "the session bus went away")
+
+
+@asynccontextmanager
+async def opened_control(address: str | None, context: Context) -> AsyncGenerator[DbusLocalControl]:
+    try:
+        bus = await MessageBus(bus_address=address).connect()
+    except (DBusFastError, ValueError) as error:
+        raise OSError(str(error)) from error
+    try:
+        yield DbusLocalControl(bus=bus, context=context)
     finally:
         bus.disconnect()

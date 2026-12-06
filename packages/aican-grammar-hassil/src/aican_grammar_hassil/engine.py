@@ -2,13 +2,14 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, cast
 
 import home_assistant_intents
+from aican_grammar.vocabulary import Intent
 from hassil import Intents, recognize_best
 from hassil.intents import SlotList, TextSlotList
 
-from aican.features.control.abilities.recognize_orders.domain.direct_orders import Intent, Named
-
 if TYPE_CHECKING:
     from collections.abc import Mapping
+
+    from aican_grammar.vocabulary import Named, Vocabulary
 
 NAME: Final = "name"
 OWN: Final = "aican"
@@ -54,15 +55,20 @@ def _names(named: tuple[Named, ...]) -> TextSlotList:
     )
 
 
-def hassil_grammar(
-    language: str,
-    own: Mapping[str, tuple[str, ...]],
-    domains: Mapping[str, str],
-    named: tuple[Named, ...],
-) -> HassilGrammar:
+def hassil_grammar(vocabulary: Vocabulary) -> HassilGrammar:
+    language, domains = vocabulary.language, vocabulary.domains
     shared = cast("dict[str, object]", home_assistant_intents.get_intents(language) or {"intents": {}})
     published = cast("dict[str, object]", shared["intents"])
     kept = {intent: data for intent, data in published.items() if intent in domains}
-    data = {**shared, "language": language, "intents": {**kept, **_own(own, domains)}}
+    data = {**shared, "language": language, "intents": {**kept, **_own(vocabulary.sentences, domains)}}
     empty = {name: TextSlotList(name=name, values=[]) for name in EMPTY_LISTS}
-    return HassilGrammar(intents=Intents.from_dict(data), slot_lists={**empty, NAME: _names(named)})
+    return HassilGrammar(intents=Intents.from_dict(data), slot_lists={**empty, NAME: _names(vocabulary.names)})
+
+
+class Hassil:
+    def built(self, vocabulary: Vocabulary, /) -> HassilGrammar:
+        return hassil_grammar(vocabulary)
+
+
+def opened_grammar() -> Hassil:
+    return Hassil()

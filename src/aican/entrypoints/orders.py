@@ -1,0 +1,144 @@
+import logging
+from contextlib import asynccontextmanager, nullcontext
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Final
+
+import anyio
+from aican_grammar.vocabulary import Named, Vocabulary
+
+from aican.entrypoints.adapters import context_of
+from aican.entrypoints.lifecycle import published
+from aican.features.control.abilities.recognize_orders.domain.direct_orders import (
+    Intent,
+    names_of,
+    standard_domains,
+)
+from aican.features.control.abilities.watch_tools.domain.watch import watched_of
+from aican.features.control.abilities.watch_tools.implementation.tool_watch import ToolWatch
+from aican.features.conversation.domain.turn_taking import CutAsked, NotificationAsked
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator, Mapping
+    from contextlib import AbstractAsyncContextManager
+
+    from aican_grammar.ports import GrammarAdapter, Recognizer
+    from aican_kernel.adapter import Publish, Section
+    from aican_local_control.ports import LocalControlAdapter, Orders
+    from aican_tool_watch.ports import ToolWatchAdapter
+    from anyio.streams.memory import MemoryObjectSendStream
+
+    from aican.entrypoints.lifecycle import Switched
+    from aican.features.control.abilities.recognize_orders.domain.direct_orders import ToolCommands
+    from aican.features.control.abilities.take_orders.domain.orders import Notification
+    from aican.features.control.domain.running import Running
+    from aican.features.conversation.domain.turn_taking import Event
+
+LOCAL_CONTROL: Final = "local_control"
+TOOL_WATCH: Final = "tool_watch"
+GRAMMAR: Final = "grammar"
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class AskedOfTheConversation:
+    events: MemoryObjectSendStream[Event]
+
+    def cut(self) -> None:
+        self.events.send_nowait(CutAsked(at=anyio.current_time()))
+
+    def notify(self, notification: Notification, /) -> None:
+        self.events.send_nowait(
+            NotificationAsked(
+                sentence=notification.sentence, kind=notification.kind, expires_after=notification.expires_after
+            )
+        )
+
+
+@asynccontextmanager
+async def controlled(
+    adapter: LocalControlAdapter, section: Section, orders: Orders, publish: Publish
+) -> AsyncGenerator[None]:
+    opening = adapter.opened(section, context_of(LOCAL_CONTROL, publish))
+    async with published(LOCAL_CONTROL, opening, publish) as control, anyio.create_task_group() as tasks:
+        await tasks.start(control.serve, orders)
+        yield
+        tasks.cancel_scope.cancel()
+
+
+def watched_tools(tools: tuple[ToolCommands, ...]) -> ToolWatch | None:
+    watched = tuple(
+        found
+        for tool in tools
+        if (found := watched_of(tool.alias, tuple(each.action for each in tool.commands))) is not None
+    )
+    return ToolWatch(tools=watched) if watched else None
+
+
+@asynccontextmanager
+async def watched(
+    adapter: ToolWatchAdapter, section: Section, watch: ToolWatch, publish: Publish
+) -> AsyncGenerator[ToolWatch]:
+    opening = adapter.opened(section, context_of(TOOL_WATCH, publish))
+    async with published(TOOL_WATCH, opening, publish) as watcher, anyio.create_task_group() as tasks:
+        await tasks.start(watcher.serve, watch)
+        yield watch
+        tasks.cancel_scope.cancel()
+
+
+def vocabulary_of(
+    language: str, sentences: Mapping[str, tuple[str, ...]], tools: tuple[ToolCommands, ...]
+) -> Vocabulary | None:
+    names = tuple(Named(alias=each.alias, domains=each.domains) for each in names_of(tools))
+    if not any(each.domains for each in names):
+        return None
+    return Vocabulary(language=language, sentences=sentences, domains=standard_domains(), names=names)
+
+
+@asynccontextmanager
+async def _built(
+    adapter: GrammarAdapter, section: Section, vocabulary: Vocabulary, publish: Publish
+) -> AsyncGenerator[Recognizer]:
+    async with adapter.opened(section, context_of(GRAMMAR, publish)) as grammar:
+        yield await anyio.to_thread.run_sync(grammar.built, vocabulary)
+
+
+def recognizing(
+    adapter: GrammarAdapter, section: Section, vocabulary: Vocabulary, publish: Publish
+) -> AbstractAsyncContextManager[Recognizer]:
+    return published(GRAMMAR, _built(adapter, section, vocabulary, publish), publish)
+
+
+def _unrecognized(_text: str, /) -> None:
+    return None
+
+
+def no_grammar() -> AbstractAsyncContextManager[Recognizer]:
+    return nullcontext(_unrecognized)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Recognizing:
+    switch: Switched[Recognizer]
+
+    def __call__(self, text: str, /) -> Intent | None:
+        heard = self.switch.current(text)
+        return None if heard is None else Intent(name=heard.name, tool=heard.tool, slots=heard.slots)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Players:
+    switch: Switched[ToolWatch | None]
+
+    def __call__(self) -> tuple[Running, ...]:
+        watch = self.switch.current
+        return () if watch is None else watch.running()
+
+
+async def switched_to[P](switch: Switched[P], opening: AbstractAsyncContextManager[P], off: str) -> bool:
+    try:
+        await switch.switch(opening)
+    except (LookupError, OSError, RuntimeError, ValueError) as error:
+        logger.warning("%s: %s", off, error)
+        return False
+    return True

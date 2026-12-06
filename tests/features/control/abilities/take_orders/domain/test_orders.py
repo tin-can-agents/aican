@@ -4,10 +4,12 @@ from aican.features.control.abilities.take_orders.domain.orders import (
     LONGEST_SENTENCE,
     NothingToSay,
     Notification,
+    Refused,
     TooLong,
     UnknownKind,
     notification_of,
     reason,
+    refused,
 )
 
 EXPIRIES: Final = {"timer": 60.0, "task": 600.0}
@@ -69,3 +71,7 @@ def test_a_sentence_with_nothing_to_say_says_so() -> None:
 
 def test_a_sentence_too_long_says_its_length_and_the_longest() -> None:
     assert reason(TooLong(length=301, longest=300)) == "the sentence holds 301 characters, at most 300"
+
+
+def test_a_refusal_is_named_after_its_kind_with_its_reason() -> None:
+    assert refused(NothingToSay()) == Refused(name="NothingToSay", reason="the sentence says nothing")
