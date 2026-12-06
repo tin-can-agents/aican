@@ -34,6 +34,10 @@ class DirectOrders:
     players: Players
     paused: frozenset[str] = frozenset()
 
+    def __call__(self, words: str, /) -> str | Order | Unrunnable | Unnamed:
+        recognition = self.recognize(words)
+        return words if isinstance(recognition, NotAnOrder) else recognition
+
     def recognize(self, text: str) -> Recognition:
         recognition = recognized(text, self.grammar(text), self.tools)
         match recognition:
