@@ -1,13 +1,13 @@
 # ADR-032 — A question no route understands gets a neutral acknowledgement of its own
 
 **Date**: 2026-11-15
-**Status**: accepted, revises the neutral pool of [ADR-025](ADR-025-the-acknowledgements-follow-a-reviewed-set-of-principles.md); to re-validate on the next sessions
+**Status**: accepted, revises the neutral pool; to re-validate on the next sessions
 
 ## Context
 
 [ADR-030](ADR-030-the-acknowledgement-thresholds-sit-above-the-noise-of-unrelated-sentences.md) raised the thresholds so that a sentence close to no route gets the neutral acknowledgement rather than a wrong one. On the 28 sentences it was tuned on, 16 became neutral, and most of the session's sentences were long questions about the bridge itself.
 
-[ADR-025](ADR-025-the-acknowledgements-follow-a-reviewed-set-of-principles.md) asks the neutral pool to hold formulas that fit any message, and gave « Je vois. » as one. Two of its French sentences do not: « Ah, OK. » and « Je vois. » react to news, and answer a question as if it were information. At 01:52 on 2026-11-15, « Les nouveaux seuils sont-ils activés ? » passed no route, the closest being below 0.6, and got « Ah, OK. ». The speaker expected « Attends, je vérifie ça » or « Je regarde ». The other neutral sentences, such as « Reçu. » or « C'est noté. », fit a question better but still say nothing of what comes next.
+The [principles of the acknowledgements](../../README.md#add-a-language) ask the neutral pool to hold formulas that fit any message, and « Je vois. » was one. Two of its French sentences do not: « Ah, OK. » and « Je vois. » react to news, and answer a question as if it were information. At 01:52 on 2026-11-15, « Les nouveaux seuils sont-ils activés ? » passed no route, the closest being below 0.6, and got « Ah, OK. ». The speaker expected « Attends, je vérifie ça » or « Je regarde ». The other neutral sentences, such as « Reçu. » or « C'est noté. », fit a question better but still say nothing of what comes next.
 
 A question is the one kind of sentence that the transcription marks without any model: Whisper ends it with a question mark.
 

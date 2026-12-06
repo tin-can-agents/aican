@@ -1,7 +1,7 @@
 # ADR-018 — The speech server sets the pace of the speech
 
 **Date**: 2026-11-14
-**Status**: superseded by [ADR-027](ADR-027-the-bridge-sets-the-pace-of-the-speech-with-ffmpegs-atempo.md): the bridge stretches the speech with FFmpeg's `atempo` and no longer sends `speed`
+**Status**: accepted
 
 ## Context
 
@@ -9,14 +9,14 @@ Voxtral speaks at one pace, slower than a listener used to the voice wants. The 
 
 ## Decision
 
-- `speech.speed`, 1.0 by default, is sent as `speed` with every synthesis. Values outside 0.25 to 4.0, the range of the API, stop the start.
+- A `speech.speed` setting is sent as `speed` with every synthesis, and a value outside the range of the API stops the start.
 - The speed is part of the key of the cached acknowledgements and announcements, so a new speed voices them again instead of mixing two paces.
 
 ## Consequences
 
-- At the default, the server skips the stretch and the speech is the same as before.
+- At the neutral speed, the server skips the stretch and the speech is the same as before.
 - Any server with the OpenAI speech API, such as Kokoro-FastAPI, takes the same setting; one that ignores the field speaks at its own pace.
-- Streaming the synthesis, to start speaking sooner, would need the speed back at 1.0 with vLLM-Omni, or a stretch on the bridge's side.
+- Streaming the synthesis, to start speaking sooner, would need the neutral speed with vLLM-Omni, or a stretch on the bridge's side.
 - A phase vocoder smears transients a little; the pace that sounds right is found by ear, not measured.
 
 ## Alternatives considered

@@ -1,7 +1,7 @@
 # ADR-011 — A goodbye ends Claude Code with SIGTERM
 
 **Date**: 2026-11-11
-**Status**: accepted; amended by [ADR-074](ADR-074-claude-code-starts-at-once-and-the-bridge-takes-nothing-heard-until-the-voice-is-ready.md): the launcher runs Claude Code as a child, and passes on to it the SIGTERM it receives
+**Status**: accepted
 
 ## Context
 
@@ -12,8 +12,8 @@ Claude Code documents no way for an MCP server, a channel or a hook to end the s
 ## Decision
 
 - The bridge exposes a second tool, `end_session`, next to `reply`, always loaded. Its `text` is the goodbye. Claude calls it when the speaker says the session is over, asking for confirmation when in doubt; the instructions say a mere stop ends the work, not the session.
-- The goodbye joins the replies in order, as a reply that ends the session. Once it is played, and nothing is left to say, the conversation orders the bridge to leave when the playback ends. A noise over it keeps the ending; real words over it cancel it, and reach Claude as an interruption.
-- Leaving sends SIGTERM to Claude Code. `claude-voice.sh` passes its own process ID to the bridge as `AICAN_CLAUDE_PID`, in the `env` of the MCP server it declares: the script then `exec`s `claude`, which keeps that ID. Without the variable, the bridge logs that it has no Claude Code process to end and stays.
+- The goodbye joins the replies in order, as a reply that ends the session, and turn taking orders the bridge to leave once it has played; what a noise or words over it do are scenarios of `tests/features/conversation/domain/turn_taking.feature`.
+- Leaving sends SIGTERM to Claude Code. `claude-voice.sh` passes its own process ID to the bridge in the `env` of the MCP server it declares: the script then `exec`s `claude`, which keeps that ID.
 - `claude-voice.sh` allows `mcp__voice__end_session` without a permission prompt, as it does `reply`, since the speaker has no screen to answer one.
 
 ## Consequences
@@ -22,7 +22,7 @@ Claude Code documents no way for an MCP server, a channel or a hook to end the s
 - The bridge relies on an observed, undocumented behaviour of Claude Code: a release that handles SIGTERM differently would break it, without any test noticing.
 - The bridge ends with Claude Code, when its standard input closes; this, and the goodbye being heard in full before Mumble disconnects, are to be checked on a live session.
 - The tool is offered even when the bridge was started otherwise than by `claude-voice.sh`; it then says goodbye and leaves the session open.
-- While a stop is in force, the stop hook refuses `end_session` like any other tool but `reply` and `TaskStop`.
+- While a stop is in force, the stop hook refuses `end_session` as it refuses the other tools.
 
 ## Alternatives considered
 

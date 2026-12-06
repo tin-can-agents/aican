@@ -1,7 +1,7 @@
 # ADR-016 — The bridge keeps and speaks the board of agents
 
 **Date**: 2026-11-13
-**Status**: accepted, partly supersedes [ADR-014](ADR-014-claude-codes-hooks-tell-when-claude-works.md) for the socket's messages, partly superseded by [ADR-019](ADR-019-the-bridge-announces-only-two-or-more-tasks-at-work.md) for the announcements and by [ADR-022](ADR-022-the-board-of-agents-heals-and-says-when-it-cannot-be-trusted.md) for the rules of the board
+**Status**: accepted, partly supersedes [ADR-014](ADR-014-claude-codes-hooks-tell-when-claude-works.md) for the socket's messages
 
 ## Context
 
@@ -19,21 +19,20 @@ The speaker does not want to hear what each agent does, only that work goes on a
 ## Decision
 
 - `claude-voice.sh` registers `aican-activity-hook` on `SubagentStart` and `SubagentStop` as well, still as an async command hook.
-- The hook tells the bridge one JSON object per connection, on one line, discriminated by `kind`: `busy`, with the background tasks' ids and descriptions; `idle`; `started`, with the agent's id and type; `finished`, with its id, type, last message and the background tasks. Both ends share the pydantic models, and the bridge ignores a line that does not match them. A line may hold up to 1 MiB, enough for a last message. Busy and idle are decided as [ADR-014](ADR-014-claude-codes-hooks-tell-when-claude-works.md) set out.
-- The board is a pure domain in the conversation feature: the agents at work, each with its id, type, start time and the description of its task once a background task of the same id tells it, and the twenty latest finished, each with its end time and last message. An agent started without a type, or already at work, and an agent finishing without having been seen starting, change nothing: that leaves out Claude Code's internal agents without knowing the session's agent name.
-- Each change of the agents at work becomes an `AgentsChanged` event of turn taking, with the number at work and whether one finished. Turn taking keeps the latest one in a single slot and answers it with an `Announce` command once the conversation is quiet: no speaker heard, nor beginning some words, nothing of Claude's reply left to voice, no goodbye under way. Over the hold music, it stops the music first and waits for it again.
-- The shell plays a clip voiced at startup: each language's TOML file has an `announcements` table, with a sentence for one to five agents at work, for one agent finished with one to five left, for more than five in both cases, and for none left, all voiced when Voxtral is ready and cached on disk under `cache_directory/announcements`, as the acknowledgements are. Only counts are said.
+- The hook tells the bridge one JSON object per connection, on one line, discriminated by `kind`: `busy`, with the background tasks' ids and descriptions; `idle`; `started`, with the agent's id and type; `finished`, with its id, type, last message and the background tasks. Both ends share the pydantic models, and the bridge ignores a line that does not match them. Busy and idle are decided as [ADR-014](ADR-014-claude-codes-hooks-tell-when-claude-works.md) set out.
+- The board is a pure domain in the conversation feature: the agents at work, each with its id, type, start time and the description of its task once a background task of the same id tells it, and a bounded number of the latest finished, each with its end time and last message. Which starts and stops change it is tested in `tests/features/conversation/domain/test_board.py`: it leaves out Claude Code's internal agents without knowing the session's agent name.
+- Each change of the agents at work becomes an `AgentsChanged` event of turn taking. Turn taking keeps the latest one in a single slot and answers it with an `Announce` command once the conversation is quiet; when that is, and what becomes of the hold music, are scenarios of `tests/features/conversation/domain/turn_taking.feature`.
+- The shell plays a clip voiced at startup: each language's TOML pack has an `announcements` table, voiced when Voxtral is ready and cached on disk under `cache_directory`, as the acknowledgements are. Only counts are said.
 - The channel server gives Claude a `board` tool, with no input and a description in each language, that returns the board as JSON with the time now. `claude-voice.sh` allows it without asking, since it only reads.
 
 ## Consequences
 
-- The speaker hears each agent start and finish, without Claude saying it and without Claude's voice or their own being cut, and Claude can answer « what is running? » at any time from the board.
-- The announcement goes into the loudspeaker's queue after Claude's last sentence or the acknowledgement; turn taking does not know its length. A speaker who starts talking while it plays does not cut it, as with an acknowledgement, and an interruption that cuts Claude's voice drops an announcement queued behind it.
-- Changes that come while someone speaks are said as one count, the latest: « un agent a terminé » may be replaced by « deux agents au travail » when another starts meanwhile. Claude still reports each result, from the notification Claude Code sends it.
+- The speaker hears the agents start and finish, without Claude saying it and without Claude's voice or their own being cut, and Claude can answer « what is running? » at any time from the board.
+- The announcement goes into the loudspeaker's queue after Claude's last sentence or the acknowledgement; turn taking does not know its length.
+- Changes that come while someone speaks are said as one count, the latest. Claude still reports each result, from the notification Claude Code sends it.
 - A foreground agent counts like a background one, but has no description, since it never appears in `background_tasks`.
 - The board starts empty with the bridge: an agent started before it is never counted, and its end changes nothing.
-- The board lives in memory: it is lost when the bridge stops, and holds at most twenty finished agents.
-- Until Voxtral has voiced the announcements, a change is logged as `no announcement ready` and not said.
+- The board lives in memory: it is lost when the bridge stops.
 - The word « agent » is said aloud by the bridge only: the default instructions keep asking Claude never to speak of agents or delegation, so the counts are the one place the speaker hears of them, as Marc asked.
 - The main agent may call `board` in a voice session: it is on the allow list of [ADR-015](ADR-015-the-main-agent-delegates-in-voice-sessions.md).
 

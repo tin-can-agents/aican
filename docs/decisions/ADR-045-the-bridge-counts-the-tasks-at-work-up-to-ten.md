@@ -1,11 +1,11 @@
 # ADR-045 — The bridge counts the tasks at work up to ten
 
 **Date**: 2026-11-29
-**Status**: accepted, partly supersedes [ADR-019](ADR-019-the-bridge-announces-only-two-or-more-tasks-at-work.md) for the sentences
+**Status**: accepted
 
 ## Context
 
-[ADR-019](ADR-019-the-bridge-announces-only-two-or-more-tasks-at-work.md) gives each language one sentence for two to five tasks in progress and one for more than five, such as « Plus de cinq tâches en cours. ». Voice sessions now often hand out more than five tasks at once, and from six on the speaker hears the same sentence each time the count changes: going from six to nine, or from eight to seven, says nothing new, and the speaker cannot tell how much is left. Marc asked to hear the exact count up to ten.
+The bridge announces the count of tasks only from two, and each language had one sentence for two to five tasks in progress and one for more than five, such as « Plus de cinq tâches en cours. ». Voice sessions now often hand out more than five tasks at once, and from six on the speaker hears the same sentence each time the count changes: going from six to nine, or from eight to seven, says nothing new, and the speaker cannot tell how much is left. Marc asked to hear the exact count up to ten.
 
 ## Decision
 

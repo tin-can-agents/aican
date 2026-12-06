@@ -1,7 +1,7 @@
 # ADR-020 — Traces and metrics kept in local files by default
 
 **Date**: 2026-11-14
-**Status**: accepted, partly supersedes [ADR-013](ADR-013-telemetry-behind-a-port-and-the-otel-extra.md) for the default adapter and the dependencies, and partly superseded by [ADR-024](ADR-024-files-rotated-daily-and-kept-for-a-bounded-number-of-days.md): the files are rotated daily and kept for a set number of days
+**Status**: accepted, partly supersedes [ADR-013](ADR-013-telemetry-behind-a-port-and-the-otel-extra.md) for the default adapter and the dependencies
 
 ## Context
 
@@ -11,9 +11,9 @@ OpenTelemetry specifies a [file exporter](https://opentelemetry.io/docs/specs/ot
 
 ## Decision
 
-- Without an OTLP endpoint and without an `OTEL_*_EXPORTER` chosen, the bridge writes its traces and metrics with the official file exporter to `traces.jsonl` and `metrics.jsonl` in `telemetry_directory`, `~/.local/state/aican/telemetry` by default, the XDG state directory next to the log. The spans go through the SDK's `BatchSpanProcessor`, the metrics through its `PeriodicExportingMetricReader`, under a resource named `aican`; the SDK flushes both when the process exits.
+- Without an OTLP endpoint and without an `OTEL_*_EXPORTER` chosen, the bridge writes its traces and metrics with the official file exporter to `traces.jsonl` and `metrics.jsonl` in `telemetry_directory`, in the XDG state directory next to the log. The spans go through the SDK's `BatchSpanProcessor`, the metrics through its `PeriodicExportingMetricReader`, under a resource named `aican`; the SDK flushes both when the process exits.
 - The bridge builds these providers itself, in the OpenTelemetry adapter, and passes the exporters a stream, never a path left empty, so that nothing reaches stdout.
-- Each file is rotated like the log, at 5 MB with three older files kept, by the standard library's `RotatingFileHandler`, behind a small `TextIO`, `libraries/rotation`, which the exporter takes as its stream. A rollover happens between two writes, and the exporter writes one whole line at a time, so a line is never split across two files.
+- Each file is rotated like the log, by the standard library's `RotatingFileHandler`, behind a small `TextIO`, `libraries/rotation`, which the exporter takes as its stream. A rollover happens between two writes, and the exporter writes one whole line at a time, so a line is never split across two files.
 - `opentelemetry-api`, `opentelemetry-sdk` and `opentelemetry-exporter-otlp-json-file` become dependencies of every install. The `otel` extra keeps what only the export over the network needs: zero-code instrumentation, the OTLP and Prometheus exporters, the log and system metrics instrumentations.
 - With an OTLP endpoint or an exporter chosen, the bridge behaves as in ADR-013, through `opentelemetry-instrument`, and writes no file. The standard `OTEL_SDK_DISABLED=true` turns the files off, since the SDK's providers then hand out tracers and meters that record nothing.
 - The core keeps its `Telemetry` port: only the adapter imports OpenTelemetry, and the entry point imports the adapter lazily, as before.
@@ -25,7 +25,7 @@ OpenTelemetry specifies a [file exporter](https://opentelemetry.io/docs/specs/ot
 - The do-nothing adapter of ADR-013 has no caller left and is removed; the do-nothing stall callback stays for the recorder.
 - The file exporter is still a beta (`0.66b2`), like the Prometheus exporter and the instrumentations already in the `otel` extra, and the file exporter specification is in development: a change of format would come with a release, which Renovate proposes.
 - The trace of a turn still lasts until the next words are forwarded or the bridge stops, so the last turn of a session killed abruptly is lost, as in ADR-013.
-- The files and their rotated copies take at most 40 MB.
+- The files and their rotated copies take a bounded room on the disk.
 
 ## Alternatives considered
 
