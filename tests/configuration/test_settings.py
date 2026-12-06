@@ -10,7 +10,6 @@ from pydantic import HttpUrl, JsonValue, ValidationError
 
 from aican.configuration.sections import load_settings, settings_schema
 from aican.configuration.settings import (
-    DEFAULT_HOLD_MUSIC,
     LANGUAGES,
     AcknowledgementSettings,
     ClaudeCodeAcknowledgementSettings,
@@ -21,18 +20,13 @@ from aican.configuration.settings import (
     CompressorSettings,
     DuckingSettings,
     EchoFilterSettings,
-    FileSettings,
-    FileSourceSettings,
     FilesRecordingSettings,
-    FolderSettings,
-    FolderSourceSettings,
     InputProcessingSettings,
     LiveKitInputProcessingSettings,
     LiveKitSettings,
     LocalControlSettings,
     McpServerSettings,
     NoEchoFilterSettings,
-    NoHoldMusicSettings,
     NoInputProcessingSettings,
     NoRecordingSettings,
     OnnxEncoderSettings,
@@ -45,10 +39,6 @@ from aican.configuration.settings import (
     SileroSettings,
     SmartTurnEndOfTurnSettings,
     SmartTurnSettings,
-    StreamSettings,
-    StreamSourceSettings,
-    SubsonicSettings,
-    SubsonicSourceSettings,
     ToolSettings,
     ToolSoundSettings,
     VoiceActivitySettings,
@@ -85,44 +75,27 @@ SILERO_V6 = (
 )
 
 HOLD_MUSIC_FILE = """
-[hold_music.source]
+[hold_music]
 adapter = "file"
 
-[hold_music.source.file]
+[hold_music.file]
 path = "/music/hold.mp3"
 """
 
 STARTUP_MUSIC_FILE = """
-[hold_music.startup_source]
+[hold_music.startup]
 adapter = "file"
 
-[hold_music.startup_source.file]
+[hold_music.startup.file]
 path = "/music/startup.ogg"
 """
 
 HOLD_MUSIC_FOLDER = """
-[hold_music.source]
+[hold_music]
 adapter = "folder"
 
-[hold_music.source.folder]
+[hold_music.folder]
 directories = ["/music"]
-"""
-
-HOLD_MUSIC_STREAM = """
-[hold_music.source]
-adapter = "stream"
-
-[hold_music.source.stream]
-url = "https://icecast.example.org/radio.mp3"
-"""
-
-HOLD_MUSIC_SUBSONIC = """
-[hold_music.source]
-adapter = "subsonic"
-
-[hold_music.source.subsonic]
-url = "https://navidrome.example.org"
-user = "marc"
 """
 
 EXAMPLE = Path(__file__).parents[2] / "config.example.toml"
@@ -604,162 +577,125 @@ def test_smart_turns_bounds_are_checked_against_the_silence_of_the_config_file(t
         _ = load_settings(path)
 
 
-def test_the_hold_music_shipped_with_the_bridge_plays_by_default(config_file: Path) -> None:
-    assert load_settings(config_file).hold_music.source == FileSourceSettings(
-        file=FileSettings(path=DEFAULT_HOLD_MUSIC)
-    )
-
-
-def test_the_default_hold_music_is_an_mp3_file_of_the_package() -> None:
-    assert DEFAULT_HOLD_MUSIC.read_bytes()[:3] == b"ID3"
+def test_the_hold_music_is_played_from_a_file_by_default(config_file: Path) -> None:
+    assert load_settings(config_file).hold_music.adapter == "file"
 
 
 def test_the_hold_music_can_be_none(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
-    _ = path.write_text(MINIMAL + '[hold_music.source]\nadapter = "none"\n', encoding="utf-8")
-    assert load_settings(path).hold_music.source == NoHoldMusicSettings()
+    _ = path.write_text(MINIMAL + '[hold_music]\nadapter = "none"\n', encoding="utf-8")
+    assert load_settings(path).hold_music.adapter == "none"
 
 
 def test_no_startup_music_plays_by_default(config_file: Path) -> None:
-    assert load_settings(config_file).hold_music.startup_source is None
+    assert load_settings(config_file).hold_music.startup.adapter == "none"
 
 
 def test_the_startup_music_comes_from_a_file(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
     _ = path.write_text(MINIMAL + STARTUP_MUSIC_FILE, encoding="utf-8")
-    assert load_settings(path).hold_music.startup_source == FileSourceSettings(
-        file=FileSettings(path=Path("/music/startup.ogg"))
-    )
+    startup = load_settings(path).hold_music.startup
+    assert (startup.adapter, startup.tables()) == ("file", {"file": {"path": "/music/startup.ogg"}})
 
 
 def test_the_hold_music_comes_from_a_file(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
     _ = path.write_text(MINIMAL + HOLD_MUSIC_FILE, encoding="utf-8")
-    assert load_settings(path).hold_music.source == FileSourceSettings(file=FileSettings(path=Path("/music/hold.mp3")))
+    assert load_settings(path).hold_music.tables() == {"file": {"path": "/music/hold.mp3"}}
 
 
 def test_the_hold_music_comes_from_a_folder(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
     _ = path.write_text(MINIMAL + HOLD_MUSIC_FOLDER, encoding="utf-8")
-    assert load_settings(path).hold_music.source == FolderSourceSettings(
-        folder=FolderSettings(directories=(Path("/music"),))
-    )
+    assert load_settings(path).hold_music.tables() == {"folder": {"directories": ["/music"]}}
 
 
-def test_the_hold_music_comes_from_a_stream(tmp_path: Path) -> None:
+def test_the_hold_music_keeps_its_volume_and_fades_beside_its_adapter(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
-    _ = path.write_text(MINIMAL + HOLD_MUSIC_STREAM, encoding="utf-8")
-    assert load_settings(path).hold_music.source == StreamSourceSettings(
-        stream=StreamSettings(url=HttpUrl("https://icecast.example.org/radio.mp3"))
-    )
+    _ = path.write_text(MINIMAL + "[hold_music]\nvolume = 0.5\nfade_in = 2.0\n", encoding="utf-8")
+    music = load_settings(path).hold_music
+    assert (music.volume, music.fade_in, music.fade_out, music.delay) == (0.5, 2.0, 0.3, 2.0)
 
 
-def test_a_stream_gives_up_after_ten_seconds_by_default() -> None:
-    assert StreamSettings(url=HttpUrl("https://icecast.example.org/radio.mp3")).timeout == 10.0
-
-
-def test_a_stream_that_is_not_http_stops_the_start(tmp_path: Path) -> None:
-    path = tmp_path / "config.toml"
-    _ = path.write_text(MINIMAL + HOLD_MUSIC_STREAM.replace("https://", "ftp://"), encoding="utf-8")
-    with pytest.raises(SystemExit, match="URL scheme"):
-        _ = load_settings(path)
-
-
-def subsonic_source(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SubsonicSettings:
-    monkeypatch.setenv("AICAN_HOLD_MUSIC__SOURCE__SUBSONIC__PASSWORD", "sesame")
-    path = tmp_path / "config.toml"
-    _ = path.write_text(MINIMAL + HOLD_MUSIC_SUBSONIC, encoding="utf-8")
-    match load_settings(path).hold_music.source:
-        case SubsonicSourceSettings(subsonic=subsonic):
-            return subsonic
-        case other:
-            pytest.fail(f"the source is {other!r}")
-
-
-def test_the_hold_music_comes_from_a_subsonic_server(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    assert subsonic_source(tmp_path, monkeypatch).url == HttpUrl("https://navidrome.example.org")
-
-
-def test_the_subsonic_password_is_read_from_the_environment_beside_the_file(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    assert subsonic_source(tmp_path, monkeypatch).password.get_secret_value() == "sesame"
-
-
-def test_the_subsonic_password_is_never_shown(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    assert "sesame" not in repr(subsonic_source(tmp_path, monkeypatch))
-
-
-def test_a_subsonic_server_without_a_password_stops_the_start(tmp_path: Path) -> None:
-    path = tmp_path / "config.toml"
-    _ = path.write_text(MINIMAL + HOLD_MUSIC_SUBSONIC, encoding="utf-8")
-    with pytest.raises(SystemExit, match="password"):
-        _ = load_settings(path)
-
-
-def test_random_songs_come_by_batches_of_fifty_by_default(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    assert subsonic_source(tmp_path, monkeypatch).batch == 50
-
-
-def test_a_batch_of_more_than_the_five_hundred_songs_subsonic_allows_stops_the_start() -> None:
-    with pytest.raises(ValidationError, match="batch"):
-        _ = SubsonicSettings.model_validate(
-            {"url": "https://navidrome.example.org", "user": "marc", "password": "sesame", "batch": 501}
-        )
-
-
-def test_the_hold_musics_file_path_is_read_from_the_environment(
+def test_the_table_of_an_adapter_comes_from_the_environment_beside_the_file(
     config_file: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("AICAN_HOLD_MUSIC__SOURCE", '{"adapter": "file", "file": {"path": "/music/env.mp3"}}')
-    assert load_settings(config_file).hold_music.source == FileSourceSettings(
-        file=FileSettings(path=Path("/music/env.mp3"))
-    )
+    monkeypatch.setenv("AICAN_HOLD_MUSIC__FILE__PATH", "/music/env.mp3")
+    assert load_settings(config_file).hold_music.tables() == {"file": {"path": "/music/env.mp3"}}
 
 
-def test_a_hold_music_source_without_its_adapter_stops_the_start(tmp_path: Path) -> None:
+def test_the_table_of_the_startup_music_comes_from_the_environment_too(
+    config_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("AICAN_HOLD_MUSIC__STARTUP__ADAPTER", "file")
+    monkeypatch.setenv("AICAN_HOLD_MUSIC__STARTUP__FILE__PATH", "/music/env.ogg")
+    assert load_settings(config_file).hold_music.startup.tables() == {"file": {"path": "/music/env.ogg"}}
+
+
+def test_a_hold_music_secret_is_never_shown(config_file: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AICAN_HOLD_MUSIC__ADAPTER", "subsonic")
+    monkeypatch.setenv("AICAN_HOLD_MUSIC__SUBSONIC__URL", "https://navidrome.example.org")
+    monkeypatch.setenv("AICAN_HOLD_MUSIC__SUBSONIC__USER", "marc")
+    monkeypatch.setenv("AICAN_HOLD_MUSIC__SUBSONIC__PASSWORD", "sesame")
+    assert "sesame" not in repr(load_settings(config_file).hold_music)
+
+
+def test_a_folders_settings_beside_a_file_adapter_stop_the_start(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
-    _ = path.write_text(MINIMAL + '[hold_music.source.file]\npath = "/music/hold.mp3"\n', encoding="utf-8")
-    with pytest.raises(SystemExit, match="adapter"):
+    _ = path.write_text(MINIMAL + HOLD_MUSIC_FILE + '[hold_music.folder]\ndirectories = ["/music"]\n', encoding="utf-8")
+    with pytest.raises(SystemExit, match="folder"):
         _ = load_settings(path)
 
 
-def test_a_folders_settings_beside_a_file_source_stop_the_start(tmp_path: Path) -> None:
+def test_an_adapter_no_package_registers_stops_the_start(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
-    _ = path.write_text(
-        MINIMAL + HOLD_MUSIC_FILE + '[hold_music.source.folder]\ndirectories = ["/music"]\n', encoding="utf-8"
-    )
-    with pytest.raises(SystemExit, match="folder"):
+    _ = path.write_text(MINIMAL + '[hold_music]\nadapter = "no-such-source"\n', encoding="utf-8")
+    with pytest.raises(SystemExit, match="no adapter named no-such-source is installed"):
+        _ = load_settings(path)
+
+
+def test_the_former_hold_music_source_says_what_replaced_it(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    _ = path.write_text(MINIMAL + '[hold_music.source]\nadapter = "none"\n', encoding="utf-8")
+    with pytest.raises(SystemExit, match=r"hold_music\.source is gone: its adapter is hold_music\.adapter"):
+        _ = load_settings(path)
+
+
+def test_the_former_startup_source_says_what_replaced_it(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    _ = path.write_text(MINIMAL + '[hold_music.startup_source]\nadapter = "none"\n', encoding="utf-8")
+    with pytest.raises(SystemExit, match=r"hold_music\.startup_source is gone: its adapter is hold_music\.startup"):
         _ = load_settings(path)
 
 
 def test_clips_are_played_from_the_state_directory_by_default(config_file: Path) -> None:
-    assert load_settings(config_file).clips.source.folder.directories == (user_state_path("aican") / "clips",)
+    source = load_settings(config_file).clips.source
+    assert (source.adapter, source.tables()) == (
+        "folder",
+        {"folder": {"directories": [str(user_state_path("aican") / "clips")]}},
+    )
 
 
-def test_the_clips_directories_come_from_the_folders_section(tmp_path: Path) -> None:
+def test_the_clips_directories_come_from_the_folders_table(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
     _ = path.write_text(
         MINIMAL + '[clips.source.folder]\ndirectories = ["/srv/clips", "/srv/music"]\n', encoding="utf-8"
     )
-    assert load_settings(path).clips.source.folder.directories == (Path("/srv/clips"), Path("/srv/music"))
+    assert load_settings(path).clips.source.tables() == {"folder": {"directories": ["/srv/clips", "/srv/music"]}}
 
 
-def test_a_clips_directory_under_the_home_directory_is_made_absolute(tmp_path: Path) -> None:
+def test_the_clips_adapter_can_be_another_audio_source(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
-    _ = path.write_text(MINIMAL + '[clips.source.folder]\ndirectories = ["~/Music", "~"]\n', encoding="utf-8")
-    assert load_settings(path).clips.source.folder.directories == (Path.home() / "Music", Path.home())
+    _ = path.write_text(MINIMAL + '[clips.source]\nadapter = "none"\n', encoding="utf-8")
+    assert load_settings(path).clips.source.adapter == "none"
 
 
-def test_a_folder_needs_at_least_one_directory() -> None:
-    with pytest.raises(ValidationError, match="directories"):
-        _ = FolderSettings(directories=())
-
-
-def test_clips_are_read_from_a_folder_only(tmp_path: Path) -> None:
+def test_a_clips_table_that_is_not_the_adapters_stops_the_start(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
-    _ = path.write_text(MINIMAL + '[clips.source]\nadapter = "file"\n', encoding="utf-8")
-    with pytest.raises(SystemExit, match="folder"):
+    _ = path.write_text(
+        MINIMAL + '[clips.source]\nadapter = "none"\n[clips.source.folder]\ndirectories = ["/x"]\n', encoding="utf-8"
+    )
+    with pytest.raises(SystemExit, match=r"source\.folder: not a section"):
         _ = load_settings(path)
 
 

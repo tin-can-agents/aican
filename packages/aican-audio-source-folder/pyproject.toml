@@ -1,0 +1,34 @@
+[project]
+name = "aican-audio-source-folder"
+version = "0.1.0"
+description = "An Aican audio source that plays the audio files of folders, shuffled"
+license = "MIT"
+license-files = ["LICENSE"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Programming Language :: Python :: 3.14",
+    "Typing :: Typed",
+]
+requires-python = ">=3.14"
+dependencies = [
+    "aican-audio>=0.1,<1",
+    "aican-audio-source>=0.1,<1",
+    "aican-kernel>=0.1,<1",
+    "pydantic>=2.14.2",
+]
+
+[project.entry-points."aican.audio_sources"]
+folder = "aican_audio_source_folder.adapter:FolderAudioSourceAdapter"
+
+[project.urls]
+Repository = "https://github.com/tin-can-agents/aican"
+Issues = "https://github.com/tin-can-agents/aican/issues"
+
+[tool.uv.sources]
+aican-audio = { workspace = true }
+aican-audio-source = { workspace = true }
+aican-kernel = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14"]
+build-backend = "uv_build"

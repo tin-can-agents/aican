@@ -120,9 +120,25 @@ def _value(model: BaseModel, key: str) -> object:
     return cast("object", (model.model_extra or {}).get(key, {}))
 
 
+def _replaced(model: BaseModel) -> bool:
+    return cast("bool", getattr(model, "replaced", False))
+
+
+def _kept(model: BaseModel) -> frozenset[str]:
+    return cast("frozenset[str]", getattr(model, "kept", frozenset[str]()))
+
+
+def _taken_whole(running: BaseModel, loaded: BaseModel) -> BaseModel:
+    kept = {key: _value(running, key) for key in _kept(loaded)}
+    whole = loaded.model_copy(update=kept)
+    return whole if _valid(whole) else running
+
+
 def _retuned(running: object, loaded: object) -> object:
     if not (isinstance(running, BaseModel) and isinstance(loaded, BaseModel)):
         return loaded
+    if type(running) is type(loaded) and _replaced(loaded):
+        return _taken_whole(running, loaded)
     if type(running) is type(loaded):
         keys = _reloadable(running) | _tables(running, loaded)
     elif _rebuilt(loaded):

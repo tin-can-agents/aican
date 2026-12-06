@@ -4,13 +4,12 @@ from typing import TYPE_CHECKING, Final
 
 import anyio
 from aican_audio.pcm import duration, scaled
-
-from aican.features.speaking.domain.audio import Audio, AudioRefused, AudioUnreadable
+from aican_audio_source.audio import Audio, AudioRefused, AudioUnreadable
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Iterator
 
-    from aican.features.speaking.domain.ports import AudioSource
+    from aican_audio_source.ports import AudioSource
 
 PIECE: Final = 0.5
 AHEAD: Final = 5.0
