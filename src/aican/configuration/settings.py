@@ -1,4 +1,5 @@
 import tomllib
+from importlib.resources import files
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, ClassVar, Literal, Self, cast, override
 
@@ -39,6 +40,7 @@ DEFAULT_LANGUAGE: Language = "en"
 DEFAULT_STOP_FLAG = user_runtime_path(APP_NAME) / "stop"
 DEFAULT_LOG_FILE = user_log_path(APP_NAME) / f"{APP_NAME}.log"
 DEFAULT_ACTIVITY_SOCKET = user_runtime_path(APP_NAME) / "activity.sock"
+DEFAULT_HOLD_MUSIC = Path(str(files("aican.configuration").joinpath("music", "a-cup-of-tea.mp3")))
 DEFAULT_SILERO_URL = (
     "https://raw.githubusercontent.com/snakers4/silero-vad/"
     "4c00cd14be0ff5b8bd6846a6eec72741aac837f2/src/silero_vad/data/silero_vad.onnx"
@@ -557,6 +559,16 @@ type AudioSourceSettings = Annotated[
 ]
 
 
+class NoHoldMusicSettings(Section):
+    adapter: Literal["none"] = Field(default="none", description="Plays no music while you wait.")
+
+
+type HoldMusicSourceSettings = Annotated[
+    NoHoldMusicSettings | FileSourceSettings | FolderSourceSettings | StreamSourceSettings | SubsonicSourceSettings,
+    Field(discriminator="adapter"),
+]
+
+
 class HoldMusicSettings(Section):
     delay: float = Field(
         default=2.0,
@@ -572,15 +584,17 @@ class HoldMusicSettings(Section):
             "Seconds the music takes to fall; the fall plays before a reply's voice and delays it by as much."
         ),
     )
-    source: AudioSourceSettings | None = Field(
-        default=None,
+    source: HoldMusicSourceSettings = Field(
+        default=FileSourceSettings(file=FileSettings(path=DEFAULT_HOLD_MUSIC)),
         description=(
             "Where the music played while you wait for a reply comes from: a file, looped, folders, whose "
             "files play in a shuffled order, each pass through them reshuffled, or a live stream such as a "
-            "radio, or the songs of a Subsonic server such as Navidrome, drawn at random; the audio is "
-            "decoded as it plays, and each hold picks up where the last one stopped, except a live stream, "
-            "opened again at each hold. Without it, no music plays."
+            "radio, or the songs of a Subsonic server such as Navidrome, drawn at random, or `none`, no "
+            "music at all; the audio is decoded as it plays, and each hold picks up where the last one "
+            'stopped, except a live stream, opened again at each hold. By default, the file "A cup of tea" '
+            "by TAD, CC0, shipped with the bridge, looped."
         ),
+        json_schema_extra=_without_default,
     )
     startup_source: AudioSourceSettings | None = Field(
         default=None,

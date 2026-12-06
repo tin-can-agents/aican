@@ -8,6 +8,7 @@ from platformdirs import user_data_path, user_runtime_path, user_state_path
 from pydantic import HttpUrl, JsonValue, ValidationError
 
 from aican.configuration.settings import (
+    DEFAULT_HOLD_MUSIC,
     LANGUAGES,
     AcknowledgementSettings,
     ClaudeCodeAcknowledgementSettings,
@@ -30,6 +31,7 @@ from aican.configuration.settings import (
     McpServerSettings,
     MumbleTransportSettings,
     NoEchoFilterSettings,
+    NoHoldMusicSettings,
     NoInputProcessingSettings,
     NoRecordingSettings,
     NoToolSoundSettings,
@@ -624,8 +626,20 @@ def test_smart_turns_bounds_are_checked_against_the_silence_of_the_config_file(t
         _ = load_settings(path)
 
 
-def test_no_hold_music_plays_by_default(config_file: Path) -> None:
-    assert load_settings(config_file).hold_music.source is None
+def test_the_hold_music_shipped_with_the_bridge_plays_by_default(config_file: Path) -> None:
+    assert load_settings(config_file).hold_music.source == FileSourceSettings(
+        file=FileSettings(path=DEFAULT_HOLD_MUSIC)
+    )
+
+
+def test_the_default_hold_music_is_an_mp3_file_of_the_package() -> None:
+    assert DEFAULT_HOLD_MUSIC.read_bytes()[:3] == b"ID3"
+
+
+def test_the_hold_music_can_be_none(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    _ = path.write_text(MINIMAL + '[hold_music.source]\nadapter = "none"\n', encoding="utf-8")
+    assert load_settings(path).hold_music.source == NoHoldMusicSettings()
 
 
 def test_no_startup_music_plays_by_default(config_file: Path) -> None:

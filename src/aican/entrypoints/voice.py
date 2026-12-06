@@ -17,6 +17,7 @@ from aican.configuration.settings import (
     FileSourceSettings,
     FolderSourceSettings,
     NoEchoFilterSettings,
+    NoHoldMusicSettings,
     NoToolSoundSettings,
     PipeWireToolSoundSettings,
     PostProcessingSettings,
@@ -162,6 +163,7 @@ if TYPE_CHECKING:
     from aican.configuration.settings import (
         AudioSourceSettings,
         DuckingSettings,
+        HoldMusicSettings,
         LocalControlSettings,
         Settings,
         SmartTurnSettings,
@@ -392,18 +394,21 @@ def _location(settings: AudioSourceSettings) -> str:
             assert_never(settings)
 
 
-def _hold_music(settings: Settings, rate: int, speaker: Channel) -> HoldMusic | None:
-    return _music_of(settings, settings.hold_music.source, rate, speaker, "hold music")
+def chosen_hold_music(settings: HoldMusicSettings, rate: int, speaker: Channel) -> HoldMusic | None:
+    match settings.source:
+        case NoHoldMusicSettings():
+            return None
+        case source:
+            return _music_of(settings, source, rate, speaker, "hold music")
 
 
 def _startup_music(settings: Settings, rate: int, speaker: Channel) -> HoldMusic | None:
-    return _music_of(settings, settings.hold_music.startup_source, rate, speaker, "startup music")
+    return _music_of(settings.hold_music, settings.hold_music.startup_source, rate, speaker, "startup music")
 
 
 def _music_of(
-    settings: Settings, source: AudioSourceSettings | None, rate: int, speaker: Channel, name: str
+    hold_music: HoldMusicSettings, source: AudioSourceSettings | None, rate: int, speaker: Channel, name: str
 ) -> HoldMusic | None:
-    hold_music = settings.hold_music
     if source is None:
         return None
     logger.info("%s ready: %s", name, _location(source))
@@ -792,7 +797,9 @@ def _rebuild_hold_music(tunable: _Tunable, running: Settings, settings: Settings
     if playing is not None and running.hold_music.source == settings.hold_music.source:
         tunable.kit.parts.hold_music = _retuned_music(playing, settings)
         return
-    tunable.kit.parts.hold_music = _hold_music(settings, tunable.kit.rate, tunable.kit.player.channel(Layer.MUSIC))
+    tunable.kit.parts.hold_music = chosen_hold_music(
+        settings.hold_music, tunable.kit.rate, tunable.kit.player.channel(Layer.MUSIC)
+    )
 
 
 def _rebuild_recordings(tunable: _Tunable, running: Settings, settings: Settings) -> None:
@@ -1121,7 +1128,7 @@ async def converse(
         pauses=_told_pauses(events_in),
         mix=_mix(settings, transport.rate),
     )
-    hold_music = _hold_music(settings, transport.rate, player.channel(Layer.MUSIC))
+    hold_music = chosen_hold_music(settings.hold_music, transport.rate, player.channel(Layer.MUSIC))
     understanding = await anyio.to_thread.run_sync(_understanding, settings, language)
     tools = _tool_commands(settings)
     watch = _tool_watch(tools)

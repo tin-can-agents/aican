@@ -16,6 +16,7 @@ repos:
         name: no large files
         entry: uv run --frozen check-added-large-files --enforce-all
         language: system
+        exclude: ^src/aican/configuration/music/.*\.mp3$
       - id: end-of-file-fixer
         name: files end with one newline
         entry: uv run --frozen end-of-file-fixer
