@@ -8,7 +8,13 @@ from aican_speech.settings import SCHEMA as SPEECH_SCHEMA
 from aican_tool_sound.settings import DEFAULT_ADAPTER as TOOL_SOUND_DEFAULT_ADAPTER
 from aican_tool_sound.settings import HELD as TOOL_SOUND_HELD
 from aican_tool_sound.settings import SCHEMA as TOOL_SOUND_SCHEMA
+from aican_transcriber.settings import DEFAULT_ADAPTER as TRANSCRIBER_DEFAULT_ADAPTER
+from aican_transcriber.settings import SCHEMA as TRANSCRIBER_SCHEMA
 from aican_transport.capabilities import Capabilities
+from aican_turn_detector.settings import DEFAULT_ADAPTER as TURN_DETECTOR_DEFAULT_ADAPTER
+from aican_turn_detector.settings import SCHEMA as TURN_DETECTOR_SCHEMA
+from aican_voice_detector.settings import DEFAULT_ADAPTER as VOICE_DETECTOR_DEFAULT_ADAPTER
+from aican_voice_detector.settings import SCHEMA as VOICE_DETECTOR_SCHEMA
 from platformdirs import (
     user_cache_path,
     user_config_path,
@@ -23,7 +29,6 @@ from pydantic import (
     ConfigDict,
     Discriminator,
     Field,
-    HttpUrl,
     JsonValue,
     NonNegativeFloat,
     PositiveFloat,
@@ -47,10 +52,6 @@ DEFAULT_LANGUAGE: Language = "en"
 DEFAULT_STOP_FLAG = user_runtime_path(APP_NAME) / "stop"
 DEFAULT_LOG_FILE = user_log_path(APP_NAME) / f"{APP_NAME}.log"
 DEFAULT_ACTIVITY_SOCKET = user_runtime_path(APP_NAME) / "activity.sock"
-DEFAULT_SILERO_URL = (
-    "https://raw.githubusercontent.com/snakers4/silero-vad/"
-    "4c00cd14be0ff5b8bd6846a6eec72741aac837f2/src/silero_vad/data/silero_vad.onnx"
-)
 
 type Retention = PositiveInt | Literal["forever"]
 
@@ -189,52 +190,17 @@ class PostProcessingSettings(Section):
     )
 
 
-class FasterWhisperSettings(Section):
-    model: str = Field(default="large-v3-turbo", description="The faster-whisper model.")
-    revision: str | None = Field(
-        default=None,
-        description="The commit, branch or tag of the model's Hugging Face repository to download; unset, `main`.",
-    )
-    device: Literal["auto", "cuda", "cpu"] = Field(default="auto", description="Where the model runs.")
-    compute_type: str = Field(
-        default="default", description="The precision the model runs at, as CTranslate2 names it."
+class SpeechRecognitionSettings(AdaptedSection):
+    replaced: ClassVar[bool] = True
+    adapter: Annotated[str, Field(min_length=1)] = Field(
+        default=TRANSCRIBER_DEFAULT_ADAPTER, description=_shared(TRANSCRIBER_SCHEMA, "adapter")
     )
 
 
-class SpeechRecognitionSettings(Section):
-    adapter: Literal["faster_whisper"] = Field(
-        default="faster_whisper", description="What transcribes your sentences; faster-whisper is the only adapter."
-    )
-    faster_whisper: FasterWhisperSettings = Field(
-        default=FasterWhisperSettings(),
-        description="The faster-whisper adapter's settings.",
-        json_schema_extra=_without_default,
-    )
-
-
-class SileroSettings(Section):
-    reloadable: ClassVar[frozenset[str]] = frozenset({"voice_probability"})
-    url: HttpUrl = Field(
-        default=HttpUrl(DEFAULT_SILERO_URL), description="Where Silero's model is downloaded from on first start."
-    )
-    hash: str = Field(
-        default="sha256:597d30b3ec076608d059477bb14cfeffdf951bf5cae370d38f65d33bbfe82004",
-        description="The hash the download must match, in pooch's `algorithm:digest` form, or the start stops.",
-    )
-    voice_probability: float = Field(
-        default=0.5,
-        description=(
-            "The probability, as Silero scores it, from which a sound counts as voice, if it is also loud enough."
-        ),
-    )
-
-
-class VoiceActivitySettings(Section):
-    reloadable: ClassVar[frozenset[str]] = frozenset(
-        {"volume_threshold", "longest", "shortest_voice", "preroll", "barge_in", "barge_window", "silero"}
-    )
-    adapter: Literal["silero"] = Field(
-        default="silero", description="What tells voice from noise; Silero VAD is the only adapter."
+class VoiceActivitySettings(AdaptedSection):
+    replaced: ClassVar[bool] = True
+    adapter: Annotated[str, Field(min_length=1)] = Field(
+        default=VOICE_DETECTOR_DEFAULT_ADAPTER, description=_shared(VOICE_DETECTOR_SCHEMA, "adapter")
     )
     volume_threshold: float = Field(
         default=500.0, description="The loudness below which a sound is never voice, whatever the detector scores."
@@ -254,9 +220,6 @@ class VoiceActivitySettings(Section):
     )
     barge_in: float = Field(default=0.5, description="Seconds of voice that interrupt what the bridge plays.")
     barge_window: float = Field(default=1.0, description="Seconds within which that voice must add up to interrupt.")
-    silero: SileroSettings = Field(
-        default=SileroSettings(), description="The Silero VAD adapter's settings.", json_schema_extra=_without_default
-    )
 
     @model_validator(mode="after")
     def _an_interruption_is_never_dismissed(self) -> Self:
@@ -266,36 +229,14 @@ class VoiceActivitySettings(Section):
         return self
 
 
-class SmartTurnSettings(Section):
-    reloadable: ClassVar[frozenset[str]] = frozenset({"short_pause", "unfinished_silence", "turn_threshold"})
-    model: str = Field(
-        default="pipecat-ai/smart-turn-v3", description="The Hugging Face repository of Smart Turn's model."
+class EndOfTurnSettings(AdaptedSection):
+    replaced: ClassVar[bool] = True
+    adapter: Annotated[str, Field(min_length=1)] = Field(
+        default=TURN_DETECTOR_DEFAULT_ADAPTER, description=_shared(TURN_DETECTOR_SCHEMA, "adapter")
     )
-    file: str = Field(default="smart-turn-v3.2-cpu.onnx", description="The ONNX file in that repository.")
-    revision: str = Field(
-        default="f766f81d3cfdf7737ac64aad813d91bbfd56bf93",
-        description="The commit, branch or tag of the repository to download.",
-    )
-    short_pause: float = Field(
-        default=0.2,
-        description=(
-            "The pause after which Smart Turn is asked whether you have finished, shorter than `end_of_turn.silence`."
-        ),
-    )
-    unfinished_silence: float = Field(
-        default=2.0,
-        description=(
-            "The silence that ends a sentence Smart Turn judged unfinished, longer than "
-            "`end_of_turn.silence`, so a pause mid-thought does not cut it."
-        ),
-    )
-    turn_threshold: float = Field(default=0.5, description="The probability above which the turn counts as finished.")
-
-
-class EndOfTurnSection(Section):
-    reloadable: ClassVar[frozenset[str]] = frozenset({"silence", "settle"})
     silence: float = Field(
-        default=0.8, description="The silence, in seconds, that ends a sentence, and Smart Turn's fallback."
+        default=0.8,
+        description="The silence, in seconds, that ends a sentence, and the fallback of a detector that judges sooner.",
     )
     settle: float = Field(
         default=1.2,
@@ -306,55 +247,6 @@ class EndOfTurnSection(Section):
             "later."
         ),
     )
-
-
-class SilenceEndOfTurnSettings(EndOfTurnSection):
-    adapter: Literal["silence"] = Field(default="silence", description="What ends a sentence: here, the silence alone.")
-
-
-class SmartTurnEndOfTurnSettings(EndOfTurnSection):
-    reloadable: ClassVar[frozenset[str]] = EndOfTurnSection.reloadable | {"smart_turn"}
-    adapter: Literal["smart_turn"] = Field(
-        default="smart_turn",
-        description=(
-            "What ends a sentence: here, Smart Turn, when it judges after a short pause that you have "
-            "finished, the silence staying as a fallback. Its model, 9 MB, is downloaded from Hugging "
-            "Face on first start."
-        ),
-    )
-    smart_turn: SmartTurnSettings = Field(
-        default=SmartTurnSettings(),
-        description="The Smart Turn adapter's settings.",
-        json_schema_extra=_without_default,
-    )
-
-    @model_validator(mode="after")
-    def _a_short_pause_comes_before_the_silence(self) -> Self:
-        if self.smart_turn.short_pause >= self.silence:
-            message = "short_pause must be shorter than silence"
-            raise ValueError(message)
-        return self
-
-    @model_validator(mode="after")
-    def _an_unfinished_turn_waits_longer_than_the_silence(self) -> Self:
-        if self.smart_turn.unfinished_silence <= self.silence:
-            message = "unfinished_silence must be longer than silence"
-            raise ValueError(message)
-        return self
-
-
-def _end_of_turn_adapter(value: object) -> object:
-    match value:
-        case {"adapter": object() as adapter}:
-            return adapter
-        case _:
-            return getattr(value, "adapter", "silence")
-
-
-type EndOfTurnSettings = Annotated[
-    Annotated[SilenceEndOfTurnSettings, Tag("silence")] | Annotated[SmartTurnEndOfTurnSettings, Tag("smart_turn")],
-    Discriminator(_end_of_turn_adapter),
-]
 
 
 class NoEchoFilterSettings(Section):
@@ -1236,6 +1128,7 @@ class Settings(BaseSettings):
         {
             "voice_activity",
             "end_of_turn",
+            "speech_recognition",
             "echo_filter",
             "acknowledgement",
             "input_processing",
@@ -1257,7 +1150,7 @@ class Settings(BaseSettings):
     language: Language = Field(
         default=DEFAULT_LANGUAGE,
         description=(
-            "The language Whisper transcribes, the default voice, the greeting, the acknowledgements and "
+            "The language the speech recognizer transcribes, the default voice, the greeting, the acknowledgements and "
             "the default instructions."
         ),
     )
@@ -1292,8 +1185,8 @@ class Settings(BaseSettings):
         json_schema_extra=_without_default,
     )
     end_of_turn: EndOfTurnSettings = Field(
-        default=SilenceEndOfTurnSettings(),
-        description="What ends a sentence: `silence`, the default, or `smart_turn`.",
+        default=EndOfTurnSettings(),
+        description="What ends a sentence, through the adapter it names.",
         json_schema_extra=_without_default,
     )
     echo_filter: EchoFilterSettings = Field(

@@ -17,10 +17,12 @@ dependencies = [
     "aican-kernel>=0.1,<1",
     "aican-speech>=0.1,<1",
     "aican-tool-sound>=0.1,<1",
+    "aican-transcriber>=0.1,<1",
     "aican-transport>=0.1,<1",
+    "aican-turn-detector>=0.1,<1",
+    "aican-voice-detector>=0.1,<1",
     "anyio>=4.15.1",
     "dbus-fast>=5.2.0",
-    "faster-whisper",
     "hassil>=3.12.1",
     "home-assistant-intents>=2026.10.27",
     "httpx>=0.28.1",
@@ -33,13 +35,11 @@ dependencies = [
     "opentelemetry-exporter-otlp-json-file>=0.66b2",
     "opentelemetry-sdk>=1.45.2",
     "platformdirs>=4.14.0",
-    "pooch>=1.9.0",
     "pydantic>=2.14.2",
     "pydantic-settings>=2.16.2",
     "rapidfuzz>=3.14.6",
     "soxr>=1.1.0",
     "tokenizers>=0.23.3",
-    "transformers>=5.22.2",
 ]
 
 [project.scripts]
@@ -87,7 +87,11 @@ dev = [
     "aican-testing",
     "aican-tool-sound-none",
     "aican-tool-sound-pipewire",
+    "aican-transcriber-faster-whisper",
     "aican-transport-mumble",
+    "aican-turn-detector-silence",
+    "aican-turn-detector-smart-turn",
+    "aican-voice-detector-silero",
     "alint>=0.23.0",
     "ast-grep-cli>=0.51.3",
     "basedpyright>=1.40.2",
@@ -146,8 +150,15 @@ aican-testing = { workspace = true }
 aican-tool-sound = { workspace = true }
 aican-tool-sound-none = { workspace = true }
 aican-tool-sound-pipewire = { workspace = true }
+aican-transcriber = { workspace = true }
+aican-transcriber-faster-whisper = { workspace = true }
 aican-transport = { workspace = true }
 aican-transport-mumble = { workspace = true }
+aican-turn-detector = { workspace = true }
+aican-turn-detector-silence = { workspace = true }
+aican-turn-detector-smart-turn = { workspace = true }
+aican-voice-detector = { workspace = true }
+aican-voice-detector-silero = { workspace = true }
 
 [tool.ruff]
 line-length = 120
@@ -200,8 +211,15 @@ extraPaths = [
     "packages/aican-tool-sound-none/src",
     "packages/aican-tool-sound-pipewire/src",
     "packages/aican-tool-sound/src",
+    "packages/aican-transcriber-faster-whisper/src",
+    "packages/aican-transcriber/src",
     "packages/aican-transport-mumble/src",
     "packages/aican-transport/src",
+    "packages/aican-turn-detector-silence/src",
+    "packages/aican-turn-detector-smart-turn/src",
+    "packages/aican-turn-detector/src",
+    "packages/aican-voice-detector-silero/src",
+    "packages/aican-voice-detector/src",
 ]
 stubPath = "typings"
 
@@ -230,8 +248,15 @@ source = [
     "aican_tool_sound",
     "aican_tool_sound_none",
     "aican_tool_sound_pipewire",
+    "aican_transcriber",
+    "aican_transcriber_faster_whisper",
     "aican_transport",
     "aican_transport_mumble",
+    "aican_turn_detector",
+    "aican_turn_detector_silence",
+    "aican_turn_detector_smart_turn",
+    "aican_voice_detector",
+    "aican_voice_detector_silero",
 ]
 omit = [
     "*/aican/entrypoints/activity_hook.py",
@@ -264,8 +289,15 @@ root_packages = [
     "aican_tool_sound",
     "aican_tool_sound_none",
     "aican_tool_sound_pipewire",
+    "aican_transcriber",
+    "aican_transcriber_faster_whisper",
     "aican_transport",
     "aican_transport_mumble",
+    "aican_turn_detector",
+    "aican_turn_detector_silence",
+    "aican_turn_detector_smart_turn",
+    "aican_voice_detector",
+    "aican_voice_detector_silero",
 ]
 include_external_packages = true
 
@@ -283,7 +315,11 @@ forbidden_modules = [
     "aican_testing",
     "aican_tool_sound_none",
     "aican_tool_sound_pipewire",
+    "aican_transcriber_faster_whisper",
     "aican_transport_mumble",
+    "aican_turn_detector_silence",
+    "aican_turn_detector_smart_turn",
+    "aican_voice_detector_silero",
 ]
 
 [[tool.importlinter.contracts]]
@@ -305,8 +341,15 @@ forbidden_modules = [
     "aican_tool_sound",
     "aican_tool_sound_none",
     "aican_tool_sound_pipewire",
+    "aican_transcriber",
+    "aican_transcriber_faster_whisper",
     "aican_transport",
     "aican_transport_mumble",
+    "aican_turn_detector",
+    "aican_turn_detector_silence",
+    "aican_turn_detector_smart_turn",
+    "aican_voice_detector",
+    "aican_voice_detector_silero",
 ]
 
 [[tool.importlinter.contracts]]
@@ -328,8 +371,15 @@ forbidden_modules = [
     "aican_tool_sound",
     "aican_tool_sound_none",
     "aican_tool_sound_pipewire",
+    "aican_transcriber",
+    "aican_transcriber_faster_whisper",
     "aican_transport",
     "aican_transport_mumble",
+    "aican_turn_detector",
+    "aican_turn_detector_silence",
+    "aican_turn_detector_smart_turn",
+    "aican_voice_detector",
+    "aican_voice_detector_silero",
 ]
 
 [[tool.importlinter.contracts]]
@@ -347,7 +397,11 @@ forbidden_modules = [
     "aican_speech_openai",
     "aican_tool_sound_none",
     "aican_tool_sound_pipewire",
+    "aican_transcriber_faster_whisper",
     "aican_transport_mumble",
+    "aican_turn_detector_silence",
+    "aican_turn_detector_smart_turn",
+    "aican_voice_detector_silero",
 ]
 
 [[tool.importlinter.contracts]]
@@ -369,7 +423,14 @@ forbidden_modules = [
     "aican_tool_sound",
     "aican_tool_sound_none",
     "aican_tool_sound_pipewire",
+    "aican_transcriber",
+    "aican_transcriber_faster_whisper",
     "aican_transport_mumble",
+    "aican_turn_detector",
+    "aican_turn_detector_silence",
+    "aican_turn_detector_smart_turn",
+    "aican_voice_detector",
+    "aican_voice_detector_silero",
 ]
 
 [[tool.importlinter.contracts]]
@@ -390,8 +451,15 @@ forbidden_modules = [
     "aican_testing",
     "aican_tool_sound_none",
     "aican_tool_sound_pipewire",
+    "aican_transcriber",
+    "aican_transcriber_faster_whisper",
     "aican_transport",
     "aican_transport_mumble",
+    "aican_turn_detector",
+    "aican_turn_detector_silence",
+    "aican_turn_detector_smart_turn",
+    "aican_voice_detector",
+    "aican_voice_detector_silero",
 ]
 
 [[tool.importlinter.contracts]]
@@ -412,8 +480,15 @@ forbidden_modules = [
     "aican_tool_sound",
     "aican_tool_sound_none",
     "aican_tool_sound_pipewire",
+    "aican_transcriber",
+    "aican_transcriber_faster_whisper",
     "aican_transport",
     "aican_transport_mumble",
+    "aican_turn_detector",
+    "aican_turn_detector_silence",
+    "aican_turn_detector_smart_turn",
+    "aican_voice_detector",
+    "aican_voice_detector_silero",
 ]
 
 [[tool.importlinter.contracts]]
@@ -434,8 +509,15 @@ forbidden_modules = [
     "aican_tool_sound",
     "aican_tool_sound_none",
     "aican_tool_sound_pipewire",
+    "aican_transcriber",
+    "aican_transcriber_faster_whisper",
     "aican_transport",
     "aican_transport_mumble",
+    "aican_turn_detector",
+    "aican_turn_detector_silence",
+    "aican_turn_detector_smart_turn",
+    "aican_voice_detector",
+    "aican_voice_detector_silero",
 ]
 
 [[tool.importlinter.contracts]]
@@ -454,8 +536,15 @@ forbidden_modules = [
     "aican_speech_openai",
     "aican_testing",
     "aican_tool_sound_pipewire",
+    "aican_transcriber",
+    "aican_transcriber_faster_whisper",
     "aican_transport",
     "aican_transport_mumble",
+    "aican_turn_detector",
+    "aican_turn_detector_silence",
+    "aican_turn_detector_smart_turn",
+    "aican_voice_detector",
+    "aican_voice_detector_silero",
 ]
 
 [[tool.importlinter.contracts]]
@@ -474,8 +563,15 @@ forbidden_modules = [
     "aican_speech_openai",
     "aican_testing",
     "aican_tool_sound_none",
+    "aican_transcriber",
+    "aican_transcriber_faster_whisper",
     "aican_transport",
     "aican_transport_mumble",
+    "aican_turn_detector",
+    "aican_turn_detector_silence",
+    "aican_turn_detector_smart_turn",
+    "aican_voice_detector",
+    "aican_voice_detector_silero",
 ]
 
 [[tool.importlinter.contracts]]
@@ -496,6 +592,13 @@ forbidden_modules = [
     "aican_tool_sound",
     "aican_tool_sound_none",
     "aican_tool_sound_pipewire",
+    "aican_transcriber",
+    "aican_transcriber_faster_whisper",
+    "aican_turn_detector",
+    "aican_turn_detector_silence",
+    "aican_turn_detector_smart_turn",
+    "aican_voice_detector",
+    "aican_voice_detector_silero",
 ]
 
 [[tool.importlinter.contracts]]
@@ -514,8 +617,15 @@ forbidden_modules = [
     "aican_tool_sound",
     "aican_tool_sound_none",
     "aican_tool_sound_pipewire",
+    "aican_transcriber",
+    "aican_transcriber_faster_whisper",
     "aican_transport",
     "aican_transport_mumble",
+    "aican_turn_detector",
+    "aican_turn_detector_silence",
+    "aican_turn_detector_smart_turn",
+    "aican_voice_detector",
+    "aican_voice_detector_silero",
 ]
 
 [[tool.importlinter.contracts]]
@@ -534,8 +644,15 @@ forbidden_modules = [
     "aican_tool_sound",
     "aican_tool_sound_none",
     "aican_tool_sound_pipewire",
+    "aican_transcriber",
+    "aican_transcriber_faster_whisper",
     "aican_transport",
     "aican_transport_mumble",
+    "aican_turn_detector",
+    "aican_turn_detector_silence",
+    "aican_turn_detector_smart_turn",
+    "aican_voice_detector",
+    "aican_voice_detector_silero",
 ]
 
 [[tool.importlinter.contracts]]
@@ -554,8 +671,15 @@ forbidden_modules = [
     "aican_tool_sound",
     "aican_tool_sound_none",
     "aican_tool_sound_pipewire",
+    "aican_transcriber",
+    "aican_transcriber_faster_whisper",
     "aican_transport",
     "aican_transport_mumble",
+    "aican_turn_detector",
+    "aican_turn_detector_silence",
+    "aican_turn_detector_smart_turn",
+    "aican_voice_detector",
+    "aican_voice_detector_silero",
 ]
 
 [[tool.importlinter.contracts]]
@@ -574,8 +698,15 @@ forbidden_modules = [
     "aican_tool_sound",
     "aican_tool_sound_none",
     "aican_tool_sound_pipewire",
+    "aican_transcriber",
+    "aican_transcriber_faster_whisper",
     "aican_transport",
     "aican_transport_mumble",
+    "aican_turn_detector",
+    "aican_turn_detector_silence",
+    "aican_turn_detector_smart_turn",
+    "aican_voice_detector",
+    "aican_voice_detector_silero",
 ]
 
 [[tool.importlinter.contracts]]
@@ -594,8 +725,15 @@ forbidden_modules = [
     "aican_tool_sound",
     "aican_tool_sound_none",
     "aican_tool_sound_pipewire",
+    "aican_transcriber",
+    "aican_transcriber_faster_whisper",
     "aican_transport",
     "aican_transport_mumble",
+    "aican_turn_detector",
+    "aican_turn_detector_silence",
+    "aican_turn_detector_smart_turn",
+    "aican_voice_detector",
+    "aican_voice_detector_silero",
 ]
 
 [[tool.importlinter.contracts]]
@@ -614,8 +752,210 @@ forbidden_modules = [
     "aican_tool_sound",
     "aican_tool_sound_none",
     "aican_tool_sound_pipewire",
+    "aican_transcriber",
+    "aican_transcriber_faster_whisper",
     "aican_transport",
     "aican_transport_mumble",
+    "aican_turn_detector",
+    "aican_turn_detector_silence",
+    "aican_turn_detector_smart_turn",
+    "aican_voice_detector",
+    "aican_voice_detector_silero",
+]
+
+[[tool.importlinter.contracts]]
+name = "The voice detector contract imports only the kernel"
+type = "forbidden"
+source_modules = ["aican_voice_detector"]
+forbidden_modules = [
+    "aican",
+    "aican_audio",
+    "aican_audio_source",
+    "aican_audio_source_file",
+    "aican_audio_source_folder",
+    "aican_audio_source_none",
+    "aican_audio_source_stream",
+    "aican_audio_source_subsonic",
+    "aican_speech",
+    "aican_speech_openai",
+    "aican_testing",
+    "aican_tool_sound",
+    "aican_tool_sound_none",
+    "aican_tool_sound_pipewire",
+    "aican_transcriber",
+    "aican_transcriber_faster_whisper",
+    "aican_transport",
+    "aican_transport_mumble",
+    "aican_turn_detector",
+    "aican_turn_detector_silence",
+    "aican_turn_detector_smart_turn",
+    "aican_voice_detector_silero",
+]
+
+[[tool.importlinter.contracts]]
+name = "The turn detector contract imports only the kernel"
+type = "forbidden"
+source_modules = ["aican_turn_detector"]
+forbidden_modules = [
+    "aican",
+    "aican_audio",
+    "aican_audio_source",
+    "aican_audio_source_file",
+    "aican_audio_source_folder",
+    "aican_audio_source_none",
+    "aican_audio_source_stream",
+    "aican_audio_source_subsonic",
+    "aican_speech",
+    "aican_speech_openai",
+    "aican_testing",
+    "aican_tool_sound",
+    "aican_tool_sound_none",
+    "aican_tool_sound_pipewire",
+    "aican_transcriber",
+    "aican_transcriber_faster_whisper",
+    "aican_transport",
+    "aican_transport_mumble",
+    "aican_turn_detector_silence",
+    "aican_turn_detector_smart_turn",
+    "aican_voice_detector",
+    "aican_voice_detector_silero",
+]
+
+[[tool.importlinter.contracts]]
+name = "The transcriber contract imports only the kernel"
+type = "forbidden"
+source_modules = ["aican_transcriber"]
+forbidden_modules = [
+    "aican",
+    "aican_audio",
+    "aican_audio_source",
+    "aican_audio_source_file",
+    "aican_audio_source_folder",
+    "aican_audio_source_none",
+    "aican_audio_source_stream",
+    "aican_audio_source_subsonic",
+    "aican_speech",
+    "aican_speech_openai",
+    "aican_testing",
+    "aican_tool_sound",
+    "aican_tool_sound_none",
+    "aican_tool_sound_pipewire",
+    "aican_transcriber_faster_whisper",
+    "aican_transport",
+    "aican_transport_mumble",
+    "aican_turn_detector",
+    "aican_turn_detector_silence",
+    "aican_turn_detector_smart_turn",
+    "aican_voice_detector",
+    "aican_voice_detector_silero",
+]
+
+[[tool.importlinter.contracts]]
+name = "The Silero voice detector imports only the kernel, its contract and the audio package"
+type = "forbidden"
+source_modules = ["aican_voice_detector_silero"]
+forbidden_modules = [
+    "aican",
+    "aican_audio_source",
+    "aican_audio_source_file",
+    "aican_audio_source_folder",
+    "aican_audio_source_none",
+    "aican_audio_source_stream",
+    "aican_audio_source_subsonic",
+    "aican_speech",
+    "aican_speech_openai",
+    "aican_testing",
+    "aican_tool_sound",
+    "aican_tool_sound_none",
+    "aican_tool_sound_pipewire",
+    "aican_transcriber",
+    "aican_transcriber_faster_whisper",
+    "aican_transport",
+    "aican_transport_mumble",
+    "aican_turn_detector",
+    "aican_turn_detector_silence",
+    "aican_turn_detector_smart_turn",
+]
+
+[[tool.importlinter.contracts]]
+name = "The Smart Turn detector imports only the kernel, its contract and the audio package"
+type = "forbidden"
+source_modules = ["aican_turn_detector_smart_turn"]
+forbidden_modules = [
+    "aican",
+    "aican_audio_source",
+    "aican_audio_source_file",
+    "aican_audio_source_folder",
+    "aican_audio_source_none",
+    "aican_audio_source_stream",
+    "aican_audio_source_subsonic",
+    "aican_speech",
+    "aican_speech_openai",
+    "aican_testing",
+    "aican_tool_sound",
+    "aican_tool_sound_none",
+    "aican_tool_sound_pipewire",
+    "aican_transcriber",
+    "aican_transcriber_faster_whisper",
+    "aican_transport",
+    "aican_transport_mumble",
+    "aican_turn_detector_silence",
+    "aican_voice_detector",
+    "aican_voice_detector_silero",
+]
+
+[[tool.importlinter.contracts]]
+name = "The silence turn detector imports only the kernel and its contract"
+type = "forbidden"
+source_modules = ["aican_turn_detector_silence"]
+forbidden_modules = [
+    "aican",
+    "aican_audio_source",
+    "aican_audio_source_file",
+    "aican_audio_source_folder",
+    "aican_audio_source_none",
+    "aican_audio_source_stream",
+    "aican_audio_source_subsonic",
+    "aican_speech",
+    "aican_speech_openai",
+    "aican_testing",
+    "aican_tool_sound",
+    "aican_tool_sound_none",
+    "aican_tool_sound_pipewire",
+    "aican_transcriber",
+    "aican_transcriber_faster_whisper",
+    "aican_transport",
+    "aican_transport_mumble",
+    "aican_turn_detector_smart_turn",
+    "aican_voice_detector",
+    "aican_voice_detector_silero",
+]
+
+[[tool.importlinter.contracts]]
+name = "The faster-whisper transcriber imports only the kernel, its contract and the audio package"
+type = "forbidden"
+source_modules = ["aican_transcriber_faster_whisper"]
+forbidden_modules = [
+    "aican",
+    "aican_audio_source",
+    "aican_audio_source_file",
+    "aican_audio_source_folder",
+    "aican_audio_source_none",
+    "aican_audio_source_stream",
+    "aican_audio_source_subsonic",
+    "aican_speech",
+    "aican_speech_openai",
+    "aican_testing",
+    "aican_tool_sound",
+    "aican_tool_sound_none",
+    "aican_tool_sound_pipewire",
+    "aican_transport",
+    "aican_transport_mumble",
+    "aican_turn_detector",
+    "aican_turn_detector_silence",
+    "aican_turn_detector_smart_turn",
+    "aican_voice_detector",
+    "aican_voice_detector_silero",
 ]
 
 [[tool.importlinter.contracts]]
@@ -669,7 +1009,7 @@ name = "Only the faster-whisper adapter imports faster-whisper"
 type = "protected"
 protected_modules = ["faster_whisper"]
 allowed_importers = [
-    "aican.features.hearing.abilities.transcribe.implementation.whisper",
+    "aican_transcriber_faster_whisper.engine",
 ]
 
 [[tool.importlinter.contracts]]
@@ -677,8 +1017,8 @@ name = "Only the adapters that run an ONNX model import ONNX Runtime"
 type = "protected"
 protected_modules = ["onnxruntime"]
 allowed_importers = [
-    "aican.features.hearing.abilities.listen.implementation.silero",
-    "aican.features.hearing.abilities.listen.implementation.smart_turn",
+    "aican_turn_detector_smart_turn.engine",
+    "aican_voice_detector_silero.engine",
     "aican.features.understanding.abilities.understand.implementation.embeddings",
 ]
 
@@ -687,7 +1027,7 @@ name = "Only the adapters that download from Hugging Face import its hub client"
 type = "protected"
 protected_modules = ["huggingface_hub"]
 allowed_importers = [
-    "aican.features.hearing.abilities.listen.implementation.smart_turn",
+    "aican_turn_detector_smart_turn.engine",
     "aican.features.understanding.abilities.understand.implementation.embeddings",
 ]
 
@@ -696,7 +1036,7 @@ name = "Only the Smart Turn adapter imports transformers"
 type = "protected"
 protected_modules = ["transformers"]
 allowed_importers = [
-    "aican.features.hearing.abilities.listen.implementation.smart_turn",
+    "aican_turn_detector_smart_turn.engine",
 ]
 
 [[tool.importlinter.contracts]]
@@ -712,7 +1052,7 @@ name = "Only the Silero adapter imports pooch"
 type = "protected"
 protected_modules = ["pooch"]
 allowed_importers = [
-    "aican.features.hearing.abilities.listen.implementation.silero",
+    "aican_voice_detector_silero.engine",
 ]
 
 [[tool.importlinter.contracts]]
@@ -772,6 +1112,9 @@ name = "Only the audio package and adapters import numpy and soxr"
 type = "protected"
 protected_modules = ["numpy", "soxr"]
 allowed_importers = [
+    "aican_transcriber_faster_whisper.engine",
+    "aican_turn_detector_smart_turn.engine",
+    "aican_voice_detector_silero.engine",
     "aican_audio",
     "aican_speech_openai.effects",
     "aican.features.*.implementation",

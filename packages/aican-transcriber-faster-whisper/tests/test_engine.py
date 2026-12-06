@@ -6,9 +6,8 @@ from pathlib import Path
 import numpy as np
 import numpy.typing as npt
 import pytest
-
-from aican.features.hearing.abilities.transcribe.domain.transcript import Transcript
-from aican.features.hearing.abilities.transcribe.implementation.whisper import FasterWhisper, load_whisper
+from aican_transcriber.transcript import Transcript
+from aican_transcriber_faster_whisper.engine import FasterWhisper, load_whisper
 
 pytestmark = pytest.mark.anyio
 
@@ -43,8 +42,7 @@ class SizeEchoingModel:
 
 
 ONE_SECOND = bytes(48000 * 2)
-FIXTURES = Path(__file__).parents[5] / "fixtures"
-SPEECH = FIXTURES / "speech.wav"
+FIXTURES = Path(__file__).parents[3] / "tests" / "fixtures"
 TINY_REVISION = (FIXTURES / "whisper_tiny.revision").read_text(encoding="utf-8").strip()
 
 
@@ -78,7 +76,7 @@ async def test_whisper_hears_the_audio_at_its_own_rate() -> None:
 
 
 def speech() -> bytes:
-    with wave.open(str(SPEECH), "rb") as recording:
+    with wave.open(str(FIXTURES / "speech.wav"), "rb") as recording:
         return recording.readframes(recording.getnframes())
 
 

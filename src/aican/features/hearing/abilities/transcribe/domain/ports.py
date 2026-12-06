@@ -1,7 +1,11 @@
-from typing import TYPE_CHECKING, Protocol
+from typing import Protocol
 
-if TYPE_CHECKING:
-    from aican.features.hearing.abilities.transcribe.domain.transcript import Transcript
+
+class Transcript(Protocol):
+    @property
+    def text(self) -> str: ...
+    @property
+    def scores(self) -> str: ...
 
 
 class SpeechRecognizer(Protocol):

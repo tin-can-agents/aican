@@ -5,8 +5,7 @@ from typing import TYPE_CHECKING, Final, Protocol
 import anyio
 import faster_whisper
 from aican_audio.pcm import resample, to_float
-
-from aican.features.hearing.abilities.transcribe.domain.transcript import Transcript
+from aican_transcriber.transcript import Transcript
 
 if TYPE_CHECKING:
     from collections.abc import Iterable

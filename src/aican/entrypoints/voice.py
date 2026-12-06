@@ -17,15 +17,22 @@ from aican_transport.audio import RATE
 from aican_transport.received import Frame
 
 from aican.configuration.log_config import kept_days
-from aican.configuration.reload import hold_music_changed, kept_voice, voice_changed
+from aican.configuration.reload import hold_music_changed, kept, kept_voice, voice_changed
 from aican.configuration.settings import (
     NoEchoFilterSettings,
     RapidfuzzEchoFilterSettings,
-    SilenceEndOfTurnSettings,
-    SmartTurnEndOfTurnSettings,
 )
 from aican.configuration.telemetry import exports_telemetry, run_attributes
 from aican.entrypoints.acknowledgement import Acknowledged, PhrasingWiring, anticipate, phrasing
+from aican.entrypoints.hearing import (
+    Detecting,
+    Judging,
+    Recognizing,
+    opened_transcriber,
+    opened_turn_detector,
+    opened_voice_detector,
+    refusal_of,
+)
 from aican.entrypoints.hold_music import music_opened
 from aican.entrypoints.input_processing import Processed, Unprocessed, chosen_input
 from aican.entrypoints.lifecycle import Standby, Switched, Watch, published, switched, watching
@@ -87,8 +94,6 @@ from aican.features.hearing.abilities.listen.domain.heard import (
 )
 from aican.features.hearing.abilities.listen.domain.voicing import Voicing
 from aican.features.hearing.abilities.listen.implementation.listen import Ears, Tuning, listen
-from aican.features.hearing.abilities.listen.implementation.silero import SileroDetector, load_silero
-from aican.features.hearing.abilities.listen.implementation.smart_turn import completion, load_session
 from aican.features.hearing.abilities.transcribe.domain.own_words import EchoRules
 from aican.features.hearing.abilities.transcribe.implementation.rapidfuzz_likeness import RapidfuzzLikeness
 from aican.features.hearing.abilities.transcribe.implementation.recent_sayings import RecentSayings
@@ -101,7 +106,6 @@ from aican.features.hearing.abilities.transcribe.implementation.transcribe impor
     transcribe_utterances,
 )
 from aican.features.hearing.abilities.transcribe.implementation.unfiltered import Unfiltered
-from aican.features.hearing.abilities.transcribe.implementation.whisper import load_whisper
 from aican.features.hearing.domain.approval import approves
 from aican.features.hearing.domain.noise import Hallucinations
 from aican.features.hearing.domain.utterance import Dismissed, UtteranceRules
@@ -135,16 +139,19 @@ if TYPE_CHECKING:
     from aican_audio_source.ports import AudioSource
     from aican_kernel.bus import Bus
     from aican_speech.ports import Synthesis
+    from aican_transcriber.ports import Transcriber
     from aican_transport.ports import Transport
+    from aican_turn_detector.ports import TurnDetector
+    from aican_voice_detector.ports import VoiceDetector
     from anyio.abc import ObjectReceiveStream, ObjectSendStream, TaskGroup, TaskStatus
     from anyio.streams.memory import MemoryObjectSendStream
 
     from aican.configuration.language import LanguagePack
     from aican.configuration.settings import (
+        AdaptedSection,
         DuckingSettings,
         LocalControlSettings,
         Settings,
-        SmartTurnSettings,
         ToolSoundSettings,
     )
     from aican.features.control.abilities.take_orders.domain.orders import Notification
@@ -178,37 +185,6 @@ RECORDING: Final = "recording"
 REBUILT_IN_THE_MOUTH: Final = frozenset({VOICE, HOLD_MUSIC, CLIPS})
 
 
-def _timed(judge: Callable[[bytes], float]) -> Callable[[bytes], float]:
-    def timed(pcm: bytes) -> float:
-        started = time.perf_counter()
-        probability = judge(pcm)
-        logger.info("end of turn judged in %.0f ms", (time.perf_counter() - started) * 1000)
-        return probability
-
-    return timed
-
-
-def _smart_turn(settings: Settings) -> SmartTurnSettings | None:
-    match settings.end_of_turn:
-        case SmartTurnEndOfTurnSettings(smart_turn=smart_turn):
-            return smart_turn
-        case SilenceEndOfTurnSettings():
-            return None
-        case _:
-            assert_never(settings.end_of_turn)
-
-
-def _turn(smart_turn: SmartTurnSettings | None, rate: int) -> Turn | None:
-    if smart_turn is None:
-        return None
-    return Turn(
-        judge=_timed(
-            partial(completion, load_session(smart_turn.model, smart_turn.file, smart_turn.revision), rate=rate)
-        ),
-        threshold=smart_turn.turn_threshold,
-    )
-
-
 def _log_hearing(each: Dismissed | TurnChecked, silence: float) -> None:
     match each:
         case Dismissed(voice=voice, duration=lasted):
@@ -226,16 +202,12 @@ def _log_hearing(each: Dismissed | TurnChecked, silence: float) -> None:
             assert_never(each)
 
 
-def _voicing(settings: Settings) -> Voicing:
-    voice_activity = settings.voice_activity
-    return Voicing(
-        volume_threshold=voice_activity.volume_threshold, probability=voice_activity.silero.voice_probability
-    )
+def _voicing(settings: Settings, detector: VoiceDetector) -> Voicing:
+    return Voicing(volume_threshold=settings.voice_activity.volume_threshold, probability=detector.threshold)
 
 
-def _rules(settings: Settings) -> UtteranceRules:
+def _rules(settings: Settings, turn: TurnDetector) -> UtteranceRules:
     voice_activity = settings.voice_activity
-    smart_turn = _smart_turn(settings)
     return UtteranceRules(
         silence=settings.end_of_turn.silence,
         longest=voice_activity.longest,
@@ -243,28 +215,52 @@ def _rules(settings: Settings) -> UtteranceRules:
         preroll=voice_activity.preroll,
         barge_in=voice_activity.barge_in,
         barge_window=voice_activity.barge_window,
-        short_pause=None if smart_turn is None else smart_turn.short_pause,
-        unfinished_silence=None if smart_turn is None else smart_turn.unfinished_silence,
+        short_pause=turn.short_pause,
+        unfinished_silence=turn.unfinished_silence,
     )
 
 
-def _ears(settings: Settings, rate: int) -> Ears:
-    silero = settings.voice_activity.silero
+def _threshold(turn: TurnDetector) -> float:
+    return math.inf if turn.threshold is None else turn.threshold
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _Ports:
+    detector: Switched[VoiceDetector]
+    turn: Switched[TurnDetector]
+    recognizer: Switched[Transcriber]
+
+    def attributes(self) -> Mapping[str, str | float | bool]:
+        return {**self.turn.current.attributes, **self.recognizer.current.attributes}
+
+
+async def _entered_ports(adapters: AsyncExitStack, settings: Settings, bus: Bus) -> _Ports:
+    return _Ports(
+        detector=await adapters.enter_async_context(
+            switched(opened_voice_detector(settings.voice_activity, bus.publish))
+        ),
+        turn=await adapters.enter_async_context(switched(opened_turn_detector(settings.end_of_turn, bus.publish))),
+        recognizer=await adapters.enter_async_context(
+            switched(opened_transcriber(settings.speech_recognition, bus.publish))
+        ),
+    )
+
+
+def _ears(settings: Settings, rate: int, ports: _Ports) -> Ears:
     return Ears(
-        detector=SileroDetector(session=load_silero(str(silero.url), silero.hash), rate=rate),
-        voicing=_voicing(settings),
-        rules=_rules(settings),
+        detector=Detecting(switch=ports.detector, rate=rate),
+        voicing=_voicing(settings, ports.detector.current),
+        rules=_rules(settings, ports.turn.current),
         rate=rate,
-        turn=_turn(_smart_turn(settings), rate),
+        turn=Turn(judge=Judging(switch=ports.turn, rate=rate), threshold=_threshold(ports.turn.current)),
     )
 
 
-def _tuning(settings: Settings) -> Tuning:
-    smart_turn = _smart_turn(settings)
+def _tuning(settings: Settings, ports: _Ports) -> Tuning:
     return Tuning(
-        voicing=_voicing(settings),
-        rules=_rules(settings),
-        turn_threshold=None if smart_turn is None else smart_turn.turn_threshold,
+        voicing=_voicing(settings, ports.detector.current),
+        rules=_rules(settings, ports.turn.current),
+        turn_threshold=_threshold(ports.turn.current),
     )
 
 
@@ -294,14 +290,6 @@ def _retune_echo_filter(echo_filter: RecentSayings | Unfiltered, settings: Setti
             echo_filter.rules = _echo_rules(settings.echo_filter)
         case _:
             pass
-
-
-async def _transcription(settings: Settings, language: LanguagePack, rate: int) -> Transcription:
-    whisper = settings.speech_recognition.faster_whisper
-    recognizer = await load_whisper(
-        whisper.model, revision=whisper.revision, device=whisper.device, compute_type=whisper.compute_type
-    )
-    return Transcription(recognizer=recognizer, rate=rate, language=language.code)
 
 
 type _Reply = Order | Unrunnable | Unnamed
@@ -482,24 +470,34 @@ class _Telemetry:
         self.switch.current.telemetry(report)
 
 
-def _telemetry_of(settings: Settings, speech: Mapping[str, str]) -> ChosenTelemetry:
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _Told:
+    hearing: Mapping[str, str | float | bool]
+    speech: Mapping[str, str]
+
+
+def _telemetry_of(settings: Settings, told: _Told) -> ChosenTelemetry:
     opentelemetry = settings.telemetry.opentelemetry
     return chosen_telemetry(
         anyio.current_time,
         opentelemetry.directory,
         kept_days(opentelemetry.retention),
-        run_attributes(settings, speech=speech),
+        run_attributes(settings, hearing=told.hearing, speech=told.speech),
     )
 
 
-def _telemetry_inputs(settings: Settings, speech: Mapping[str, str]) -> tuple[object, ...]:
+def _telemetry_inputs(settings: Settings, told: _Told) -> tuple[object, ...]:
     opentelemetry = settings.telemetry.opentelemetry
-    return (opentelemetry.directory, opentelemetry.retention, run_attributes(settings, speech=speech))
+    return (
+        opentelemetry.directory,
+        opentelemetry.retention,
+        run_attributes(settings, hearing=told.hearing, speech=told.speech),
+    )
 
 
 @asynccontextmanager
-async def _telemetry_opened(settings: Settings, speech: Mapping[str, str]) -> AsyncGenerator[ChosenTelemetry]:
-    chosen = _telemetry_of(settings, speech)
+async def _telemetry_opened(settings: Settings, told: _Told) -> AsyncGenerator[ChosenTelemetry]:
+    chosen = _telemetry_of(settings, told)
     try:
         yield chosen
     finally:
@@ -567,7 +565,7 @@ async def _record(clips: Clips, announcements: Announcements, engine: Synthesis,
 @dataclass(slots=True, kw_only=True)
 class _Running:
     settings: Settings
-    speech: Mapping[str, str]
+    told: _Told
     voice_ready: bool = False
 
 
@@ -582,6 +580,7 @@ class _Kit:
     understanding: Understanding
     orders: DirectOrders
     parts: _Parts
+    ports: _Ports
     bus: Bus
     voice_watch: Watch
 
@@ -643,13 +642,13 @@ async def _rebuild_echo_filter(tunable: _Tunable, running: Settings, settings: S
 
 
 async def _rebuild_telemetry(tunable: _Tunable, running: Settings, settings: Settings) -> None:
-    speech = tunable.kit.parts.target.attributes
-    before = _telemetry_inputs(running, tunable.running.speech)
-    tunable.running.speech = speech
-    if exports_telemetry(os.environ) or before == _telemetry_inputs(settings, speech):
+    told = _Told(hearing=tunable.kit.ports.attributes(), speech=tunable.kit.parts.target.attributes)
+    before = _telemetry_inputs(running, tunable.running.told)
+    tunable.running.told = told
+    if exports_telemetry(os.environ) or before == _telemetry_inputs(settings, told):
         return
     await tunable.kit.telemetry.switch.switch(
-        published(TELEMETRY, _telemetry_opened(settings, speech), tunable.kit.bus.publish)
+        published(TELEMETRY, _telemetry_opened(settings, told), tunable.kit.bus.publish)
     )
 
 
@@ -743,11 +742,65 @@ async def _rebuild_acknowledgement(tunable: _Tunable, running: Settings, setting
     await tunable.kit.parts.phrasing.switch(_acknowledgement_opened(tunable, settings))
 
 
+def _tables_changed(before: AdaptedSection, after: AdaptedSection) -> bool:
+    return (before.adapter, before.tables()) != (after.adapter, after.tables())
+
+
+async def _rebuild_voice_detector(tunable: _Tunable, running: Settings, settings: Settings) -> Settings:
+    if not _tables_changed(running.voice_activity, settings.voice_activity):
+        return settings
+    try:
+        await tunable.kit.ports.detector.switch(opened_voice_detector(settings.voice_activity, tunable.kit.bus.publish))
+    except (LookupError, OSError, RuntimeError, ValueError) as error:
+        logger.warning("the voice detector is kept, the new one could not start: %s", error)
+        return kept(settings, running, "voice_activity")
+    logger.info("voice detector rebuilt: %s", settings.voice_activity.adapter)
+    return settings
+
+
+async def _rebuild_turn_detector(tunable: _Tunable, running: Settings, settings: Settings) -> Settings:
+    ports = tunable.kit.ports
+    if not _tables_changed(running.end_of_turn, settings.end_of_turn):
+        refusal = refusal_of(ports.turn.current, settings.end_of_turn.silence)
+        if refusal is None:
+            return settings
+        logger.warning("the end of turn is kept: %s", refusal)
+        return kept(settings, running, "end_of_turn")
+    try:
+        await ports.turn.switch(opened_turn_detector(settings.end_of_turn, tunable.kit.bus.publish))
+    except (LookupError, OSError, RuntimeError, ValueError) as error:
+        logger.warning("the turn detector is kept, the new one could not start: %s", error)
+        return kept(settings, running, "end_of_turn")
+    logger.info("turn detector rebuilt: %s", settings.end_of_turn.adapter)
+    return settings
+
+
+async def _rebuild_transcriber(tunable: _Tunable, running: Settings, settings: Settings) -> Settings:
+    if not _tables_changed(running.speech_recognition, settings.speech_recognition):
+        return settings
+    try:
+        await tunable.kit.ports.recognizer.switch(
+            opened_transcriber(settings.speech_recognition, tunable.kit.bus.publish)
+        )
+    except (LookupError, OSError, RuntimeError, ValueError) as error:
+        logger.warning("the speech recognizer is kept, the new one could not start: %s", error)
+        return kept(settings, running, "speech_recognition")
+    logger.info("speech recognizer rebuilt: %s", settings.speech_recognition.adapter)
+    return settings
+
+
+async def _rebuild_hearing(tunable: _Tunable, running: Settings, settings: Settings) -> Settings:
+    voiced = await _rebuild_voice_detector(tunable, running, settings)
+    judged = await _rebuild_turn_detector(tunable, running, voiced)
+    return await _rebuild_transcriber(tunable, running, judged)
+
+
 async def _rebuild(tunable: _Tunable, running: Settings, settings: Settings) -> Settings:
-    await _rebuild_echo_filter(tunable, running, settings)
-    await _rebuild_hold_music(tunable, running, settings)
-    _rebuild_recordings(tunable, running, settings)
-    taken, swapped = await _rebuild_voice(tunable, running, settings)
+    heard = await _rebuild_hearing(tunable, running, settings)
+    await _rebuild_echo_filter(tunable, running, heard)
+    await _rebuild_hold_music(tunable, running, heard)
+    _rebuild_recordings(tunable, running, heard)
+    taken, swapped = await _rebuild_voice(tunable, running, heard)
     await _rebuild_telemetry(tunable, running, taken)
     await _rebuild_acknowledgement(tunable, running, taken)
     if swapped:
@@ -767,7 +820,7 @@ async def _retune(tunable: _Tunable, settings: Settings) -> Settings:
     )
     tunable.kit.understanding.reroute(_routes(taken, tunable.kit.language))
     tunable.kit.input_processing.retune(taken.input_processing)
-    await tunable.tunings.send(_tuning(taken))
+    await tunable.tunings.send(_tuning(taken, tunable.kit.ports))
     await tunable.events.send(
         Reconfigured(
             settle=taken.end_of_turn.settle,
@@ -993,7 +1046,7 @@ async def converse(
     tools = _tool_commands(settings)
     watch = _tool_watch(tools)
     orders = _direct_orders(settings, language, tools, watch)
-    running = _Running(settings=settings, speech={})
+    running = _Running(settings=settings, told=_Told(hearing={}, speech={}))
 
     async with (
         events_in,
@@ -1024,14 +1077,14 @@ async def converse(
         voice_watch = await adapters.enter_async_context(watching(bus, SPEECH_SYNTHESIS))
         voice = await adapters.enter_async_context(switched(opened_speech(settings, language, bus.publish)))
         engine = voice.current
-        running.speech = engine.attributes
+        ports = await _entered_ports(adapters, settings, bus)
+        running.told = _Told(hearing=ports.attributes(), speech=engine.attributes)
         telemetry = _Telemetry(
             switch=await adapters.enter_async_context(
-                switched(published(TELEMETRY, _telemetry_opened(settings, engine.attributes), bus.publish))
+                switched(published(TELEMETRY, _telemetry_opened(settings, running.told), bus.publish))
             )
         )
         acknowledging = await adapters.enter_async_context(switched(_routed_by_none()))
-        transcription = await _transcription(settings, language, RATE)
         player = Player(
             clock=anyio.current_time,
             reference=input_processing.played(recording.played),
@@ -1081,6 +1134,7 @@ async def converse(
             understanding=understanding,
             orders=orders,
             parts=parts,
+            ports=ports,
             bus=bus,
             voice_watch=voice_watch,
         )
@@ -1110,13 +1164,18 @@ async def converse(
             _ = tasks.start_soon(relay_tools, tool_sound, player.channel(Layer.TOOLS))
         _ = tasks.start_soon(
             listen,
-            _ears(settings, RATE),
+            _ears(settings, RATE, ports),
             with_pauses(frames_out, PATIENCE),
             hearing.heard,
             anyio.current_time,
             tunings_out,
         )
-        _ = tasks.start_soon(transcribe_utterances, transcription, utterances_out, hearing.transcribed)
+        _ = tasks.start_soon(
+            transcribe_utterances,
+            Transcription(recognizer=Recognizing(switch=ports.recognizer), rate=RATE, language=language.code),
+            utterances_out,
+            hearing.transcribed,
+        )
         _ = tasks.start_soon(hold_conversation, tunable.base, events_out, events_in.clone(), rebuilds_out)
         _ = tasks.start_soon(_relay_updates, side, events_in)
         _ = tasks.start_soon(_take_orders, settings.local_control, events_in)

@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from pkgutil import resolve_name
 from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
@@ -24,3 +25,7 @@ def found[P](entries: EntryPoints, name: str, port: type[P], /) -> P | Unknown |
     factory = cast("object", entry.load())
     built: object = factory() if callable(factory) else None
     return built if isinstance(built, port) else Unfit(name=name, value=entry.value)
+
+
+def deferred(reference: str, /) -> object:
+    return cast("object", resolve_name(reference))

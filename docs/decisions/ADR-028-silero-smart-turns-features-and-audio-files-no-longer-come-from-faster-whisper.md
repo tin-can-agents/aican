@@ -18,7 +18,7 @@ Replacing Whisper would have broken all three. The behaviour had to stay the sam
 - **Silero** comes from its own repository: `silero_vad.onnx` at the commit of [snakers4/silero-vad](https://github.com/snakers4/silero-vad) that added the v6 models, checked against its SHA-256 and cached by [pooch](https://www.fatiando.org/pooch/). The official model takes one state tensor and the sample rate; on the test recording it gives the same probabilities as faster-whisper's copy, window by window, and the session keeps faster-whisper's options.
 - **Smart Turn's features** come from `transformers`' `WhisperFeatureExtractor`, which Smart Turn's reference code uses, after the same padding at the start and normalisation as before. On the test recording they match faster-whisper's to 3·10⁻⁶ and give the same probability.
 - **Audio files** are decoded with PyAV directly, with the same steps as `decode_audio`: invalid frames skipped, timestamps ignored, mono 16-bit PCM at the rate asked, resampler flushed. The output is byte for byte the same.
-- faster-whisper is imported only where the speech recognizer is built, the voice entry point; an architecture test holds it.
+- faster-whisper is imported only by the adapter of the speech recognizer, which has a package of its own, `aican-transcriber-faster-whisper`; an import-linter contract holds it.
 
 ## Consequences
 

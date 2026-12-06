@@ -3,10 +3,10 @@ from dataclasses import dataclass
 
 import anyio
 import pytest
+from aican_transcriber.transcript import Transcript
 from anyio.abc import ObjectSendStream
 
 from aican.features.hearing.abilities.transcribe.domain.ports import Report, SpeechRecognizer
-from aican.features.hearing.abilities.transcribe.domain.transcript import Transcript
 from aican.features.hearing.abilities.transcribe.implementation.transcribe import (
     Transcription,
     transcribe_utterances,

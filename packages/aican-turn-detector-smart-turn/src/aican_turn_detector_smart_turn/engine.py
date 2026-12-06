@@ -1,4 +1,6 @@
 import math
+from dataclasses import dataclass
+from functools import cache
 from typing import TYPE_CHECKING, Final, Protocol
 
 import numpy as np
@@ -12,13 +14,18 @@ from transformers import WhisperFeatureExtractor
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
+    from aican_turn_detector_smart_turn.settings import SmartTurnSettings
+
 SMART_TURN_RATE: Final = 16000
 SECONDS: Final = 8
 MEL_BINS: Final = 80
 FRAMES: Final = 800
 NORMALIZATION_FLOOR: Final = 1e-7
 
-_EXTRACTOR: Final = WhisperFeatureExtractor(feature_size=MEL_BINS, sampling_rate=SMART_TURN_RATE, chunk_length=SECONDS)
+
+@cache
+def _extractor() -> WhisperFeatureExtractor:
+    return WhisperFeatureExtractor(feature_size=MEL_BINS, sampling_rate=SMART_TURN_RATE, chunk_length=SECONDS)
 
 
 class Session(Protocol):
@@ -48,9 +55,33 @@ def _normalized(samples: Samples) -> Samples:
 
 def features(pcm: bytes, rate: int) -> npt.NDArray[np.float32]:
     samples = _normalized(_last_seconds(soxr.resample(to_float(pcm), rate, SMART_TURN_RATE)))
-    extracted = _EXTRACTOR(samples, sampling_rate=SMART_TURN_RATE, return_tensors="np")
+    extracted = _extractor()(samples, sampling_rate=SMART_TURN_RATE, return_tensors="np")
     return extracted["input_features"][:, :, :FRAMES].astype(np.float32)
 
 
 def completion(session: Session, pcm: bytes, rate: int) -> float:
     return float(np.max(session.run(None, {"input_features": features(pcm, rate)})[0]))
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SmartTurnDetector:
+    session: Session
+    short_pause: float
+    unfinished_silence: float
+    threshold: float
+
+    @property
+    def attributes(self) -> Mapping[str, str | float | bool]:
+        return {"aican.hearing.smart_turn": True, "aican.hearing.turn_threshold": self.threshold}
+
+    def probability(self, pcm: bytes, rate: int, /) -> float:
+        return completion(self.session, pcm, rate)
+
+
+def opened_detector(settings: SmartTurnSettings) -> SmartTurnDetector:
+    return SmartTurnDetector(
+        session=load_session(settings.model, settings.file, settings.revision),
+        short_pause=settings.short_pause,
+        unfinished_silence=settings.unfinished_silence,
+        threshold=settings.turn_threshold,
+    )

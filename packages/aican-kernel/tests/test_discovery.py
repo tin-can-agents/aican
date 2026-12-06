@@ -1,8 +1,9 @@
+import math
 from collections import OrderedDict
 from collections.abc import Mapping, MutableMapping
 from importlib.metadata import EntryPoint, EntryPoints
 
-from aican_kernel.discovery import Unfit, Unknown, found
+from aican_kernel.discovery import Unfit, Unknown, deferred, found
 
 GROUP = "aican.examples"
 
@@ -27,3 +28,7 @@ def test_a_registered_object_that_does_not_build_the_port_is_unfit() -> None:
 
 def test_a_registered_object_that_builds_nothing_is_unfit() -> None:
     assert found(entries(pi="math:pi"), "pi", Mapping) == Unfit(name="pi", value="math:pi")
+
+
+def test_what_a_reference_names_is_imported_only_when_asked_for() -> None:
+    assert deferred("math:floor") is math.floor

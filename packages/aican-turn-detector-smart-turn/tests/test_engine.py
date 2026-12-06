@@ -4,23 +4,16 @@ from pathlib import Path
 
 import numpy as np
 import numpy.typing as npt
-
-from aican.configuration.settings import SmartTurnSettings
-from aican.features.hearing.abilities.listen.implementation.smart_turn import (
-    Session,
-    completion,
-    features,
-    load_session,
-)
+from aican_turn_detector_smart_turn.engine import Session, completion, features, load_session
+from aican_turn_detector_smart_turn.settings import SmartTurnSettings
 
 RATE = 48000
-FIXTURES = Path(__file__).parents[5] / "fixtures"
-SPEECH = FIXTURES / "speech.wav"
+FIXTURES = Path(__file__).parents[3] / "tests" / "fixtures"
 REFERENCE_FEATURES = FIXTURES / "speech_smart_turn_features.npy"
 
 
 def speech() -> bytes:
-    with wave.open(str(SPEECH), "rb") as recording:
+    with wave.open(str(FIXTURES / "speech.wav"), "rb") as recording:
         return recording.readframes(recording.getnframes())
 
 

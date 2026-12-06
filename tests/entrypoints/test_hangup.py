@@ -24,7 +24,7 @@ server_certificate = "/etc/aican/server.pem"
 """
 SETTLE: Final = "[end_of_turn]\nsettle = 2.0\n"
 LONGER_SETTLE: Final = "[end_of_turn]\nsettle = 3.0\n"
-WHISPER: Final = '[speech_recognition.faster_whisper]\nmodel = "small"\n'
+OTHER_LOG: Final = 'log_file = "/var/log/other.log"\n'
 NO_ENVIRONMENT: dict[str, str] = {}
 
 
@@ -133,7 +133,7 @@ async def test_a_hangup_hands_the_reloaded_settings_over(tmp_path: Path) -> None
 
 @pytest.mark.anyio
 async def test_a_reload_that_applies_nothing_hands_nothing_over(tmp_path: Path) -> None:
-    assert await retunings(tmp_path / "config.toml", WHISPER) == 0
+    assert await retunings(tmp_path / "config.toml", OTHER_LOG) == 0
 
 
 @pytest.mark.anyio
@@ -168,8 +168,8 @@ async def test_the_settings_applied_are_logged(tmp_path: Path, logs: pytest.LogC
 
 @pytest.mark.anyio
 async def test_the_settings_that_need_a_restart_are_logged(tmp_path: Path, logs: pytest.LogCaptureFixture) -> None:
-    await logged_after(tmp_path / "config.toml", WHISPER, environ=NO_ENVIRONMENT)
-    assert "settings reloaded: a restart is needed for speech_recognition.faster_whisper.model" in logs.text
+    await logged_after(tmp_path / "config.toml", OTHER_LOG, environ=NO_ENVIRONMENT)
+    assert "settings reloaded: a restart is needed for log_file" in logs.text
 
 
 @pytest.mark.anyio
@@ -221,7 +221,7 @@ async def test_a_reload_that_applies_a_change_publishes_the_keys_it_changed(tmp_
 
 @pytest.mark.anyio
 async def test_a_reload_that_applies_nothing_publishes_nothing(tmp_path: Path) -> None:
-    assert await published_after(tmp_path / "config.toml", WHISPER) == []
+    assert await published_after(tmp_path / "config.toml", OTHER_LOG) == []
 
 
 @pytest.mark.anyio

@@ -6,7 +6,7 @@ from typing import Final, cast
 import pytest
 from aican_tool_sound.settings import SCHEMA as TOOL_SOUND_SCHEMA
 from platformdirs import user_cache_path, user_data_path, user_runtime_path, user_state_path
-from pydantic import HttpUrl, JsonValue, ValidationError
+from pydantic import JsonValue, ValidationError
 
 from aican.configuration.sections import load_settings, settings_schema
 from aican.configuration.settings import (
@@ -36,9 +36,6 @@ from aican.configuration.settings import (
     RecordingSettings,
     RouterAcknowledgementSettings,
     Settings,
-    SileroSettings,
-    SmartTurnEndOfTurnSettings,
-    SmartTurnSettings,
     ToolSettings,
     ToolSoundSettings,
     VoiceActivitySettings,
@@ -69,10 +66,6 @@ adapter = "smart_turn"
 """
 )
 
-SILERO_V6 = (
-    "https://raw.githubusercontent.com/snakers4/silero-vad/"
-    "4c00cd14be0ff5b8bd6846a6eec72741aac837f2/src/silero_vad/data/silero_vad.onnx"
-)
 
 HOLD_MUSIC_FILE = """
 [hold_music]
@@ -249,20 +242,17 @@ def test_faster_whisper_recognizes_the_speech_by_default(config_file: Path) -> N
     assert load_settings(config_file).speech_recognition.adapter == "faster_whisper"
 
 
-def test_the_speech_recognition_model_comes_from_its_adapters_section(tmp_path: Path) -> None:
+def test_the_speech_recognition_settings_come_from_its_adapters_table(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
     _ = path.write_text(MINIMAL + '[speech_recognition.faster_whisper]\nmodel = "large-v3"\n', encoding="utf-8")
-    assert load_settings(path).speech_recognition.faster_whisper.model == "large-v3"
+    assert load_settings(path).speech_recognition.tables() == {"faster_whisper": {"model": "large-v3"}}
 
 
-def test_the_speech_recognition_model_follows_its_latest_revision_by_default(config_file: Path) -> None:
-    assert load_settings(config_file).speech_recognition.faster_whisper.revision is None
-
-
-def test_the_speech_recognition_model_revision_comes_from_its_adapters_section(tmp_path: Path) -> None:
+def test_a_speech_recognition_setting_the_adapter_does_not_know_stops_the_start(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
-    _ = path.write_text(MINIMAL + '[speech_recognition.faster_whisper]\nrevision = "v1"\n', encoding="utf-8")
-    assert load_settings(path).speech_recognition.faster_whisper.revision == "v1"
+    _ = path.write_text(MINIMAL + "[speech_recognition.faster_whisper]\nbeam = 5\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match=r"faster_whisper\.beam"):
+        _ = load_settings(path)
 
 
 def test_an_openai_compatible_server_synthesizes_the_speech_by_default(config_file: Path) -> None:
@@ -449,32 +439,10 @@ def test_the_voice_thresholds_come_from_the_voice_activity_section(tmp_path: Pat
     assert load_settings(path).voice_activity.volume_threshold == 800.0
 
 
-def test_silero_defaults_to_its_model_at_a_pinned_commit_checked_by_its_hash(config_file: Path) -> None:
-    assert load_settings(config_file).voice_activity.silero == SileroSettings(
-        url=HttpUrl(SILERO_V6),
-        hash="sha256:597d30b3ec076608d059477bb14cfeffdf951bf5cae370d38f65d33bbfe82004",
-    )
-
-
-def test_the_silero_model_comes_from_its_adapters_section(tmp_path: Path) -> None:
-    path = tmp_path / "config.toml"
-    _ = path.write_text(
-        MINIMAL + '[voice_activity.silero]\nurl = "https://models.example.org/vad.onnx"\nhash = "sha256:00"\n',
-        encoding="utf-8",
-    )
-    assert load_settings(path).voice_activity.silero == SileroSettings(
-        url=HttpUrl("https://models.example.org/vad.onnx"), hash="sha256:00"
-    )
-
-
-def test_silero_counts_a_sound_as_voice_from_a_probability_of_one_half_by_default(config_file: Path) -> None:
-    assert load_settings(config_file).voice_activity.silero.voice_probability == 0.5
-
-
-def test_the_voice_probability_comes_from_the_silero_section(tmp_path: Path) -> None:
+def test_the_voice_detectors_settings_come_from_its_adapters_table(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
     _ = path.write_text(MINIMAL + "[voice_activity.silero]\nvoice_probability = 0.7\n", encoding="utf-8")
-    assert load_settings(path).voice_activity.silero.voice_probability == 0.7
+    assert load_settings(path).voice_activity.tables() == {"silero": {"voice_probability": 0.7}}
 
 
 def test_a_voice_probability_at_the_root_of_the_voice_activity_stops_the_start(tmp_path: Path) -> None:
@@ -484,13 +452,27 @@ def test_a_voice_probability_at_the_root_of_the_voice_activity_stops_the_start(t
         _ = load_settings(path)
 
 
-def test_the_voice_thresholds_stay_in_the_voice_activity_section_beside_silero(tmp_path: Path) -> None:
+def test_a_voice_detector_setting_the_adapter_does_not_know_stops_the_start(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    _ = path.write_text(MINIMAL + "[voice_activity.silero]\nsensitivity = 3\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match=r"silero\.sensitivity"):
+        _ = load_settings(path)
+
+
+def test_the_voice_thresholds_stay_in_the_voice_activity_section_beside_the_detector(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
     _ = path.write_text(
         MINIMAL + '[voice_activity]\nvolume_threshold = 800.0\n[voice_activity.silero]\nhash = "sha256:00"\n',
         encoding="utf-8",
     )
     assert load_settings(path).voice_activity.volume_threshold == 800.0
+
+
+def test_an_unknown_voice_detector_stops_the_start(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    _ = path.write_text(MINIMAL + '[voice_activity]\nadapter = "webrtc"\n', encoding="utf-8")
+    with pytest.raises(SystemExit, match="webrtc"):
+        _ = load_settings(path)
 
 
 def test_the_end_of_turn_model_is_off_by_default(config_file: Path) -> None:
@@ -506,40 +488,26 @@ def test_the_silence_ending_a_turn_comes_from_the_end_of_turn_section(tmp_path: 
 def test_smart_turn_is_chosen_as_the_end_of_turns_adapter(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
     _ = path.write_text(MINIMAL + '[end_of_turn]\nadapter = "smart_turn"\n', encoding="utf-8")
-    assert load_settings(path).end_of_turn == SmartTurnEndOfTurnSettings()
+    assert load_settings(path).end_of_turn.adapter == "smart_turn"
 
 
-def test_smart_turns_settings_come_from_its_own_section(tmp_path: Path) -> None:
+def test_smart_turns_settings_come_from_its_own_table(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
     _ = path.write_text(SMART_TURN + "[end_of_turn.smart_turn]\nturn_threshold = 0.7\n", encoding="utf-8")
-    assert load_settings(path).end_of_turn == SmartTurnEndOfTurnSettings(
-        smart_turn=SmartTurnSettings(turn_threshold=0.7)
-    )
-
-
-def test_smart_turn_defaults_to_its_model_at_a_pinned_revision() -> None:
-    assert (SmartTurnSettings().model, SmartTurnSettings().file, SmartTurnSettings().revision) == (
-        "pipecat-ai/smart-turn-v3",
-        "smart-turn-v3.2-cpu.onnx",
-        "f766f81d3cfdf7737ac64aad813d91bbfd56bf93",
-    )
-
-
-def test_the_smart_turn_model_comes_from_its_adapters_section(tmp_path: Path) -> None:
-    path = tmp_path / "config.toml"
-    _ = path.write_text(
-        SMART_TURN + '[end_of_turn.smart_turn]\nmodel = "example/turn"\nfile = "turn.onnx"\nrevision = "main"\n',
-        encoding="utf-8",
-    )
-    assert load_settings(path).end_of_turn == SmartTurnEndOfTurnSettings(
-        smart_turn=SmartTurnSettings(model="example/turn", file="turn.onnx", revision="main")
-    )
+    assert load_settings(path).end_of_turn.tables() == {"smart_turn": {"turn_threshold": 0.7}}
 
 
 def test_smart_turns_settings_without_smart_turn_chosen_stop_the_start(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
     _ = path.write_text(MINIMAL + "[end_of_turn.smart_turn]\nturn_threshold = 0.7\n", encoding="utf-8")
     with pytest.raises(SystemExit, match="smart_turn"):
+        _ = load_settings(path)
+
+
+def test_a_smart_turn_setting_the_adapter_does_not_know_stops_the_start(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    _ = path.write_text(SMART_TURN + "[end_of_turn.smart_turn]\nthreshold = 0.7\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match=r"smart_turn\.threshold"):
         _ = load_settings(path)
 
 
@@ -553,28 +521,6 @@ def test_an_unknown_end_of_turn_stops_the_start(tmp_path: Path) -> None:
 def test_smart_turn_is_chosen_from_the_environment(config_file: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("AICAN_END_OF_TURN__ADAPTER", "smart_turn")
     assert load_settings(config_file).end_of_turn.adapter == "smart_turn"
-
-
-def test_a_short_pause_as_long_as_the_silence_stops_the_start() -> None:
-    with pytest.raises(ValidationError, match="short_pause"):
-        _ = SmartTurnEndOfTurnSettings(smart_turn=SmartTurnSettings(short_pause=0.8), silence=0.8)
-
-
-def test_a_short_pause_shorter_than_the_silence_is_accepted() -> None:
-    settings = SmartTurnEndOfTurnSettings(smart_turn=SmartTurnSettings(short_pause=0.3), silence=0.8)
-    assert settings.smart_turn.short_pause == 0.3
-
-
-def test_an_unfinished_silence_no_longer_than_the_silence_stops_the_start() -> None:
-    with pytest.raises(ValidationError, match="unfinished_silence"):
-        _ = SmartTurnEndOfTurnSettings(smart_turn=SmartTurnSettings(unfinished_silence=0.8), silence=0.8)
-
-
-def test_smart_turns_bounds_are_checked_against_the_silence_of_the_config_file(tmp_path: Path) -> None:
-    path = tmp_path / "config.toml"
-    _ = path.write_text(SMART_TURN + "silence = 0.1\n", encoding="utf-8")
-    with pytest.raises(SystemExit, match="short_pause"):
-        _ = load_settings(path)
 
 
 def test_the_hold_music_is_played_from_a_file_by_default(config_file: Path) -> None:

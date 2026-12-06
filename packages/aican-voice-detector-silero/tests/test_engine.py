@@ -2,16 +2,19 @@ import wave
 from pathlib import Path
 
 import numpy as np
-from aican_audio.pcm import from_float, level
-
-from aican.configuration.settings import SileroSettings
-from aican.features.hearing.abilities.listen.domain.voicing import Voicing, is_voiced
-from aican.features.hearing.abilities.listen.implementation.silero import SileroDetector, load_silero
+from aican_audio.pcm import from_float
+from aican_voice_detector_silero.engine import SileroDetector, load_silero
+from aican_voice_detector_silero.settings import SileroSettings
 
 RATE = 48000
 PACKET_BYTES = 960 * 2
-SPEECH = Path(__file__).parents[5] / "fixtures" / "speech.wav"
-QUIET_ENOUGH = Voicing(volume_threshold=0.0, probability=0.5)
+THRESHOLD = 0.5
+FIXTURES = Path(__file__).parents[3] / "tests" / "fixtures"
+
+
+def speech() -> bytes:
+    with wave.open(str(FIXTURES / "speech.wav"), "rb") as recording:
+        return recording.readframes(recording.getnframes())
 
 
 def packets(pcm: bytes) -> list[bytes]:
@@ -23,20 +26,12 @@ def silero_model() -> SileroSettings:
 
 
 def probabilities(pcm: bytes) -> list[float]:
-    detector = SileroDetector(session=load_silero(str(silero_model().url), silero_model().hash), rate=RATE)
-    return [detector(packet) for packet in packets(pcm)]
+    detector = SileroDetector(session=load_silero(str(silero_model().url), silero_model().hash), threshold=THRESHOLD)
+    return [detector.probability(packet, RATE) for packet in packets(pcm)]
 
 
 def decisions(pcm: bytes) -> list[bool]:
-    return [
-        is_voiced(QUIET_ENOUGH, probability=probability, volume=level(packet))
-        for probability, packet in zip(probabilities(pcm), packets(pcm), strict=True)
-    ]
-
-
-def speech() -> bytes:
-    with wave.open(str(SPEECH), "rb") as recording:
-        return recording.readframes(recording.getnframes())
+    return [probability >= THRESHOLD for probability in probabilities(pcm)]
 
 
 def white_noise() -> bytes:

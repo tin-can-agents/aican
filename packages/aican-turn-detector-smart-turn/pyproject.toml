@@ -1,0 +1,40 @@
+[project]
+name = "aican-turn-detector-smart-turn"
+version = "0.1.0"
+description = "An Aican turn detector that asks Pipecat's Smart Turn model whether the speaker has finished"
+license = "MIT"
+license-files = ["LICENSE"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Programming Language :: Python :: 3.14",
+    "Typing :: Typed",
+]
+requires-python = ">=3.14"
+dependencies = [
+    "aican-audio>=0.1,<1",
+    "aican-kernel>=0.1,<1",
+    "aican-turn-detector>=0.1,<1",
+    "anyio>=4.15.1",
+    "huggingface-hub>=2.4.0",
+    "numpy>=2.4.6",
+    "onnxruntime>=1.26.0",
+    "pydantic>=2.14.2",
+    "soxr>=1.1.0",
+    "transformers>=5.22.2",
+]
+
+[project.entry-points."aican.turn_detectors"]
+smart_turn = "aican_turn_detector_smart_turn.adapter:SmartTurnDetectorAdapter"
+
+[project.urls]
+Repository = "https://github.com/tin-can-agents/aican"
+Issues = "https://github.com/tin-can-agents/aican/issues"
+
+[tool.uv.sources]
+aican-audio = { workspace = true }
+aican-kernel = { workspace = true }
+aican-turn-detector = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14"]
+build-backend = "uv_build"
