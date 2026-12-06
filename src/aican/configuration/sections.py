@@ -1,16 +1,19 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, ClassVar, cast
 
+from aican_kernel.discovery import Unfit, Unknown
 from aican_kernel.problems import Category, Problem
+from aican_tool_sound.discovery import tool_sound_adapter, tool_sound_names
 from pydantic import BaseModel, ConfigDict, ValidationError, create_model
 from pydantic_settings import EnvSettingsSource
 
-from aican.configuration.settings import APP_NAME, Settings, read_config
+from aican.configuration.settings import APP_NAME, AdaptedSection, Settings, ToolSoundSettings, read_config
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
     from pathlib import Path
 
+    from aican_kernel.adapter import Adapter
     from pydantic import JsonValue
     from pydantic.fields import FieldInfo
 
@@ -56,6 +59,67 @@ OWNED: tuple[Owned, ...] = tuple(Owned.of(name, field) for name, field in Settin
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class Adapted:
+    name: str
+    model: type[AdaptedSection]
+    find: Callable[[str], Adapter[object] | Unknown | Unfit]
+    names: Callable[[], tuple[str, ...]]
+
+    def chosen(self, values: Mapping[str, object]) -> AdaptedSection:
+        return self.model.model_validate(values.get(self.name, {}))
+
+    def problems(self, values: Mapping[str, object]) -> tuple[Problem, ...]:
+        chosen = self.chosen(values)
+        adapter = chosen.adapter
+        tables = chosen.tables()
+        match self.find(adapter):
+            case Unknown(known=known):
+                return (_problem("adapter", f"no adapter named {adapter} is installed; installed: {', '.join(known)}"),)
+            case Unfit(value=value):
+                return (_problem("adapter", f"{adapter} is registered as {value}, which does not fill this step"),)
+            case found:
+                table = tables.pop(adapter, {})
+                if not isinstance(table, dict):
+                    return (_problem(adapter, "must be a table"),)
+                strays = tuple(
+                    _problem(key, f"not a section of the adapter chosen, {adapter}") for key in sorted(tables)
+                )
+                own = tuple(
+                    replace(problem, detail=f"{adapter}.{problem.detail}")
+                    for problem in found.problems(cast("Mapping[str, object]", table))
+                )
+                return strays + own
+
+    def documented(self, schema: dict[str, JsonValue]) -> dict[str, JsonValue]:
+        installed = {name: self.find(name) for name in self.names()}
+        tables = {
+            name: dict(found.schema) for name, found in installed.items() if not isinstance(found, Unknown | Unfit)
+        }
+        definitions = dict(cast("dict[str, JsonValue]", schema.get("$defs", {})))
+        for table in tables.values():
+            definitions |= cast("dict[str, JsonValue]", table.get("$defs", {}))
+        reference = cast("str", schema["$ref"]).rsplit("/", maxsplit=1)[-1]
+        section = dict(cast("dict[str, JsonValue]", definitions[reference]))
+        section["properties"] = {
+            **cast("dict[str, JsonValue]", section.get("properties", {})),
+            **{
+                name: cast(
+                    "JsonValue",
+                    {"description": f"The settings of the {name} adapter, which only that adapter reads."}
+                    | {key: value for key, value in table.items() if key not in {"$defs", "$schema"}},
+                )
+                for name, table in tables.items()
+            },
+        }
+        return {**schema, "$defs": {**definitions, reference: section}}
+
+
+ADAPTED: dict[str, Adapted] = {
+    "tool_sound": Adapted(name="tool_sound", model=ToolSoundSettings, find=tool_sound_adapter, names=tool_sound_names),
+}
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Refused:
     problems: Mapping[str, tuple[Problem, ...]]
 
@@ -84,6 +148,7 @@ def problems_of(values: Mapping[str, object]) -> dict[str, tuple[Problem, ...]]:
     owned = {each.name for each in OWNED}
     unknown = tuple(_problem(key, "not a section of the settings") for key in sorted(values.keys() - owned))
     found = {each.name: each.problems(values) for each in OWNED}
+    found |= {name: adapted.problems(values) for name, adapted in ADAPTED.items() if not found[name]}
     return {name: problems for name, problems in {ROOT: unknown, **found}.items() if problems}
 
 
@@ -121,8 +186,13 @@ def _untitled(value: JsonValue) -> JsonValue:
             return value
 
 
+def _documented(owned: Owned) -> dict[str, JsonValue]:
+    adapted = ADAPTED.get(owned.name)
+    return owned.schema if adapted is None else adapted.documented(owned.schema)
+
+
 def settings_schema() -> dict[str, JsonValue]:
-    schemas = {each.name: each.schema for each in OWNED}
+    schemas = {each.name: _documented(each) for each in OWNED}
     definitions = {
         name: definition
         for schema in schemas.values()

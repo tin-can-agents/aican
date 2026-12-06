@@ -1,19 +1,19 @@
-from collections.abc import Callable
+from collections.abc import AsyncGenerator
 from dataclasses import dataclass, field
 
 import pytest
 
-from aican.features.speaking.abilities.relay_tools.domain.ports import Capture, Speaker
+from aican.features.speaking.abilities.relay_tools.domain.ports import Sound, Speaker
 from aican.features.speaking.abilities.relay_tools.implementation.relay_tools import relay_tools
 
 
 @dataclass(frozen=True)
-class Captured:
+class Heard:
     chunks: tuple[bytes, ...]
 
-    async def __call__(self, hear: Callable[[bytes], None], /) -> None:
+    async def heard(self) -> AsyncGenerator[bytes]:
         for chunk in self.chunks:
-            hear(chunk)
+            yield chunk
 
 
 @dataclass
@@ -24,26 +24,26 @@ class RecordedSpeaker:
         self.played.append(pcm)
 
 
-async def played_by(capture: Capture, speaker: Speaker) -> None:
-    await relay_tools(capture, speaker)
+async def played_by(sound: Sound, speaker: Speaker) -> None:
+    await relay_tools(sound, speaker)
 
 
 async def relayed(*chunks: bytes) -> list[bytes]:
     speaker = RecordedSpeaker()
-    await played_by(Captured(chunks=chunks), speaker)
+    await played_by(Heard(chunks=chunks), speaker)
     return speaker.played
 
 
 @pytest.mark.anyio
-async def test_the_sound_captured_is_played() -> None:
+async def test_the_sound_heard_is_played() -> None:
     assert await relayed(b"\x01\x00", b"\x02\x00") == [b"\x01\x00", b"\x02\x00"]
 
 
 @pytest.mark.anyio
-async def test_silence_captured_is_not_played() -> None:
+async def test_silence_heard_is_not_played() -> None:
     assert await relayed(b"\x00\x00", b"\x02\x00") == [b"\x02\x00"]
 
 
 @pytest.mark.anyio
-async def test_a_sample_cut_between_two_chunks_is_played_whole() -> None:
-    assert await relayed(b"\x01\x00\x02", b"\x00") == [b"\x01\x00", b"\x02\x00"]
+async def test_nothing_heard_plays_nothing() -> None:
+    assert await relayed() == []

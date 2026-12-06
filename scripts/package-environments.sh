@@ -16,7 +16,7 @@ in_environment() {
   UV_PROJECT_ENVIRONMENT="$environment" "$@"
 }
 with_tools() {
-  in_environment uv run --no-sync --frozen --quiet --with-requirements "$work/tools.txt" "$@"
+  in_environment uv run --no-sync --frozen --quiet --with-requirements "$work/tools.txt" --with "$project/packages/aican-testing" "$@"
 }
 licences() {
   uv run --frozen --quiet pip-licenses --python "$environment/bin/python" > /dev/null

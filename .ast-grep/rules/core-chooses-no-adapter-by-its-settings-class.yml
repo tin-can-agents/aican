@@ -8,7 +8,6 @@ ignores:
   - src/aican/entrypoints/acknowledgement.py
   - src/aican/entrypoints/input_processing.py
   - src/aican/entrypoints/recording.py
-  - src/aican/entrypoints/serve_tool.py
   - src/aican/entrypoints/voice.py
 rule:
   any:
