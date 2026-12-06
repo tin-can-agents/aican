@@ -1,8 +1,8 @@
 import gzip
 from pathlib import Path
 
-from aican.libraries.rotation.daily import DailyFile
-from aican.libraries.rotation.text import RotatingText
+from aican_rotation.daily import DailyFile
+from aican_telemetry_sink_opentelemetry.text import RotatingText
 
 
 def opened(path: Path) -> RotatingText:

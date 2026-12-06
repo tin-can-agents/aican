@@ -22,6 +22,8 @@ members = [
     "aican-echo-filter",
     "aican-echo-filter-none",
     "aican-echo-filter-rapidfuzz",
+    "aican-error-reporter",
+    "aican-error-reporter-sentry",
     "aican-grammar",
     "aican-grammar-hassil",
     "aican-input-processor",
@@ -31,8 +33,14 @@ members = [
     "aican-local-control",
     "aican-local-control-dbus",
     "aican-local-control-none",
+    "aican-recording",
+    "aican-recording-files",
+    "aican-recording-none",
+    "aican-rotation",
     "aican-speech",
     "aican-speech-openai",
+    "aican-telemetry-sink",
+    "aican-telemetry-sink-opentelemetry",
     "aican-testing",
     "aican-tool-sound",
     "aican-tool-sound-none",
@@ -59,11 +67,15 @@ dependencies = [
     { name = "aican-audio" },
     { name = "aican-audio-source" },
     { name = "aican-echo-filter" },
+    { name = "aican-error-reporter" },
     { name = "aican-grammar" },
     { name = "aican-input-processor" },
     { name = "aican-kernel" },
     { name = "aican-local-control" },
+    { name = "aican-recording" },
+    { name = "aican-rotation" },
     { name = "aican-speech" },
+    { name = "aican-telemetry-sink" },
     { name = "aican-tool-sound" },
     { name = "aican-tool-watch" },
     { name = "aican-transcriber" },
@@ -78,9 +90,6 @@ dependencies = [
     { name = "mcp-types" },
     { name = "numpy" },
     { name = "onnxruntime" },
-    { name = "opentelemetry-api" },
-    { name = "opentelemetry-exporter-otlp-json-file" },
-    { name = "opentelemetry-sdk" },
     { name = "platformdirs" },
     { name = "pydantic" },
     { name = "pydantic-settings" },
@@ -99,9 +108,6 @@ otel = [
     { name = "opentelemetry-instrumentation-logging" },
     { name = "opentelemetry-instrumentation-system-metrics" },
 ]
-sentry = [
-    { name = "sentry-sdk" },
-]
 
 [package.dev-dependencies]
 dev = [
@@ -114,12 +120,16 @@ dev = [
     { name = "aican-audio-source-subsonic" },
     { name = "aican-echo-filter-none" },
     { name = "aican-echo-filter-rapidfuzz" },
+    { name = "aican-error-reporter-sentry" },
     { name = "aican-grammar-hassil" },
     { name = "aican-input-processor-livekit" },
     { name = "aican-input-processor-none" },
     { name = "aican-local-control-dbus" },
     { name = "aican-local-control-none" },
+    { name = "aican-recording-files" },
+    { name = "aican-recording-none" },
     { name = "aican-speech-openai" },
+    { name = "aican-telemetry-sink-opentelemetry" },
     { name = "aican-testing" },
     { name = "aican-tool-sound-none" },
     { name = "aican-tool-sound-pipewire" },
@@ -151,7 +161,6 @@ dev = [
     { name = "pytest-timeout" },
     { name = "pyyaml" },
     { name = "ruff" },
-    { name = "sentry-sdk" },
     { name = "shellcheck-py" },
     { name = "typos" },
     { name = "validate-pyproject", extra = ["all"] },
@@ -165,11 +174,15 @@ requires-dist = [
     { name = "aican-audio", editable = "packages/aican-audio" },
     { name = "aican-audio-source", editable = "packages/aican-audio-source" },
     { name = "aican-echo-filter", editable = "packages/aican-echo-filter" },
+    { name = "aican-error-reporter", editable = "packages/aican-error-reporter" },
     { name = "aican-grammar", editable = "packages/aican-grammar" },
     { name = "aican-input-processor", editable = "packages/aican-input-processor" },
     { name = "aican-kernel", editable = "packages/aican-kernel" },
     { name = "aican-local-control", editable = "packages/aican-local-control" },
+    { name = "aican-recording", editable = "packages/aican-recording" },
+    { name = "aican-rotation", editable = "packages/aican-rotation" },
     { name = "aican-speech", editable = "packages/aican-speech" },
+    { name = "aican-telemetry-sink", editable = "packages/aican-telemetry-sink" },
     { name = "aican-tool-sound", editable = "packages/aican-tool-sound" },
     { name = "aican-tool-watch", editable = "packages/aican-tool-watch" },
     { name = "aican-transcriber", editable = "packages/aican-transcriber" },
@@ -186,21 +199,17 @@ requires-dist = [
     { name = "nvidia-cublas-cu12", marker = "extra == 'cuda'" },
     { name = "nvidia-cudnn-cu12", marker = "extra == 'cuda'" },
     { name = "onnxruntime", specifier = ">=1.26.0" },
-    { name = "opentelemetry-api", specifier = ">=1.45.2" },
     { name = "opentelemetry-distro", marker = "extra == 'otel'", specifier = ">=0.66b2" },
     { name = "opentelemetry-exporter-otlp", marker = "extra == 'otel'", specifier = ">=1.45.2" },
-    { name = "opentelemetry-exporter-otlp-json-file", specifier = ">=0.66b2" },
     { name = "opentelemetry-exporter-prometheus", marker = "extra == 'otel'", specifier = ">=0.66b2" },
     { name = "opentelemetry-instrumentation-logging", marker = "extra == 'otel'", specifier = ">=0.66b2" },
     { name = "opentelemetry-instrumentation-system-metrics", marker = "extra == 'otel'", specifier = ">=0.66b2" },
-    { name = "opentelemetry-sdk", specifier = ">=1.45.2" },
     { name = "platformdirs", specifier = ">=4.14.0" },
     { name = "pydantic", specifier = ">=2.14.2" },
     { name = "pydantic-settings", specifier = ">=2.16.2" },
-    { name = "sentry-sdk", marker = "extra == 'sentry'", specifier = ">=3.0.0" },
     { name = "tokenizers", specifier = ">=0.23.3" },
 ]
-provides-extras = ["cuda", "otel", "sentry"]
+provides-extras = ["cuda", "otel"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -213,12 +222,16 @@ dev = [
     { name = "aican-audio-source-subsonic", editable = "packages/aican-audio-source-subsonic" },
     { name = "aican-echo-filter-none", editable = "packages/aican-echo-filter-none" },
     { name = "aican-echo-filter-rapidfuzz", editable = "packages/aican-echo-filter-rapidfuzz" },
+    { name = "aican-error-reporter-sentry", editable = "packages/aican-error-reporter-sentry" },
     { name = "aican-grammar-hassil", editable = "packages/aican-grammar-hassil" },
     { name = "aican-input-processor-livekit", editable = "packages/aican-input-processor-livekit" },
     { name = "aican-input-processor-none", editable = "packages/aican-input-processor-none" },
     { name = "aican-local-control-dbus", editable = "packages/aican-local-control-dbus" },
     { name = "aican-local-control-none", editable = "packages/aican-local-control-none" },
+    { name = "aican-recording-files", editable = "packages/aican-recording-files" },
+    { name = "aican-recording-none", editable = "packages/aican-recording-none" },
     { name = "aican-speech-openai", editable = "packages/aican-speech-openai" },
+    { name = "aican-telemetry-sink-opentelemetry", editable = "packages/aican-telemetry-sink-opentelemetry" },
     { name = "aican-testing", editable = "packages/aican-testing" },
     { name = "aican-tool-sound-none", editable = "packages/aican-tool-sound-none" },
     { name = "aican-tool-sound-pipewire", editable = "packages/aican-tool-sound-pipewire" },
@@ -250,7 +263,6 @@ dev = [
     { name = "pytest-timeout", specifier = ">=2.4.0" },
     { name = "pyyaml", specifier = ">=6.0.4" },
     { name = "ruff", specifier = ">=0.17.3" },
-    { name = "sentry-sdk", specifier = ">=3.0.0" },
     { name = "shellcheck-py", specifier = ">=0.11.0.1" },
     { name = "typos", specifier = ">=1.51.1" },
     { name = "validate-pyproject", extras = ["all"], specifier = ">=0.27" },
@@ -476,6 +488,36 @@ requires-dist = [
 ]
 
 [[package]]
+name = "aican-error-reporter"
+version = "0.1.0"
+source = { editable = "packages/aican-error-reporter" }
+dependencies = [
+    { name = "aican-kernel" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "aican-kernel", editable = "packages/aican-kernel" }]
+
+[[package]]
+name = "aican-error-reporter-sentry"
+version = "0.1.0"
+source = { editable = "packages/aican-error-reporter-sentry" }
+dependencies = [
+    { name = "aican-error-reporter" },
+    { name = "aican-kernel" },
+    { name = "anyio" },
+    { name = "sentry-sdk" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aican-error-reporter", editable = "packages/aican-error-reporter" },
+    { name = "aican-kernel", editable = "packages/aican-kernel" },
+    { name = "anyio", specifier = ">=4.15.1" },
+    { name = "sentry-sdk", specifier = ">=3.0.0" },
+]
+
+[[package]]
 name = "aican-grammar"
 version = "0.1.0"
 source = { editable = "packages/aican-grammar" }
@@ -625,6 +667,60 @@ requires-dist = [
 ]
 
 [[package]]
+name = "aican-recording"
+version = "0.1.0"
+source = { editable = "packages/aican-recording" }
+dependencies = [
+    { name = "aican-kernel" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "aican-kernel", editable = "packages/aican-kernel" }]
+
+[[package]]
+name = "aican-recording-files"
+version = "0.1.0"
+source = { editable = "packages/aican-recording-files" }
+dependencies = [
+    { name = "aican-audio" },
+    { name = "aican-kernel" },
+    { name = "aican-recording" },
+    { name = "anyio" },
+    { name = "platformdirs" },
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aican-audio", editable = "packages/aican-audio" },
+    { name = "aican-kernel", editable = "packages/aican-kernel" },
+    { name = "aican-recording", editable = "packages/aican-recording" },
+    { name = "anyio", specifier = ">=4.15.1" },
+    { name = "platformdirs", specifier = ">=4.14.0" },
+    { name = "pydantic", specifier = ">=2.14.2" },
+]
+
+[[package]]
+name = "aican-recording-none"
+version = "0.1.0"
+source = { editable = "packages/aican-recording-none" }
+dependencies = [
+    { name = "aican-kernel" },
+    { name = "aican-recording" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aican-kernel", editable = "packages/aican-kernel" },
+    { name = "aican-recording", editable = "packages/aican-recording" },
+]
+
+[[package]]
+name = "aican-rotation"
+version = "0.1.0"
+source = { editable = "packages/aican-rotation" }
+
+[[package]]
 name = "aican-speech"
 version = "0.1.0"
 source = { editable = "packages/aican-speech" }
@@ -665,6 +761,46 @@ requires-dist = [
 ]
 
 [[package]]
+name = "aican-telemetry-sink"
+version = "0.1.0"
+source = { editable = "packages/aican-telemetry-sink" }
+dependencies = [
+    { name = "aican-kernel" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "aican-kernel", editable = "packages/aican-kernel" }]
+
+[[package]]
+name = "aican-telemetry-sink-opentelemetry"
+version = "0.1.0"
+source = { editable = "packages/aican-telemetry-sink-opentelemetry" }
+dependencies = [
+    { name = "aican-kernel" },
+    { name = "aican-rotation" },
+    { name = "aican-telemetry-sink" },
+    { name = "anyio" },
+    { name = "opentelemetry-api" },
+    { name = "opentelemetry-exporter-otlp-json-file" },
+    { name = "opentelemetry-sdk" },
+    { name = "platformdirs" },
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aican-kernel", editable = "packages/aican-kernel" },
+    { name = "aican-rotation", editable = "packages/aican-rotation" },
+    { name = "aican-telemetry-sink", editable = "packages/aican-telemetry-sink" },
+    { name = "anyio", specifier = ">=4.15.1" },
+    { name = "opentelemetry-api", specifier = ">=1.45.2" },
+    { name = "opentelemetry-exporter-otlp-json-file", specifier = ">=0.66b2" },
+    { name = "opentelemetry-sdk", specifier = ">=1.45.2" },
+    { name = "platformdirs", specifier = ">=4.14.0" },
+    { name = "pydantic", specifier = ">=2.14.2" },
+]
+
+[[package]]
 name = "aican-testing"
 version = "0.1.0"
 source = { editable = "packages/aican-testing" }
@@ -672,11 +808,14 @@ dependencies = [
     { name = "aican-acknowledgement" },
     { name = "aican-audio-source" },
     { name = "aican-echo-filter" },
+    { name = "aican-error-reporter" },
     { name = "aican-grammar" },
     { name = "aican-input-processor" },
     { name = "aican-kernel" },
     { name = "aican-local-control" },
+    { name = "aican-recording" },
     { name = "aican-speech" },
+    { name = "aican-telemetry-sink" },
     { name = "aican-tool-sound" },
     { name = "aican-tool-watch" },
     { name = "aican-transcriber" },
@@ -693,11 +832,14 @@ requires-dist = [
     { name = "aican-acknowledgement", editable = "packages/aican-acknowledgement" },
     { name = "aican-audio-source", editable = "packages/aican-audio-source" },
     { name = "aican-echo-filter", editable = "packages/aican-echo-filter" },
+    { name = "aican-error-reporter", editable = "packages/aican-error-reporter" },
     { name = "aican-grammar", editable = "packages/aican-grammar" },
     { name = "aican-input-processor", editable = "packages/aican-input-processor" },
     { name = "aican-kernel", editable = "packages/aican-kernel" },
     { name = "aican-local-control", editable = "packages/aican-local-control" },
+    { name = "aican-recording", editable = "packages/aican-recording" },
     { name = "aican-speech", editable = "packages/aican-speech" },
+    { name = "aican-telemetry-sink", editable = "packages/aican-telemetry-sink" },
     { name = "aican-tool-sound", editable = "packages/aican-tool-sound" },
     { name = "aican-tool-watch", editable = "packages/aican-tool-watch" },
     { name = "aican-transcriber", editable = "packages/aican-transcriber" },

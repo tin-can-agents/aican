@@ -14,8 +14,19 @@ from aican_input_processor.settings import DEFAULT_ADAPTER as INPUT_PROCESSOR_DE
 from aican_input_processor.settings import SCHEMA as INPUT_PROCESSOR_SCHEMA
 from aican_local_control.settings import DEFAULT_ADAPTER as LOCAL_CONTROL_DEFAULT_ADAPTER
 from aican_local_control.settings import SCHEMA as LOCAL_CONTROL_SCHEMA
+from aican_recording.settings import DEFAULT_ADAPTER as RECORDING_DEFAULT_ADAPTER
+from aican_recording.settings import (
+    DEFAULT_JITTER,
+    DEFAULT_LONGEST,
+    DEFAULT_PATIENCE,
+    DEFAULT_RETENTION,
+    DEFAULT_SILENCE,
+)
+from aican_recording.settings import SCHEMA as RECORDING_SCHEMA
 from aican_speech.settings import DEFAULT_ADAPTER as SPEECH_DEFAULT_ADAPTER
 from aican_speech.settings import SCHEMA as SPEECH_SCHEMA
+from aican_telemetry_sink.settings import DEFAULT_ADAPTER as TELEMETRY_DEFAULT_ADAPTER
+from aican_telemetry_sink.settings import SCHEMA as TELEMETRY_SCHEMA
 from aican_tool_sound.settings import DEFAULT_ADAPTER as TOOL_SOUND_DEFAULT_ADAPTER
 from aican_tool_sound.settings import HELD as TOOL_SOUND_HELD
 from aican_tool_sound.settings import SCHEMA as TOOL_SOUND_SCHEMA
@@ -40,13 +51,11 @@ from pydantic import (
     AfterValidator,
     BaseModel,
     ConfigDict,
-    Discriminator,
     Field,
     JsonValue,
     NonNegativeFloat,
     PositiveFloat,
     PositiveInt,
-    Tag,
     model_validator,
 )
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
@@ -625,129 +634,23 @@ class AcknowledgementSettings(AdaptedSection):
         return _refused_if_removed(data, REMOVED_ACKNOWLEDGEMENT_KEYS)
 
 
-class OpenTelemetrySettings(Section):
-    reloadable: ClassVar[frozenset[str]] = frozenset({"directory", "retention"})
-    directory: Path = Field(
-        default=user_state_path(APP_NAME) / "telemetry",
-        description=(
-            "Where the traces, metrics and events are kept when no OTLP endpoint is set, in "
-            "`traces.jsonl`, `metrics.jsonl` and `logs.jsonl`, each rotated at midnight like the log."
-        ),
-        json_schema_extra={"default": "~/.local/state/aican/telemetry"},
-    )
-    retention: Retention = Field(
-        default=30,
-        description=(
-            'How many days of those files are kept, as `log_retention` does for the log; `"forever"` deletes none.'
-        ),
+class TelemetrySettings(AdaptedSection):
+    replaced: ClassVar[bool] = True
+    adapter: Annotated[str, Field(min_length=1)] = Field(
+        default=TELEMETRY_DEFAULT_ADAPTER, description=_shared(TELEMETRY_SCHEMA, "adapter")
     )
 
 
-class TelemetrySettings(Section):
-    reloadable: ClassVar[frozenset[str]] = frozenset({"opentelemetry"})
-    adapter: Literal["opentelemetry"] = Field(
-        default="opentelemetry",
-        description=(
-            "What records the traces, metrics and events; OpenTelemetry is the only adapter, and the "
-            "standard `OTEL_*` variables choose whether it writes local files or exports over OTLP."
-        ),
+class RecordingSettings(AdaptedSection):
+    replaced: ClassVar[bool] = True
+    adapter: Annotated[str, Field(min_length=1)] = Field(
+        default=RECORDING_DEFAULT_ADAPTER, description=_shared(RECORDING_SCHEMA, "adapter")
     )
-    opentelemetry: OpenTelemetrySettings = Field(
-        default=OpenTelemetrySettings(),
-        description="The OpenTelemetry adapter's settings.",
-        json_schema_extra=_without_default,
-    )
-
-
-class RecordingSection(Section):
-    retention: Retention = Field(
-        default=7,
-        description=(
-            "How many days of recordings are kept, the oldest day being deleted once a take of a later "
-            'one is kept, counted as the days of the log are; `"forever"` deletes none.'
-        ),
-    )
-    silence: PositiveFloat = Field(
-        default=1.5, description="The seconds without a sound of its stream after which a take ends."
-    )
-    longest: PositiveFloat = Field(
-        default=300.0,
-        description=(
-            "The most seconds a take lasts, so that a phone transmitting without pause does not make one "
-            "take of a whole session, held in memory."
-        ),
-    )
-    patience: PositiveFloat = Field(
-        default=0.5,
-        description=(
-            "How often, in seconds, the recording checks whether a take is over while no sound comes; a "
-            "take ends at most this much after its silence."
-        ),
-    )
-    jitter: NonNegativeFloat = Field(
-        default=0.06,
-        description=(
-            "The seconds a sound may come late and still follow the previous one in the file; a later "
-            "sound is laid at its moment, the silence before it filled, so that the wandering of packets "
-            "adds no clicks."
-        ),
-    )
-
-
-class NoRecordingSettings(RecordingSection):
-    adapter: Literal["none"] = Field(default="none", description="Keeps no audio, and writes nothing.")
-
-
-class RecordingFilesSettings(Section):
-    directory: Annotated[Path, AfterValidator(Path.expanduser)] = Field(
-        default=user_state_path(APP_NAME) / "recordings",
-        description=(
-            "Where the takes are written, one WAV file each, in a folder per day, named after the moment "
-            "the take started, to the millisecond, and its stream: `YYYY-MM-DD/HHMMSS.mmm-heard.wav` or "
-            "`-played.wav`. The folders are made readable by you only."
-        ),
-        json_schema_extra={"default": "~/.local/state/aican/recordings"},
-    )
-    heard: bool = Field(
-        default=True,
-        description=(
-            "Keeps what the bridge hears from the speaker, as it arrives, including the sounds voice "
-            "detection dismisses."
-        ),
-    )
-    played: bool = Field(
-        default=True,
-        description=(
-            "Keeps what the bridge sends: its voice, the acknowledgements, the clips, the hold music and "
-            "the tools' sound, mixed, on the same clock as what it hears."
-        ),
-    )
-
-
-class FilesRecordingSettings(RecordingSection):
-    adapter: Literal["files"] = Field(
-        default="files",
-        description="Keeps the audio in WAV files, one per take, a take ending after a silence.",
-    )
-    files: RecordingFilesSettings = Field(
-        default=RecordingFilesSettings(),
-        description="The files adapter's settings.",
-        json_schema_extra=_without_default,
-    )
-
-
-def _recording_adapter(value: object) -> object:
-    match value:
-        case {"adapter": object() as adapter}:
-            return adapter
-        case _:
-            return getattr(value, "adapter", "none")
-
-
-type RecordingSettings = Annotated[
-    Annotated[NoRecordingSettings, Tag("none")] | Annotated[FilesRecordingSettings, Tag("files")],
-    Discriminator(_recording_adapter),
-]
+    retention: Retention = Field(default=DEFAULT_RETENTION, description=_shared(RECORDING_SCHEMA, "retention"))
+    silence: PositiveFloat = Field(default=DEFAULT_SILENCE, description=_shared(RECORDING_SCHEMA, "silence"))
+    longest: PositiveFloat = Field(default=DEFAULT_LONGEST, description=_shared(RECORDING_SCHEMA, "longest"))
+    patience: PositiveFloat = Field(default=DEFAULT_PATIENCE, description=_shared(RECORDING_SCHEMA, "patience"))
+    jitter: NonNegativeFloat = Field(default=DEFAULT_JITTER, description=_shared(RECORDING_SCHEMA, "jitter"))
 
 
 REMOVED_FOLLOWING_KEYS: dict[str, str] = {
@@ -1008,6 +911,7 @@ class Settings(BaseSettings):
             "logging",
             "log_retention",
             "telemetry",
+            "recording",
             "hang_after",
         }
     )
@@ -1139,7 +1043,7 @@ class Settings(BaseSettings):
         json_schema_extra=_without_default,
     )
     recording: RecordingSettings = Field(
-        default=NoRecordingSettings(),
+        default=RecordingSettings(),
         description=(
             "What keeps the audio the bridge hears and plays: `none`, the default, or `files`. Never "
             "sent to the telemetry nor to Sentry."

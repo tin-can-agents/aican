@@ -1,7 +1,19 @@
+import logging
+import os
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, assert_never
 
+from aican_rotation.daily import DailyFile
+from aican_telemetry_sink.reports import (
+    Acknowledged,
+    AcknowledgementChosen,
+    AudioStalled,
+    Counted,
+    FinishedTurn,
+    Forwarded,
+)
 from opentelemetry import _logs, metrics, trace
 from opentelemetry._logs import SeverityNumber
 from opentelemetry.exporter.otlp.json.file import FileMetricExporter, FileSpanExporter
@@ -14,19 +26,15 @@ from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 
-from aican.features.conversation.domain.turn_trace import (
-    Acknowledged,
-    AcknowledgementChosen,
-    AudioStalled,
-    Counted,
-    FinishedTurn,
-    Forwarded,
-)
+from aican_telemetry_sink_opentelemetry.exports import exports_telemetry
+from aican_telemetry_sink_opentelemetry.text import RotatingText
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Generator, Mapping
+    from pathlib import Path
     from typing import IO
 
+    from aican_telemetry_sink.reports import Report
     from opentelemetry._logs import Logger
     from opentelemetry._logs import LoggerProvider as AnyLoggerProvider
     from opentelemetry.metrics import Counter, Histogram, Meter
@@ -35,10 +43,11 @@ if TYPE_CHECKING:
     from opentelemetry.trace import TracerProvider as AnyTracerProvider
     from opentelemetry.util.types import AttributeValue
 
-    from aican.features.conversation.domain.turn_trace import Report
+logger = logging.getLogger(__name__)
 
 NAME: Final = "aican"
 NANOSECONDS: Final = 1_000_000_000
+FILES: Final = ("traces.jsonl", "metrics.jsonl", "logs.jsonl")
 
 
 def epoch_of(clock: Callable[[], float]) -> Callable[[float], int]:
@@ -193,3 +202,25 @@ class OpenTelemetry:
                 self.stalls.record(waited)
             case _:
                 assert_never(report)
+
+
+@contextmanager
+def opened_telemetry(
+    clock: Callable[[], float], directory: Path, kept: int, attributes: Mapping[str, AttributeValue]
+) -> Generator[OpenTelemetry]:
+    if exports_telemetry(os.environ):
+        logger.info("telemetry exported over OTLP")
+        yield OpenTelemetry.from_globals(clock)
+        return
+    directory.mkdir(parents=True, exist_ok=True)
+    traces, measures, logs = (RotatingText(DailyFile(directory / name, kept=kept)) for name in FILES)
+    tracers, meters, loggers = writing_to(traces, measures, logs, {"service.name": NAME, **attributes})
+    logger.info("telemetry written to %s", directory)
+    try:
+        yield OpenTelemetry.from_providers(tracers, meters, loggers, clock)
+    finally:
+        tracers.shutdown()
+        meters.shutdown()
+        loggers.shutdown()
+        for file in (traces, measures, logs):
+            file.close()

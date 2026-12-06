@@ -1,0 +1,31 @@
+[project]
+name = "aican-recording-none"
+version = "0.1.0"
+description = "The Aican recording that keeps no audio"
+license = "MIT"
+license-files = ["LICENSE"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Programming Language :: Python :: 3.14",
+    "Typing :: Typed",
+]
+requires-python = ">=3.14"
+dependencies = [
+    "aican-kernel>=0.1,<1",
+    "aican-recording>=0.1,<1",
+]
+
+[project.entry-points."aican.recordings"]
+none = "aican_recording_none.adapter:NoRecordingAdapter"
+
+[project.urls]
+Repository = "https://github.com/tin-can-agents/aican"
+Issues = "https://github.com/tin-can-agents/aican/issues"
+
+[tool.uv.sources]
+aican-kernel = { workspace = true }
+aican-recording = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14"]
+build-backend = "uv_build"

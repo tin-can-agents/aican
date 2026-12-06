@@ -13,15 +13,15 @@ OpenTelemetry specifies a [file exporter](https://opentelemetry.io/docs/specs/ot
 
 - Without an OTLP endpoint and without an `OTEL_*_EXPORTER` chosen, the bridge writes its traces and metrics with the official file exporter to `traces.jsonl` and `metrics.jsonl` in `telemetry_directory`, in the XDG state directory next to the log. The spans go through the SDK's `BatchSpanProcessor`, the metrics through its `PeriodicExportingMetricReader`, under a resource named `aican`; the SDK flushes both when the process exits.
 - The bridge builds these providers itself, in the OpenTelemetry adapter, and passes the exporters a stream, never a path left empty, so that nothing reaches stdout.
-- Each file is rotated like the log, by the standard library's `RotatingFileHandler`, behind a small `TextIO`, `libraries/rotation`, which the exporter takes as its stream. A rollover happens between two writes, and the exporter writes one whole line at a time, so a line is never split across two files.
-- `opentelemetry-api`, `opentelemetry-sdk` and `opentelemetry-exporter-otlp-json-file` become dependencies of every install. The `otel` extra keeps what only the export over the network needs: zero-code instrumentation, the OTLP and Prometheus exporters, the log and system metrics instrumentations.
+- Each file is rotated like the log, by the standard library's `RotatingFileHandler`, behind a small `TextIO` of the OpenTelemetry adapter, which the exporter takes as its stream; the daily handler is in `aican-rotation`, a package the core's log shares. A rollover happens between two writes, and the exporter writes one whole line at a time, so a line is never split across two files.
+- `opentelemetry-api`, `opentelemetry-sdk` and `opentelemetry-exporter-otlp-json-file` are dependencies of the OpenTelemetry adapter's package, the default telemetry. The `otel` extra keeps what only the export over the network needs: zero-code instrumentation, the OTLP and Prometheus exporters, the log and system metrics instrumentations.
 - With an OTLP endpoint or an exporter chosen, the bridge behaves as in ADR-013, through `opentelemetry-instrument`, and writes no file. The standard `OTEL_SDK_DISABLED=true` turns the files off, since the SDK's providers then hand out tracers and meters that record nothing.
-- The core keeps its `Telemetry` port: only the adapter imports OpenTelemetry, and the entry point imports the adapter lazily, as before.
+- The core keeps its `Telemetry` port: only the adapter imports OpenTelemetry, and the core finds the adapter by the name `[telemetry]` gives.
 
 ## Consequences
 
 - Every run keeps its traces and metrics, readable with `jq`, with no container or collector to run; the README gives the command for the median of each step. The OpenTelemetry Collector's `otlpjsonfile` receiver can replay the files into any backend later.
-- Every install carries the API, the SDK, the file exporter and the OTLP JSON encoding, a few pure Python packages from the OpenTelemetry project; the bridge started by any means keeps its files.
+- An install with the default telemetry carries the API, the SDK, the file exporter and the OTLP JSON encoding, a few pure Python packages from the OpenTelemetry project; the bridge started by any means keeps its files.
 - The do-nothing adapter of ADR-013 has no caller left and is removed; the do-nothing stall callback stays for the recorder.
 - The file exporter is still a beta (`0.66b2`), like the Prometheus exporter and the instrumentations already in the `otel` extra, and the file exporter specification is in development: a change of format would come with a release, which Renovate proposes.
 - The trace of a turn still lasts until the next words are forwarded or the bridge stops, so the last turn of a session killed abruptly is lost, as in ADR-013.

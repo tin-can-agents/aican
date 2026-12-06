@@ -1,9 +1,7 @@
 import logging
 import math
-import os
 import secrets
-import time
-from contextlib import AsyncExitStack, asynccontextmanager, nullcontext
+from contextlib import AsyncExitStack, nullcontext
 from dataclasses import dataclass, replace
 from functools import partial
 from typing import TYPE_CHECKING, Final, assert_never
@@ -19,9 +17,8 @@ from aican_tool_watch.discovery import tool_watch_adapter
 from aican_transport.audio import RATE
 from aican_transport.received import Frame
 
-from aican.configuration.log_config import kept_days
 from aican.configuration.reload import hold_music_changed, kept, kept_voice, voice_changed
-from aican.configuration.telemetry import exports_telemetry, run_attributes
+from aican.configuration.telemetry import run_attributes
 from aican.entrypoints.acknowledgement import Acknowledged, Opening, bridge_of, request_of
 from aican.entrypoints.adapters import adapter_of, section_of
 from aican.entrypoints.echo_filter import Filtering, opened_echo_filter
@@ -51,9 +48,9 @@ from aican.entrypoints.orders import (
 from aican.entrypoints.orders import (
     Recognizing as RecognizingOrders,
 )
-from aican.entrypoints.recording import chosen_recording
+from aican.entrypoints.recording import RECORDING, opened_recording
 from aican.entrypoints.speech import SPEECH_SYNTHESIS, opened_speech, voice_of, voice_streamed
-from aican.entrypoints.telemetry import ChosenTelemetry, chosen_telemetry
+from aican.entrypoints.telemetry import opened_telemetry, told
 from aican.entrypoints.tool_sound import entered as tool_sound_entered
 from aican.entrypoints.tools import accepted_commands, declared_tools
 from aican.entrypoints.transport import carry, with_pauses
@@ -130,7 +127,7 @@ from aican.features.understanding.domain.meaning import Route
 from aican.features.understanding.domain.text_stages import TextStage, through
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, AsyncIterable, Awaitable, Callable, Mapping
+    from collections.abc import AsyncIterable, Awaitable, Callable, Mapping
     from contextlib import AbstractAsyncContextManager
 
     from aican_acknowledgement.ports import Acknowledgement
@@ -138,6 +135,7 @@ if TYPE_CHECKING:
     from aican_grammar.ports import Recognizer
     from aican_kernel.bus import Bus
     from aican_speech.ports import Synthesis
+    from aican_telemetry_sink.ports import Telemetry as Sink
     from aican_transcriber.ports import Transcriber
     from aican_transport.ports import Transport
     from aican_turn_detector.ports import TurnDetector
@@ -152,6 +150,7 @@ if TYPE_CHECKING:
         Settings,
         ToolSoundSettings,
     )
+    from aican.entrypoints.recording import Taps
     from aican.features.control.abilities.watch_tools.implementation.tool_watch import ToolWatch
     from aican.features.conversation.abilities.hold_conversation.domain.assistant import Prompt, SessionUpdate
     from aican.features.conversation.abilities.hold_conversation.domain.ports import (
@@ -163,7 +162,7 @@ if TYPE_CHECKING:
     from aican.features.conversation.domain.turn_trace import Report
     from aican.features.hearing.abilities.transcribe.domain.ports import OwnWords
     from aican.features.speaking.abilities.hold_music.implementation.hold_music import HoldMusic
-    from aican.features.speaking.abilities.mix.domain.played import Pause
+    from aican.features.speaking.abilities.mix.domain.played import Pause, Played
     from aican.features.speaking.abilities.mix.domain.ports import Pauses
     from aican.features.understanding.abilities.understand.domain.ports import Flag
 
@@ -175,9 +174,7 @@ VOICE: Final = "voice"
 HOLD_MUSIC: Final = "hold_music"
 STARTUP_MUSIC: Final = "startup_music"
 CLIPS: Final = "clips"
-TELEMETRY: Final = "telemetry"
 ACKNOWLEDGEMENT: Final = "acknowledgement"
-RECORDING: Final = "recording"
 REBUILT_IN_THE_MOUTH: Final = frozenset({VOICE, HOLD_MUSIC, CLIPS})
 
 
@@ -395,11 +392,26 @@ def _stalls_told(telemetry: Telemetry) -> Callable[[float], None]:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class _Telemetry:
-    switch: Switched[ChosenTelemetry]
+class _Reporting:
+    switch: Switched[Sink]
 
     def __call__(self, report: Report, /) -> None:
-        self.switch.current.telemetry(report)
+        self.switch.current(told(report))
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _Recorded:
+    switch: Switched[Taps]
+
+    def heard(self, frames: Callable[[Frame], Awaitable[None]]) -> Callable[[Frame], Awaitable[None]]:
+        async def tapped(frame: Frame) -> None:
+            self.switch.current.heard(frame)
+            await frames(frame)
+
+        return tapped
+
+    def played(self, played: Played, /) -> None:
+        self.switch.current.played(played)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -408,32 +420,12 @@ class _Told:
     speech: Mapping[str, str]
 
 
-def _telemetry_of(settings: Settings, told: _Told) -> ChosenTelemetry:
-    opentelemetry = settings.telemetry.opentelemetry
-    return chosen_telemetry(
-        anyio.current_time,
-        opentelemetry.directory,
-        kept_days(opentelemetry.retention),
-        run_attributes(settings, hearing=told.hearing, speech=told.speech),
-    )
+def _run_attributes(settings: Settings, said: _Told) -> Mapping[str, str | float | bool]:
+    return run_attributes(settings, hearing=said.hearing, speech=said.speech)
 
 
-def _telemetry_inputs(settings: Settings, told: _Told) -> tuple[object, ...]:
-    opentelemetry = settings.telemetry.opentelemetry
-    return (
-        opentelemetry.directory,
-        opentelemetry.retention,
-        run_attributes(settings, hearing=told.hearing, speech=told.speech),
-    )
-
-
-@asynccontextmanager
-async def _telemetry_opened(settings: Settings, told: _Told) -> AsyncGenerator[ChosenTelemetry]:
-    chosen = _telemetry_of(settings, told)
-    try:
-        yield chosen
-    finally:
-        chosen.close()
+def _telemetry_opened(settings: Settings, said: _Told, bus: Bus) -> AbstractAsyncContextManager[Sink]:
+    return opened_telemetry(settings.telemetry, _run_attributes(settings, said), bus.publish)
 
 
 @dataclass(slots=True, kw_only=True)
@@ -480,7 +472,8 @@ class _Kit:
     player: Player
     input_processing: Processing
     echo_filter: Filtering
-    telemetry: _Telemetry
+    telemetry: _Reporting
+    recording: _Recorded
     understanding: Understanding
     orders: DirectOrders
     local: _Local
@@ -538,15 +531,30 @@ async def _rebuild_hold_music(tunable: _Tunable, running: Settings, settings: Se
     logger.info("hold music rebuilt: %s", settings.hold_music.adapter)
 
 
-async def _rebuild_telemetry(tunable: _Tunable, running: Settings, settings: Settings) -> None:
-    told = _Told(hearing=tunable.kit.ports.attributes(), speech=tunable.kit.parts.voices.target.attributes)
-    before = _telemetry_inputs(running, tunable.running.told)
-    tunable.running.told = told
-    if exports_telemetry(os.environ) or before == _telemetry_inputs(settings, told):
-        return
-    await tunable.kit.telemetry.switch.switch(
-        published(TELEMETRY, _telemetry_opened(settings, told), tunable.kit.bus.publish)
-    )
+async def _rebuild_telemetry(tunable: _Tunable, running: Settings, settings: Settings) -> Settings:
+    said = _Told(hearing=tunable.kit.ports.attributes(), speech=tunable.kit.parts.voices.target.attributes)
+    before = (running.telemetry, _run_attributes(running, tunable.running.told))
+    tunable.running.told = said
+    if before == (settings.telemetry, _run_attributes(settings, said)):
+        return settings
+    try:
+        await tunable.kit.telemetry.switch.switch(_telemetry_opened(settings, said, tunable.kit.bus))
+    except (LookupError, OSError, RuntimeError, ValueError) as error:
+        logger.warning("the telemetry is kept, the new one could not start: %s", error)
+        return kept(settings, running, "telemetry")
+    return settings
+
+
+async def _rebuild_recording(tunable: _Tunable, running: Settings, settings: Settings) -> Settings:
+    if running.recording == settings.recording:
+        return settings
+    try:
+        await tunable.kit.recording.switch.switch(opened_recording(settings.recording, tunable.kit.bus.publish))
+    except (LookupError, OSError, RuntimeError, ValueError) as error:
+        logger.warning("the recording is kept, the new one could not start: %s", error)
+        return kept(settings, running, RECORDING)
+    logger.info("recording rebuilt: %s", settings.recording.adapter)
+    return settings
 
 
 def _rebuild_recordings(tunable: _Tunable, running: Settings, settings: Settings) -> None:
@@ -605,7 +613,7 @@ async def _rebuild_voice(tunable: _Tunable, running: Settings, settings: Setting
 class _Opened:
     language: LanguagePack
     voices: Voices
-    telemetry: _Telemetry
+    telemetry: _Reporting
 
 
 def _route_of(understanding: Understanding) -> Callable[[str], str | None]:
@@ -728,7 +736,8 @@ async def _rebuild(tunable: _Tunable, running: Settings, settings: Settings) -> 
     await _rebuild_hold_music(tunable, running, heard)
     _rebuild_recordings(tunable, running, heard)
     taken, swapped = await _rebuild_voice(tunable, running, heard)
-    await _rebuild_telemetry(tunable, running, taken)
+    taken = await _rebuild_telemetry(tunable, running, taken)
+    taken = await _rebuild_recording(tunable, running, taken)
     taken = await _rebuild_acknowledgement(tunable, running, taken)
     if swapped:
         await _send_rebuilt(tunable, VOICE)
@@ -1062,12 +1071,8 @@ async def converse(
     ):
         local = await _entered_local(adapters, events_in, running, language, bus)
         orders = _direct_orders(settings, local)
-        recording = await adapters.enter_async_context(
-            published(
-                RECORDING,
-                chosen_recording(settings.recording, RATE, anyio.current_time, time.time),
-                bus.publish,
-            )
+        recording = _Recorded(
+            switch=await adapters.enter_async_context(switched(opened_recording(settings.recording, bus.publish)))
         )
         tool_sound = await tool_sound_entered(adapters, settings.tool_sound, bus.publish)
         input_processing = Processing(
@@ -1085,10 +1090,8 @@ async def converse(
         engine = voice.current
         ports = await _entered_ports(adapters, settings, bus)
         running.told = _Told(hearing=ports.attributes(), speech=engine.attributes)
-        telemetry = _Telemetry(
-            switch=await adapters.enter_async_context(
-                switched(published(TELEMETRY, _telemetry_opened(settings, running.told), bus.publish))
-            )
+        telemetry = _Reporting(
+            switch=await adapters.enter_async_context(switched(_telemetry_opened(settings, running.told, bus)))
         )
         spoken = await _entered_speakers(
             adapters, settings, _Opened(language=language, voices=Voices(engine), telemetry=telemetry), bus
@@ -1141,6 +1144,7 @@ async def converse(
             input_processing=input_processing,
             echo_filter=echo_filter,
             telemetry=telemetry,
+            recording=recording,
             understanding=understanding,
             orders=orders,
             local=local,
@@ -1169,7 +1173,6 @@ async def converse(
             _stalls_told(telemetry),
             settings.transport.listened,
         )
-        _ = tasks.start_soon(recording.keep)
         _ = tasks.start_soon(input_processing.follow)
         if tool_sound is not None:
             _ = tasks.start_soon(relay_tools, tool_sound, player.channel(Layer.TOOLS))

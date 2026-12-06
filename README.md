@@ -213,7 +213,7 @@ Voxtral then starts without the network: from the environment the lock describes
 
 The `cuda` extra brings cuBLAS and cuDNN for CUDA 12, about a gigabyte, which `scripts/with-cuda.sh` points Whisper at and the launcher adds itself ([ADR-004](docs/decisions/ADR-004-cuda-libraries-from-pip.md)). Without it, `uv sync` installs no NVIDIA package: Whisper then runs on the CPU, or on the GPU with the CUDA libraries of the system.
 
-OpenTelemetry's SDK and its file exporter come with every install, to [keep traces and metrics on the machine](#read-the-traces-and-metrics). `uv sync --extra otel` adds zero-code instrumentation and the OTLP and Prometheus exporters, to [export traces, metrics and the log](#export-traces-metrics-and-the-log) to a collector instead; `--extra sentry` adds Sentry, to [report errors](#report-errors-to-sentry). The launcher adds them itself when [their variables are set](#one-tool-per-signal).
+The telemetry, the recording and the error reports are packages too, which `uv sync` installs with the development group: `aican-telemetry-sink-opentelemetry`, with OpenTelemetry's SDK and its file exporter, to [keep traces and metrics on the machine](#read-the-traces-and-metrics); `aican-recording-files` and `aican-recording-none`; and `aican-error-reporter-sentry`, with Sentry's SDK, to [report errors](#report-errors-to-sentry). `uv sync --extra otel` adds zero-code instrumentation and the OTLP and Prometheus exporters, to [export traces, metrics and the log](#export-traces-metrics-and-the-log) to a collector instead; the launcher adds it itself when [its variables are set](#one-tool-per-signal).
 
 ## Configure
 
@@ -303,11 +303,12 @@ A wait already under way, such as the settle after your words, keeps the length 
 - `[echo_filter]`, whose filter is rebuilt on any change: the new one knows none of the sentences said before, so the first echo may get through;
 - `input_processing.adapter` and the adapter's table, such as `[input_processing.livekit]`, whose processor is rebuilt while the old one keeps processing: a new canceller learns the echo anew;
 - `[logging]` and `log_retention`, at once: a section `dictConfig` refuses keeps the running logging, and the log says why;
-- `telemetry.opentelemetry.directory` and `retention`, at once, when the telemetry is written to files; the new files also carry the voice, speed, silence and settle now running;
+- `[telemetry]`, its `adapter` or its table, at once: a new telemetry is opened before the old one closes, and the new files also carry the voice, speed, silence and settle now running; one that cannot start leaves the running one;
+- `[recording]`, its `adapter`, its table or its shared keys, at once, as a whole section: the takes still open are written when the old recording closes; one that cannot start leaves the running one;
 - `hang_after`, at once;
 - `[acknowledgement]`, at once: the router answers until the new Claude Code sessions are warm.
 
-Every other setting that changed is named in the log as needing a restart, and keeps its running value until then: `language`, which Claude Code receives once in the channel's instructions; the speech server's `url`, `timeout` and `connect_timeout`; `clips.source`, listed to Claude once in the `play` tool's description; `log_file`, given to the hooks in Claude Code's settings; a `first_audio_timeout` above the running `timeout`; the model of the understanding; Mumble and PipeWire. So does a whole section whose `adapter` changed, except the keys every adapter of the step shares, such as `settle` and `silence` of `[end_of_turn]` and `tool_sound.held`, which apply when the running adapter's settings still hold with them, and `[voice_activity]`, `[end_of_turn]`, `[speech_recognition]`, `[echo_filter]`, `[input_processing]` and `[acknowledgement]`, whose new adapter is built. A key set by a `AICAN_*` variable wins over the file at every reload, and the log names the variable when the file changes it.
+Every other setting that changed is named in the log as needing a restart, and keeps its running value until then: `language`, which Claude Code receives once in the channel's instructions; the speech server's `url`, `timeout` and `connect_timeout`; `clips.source`, listed to Claude once in the `play` tool's description; `log_file`, given to the hooks in Claude Code's settings; a `first_audio_timeout` above the running `timeout`; the model of the understanding; Mumble and PipeWire. So does a whole section whose `adapter` changed, except the keys every adapter of the step shares, such as `settle` and `silence` of `[end_of_turn]` and `tool_sound.held`, which apply when the running adapter's settings still hold with them, and `[voice_activity]`, `[end_of_turn]`, `[speech_recognition]`, `[echo_filter]`, `[input_processing]`, `[acknowledgement]`, `[telemetry]` and `[recording]`, whose new adapter is built. A key set by a `AICAN_*` variable wins over the file at every reload, and the log names the variable when the file changes it.
 
 ### Authorize your tools
 
@@ -490,7 +491,7 @@ Each signal goes to the tool you choose, several at once if you like, and nothin
 | Metrics, read by Prometheus itself | [Prometheus](https://prometheus.io/), which scrapes `http://localhost:9464/metrics` | `OTEL_METRICS_EXPORTER=prometheus` in the tools' environment file, [below](#export-traces-metrics-and-the-log) |
 | Errors | Sentry, or GlitchTip and Bugsink, free and self-hosted, which take the same SDK | `SENTRY_*` variables in the tools' environment file, [below](#report-errors-to-sentry) |
 
-The bridge's own settings stay in `config.toml`. The tools keep the environment variables their own documentation gives, which their SDKs read: `scripts/claude-voice.sh` reads them from `~/.config/aican/environment`, one `KEY=value` per line, `#` for comments, and passes them to the bridge only, not to Claude Code. It installs and starts what they need: the `otel` extra and `opentelemetry-instrument` when an OTLP endpoint is set or an `OTEL_*_EXPORTER` other than `none` is chosen, the `sentry` extra when `SENTRY_DSN` is. Keep the file readable by you only, since a DSN is a secret:
+The bridge's own settings stay in `config.toml`. The tools keep the environment variables their own documentation gives, which their SDKs read: `scripts/claude-voice.sh` reads them from `~/.config/aican/environment`, one `KEY=value` per line, `#` for comments, and passes them to the bridge only, not to Claude Code. It installs and starts what they need: the `otel` extra and `opentelemetry-instrument` when an OTLP endpoint is set or an `OTEL_*_EXPORTER` other than `none` is chosen. Keep the file readable by you only, since a DSN is a secret:
 
 ```bash
 OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4317
@@ -652,7 +653,7 @@ OTEL_LOGS_EXPORTER=none
 
 ### Report errors to Sentry
 
-An error nobody expected stops the bridge, and is first written to the log with its traceback, as `stopped on an unexpected error`, so it reaches every handler of `[logging]`. With the `sentry` extra installed and `SENTRY_DSN` set, the [Sentry SDK](https://docs.sentry.io/platforms/python/) also sends every line logged at `ERROR` or above, with its traceback, as a Sentry event; `SENTRY_ENVIRONMENT` and `SENTRY_RELEASE` are read as usual.
+An error nobody expected stops the bridge, and is first written to the log with its traceback, as `stopped on an unexpected error`, so it reaches every handler of `[logging]`. With `aican-error-reporter-sentry` installed and `SENTRY_DSN` set, the [Sentry SDK](https://docs.sentry.io/platforms/python/) also sends every line logged at `ERROR` or above, with its traceback, as a Sentry event; `SENTRY_ENVIRONMENT` and `SENTRY_RELEASE` are read as usual.
 
 A crash outside Python, in Whisper's CTranslate2, ONNX Runtime or the CUDA driver, raises no exception: [`faulthandler`](https://docs.python.org/3/library/faulthandler.html) writes the stack of every thread to `aican.crash`, next to the log, and the next start logs it at `ERROR` as `the previous run crashed outside Python`, so it reaches the log's handlers and Sentry too.
 
@@ -858,13 +859,13 @@ src/aican/
   features/
     hearing/       lay what is heard against what was played and follow the delay of the echo, detect utterances, transcribe, filter hallucinations
     speaking/      sentences written for the ear, acknowledgements, from the router or written by a Claude model (Claude Code over stream-json), counts of tasks in progress, synthesis (OpenAI speech API, Voxtral by default) and the post-processing of its voice (FFmpeg's atempo and acompressor through PyAV), clips Claude plays, the player that mixes all the bridge sends and ducks every sound below the voice by its priority, the relay of that sound into the mix, taken from a tool sound adapter, in a package of its own (PipeWire's pw-record by default), the audio source port that the clips and the hold music share and its adapters: a file, a folder, a live HTTP stream and a Subsonic server (httpx), with audio decoded frame by frame by FFmpeg through PyAV
-    conversation/  turn taking, interruptions, turn traces and events, the board of agents, the assistant port shaped like ACP and its adapter: Claude Code (MCP channel, hooks, delegation by the main agent)
+    conversation/  turn taking, interruptions, turn traces and events, told to a telemetry adapter, the board of agents, the assistant port shaped like ACP and its adapter: Claude Code (MCP channel, hooks, delegation by the main agent)
     understanding/ routes by meaning for acknowledgements and stops (MiniLM on ONNX Runtime), and the one shape of the text stages before Claude, which the filters of hearing and the direct orders of control take
-    recording/     what the bridge hears and plays, cut into takes at silences, laid on one clock and kept as WAV files for a number of days; plugged in by the entry points only, when the settings ask
+    recording/     what the bridge hears and plays, cut into takes at silences, which a recording adapter keeps; plugged in by the entry points only, when the adapter keeps something
     control/       your tools: accepted or refused in the terminal before the session, their command sheets, drawn up from their MCP server, the D-Bus descriptions they link or their introspection (dbus-fast), their desktop entry, or the completion of cobra and argcomplete programs, the orders your own programs give, what the bridge knows of your running tools, and the service that serves the accepted commands of an application on D-Bus over MCP (MCP SDK, dbus-fast, gio launch, or setsid for its own launch command)
   libraries/
     claude_code/   the input and the refusal of Claude Code's PreToolUse hook, the settings that register the hooks, choose the models and allow the accepted tools, and the MCP configuration of their servers
-    rotation/      files rotated daily into gzip copies, kept a number of days (logging's TimedRotatingFileHandler)
+    rotation/      the name a [logging] section gives the daily file of the aican-rotation package
     pid_file/      a PID file held with flock while its process runs, which tells a running process from a stale file
   configuration/   settings (pydantic-settings), their sections, languages, default instructions, and what a reloaded file changes
   entrypoints/     aican-channel, aican-tool-hook, aican-activity-hook, aican-claude-settings, aican-authorize, aican-sheets, aican-serve-tool, aican-reload
@@ -903,6 +904,14 @@ packages/
   aican-turn-detector-silence/             the detector that judges nothing and leaves the silence to end a sentence, registered as `silence`
   aican-transcriber/                 the contract of the speech recognition port: its protocols, its transcript, the key of [speech_recognition] its adapters share, and the discovery of its adapters
   aican-transcriber-faster-whisper/  Whisper through faster-whisper, registered as `faster_whisper`
+  aican-telemetry-sink/                the contract of the telemetry port: the reports of a turn, the key of [telemetry] and the discovery of its adapters
+  aican-telemetry-sink-opentelemetry/  OpenTelemetry, written to local files or exported as the OTEL_* variables ask, registered as `opentelemetry`
+  aican-recording/                     the contract of the recording port: takes, the keys of [recording] its adapters share, and the discovery of its adapters
+  aican-recording-files/               one WAV file per take, a folder per day, kept for a number of days, registered as `files`
+  aican-recording-none/                the recording that keeps nothing, the default, registered as `none`
+  aican-error-reporter/                the contract of the error reporting port and the discovery of its adapters
+  aican-error-reporter-sentry/         the errors of the log sent to Sentry when SENTRY_DSN is set, registered as `sentry`
+  aican-rotation/                      files rotated daily into gzip copies, kept a number of days (logging's TimedRotatingFileHandler), which the core's log and the telemetry share
 ```
 
 Each feature holds code shared by its abilities, and each ability is a vertical slice:

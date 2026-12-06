@@ -28,14 +28,12 @@ jq --null-input --arg project "$project" --arg pid "$$" --argjson environment "$
     ((.key | test("^OTEL_EXPORTER_OTLP_(TRACES_|METRICS_|LOGS_)?ENDPOINT$")) and .value != "")
     or ((.key | test("^OTEL_(TRACES|METRICS|LOGS)_EXPORTER$")) and .value != "" and .value != "none")
   )) as $otel
-  | (($environment.SENTRY_DSN // "") != "") as $sentry
   | {
       mcpServers: ($tools.mcpServers + {
         voice: {
           command: ($project + "/scripts/with-cuda.sh"),
           args: (["uv", "run", "--project", $project, "--frozen", "--quiet", "--extra", "cuda"]
             + (if $otel then ["--extra", "otel"] else [] end)
-            + (if $sentry then ["--extra", "sentry"] else [] end)
             + (if $otel then ["opentelemetry-instrument"] else [] end)
             + ["aican-channel"]),
           env: ((if $otel then {OTEL_SERVICE_NAME: "aican"} else {} end) + $environment + {AICAN_ASSISTANT__CLAUDE_CODE__CLAUDE_PID: $pid}),

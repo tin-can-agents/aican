@@ -6,13 +6,16 @@ from typing import TYPE_CHECKING, Final
 import anyio
 from aican_audio.pcm import duration
 from aican_audio.wav import encode
+from aican_recording.audio import RATE
 
-from aican.features.recording.domain.take import Take, expired, file_name, laid, longest_gap
+from aican_recording_files.laying import expired, file_name, laid, longest_gap
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from datetime import datetime
     from pathlib import Path
+
+    from aican_recording.ports import Stream, Take
 
 logger = logging.getLogger(__name__)
 
@@ -22,20 +25,18 @@ PRIVATE: Final = 0o700
 @dataclass(frozen=True, slots=True, kw_only=True)
 class WavFiles:
     directory: Path
-    rate: int
+    streams: frozenset[Stream]
     jitter: float
     wall: Callable[[float], datetime]
     kept: int | None
 
     async def keep(self, take: Take, /) -> None:
         path = self.directory / file_name(take, self.wall(take.start))
-        pcm = laid(take, self.rate, self.jitter)
+        pcm = laid(take, RATE, self.jitter)
         await anyio.Path(self.directory).mkdir(mode=PRIVATE, parents=True, exist_ok=True)
         await anyio.Path(path.parent).mkdir(mode=PRIVATE, exist_ok=True)
-        _ = await anyio.Path(path).write_bytes(encode(pcm, rate=self.rate))
-        logger.info(
-            "kept %s: %.1f s, longest gap %.0f ms", path.name, duration(pcm, self.rate), longest_gap(take) * 1000
-        )
+        _ = await anyio.Path(path).write_bytes(encode(pcm, rate=RATE))
+        logger.info("kept %s: %.1f s, longest gap %.0f ms", path.name, duration(pcm, RATE), longest_gap(take) * 1000)
         await self._prune()
 
     async def _prune(self) -> None:

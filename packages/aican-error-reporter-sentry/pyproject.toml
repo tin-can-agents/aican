@@ -1,0 +1,33 @@
+[project]
+name = "aican-error-reporter-sentry"
+version = "0.1.0"
+description = "An Aican error reporter that sends the errors of the log to Sentry through its SDK"
+license = "MIT"
+license-files = ["LICENSE"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Programming Language :: Python :: 3.14",
+    "Typing :: Typed",
+]
+requires-python = ">=3.14"
+dependencies = [
+    "aican-error-reporter>=0.1,<1",
+    "aican-kernel>=0.1,<1",
+    "anyio>=4.15.1",
+    "sentry-sdk>=3.0.0",
+]
+
+[project.entry-points."aican.error_reporters"]
+sentry = "aican_error_reporter_sentry.adapter:SentryErrorReporterAdapter"
+
+[project.urls]
+Repository = "https://github.com/tin-can-agents/aican"
+Issues = "https://github.com/tin-can-agents/aican/issues"
+
+[tool.uv.sources]
+aican-error-reporter = { workspace = true }
+aican-kernel = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14"]
+build-backend = "uv_build"

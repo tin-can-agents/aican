@@ -1,8 +1,26 @@
 from collections.abc import Iterator
 from dataclasses import dataclass
 from io import StringIO
+from pathlib import Path
 
 import pytest
+from aican_telemetry_sink.reports import (
+    Acknowledged,
+    AcknowledgementChosen,
+    AudioStalled,
+    Counted,
+    FinishedTurn,
+    Forwarded,
+    Span,
+    Understood,
+)
+from aican_telemetry_sink_opentelemetry.engine import (
+    NANOSECONDS,
+    OpenTelemetry,
+    epoch_of,
+    opened_telemetry,
+    writing_to,
+)
 from opentelemetry.proto_json.collector.logs.v1.logs_service import ExportLogsServiceRequest
 from opentelemetry.proto_json.collector.metrics.v1.metrics_service import ExportMetricsServiceRequest
 from opentelemetry.proto_json.collector.trace.v1.trace_service import ExportTraceServiceRequest
@@ -19,23 +37,6 @@ from opentelemetry.sdk.metrics.export import (
 from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
-
-from aican.features.conversation.abilities.hold_conversation.implementation.open_telemetry import (
-    NANOSECONDS,
-    OpenTelemetry,
-    epoch_of,
-    writing_to,
-)
-from aican.features.conversation.domain.turn_trace import (
-    Acknowledged,
-    AcknowledgementChosen,
-    AudioStalled,
-    Counted,
-    FinishedTurn,
-    Forwarded,
-    Span,
-    Understood,
-)
 
 TURN = FinishedTurn(
     start=1.0,
@@ -504,3 +505,47 @@ def traced_while_disabled(monkeypatch: pytest.MonkeyPatch) -> str:
 
 def test_the_standard_switch_of_the_sdk_writes_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
     assert traced_while_disabled(monkeypatch) == ""
+
+
+def without_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in (
+        "OTEL_EXPORTER_OTLP_ENDPOINT",
+        "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
+        "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT",
+        "OTEL_TRACES_EXPORTER",
+        "OTEL_METRICS_EXPORTER",
+        "OTEL_LOGS_EXPORTER",
+    ):
+        monkeypatch.delenv(name, raising=False)
+
+
+def events_written_once_left(directory: Path) -> str:
+    with opened_telemetry(lambda: 0.0, directory, 30, {}) as telemetry:
+        telemetry(ACKNOWLEDGED)
+    return (directory / "logs.jsonl").read_text(encoding="utf-8")
+
+
+def test_without_an_endpoint_the_traces_metrics_and_events_have_their_own_files(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    without_endpoint(monkeypatch)
+    with opened_telemetry(lambda: 0.0, tmp_path / "telemetry", 30, {}):
+        assert sorted(path.name for path in (tmp_path / "telemetry").iterdir()) == [
+            "logs.jsonl",
+            "metrics.jsonl",
+            "traces.jsonl",
+        ]
+
+
+def test_leaving_the_telemetry_written_to_files_writes_what_it_holds(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    without_endpoint(monkeypatch)
+    assert "Let me see." in events_written_once_left(tmp_path / "telemetry")
+
+
+def test_with_an_endpoint_no_file_is_written(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://127.0.0.1:4317")
+    with opened_telemetry(lambda: 0.0, tmp_path / "telemetry", 30, {}) as telemetry:
+        telemetry(ACKNOWLEDGED)
+    assert not (tmp_path / "telemetry").exists()
