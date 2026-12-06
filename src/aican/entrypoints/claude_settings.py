@@ -2,7 +2,7 @@ import json
 import shlex
 import sys
 
-from aican.configuration.settings import load_settings
+from aican.configuration.sections import load_settings
 from aican.entrypoints.arguments import claude_settings_options
 from aican.entrypoints.tools import declared_tools, ledger, tool_servers
 from aican.features.control.abilities.authorize_tools.domain.authorization import reachable

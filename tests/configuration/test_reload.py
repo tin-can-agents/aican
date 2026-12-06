@@ -163,8 +163,13 @@ def test_a_new_end_of_turn_adapter_needs_a_restart() -> None:
     assert "end_of_turn.adapter" in changed("", SMART_TURN).restart
 
 
-def test_the_silence_waits_for_a_restart_when_the_end_of_turn_changes_adapter() -> None:
-    assert "end_of_turn.silence" in changed("", SMART_TURN + "silence = 1.0").restart
+def test_the_silence_every_end_of_turn_shares_is_applied_when_the_adapter_changes() -> None:
+    assert "end_of_turn.silence" in changed("", SMART_TURN + "silence = 1.0").applied
+
+
+def test_a_shared_key_the_running_adapter_refuses_waits_for_a_restart() -> None:
+    reload = changed(SMART_TURN, '[end_of_turn]\nadapter = "silence"\nsilence = 0.1\nsettle = 2.0')
+    assert ("end_of_turn.silence" in reload.restart, reload.applied) == (True, ("end_of_turn.settle",))
 
 
 def test_the_echo_filter_rules_are_applied() -> None:

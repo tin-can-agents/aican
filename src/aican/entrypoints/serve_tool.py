@@ -4,7 +4,8 @@ from typing import TYPE_CHECKING
 
 import anyio
 
-from aican.configuration.settings import PipeWireToolSoundSettings, ToolSoundSettings, load_settings
+from aican.configuration.sections import load_settings
+from aican.configuration.settings import PipeWireToolSoundSettings, ToolSoundSettings
 from aican.entrypoints.arguments import serve_tool_options
 from aican.entrypoints.tools import accepted_commands, chosen_tools
 from aican.features.control.abilities.serve_tools.implementation.bus_names import BusNames

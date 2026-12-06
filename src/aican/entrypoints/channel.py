@@ -13,6 +13,7 @@ import anyio
 from aican.configuration.language import LanguagePack, language_pack, load_instructions
 from aican.configuration.log_config import logging_of, reapply_logging
 from aican.configuration.reload import Loaded, kept_logging, logging_changed
+from aican.configuration.sections import Refused, report, validated
 from aican.configuration.settings import Settings, read_config
 from aican.entrypoints.arguments import config_file
 from aican.entrypoints.crashes import crash_file_of, watching_crashes, watching_hangs
@@ -209,7 +210,10 @@ async def _serve_reloading(
 def main() -> None:
     path = config_file("Talk to this Claude Code session over Mumble.", sys.argv[1:])
     file = read_config(path)
-    settings = Settings.model_validate(file)
+    settings = validated(file)
+    if isinstance(settings, Refused):
+        message = f"the settings of {path} are refused, so nothing started:\n{report(settings)}"
+        raise SystemExit(message)
     configure_logging(settings.log_file, settings.log_retention, settings.logging)
     _ = report_errors()
     with watching_crashes(crash_file_of(settings.log_file)) as watch:
