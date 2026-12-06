@@ -21,9 +21,10 @@ from aican.configuration.settings import Settings, read_config
 from aican.entrypoints.arguments import config_file
 from aican.entrypoints.crashes import crash_file_of, watching_crashes, watching_hangs
 from aican.entrypoints.hangup import reload_on
-from aican.entrypoints.lifecycle import published
+from aican.entrypoints.lifecycle import published, watching
 from aican.entrypoints.logs import configure_logging, run_logged
 from aican.entrypoints.reload import PID_FILE
+from aican.entrypoints.speech import SPEECH_SYNTHESIS
 from aican.entrypoints.telemetry import report_errors
 from aican.entrypoints.transport import TRANSPORT, opened_transport
 from aican.entrypoints.voice import AssistantSide, Retune, Wiring, audio_source, converse
@@ -42,7 +43,6 @@ from aican.features.conversation.abilities.hold_conversation.implementation.clau
 )
 from aican.features.conversation.abilities.hold_conversation.implementation.work_board import WorkBoard
 from aican.features.speaking.abilities.play_clip.implementation.clip_file import check_clip
-from aican.features.speaking.abilities.speak.implementation.openai_speech import voice_readiness
 from aican.libraries.pid_file.pid_file import Taken, Written, written
 
 if TYPE_CHECKING:
@@ -153,13 +153,10 @@ async def serve(settings: Settings, language: LanguagePack, reloading: _Reloadin
     context = Context(brick=TRANSPORT, clock=anyio.current_time, publish=bus.publish)
     serving = _Serving(settings=settings)
 
-    def health() -> str:
-        return serving.settings.speech_synthesis.openai.health
-
     async with (
         updates_in,
         updates_out,
-        voice_readiness(str(settings.speech_synthesis.openai.url), health) as voice_ready,
+        watching(bus, SPEECH_SYNTHESIS) as voice_watch,
         published(TRANSPORT, opened_transport(settings.transport, context), bus.publish) as transport,
     ):
         server = channel_server(
@@ -170,7 +167,7 @@ async def serve(settings: Settings, language: LanguagePack, reloading: _Reloadin
                 reply=ReplyTool(
                     description=language.reply_tool_description,
                     text_description=language.reply_text_description,
-                    voice_ready=voice_ready,
+                    voice_ready=voice_watch.is_ready,
                 ),
                 end_session=EndSessionTool(
                     description=language.end_tool_description, text_description=language.end_text_description

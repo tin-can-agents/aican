@@ -201,7 +201,7 @@ sequenceDiagram
 uv sync --extra cuda
 ```
 
-The Mumble transport is a package of its own, `aican-transport-mumble`, which the bridge finds by its name through its entry point ([ADR-063](docs/decisions/ADR-063-each-port-has-a-contract-package-and-adapters-are-packages-found-through-their-entry-points.md)). `uv sync` installs it with the development group; without a clone, install it beside the bridge.
+The Mumble transport and the speech synthesis are packages of their own, `aican-transport-mumble` and `aican-speech-openai`, which the bridge finds by their names through their entry points ([ADR-063](docs/decisions/ADR-063-each-port-has-a-contract-package-and-adapters-are-packages-found-through-their-entry-points.md)). `uv sync` installs them with the development group; without a clone, install them beside the bridge.
 
 Voxtral runs in an environment of its own, locked in `scripts/voxtral/uv.lock`, with vLLM 0.32.0 and Python 3.12. Install it, and download the model, about 8 GB, once, with the network:
 
@@ -294,7 +294,7 @@ It sends `SIGHUP`, the standard signal for a reload, to the bridge named by its 
 
 A wait already under way, such as the settle after your words, keeps the length it started with. These are rebuilt, and taken between turns, once nothing is said, heard or held:
 
-- the voice: `speech_synthesis.gain`, `speech_synthesis.openai.model`, `voice`, `first_audio_timeout` and `health`, `post_processing.speed` and `[post_processing.compressor]`, and `cache_directory`. A new voice is first asked for one sentence: when the speech server refuses it, as Voxtral does for a model it does not serve, the running voice stays and the log gives the server's answer. Otherwise every acknowledgement and announcement is voiced again in the background, from the cache when it already holds them; the old voice says the replies and the old clips play until the whole set is ready, and only then is the cache pruned of the old voice's clips, so switching back voices them again. A change of `first_audio_timeout` or `health` alone voices nothing again;
+- the voice: `speech_synthesis.gain`, `speech_synthesis.cache_directory` and everything in `[speech_synthesis.openai]`, the address of the server included, `post_processing.speed` and `[post_processing.compressor]`. Any of them opens a new instance of the speech adapter beside the running one, with its own connection, which is first asked for one sentence: when the speech server refuses it, as Voxtral does for a model it does not serve, the running voice stays and the log gives the server's answer. Otherwise, when the new voice is not the running one, every acknowledgement and announcement is voiced again in the background, from the cache when it already holds them; the old voice says the replies and the old clips play until the whole set is ready, and only then is the cache pruned of the old voice's clips, so switching back voices them again, and the new instance takes over. A change that leaves the voice as it is, such as a timeout, takes over at once;
 - the hold music: `hold_music.volume`, `fade_in`, `fade_out` and `source`; a new source is read as it plays, as at start, so one that cannot be read gives silence, and a volume or fade changed on the same source keeps its place in it;
 - `clips.volume`;
 - the echo filter with its `adapter`, at once: going from `none` to `rapidfuzz`, the sentences said before are not known, so the first echo may get through;
@@ -433,6 +433,7 @@ An older `config.toml` has sections named after tools, such as `[mumble]`, and a
   - `short_pause`, `unfinished_silence` and `turn_threshold` go to `[end_of_turn.smart_turn]` with Smart Turn chosen, and are removed otherwise, since that section is refused when Smart Turn is not the adapter.
 - `voice_probability`, once in `[voice_activity]`, goes to `[voice_activity.silero]`: it is Silero's scale, which another detector would not share.
 - `[speech]` splits in three: `gain` goes to `[speech_synthesis]`, `speed` to `[post_processing]`; `url`, `model`, `voice`, `timeout` and `health` go to `[speech_synthesis.openai]`. A `speed` left in `[speech_synthesis]` is refused with a message that says where it went.
+- The top-level `cache_directory` becomes `cache_directory` in `[speech_synthesis]`; left at the root, it is refused with a message that says where it went.
 - `[speech_synthesis.openai]` also takes two new keys, `connect_timeout` and `first_audio_timeout`, `5.0` and `10.0` by default, which may not exceed `timeout`: an older `timeout` below ten seconds now stops the start unless they are set no higher, and a `timeout` of zero, once accepted, is refused.
 - `[understanding]` keeps `threshold`; `model` and `revision` go to `[understanding.onnx]`, and `stop_flag` to `[assistant.claude_code]`.
 - `[claude]` becomes `[assistant.claude_code]`, which also takes the top-level `claude_pid`, `activity_socket` and `instructions_file`.
@@ -876,6 +877,8 @@ packages/
   aican-tool-sound/            the contract of the tools' sound port: its protocols, the keys of [tool_sound], and the discovery of its adapters
   aican-tool-sound-pipewire/   the adapter that runs pw-record as an output of the bridge's own, or takes the sound of an existing one
   aican-tool-sound-none/       the adapter that brings in no sound
+  aican-speech/      the contract of the speech synthesis port: its protocols, the keys of [speech_synthesis], and the discovery of its adapters
+  aican-speech-openai/  the speech synthesis adapter for servers with the OpenAI speech API, such as Voxtral: its health, its FFmpeg post-processing (PyAV) and its clip cache
   aican-transport-mumble/  the Mumble transport, registered as `mumble`: pinned server certificate, reconnection, one speaker per certificate (pymumble-rev)
 ```
 

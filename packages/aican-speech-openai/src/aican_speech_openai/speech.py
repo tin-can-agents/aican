@@ -1,23 +1,29 @@
+import logging
 import math
 import wave
-from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, Protocol
 
 import anyio
 import httpx
 import stamina
 from aican_audio.pcm import SAMPLE_BYTES, boost, resample, resampling
 from aican_audio.wav import read
+from aican_speech.ports import SynthesisFailed
 
-from aican.features.speaking.abilities.speak.domain.ports import SynthesisFailed
+from aican_speech_openai.cache import CachedVoice
+from aican_speech_openai.effects import METHOD
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Awaitable, Callable
+    from collections.abc import Awaitable, Callable, Mapping
+    from pathlib import Path
 
     from aican_audio.pcm import Resampling, Unresampled
+    from aican_speech.ports import Cache
 
-    from aican.features.speaking.abilities.speak.domain.ports import Effect, PostProcessing
+    from aican_speech_openai.readiness import Readiness
+
+logger = logging.getLogger(__name__)
 
 HEALTH_TIMEOUT: Final = 2.0
 RATE_HEADER: Final = "X-Audio-Sample-Rate"
@@ -25,6 +31,19 @@ PCM_RATE: Final = 24000
 SPEECH_ROUTE: Final = "/v1/audio/speech"
 ADAPTER: Final = "openai-compatible"
 LONGEST_WAIT_FOR_READINESS: Final = 0.5
+NOT_ANSWERING_YET: Final = "the speech server does not answer yet"
+NOT_VOICING: Final = "the speech server did not voice a sentence"
+
+
+class Effect(Protocol):
+    def push(self, pcm: bytes, /) -> bytes: ...
+    def end(self) -> bytes: ...
+
+
+class PostProcessing(Protocol):
+    @property
+    def fingerprint(self) -> str: ...
+    def __call__(self, rate: int, /) -> Effect: ...
 
 
 class _NotReadyError(Exception):
@@ -85,12 +104,17 @@ class OpenAICompatibleSpeech:
     gain: float
     post_processing: PostProcessing
     rate: int
-    health: str
     first_audio_timeout: float
+    readiness: Readiness
+    cache_directory: Path
 
     @property
     def fingerprint(self) -> str:
         return f"{ADAPTER} {self.model} {self.voice} {self.gain} {self.rate} {self.post_processing.fingerprint}"
+
+    @property
+    def attributes(self) -> Mapping[str, str]:
+        return {"aican.speech.model": self.model, "aican.speech.voice": self.voice, "aican.speech.pace": METHOD}
 
     def _payload(self, sentence: str, response_format: str) -> dict[str, str | bool]:
         return {"model": self.model, "input": sentence, "voice": self.voice, "response_format": response_format}
@@ -98,17 +122,24 @@ class OpenAICompatibleSpeech:
     def _shaping(self, rate: int) -> _Shaping:
         return _Shaping(effect=self.post_processing(rate), resampling=resampling(rate, self.rate), gain=self.gain)
 
-    async def whole(self, sentence: str) -> bytes | SynthesisFailed:
+    async def _refused(self, sentence: str, error: Exception) -> SynthesisFailed:
+        failed = _failed(sentence, error)
+        await self.readiness.failed(NOT_VOICING, failed.reason)
+        return failed
+
+    async def whole(self, sentence: str, /) -> bytes | SynthesisFailed:
         try:
             response = (await self.client.post(SPEECH_ROUTE, json=self._payload(sentence, "wav"))).raise_for_status()
             pcm, rate = read(response.content)
             effect = self.post_processing(rate)
             processed = effect.push(pcm) + effect.end()
-            return boost(resample(processed, from_rate=rate, to_rate=self.rate), self.gain)
+            voiced = boost(resample(processed, from_rate=rate, to_rate=self.rate), self.gain)
         except (httpx.HTTPError, wave.Error, ValueError) as error:
-            return _failed(sentence, error)
+            return await self._refused(sentence, error)
+        await self.readiness.succeeded()
+        return voiced
 
-    async def stream(self, sentence: str, hear: Callable[[bytes], Awaitable[None]]) -> SynthesisFailed | None:
+    async def stream(self, sentence: str, hear: Callable[[bytes], Awaitable[None]], /) -> SynthesisFailed | None:
         payload = {**self._payload(sentence, "pcm"), "stream": True, "stream_format": "audio"}
         try:
             with anyio.fail_after(self.first_audio_timeout) as first_audio:
@@ -122,54 +153,30 @@ class OpenAICompatibleSpeech:
                         await _hear_some(hear, shaping.push(whole))
                     await _hear_some(hear, shaping.end())
         except (httpx.HTTPError, ValueError, TimeoutError) as error:
-            return _failed(sentence, error)
+            return await self._refused(sentence, error)
+        await self.readiness.succeeded()
         return None
 
-    async def ready(self) -> bool:
-        return await health_answers(self.client, self.health)
+    async def _voiced(self, sentence: str, /) -> bytes | None:
+        match await self.whole(sentence):
+            case SynthesisFailed() as failed:
+                logger.warning("no voice for %r: %s", failed.sentence, failed.reason)
+                return None
+            case pcm:
+                return pcm
 
-    async def wait_until_ready(self) -> None:
+    def cache(self, name: str, /) -> Cache:
+        return CachedVoice(voice=self._voiced, directory=self.cache_directory / name, key=self.fingerprint)
+
+    async def announce(self, health: str) -> None:
+        if await health_answers(self.client, health):
+            await self.readiness.succeeded()
+            return
+        await self.readiness.failed(NOT_ANSWERING_YET, health)
         async for attempt in stamina.retry_context(
             on=_NotReadyError, attempts=None, timeout=None, wait_max=LONGEST_WAIT_FOR_READINESS
         ):
             with attempt:
-                if not await self.ready():
+                if not await health_answers(self.client, health):
                     raise _NotReadyError
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class SpeechSetup:
-    url: str
-    timeout: float
-    connect_timeout: float
-    first_audio_timeout: float
-    health: str
-    model: str
-    voice: str
-    gain: float
-    rate: int
-
-
-@asynccontextmanager
-async def openai_speech(setup: SpeechSetup, post_processing: PostProcessing) -> AsyncGenerator[OpenAICompatibleSpeech]:
-    async with client(setup.url, timeout=setup.timeout, connect_timeout=setup.connect_timeout) as http:
-        yield OpenAICompatibleSpeech(
-            client=http,
-            model=setup.model,
-            voice=setup.voice,
-            gain=setup.gain,
-            post_processing=post_processing,
-            rate=setup.rate,
-            health=setup.health,
-            first_audio_timeout=setup.first_audio_timeout,
-        )
-
-
-@asynccontextmanager
-async def voice_readiness(url: str, health: Callable[[], str]) -> AsyncGenerator[Callable[[], Awaitable[bool]]]:
-    async with httpx.AsyncClient(base_url=url) as http:
-
-        async def ready() -> bool:
-            return await health_answers(http, health())
-
-        yield ready
+        await self.readiness.succeeded()

@@ -213,7 +213,8 @@ def _locked_members() -> list[str]:
 
 
 def _group(contract: str) -> str:
-    return f"{GROUP_PREFIX}{contract.removeprefix('aican-').replace('-', '_')}s"
+    port = contract.removeprefix("aican-").replace("-", "_")
+    return f"{GROUP_PREFIX}{port}{'es' if port.endswith('ch') else 's'}"
 
 
 def _groups_allowed(name: str, members: dict[str, Member]) -> frozenset[str]:

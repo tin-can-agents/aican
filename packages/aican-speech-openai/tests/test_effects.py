@@ -1,11 +1,11 @@
 import math
 from dataclasses import replace
+from itertools import pairwise
 
 import numpy as np
 import pytest
 from aican_audio.pcm import duration
-
-from aican.features.speaking.abilities.speak.implementation.ffmpeg_effects import (
+from aican_speech_openai.effects import (
     Compression,
     FfmpegEffects,
     pace,
@@ -155,3 +155,30 @@ def test_the_threshold_and_the_makeup_reach_ffmpeg_as_amplitudes_and_the_times_i
         replace(SPEECH_COMPRESSION, makeup=0.0).arguments
         == "threshold=0.1:ratio=3.0:attack=10.0:release=150.0:makeup=1.0"
     )
+
+
+PIECES = [[], [RATE // 2], [100, RATE, RATE * 3], [1, 2, 3, 4, 5, RATE * 5]]
+
+
+def noise(seconds: float, seed: int) -> bytes:
+    return (np.random.default_rng(seed).standard_normal(round(RATE * seconds)) * 3000).astype(np.int16).tobytes()
+
+
+def paced_in_cuts(pcm: bytes, factor: float, sizes: list[int]) -> bytes:
+    paced = pace(RATE, factor)
+    bounds = [0, *sorted(min(len(pcm) // 2, size) * 2 for size in sizes), len(pcm)]
+    return b"".join([*(paced.push(pcm[start:end]) for start, end in pairwise(bounds)), paced.end()])
+
+
+@pytest.mark.parametrize("seconds", [0.25, 1.5, 6.0])
+@pytest.mark.parametrize("factor", [0.5, 0.8, 1.25, 2.0])
+def test_the_stretched_audio_lasts_its_duration_divided_by_the_pace(seconds: float, factor: float) -> None:
+    pcm = noise(seconds, 7)
+    assert abs(duration(stretch(pcm, RATE, factor), RATE) - duration(pcm, RATE) / factor) <= 0.1
+
+
+@pytest.mark.parametrize("sizes", PIECES)
+@pytest.mark.parametrize("factor", [0.5, 1.2, 2.0])
+def test_audio_paced_in_cuts_lasts_as_long_as_audio_paced_whole(factor: float, sizes: list[int]) -> None:
+    pcm = noise(3.0, 11)
+    assert abs(duration(paced_in_cuts(pcm, factor, sizes), RATE) - duration(stretch(pcm, RATE, factor), RATE)) <= 0.1

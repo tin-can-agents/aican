@@ -5,7 +5,7 @@ from typing import Final, cast
 
 import pytest
 from aican_tool_sound.settings import SCHEMA as TOOL_SOUND_SCHEMA
-from platformdirs import user_data_path, user_runtime_path, user_state_path
+from platformdirs import user_cache_path, user_data_path, user_runtime_path, user_state_path
 from pydantic import HttpUrl, JsonValue, ValidationError
 
 from aican.configuration.sections import load_settings, settings_schema
@@ -36,7 +36,6 @@ from aican.configuration.settings import (
     NoInputProcessingSettings,
     NoRecordingSettings,
     OnnxEncoderSettings,
-    OpenAISpeechSettings,
     PostProcessingSettings,
     RapidfuzzEchoFilterSettings,
     RecordingFilesSettings,
@@ -297,16 +296,27 @@ def test_an_openai_compatible_server_synthesizes_the_speech_by_default(config_fi
     assert load_settings(config_file).speech_synthesis.adapter == "openai"
 
 
-def test_the_voice_defaults_to_the_one_of_the_language(config_file: Path) -> None:
-    assert load_settings(config_file).speech_synthesis.openai.voice is None
+def test_the_clips_are_kept_in_the_cache_of_the_user_by_default(config_file: Path) -> None:
+    assert load_settings(config_file).speech_synthesis.cache_directory == user_cache_path("aican")
 
 
-def test_the_speech_server_comes_from_its_adapters_section(tmp_path: Path) -> None:
+def test_the_cache_directory_comes_from_the_speech_synthesis_section(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
-    _ = path.write_text(
-        MINIMAL + '[speech_synthesis.openai]\nurl = "http://speech.example.org:8880"\n', encoding="utf-8"
-    )
-    assert str(load_settings(path).speech_synthesis.openai.url) == "http://speech.example.org:8880/"
+    _ = path.write_text(MINIMAL + '[speech_synthesis]\ncache_directory = "/var/cache/aican"\n', encoding="utf-8")
+    assert load_settings(path).speech_synthesis.cache_directory == Path("/var/cache/aican")
+
+
+def test_the_former_cache_directory_says_where_it_went(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    _ = path.write_text('cache_directory = "/var/cache/aican"\n' + MINIMAL, encoding="utf-8")
+    with pytest.raises(SystemExit, match=r"cache_directory moved to speech_synthesis\.cache_directory"):
+        _ = load_settings(path)
+
+
+def test_the_settings_of_the_speech_adapter_stay_in_its_table(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    _ = path.write_text(MINIMAL + "[speech_synthesis.openai]\ntimeout = 30.0\n", encoding="utf-8")
+    assert load_settings(path).speech_synthesis.tables() == {"openai": {"timeout": 30.0}}
 
 
 def test_the_gain_is_neutral_by_default(config_file: Path) -> None:
@@ -395,54 +405,6 @@ def test_the_former_speed_of_the_speech_synthesis_says_what_replaced_it(tmp_path
     _ = path.write_text(MINIMAL + "[speech_synthesis]\nspeed = 1.2\n", encoding="utf-8")
     with pytest.raises(SystemExit, match=r"speech_synthesis\.speed became speed in \[post_processing\]"):
         _ = load_settings(path)
-
-
-def test_the_speech_server_gets_five_seconds_to_accept_the_connection_by_default() -> None:
-    assert OpenAISpeechSettings().connect_timeout == 5.0
-
-
-def test_the_speech_server_gets_ten_seconds_to_send_the_first_audio_by_default() -> None:
-    assert OpenAISpeechSettings().first_audio_timeout == 10.0
-
-
-def test_the_timeouts_of_the_speech_server_come_from_its_adapters_section(tmp_path: Path) -> None:
-    path = tmp_path / "config.toml"
-    _ = path.write_text(
-        MINIMAL + "[speech_synthesis.openai]\ntimeout = 30.0\nconnect_timeout = 2.0\nfirst_audio_timeout = 4.0\n",
-        encoding="utf-8",
-    )
-    openai = load_settings(path).speech_synthesis.openai
-    assert (openai.timeout, openai.connect_timeout, openai.first_audio_timeout) == (30.0, 2.0, 4.0)
-
-
-def test_a_timeout_of_zero_stops_the_start() -> None:
-    with pytest.raises(ValidationError, match="timeout"):
-        _ = OpenAISpeechSettings(timeout=0.0)
-
-
-def test_a_connect_timeout_of_zero_stops_the_start() -> None:
-    with pytest.raises(ValidationError, match="connect_timeout"):
-        _ = OpenAISpeechSettings(connect_timeout=0.0)
-
-
-def test_a_first_audio_timeout_of_zero_stops_the_start() -> None:
-    with pytest.raises(ValidationError, match="first_audio_timeout"):
-        _ = OpenAISpeechSettings(first_audio_timeout=0.0)
-
-
-def test_a_connect_timeout_longer_than_the_timeout_stops_the_start() -> None:
-    with pytest.raises(ValidationError, match="connect_timeout"):
-        _ = OpenAISpeechSettings(timeout=3.0, connect_timeout=3.1, first_audio_timeout=3.0)
-
-
-def test_a_first_audio_timeout_longer_than_the_timeout_stops_the_start() -> None:
-    with pytest.raises(ValidationError, match="first_audio_timeout"):
-        _ = OpenAISpeechSettings(timeout=3.0, connect_timeout=3.0, first_audio_timeout=3.1)
-
-
-def test_timeouts_as_long_as_the_timeout_are_accepted() -> None:
-    openai = OpenAISpeechSettings(timeout=3.0, connect_timeout=3.0, first_audio_timeout=3.0)
-    assert (openai.connect_timeout, openai.first_audio_timeout) == (3.0, 3.0)
 
 
 def test_opentelemetry_records_the_telemetry_by_default(config_file: Path) -> None:
@@ -817,10 +779,6 @@ def test_the_former_clip_limits_say_that_a_clip_is_streamed(tmp_path: Path) -> N
     _ = path.write_text(MINIMAL + "[clips]\nlongest = 300.0\nlargest = 50000000\n", encoding="utf-8")
     with pytest.raises(SystemExit, match=r"largest is gone: .*; clips\.longest is gone: a clip is streamed"):
         _ = load_settings(path)
-
-
-def test_the_speech_engine_is_checked_on_its_health_route_by_default(config_file: Path) -> None:
-    assert load_settings(config_file).speech_synthesis.openai.health == "/health"
 
 
 def test_no_logging_section_is_set_by_default(config_file: Path) -> None:

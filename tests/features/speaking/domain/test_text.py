@@ -1,4 +1,4 @@
-from aican.features.speaking.domain.text import for_the_ear, split_sentences
+from aican.features.speaking.domain.text import for_the_ear, sentences_of, split_sentences
 
 
 def test_sentences_are_cut_on_their_final_punctuation() -> None:
@@ -75,4 +75,11 @@ def test_the_first_sentence_is_kept_whole_across_its_commas() -> None:
     assert split_sentences(text) == (
         "When the tests pass, I will open the pull request.",
         "Then I will wait for the review.",
+    )
+
+
+def test_a_reply_becomes_sentences_written_for_the_ear() -> None:
+    assert sentences_of("**Alright**, I am looking into it. See [the docs](https://x.y) right now.") == (
+        "Alright, I am looking into it.",
+        "See the docs right now.",
     )

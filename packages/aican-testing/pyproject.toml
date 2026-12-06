@@ -13,6 +13,7 @@ classifiers = [
 requires-python = ">=3.14"
 dependencies = [
     "aican-kernel>=0.1,<1",
+    "aican-speech>=0.1,<1",
     "aican-tool-sound>=0.1,<1",
     "aican-transport>=0.1,<1",
     "anyio>=4.15.1",
@@ -29,6 +30,7 @@ Issues = "https://github.com/tin-can-agents/aican/issues"
 
 [tool.uv.sources]
 aican-kernel = { workspace = true }
+aican-speech = { workspace = true }
 aican-tool-sound = { workspace = true }
 aican-transport = { workspace = true }
 

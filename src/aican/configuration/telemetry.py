@@ -27,7 +27,7 @@ def reports_errors(environ: Mapping[str, str]) -> bool:
     return bool(environ.get("SENTRY_DSN"))
 
 
-def run_attributes(settings: Settings, *, voice: str, pace: str) -> dict[str, str | float | bool]:
+def run_attributes(settings: Settings, *, speech: Mapping[str, str]) -> dict[str, str | float | bool]:
     end_of_turn = settings.end_of_turn
     claude_code = settings.assistant.claude_code
     judged = (
@@ -42,10 +42,8 @@ def run_attributes(settings: Settings, *, voice: str, pace: str) -> dict[str, st
         "aican.hearing.smart_turn": end_of_turn.adapter == "smart_turn",
         **judged,
         "aican.whisper.model": settings.speech_recognition.faster_whisper.model,
-        "aican.speech.model": settings.speech_synthesis.openai.model,
-        "aican.speech.voice": voice,
+        **speech,
         "aican.speech.speed": settings.post_processing.speed,
-        "aican.speech.pace": pace,
         "aican.claude.model": claude_code.model or "default",
         "aican.claude.subagent_model": claude_code.subagent_model or "default",
     }

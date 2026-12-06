@@ -26,7 +26,7 @@ No systemd unit runs the bridge: Claude Code starts it as the stdio MCP server `
 ## Consequences
 
 - Tuning voice detection, the end of turn, the echo filter or the ducking no longer costs a restart of the session: edit, run `aican-reload`, and the log says what applied.
-- `cache_directory`, counted free by the inventory, needs a restart: it is read only when the clips are voiced, at start, so a new value would change nothing until then.
+- `speech_synthesis.cache_directory`, which was `cache_directory` at the root, applies with the rest of the speech settings: a new value builds a new speech adapter, which voices the clips into the new directory before the voice changes hands (#325).
 - The `[logging]` section needs a restart in this step, so a reload never applies it and `dictConfig` cannot refuse it at reload.
 - The traces' resource attributes, `silence` and `settle` among them, keep the values of the start until the telemetry is rebuilt.
 - A SIGHUP no longer ends the bridge. It still ends when Claude Code does: its stdin closes, the MCP server's loop returns, and the task group the reload runs in is cancelled. Checked on 2026-11-30 with a bridge whose stdin was a FIFO: three reloads, then the writer killed, and the bridge exited with status 0 two seconds later, its PID file removed.

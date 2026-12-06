@@ -11,6 +11,8 @@ members = [
     "aican",
     "aican-audio",
     "aican-kernel",
+    "aican-speech",
+    "aican-speech-openai",
     "aican-testing",
     "aican-tool-sound",
     "aican-tool-sound-none",
@@ -26,6 +28,7 @@ source = { editable = "." }
 dependencies = [
     { name = "aican-audio" },
     { name = "aican-kernel" },
+    { name = "aican-speech" },
     { name = "aican-tool-sound" },
     { name = "aican-transport" },
     { name = "anyio" },
@@ -49,7 +52,6 @@ dependencies = [
     { name = "pydantic-settings" },
     { name = "rapidfuzz" },
     { name = "soxr" },
-    { name = "stamina" },
     { name = "tokenizers" },
     { name = "transformers" },
 ]
@@ -76,6 +78,7 @@ sentry = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "aican-speech-openai" },
     { name = "aican-testing" },
     { name = "aican-tool-sound-none" },
     { name = "aican-tool-sound-pipewire" },
@@ -116,6 +119,7 @@ dev = [
 requires-dist = [
     { name = "aican-audio", editable = "packages/aican-audio" },
     { name = "aican-kernel", editable = "packages/aican-kernel" },
+    { name = "aican-speech", editable = "packages/aican-speech" },
     { name = "aican-tool-sound", editable = "packages/aican-tool-sound" },
     { name = "aican-transport", editable = "packages/aican-transport" },
     { name = "anyio", specifier = ">=4.15.1" },
@@ -149,7 +153,6 @@ requires-dist = [
     { name = "rapidfuzz", specifier = ">=3.14.6" },
     { name = "sentry-sdk", marker = "extra == 'sentry'", specifier = ">=3.0.0" },
     { name = "soxr", specifier = ">=1.1.0" },
-    { name = "stamina", specifier = ">=26.1.0" },
     { name = "tokenizers", specifier = ">=0.23.3" },
     { name = "transformers", specifier = ">=5.22.2" },
 ]
@@ -157,6 +160,7 @@ provides-extras = ["cuda", "otel", "sentry", "livekit"]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "aican-speech-openai", editable = "packages/aican-speech-openai" },
     { name = "aican-testing", editable = "packages/aican-testing" },
     { name = "aican-tool-sound-none", editable = "packages/aican-tool-sound-none" },
     { name = "aican-tool-sound-pipewire", editable = "packages/aican-tool-sound-pipewire" },
@@ -220,11 +224,52 @@ dependencies = [
 requires-dist = [{ name = "anyio", specifier = ">=4.15.1" }]
 
 [[package]]
+name = "aican-speech"
+version = "0.1.0"
+source = { editable = "packages/aican-speech" }
+dependencies = [
+    { name = "aican-kernel" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "aican-kernel", editable = "packages/aican-kernel" }]
+
+[[package]]
+name = "aican-speech-openai"
+version = "0.1.0"
+source = { editable = "packages/aican-speech-openai" }
+dependencies = [
+    { name = "aican-audio" },
+    { name = "aican-kernel" },
+    { name = "aican-speech" },
+    { name = "anyio" },
+    { name = "av" },
+    { name = "httpx" },
+    { name = "numpy" },
+    { name = "pydantic" },
+    { name = "stamina" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aican-audio", editable = "packages/aican-audio" },
+    { name = "aican-kernel", editable = "packages/aican-kernel" },
+    { name = "aican-speech", editable = "packages/aican-speech" },
+    { name = "anyio", specifier = ">=4.15.1" },
+    { name = "av", specifier = ">=19.0.2" },
+    { name = "httpx", specifier = ">=0.28.1" },
+    { name = "numpy", specifier = ">=2.4.6" },
+    { name = "pydantic", specifier = ">=2.14.2" },
+    { name = "stamina", specifier = ">=26.1.0" },
+]
+
+[[package]]
 name = "aican-testing"
 version = "0.1.0"
 source = { editable = "packages/aican-testing" }
 dependencies = [
     { name = "aican-kernel" },
+    { name = "aican-speech" },
     { name = "aican-tool-sound" },
     { name = "aican-transport" },
     { name = "anyio" },
@@ -235,6 +280,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "aican-kernel", editable = "packages/aican-kernel" },
+    { name = "aican-speech", editable = "packages/aican-speech" },
     { name = "aican-tool-sound", editable = "packages/aican-tool-sound" },
     { name = "aican-transport", editable = "packages/aican-transport" },
     { name = "anyio", specifier = ">=4.15.1" },
