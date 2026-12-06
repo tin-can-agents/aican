@@ -9,11 +9,11 @@ from aican.features.control.domain.running import Running
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Activity:
     interface: str
-    property: str
+    member: str
     active: str
 
 
-ACTIVITIES: Final = (Activity(interface="org.mpris.MediaPlayer2.Player", property="PlaybackStatus", active="Playing"),)
+ACTIVITIES: Final = (Activity(interface="org.mpris.MediaPlayer2.Player", member="PlaybackStatus", active="Playing"),)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

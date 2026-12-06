@@ -1,0 +1,57 @@
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+from typing import override
+
+import anyio
+import pytest
+from aican_kernel.adapter import Context, Schema, Section
+from aican_kernel.problems import Problem
+from aican_local_control.ports import LocalControl, LocalControlAdapter, Orders
+from aican_testing.local_control_conformance import LocalControlConformance, Unasked, unfilled
+from anyio.abc import TaskStatus
+
+
+class Silent:
+    async def serve(self, _orders: Orders, /, *, task_status: TaskStatus[None] = anyio.TASK_STATUS_IGNORED) -> None:
+        task_status.started()
+
+
+class FakeAdapter(LocalControlAdapter):
+    @property
+    @override
+    def schema(self) -> Schema:
+        return {"properties": {}}
+
+    @override
+    def available(self) -> bool:
+        return True
+
+    @override
+    def problems(self, _section: Section, /) -> list[Problem]:
+        return []
+
+    @override
+    @asynccontextmanager
+    async def opened(self, _section: Section, _context: Context, /) -> AsyncGenerator[LocalControl]:
+        yield Silent()
+
+
+class TestFakeConforms(LocalControlConformance):
+    @pytest.fixture
+    def local_control_adapter(self) -> FakeAdapter:
+        return FakeAdapter()
+
+    @pytest.fixture
+    def local_control_section(self) -> Section:
+        return {}
+
+
+def test_an_adapter_of_no_port_does_not_fill_it() -> None:
+    assert unfilled(object()) == ["the adapter does not fill the port"]
+
+
+def test_what_nobody_asked_for_is_told() -> None:
+    orders = Unasked()
+    orders.cut()
+    _ = orders.notify("Tea.", "timer")
+    assert orders.asked == ["a cut nobody asked for", "a notification nobody asked for: Tea."]

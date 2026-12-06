@@ -3,10 +3,13 @@ from typing import TYPE_CHECKING, ClassVar, cast
 
 from aican_acknowledgement.discovery import acknowledgement_adapter, acknowledgement_names
 from aican_audio_source.discovery import audio_source_adapter, audio_source_names
+from aican_grammar.discovery import grammar_adapter, grammar_names
 from aican_kernel.discovery import Unfit, Unknown
 from aican_kernel.problems import Category, Problem
+from aican_local_control.discovery import local_control_adapter, local_control_names
 from aican_speech.discovery import speech_adapter, speech_names
 from aican_tool_sound.discovery import tool_sound_adapter, tool_sound_names
+from aican_tool_watch.discovery import tool_watch_adapter, tool_watch_names
 from aican_transcriber.discovery import transcriber_adapter, transcriber_names
 from aican_transport.discovery import transport_adapter, transport_names
 from aican_turn_detector.discovery import turn_detector_adapter, turn_detector_names
@@ -21,12 +24,15 @@ from aican.configuration.settings import (
     AdaptedSection,
     ClipsSourceSettings,
     EndOfTurnSettings,
+    GrammarSettings,
     HoldMusicSettings,
+    LocalControlSettings,
     Settings,
     SpeechRecognitionSettings,
     SpeechSynthesisSettings,
     StartupMusicSettings,
     ToolSoundSettings,
+    ToolWatchSettings,
     TransportSettings,
     VoiceActivitySettings,
     read_config,
@@ -185,6 +191,15 @@ ADAPTED: dict[str, tuple[Adapted, ...]] = {
             find=acknowledgement_adapter,
             names=acknowledgement_names,
         ),
+    ),
+    "grammar": (Adapted(name="grammar", model=GrammarSettings, find=grammar_adapter, names=grammar_names),),
+    "local_control": (
+        Adapted(
+            name="local_control", model=LocalControlSettings, find=local_control_adapter, names=local_control_names
+        ),
+    ),
+    "tool_watch": (
+        Adapted(name="tool_watch", model=ToolWatchSettings, find=tool_watch_adapter, names=tool_watch_names),
     ),
     "end_of_turn": (
         Adapted(name="end_of_turn", model=EndOfTurnSettings, find=turn_detector_adapter, names=turn_detector_names),

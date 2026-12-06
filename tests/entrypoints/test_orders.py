@@ -1,0 +1,225 @@
+from collections.abc import AsyncGenerator, Mapping
+from contextlib import asynccontextmanager, nullcontext
+from dataclasses import dataclass, field
+from typing import override
+
+import anyio
+import pytest
+from aican_grammar.ports import Grammar, GrammarAdapter, Recognizer
+from aican_grammar.vocabulary import Intent as HeardIntent
+from aican_grammar.vocabulary import Vocabulary
+from aican_kernel.adapter import Context, Schema, Section
+from aican_kernel.events import Event, Ready, Starting, Stopped
+from aican_kernel.problems import Problem
+from aican_local_control.ports import LocalControl, LocalControlAdapter, Orders
+from aican_tool_watch.ports import ToolWatch as ToolWatchPort
+from aican_tool_watch.ports import ToolWatchAdapter, Watching
+from anyio.abc import TaskStatus
+
+from aican.entrypoints.lifecycle import switched
+from aican.entrypoints.orders import (
+    AskedOfTheConversation,
+    Players,
+    Recognizing,
+    controlled,
+    no_grammar,
+    recognizing,
+    switched_to,
+    vocabulary_of,
+    watched,
+    watched_tools,
+)
+from aican.features.control.abilities.recognize_orders.domain.direct_orders import Command, Intent, ToolCommands
+from aican.features.control.abilities.take_orders.domain.orders import Notification
+from aican.features.control.abilities.watch_tools.implementation.tool_watch import ToolWatch
+from aican.features.control.domain.action import DbusMethod
+from aican.features.control.domain.running import Running
+from aican.features.conversation.domain.turn_taking import CutAsked, NotificationAsked
+from aican.features.conversation.domain.turn_taking import Event as TurnEvent
+
+pytestmark = pytest.mark.anyio
+
+PLAYER = "org.mpris.MediaPlayer2.Player"
+PAUSE = DbusMethod(
+    destination="org.mpris.MediaPlayer2.player",
+    path="/org/mpris/MediaPlayer2",
+    interface=PLAYER,
+    member="Pause",
+    signature="",
+    returns="",
+)
+TOOLS = (ToolCommands(alias="Player", commands=(Command(name=f"{PLAYER}.Pause", title="Pause", action=PAUSE),)),)
+BARE = (ToolCommands(alias="Notes", commands=()),)
+
+
+@dataclass(slots=True)
+class Published:
+    events: list[Event] = field(default_factory=list[Event])
+
+    async def __call__(self, event: Event, /) -> None:
+        self.events.append(event)
+
+
+@dataclass(slots=True)
+class Log:
+    entries: list[str] = field(default_factory=list[str])
+
+
+class Described:
+    @property
+    def schema(self) -> Schema:
+        return {"properties": {}}
+
+    def available(self) -> bool:
+        return True
+
+    def problems(self, _section: Section, /) -> list[Problem]:
+        return []
+
+
+@dataclass(frozen=True, slots=True)
+class Control:
+    log: Log
+
+    async def serve(self, _orders: Orders, /, *, task_status: TaskStatus[None] = anyio.TASK_STATUS_IGNORED) -> None:
+        self.log.entries.append("serving")
+        task_status.started()
+        try:
+            await anyio.sleep_forever()
+        finally:
+            self.log.entries.append("served")
+
+
+@dataclass(frozen=True, slots=True)
+class ControlAdapter(Described, LocalControlAdapter):
+    log: Log
+    broken: bool = False
+
+    @override
+    @asynccontextmanager
+    async def opened(self, _section: Section, _context: Context, /) -> AsyncGenerator[LocalControl]:
+        if self.broken:
+            message = "no bus"
+            raise OSError(message)
+        yield Control(self.log)
+
+
+class Watcher:
+    async def serve(self, watching: Watching, /, *, task_status: TaskStatus[None] = anyio.TASK_STATUS_IGNORED) -> None:
+        _ = watching.owner_changed("org.mpris.MediaPlayer2.player", ":1.1", fresh=False)
+        task_status.started()
+        await anyio.sleep_forever()
+
+
+class WatchAdapter(Described, ToolWatchAdapter):
+    @override
+    @asynccontextmanager
+    async def opened(self, _section: Section, _context: Context, /) -> AsyncGenerator[ToolWatchPort]:
+        yield Watcher()
+
+
+class Heard:
+    def __call__(self, text: str, /) -> HeardIntent | None:
+        return HeardIntent(name="HassMediaPause", tool="Player", slots=()) if text == "pause Player" else None
+
+
+class Built:
+    def built(self, _vocabulary: Vocabulary, /) -> Recognizer:
+        return Heard()
+
+
+class FakeGrammarAdapter(Described, GrammarAdapter):
+    @override
+    @asynccontextmanager
+    async def opened(self, _section: Section, _context: Context, /) -> AsyncGenerator[Grammar]:
+        yield Built()
+
+
+def vocabulary() -> Vocabulary:
+    found = vocabulary_of("en", {}, TOOLS)
+    assert found is not None
+    return found
+
+
+def watch() -> ToolWatch:
+    found = watched_tools(TOOLS)
+    assert found is not None
+    return found
+
+
+class NoOrder:
+    def cut(self) -> None: ...
+    def notify(self, _sentence: str, _kind: str, /) -> None: ...
+
+
+async def asked() -> list[TurnEvent]:
+    sending, receiving = anyio.create_memory_object_stream[TurnEvent](2)
+    with sending, receiving:
+        bridge = AskedOfTheConversation(events=sending)
+        bridge.cut()
+        bridge.notify(Notification(sentence="Tea.", kind="timer", expires_after=60.0))
+        return [await receiving.receive(), await receiving.receive()]
+
+
+async def test_what_a_program_asks_reaches_the_conversation() -> None:
+    cut, notified = await asked()
+    assert isinstance(cut, CutAsked)
+    assert notified == NotificationAsked(sentence="Tea.", kind="timer", expires_after=60.0)
+
+
+async def test_a_local_control_serves_while_it_is_held_and_says_its_lifecycle() -> None:
+    log, published = Log(), Published()
+    async with controlled(ControlAdapter(log), {}, NoOrder(), published):
+        log.entries.append("held")
+    assert log.entries == ["serving", "held", "served"]
+    assert [type(event) for event in published.events] == [Starting, Ready, Stopped]
+
+
+async def test_a_local_control_that_cannot_start_leaves_the_running_one(caplog: pytest.LogCaptureFixture) -> None:
+    log = Log()
+    async with switched(nullcontext(None)) as switch:
+        assert await switched_to(switch, controlled(ControlAdapter(log), {}, NoOrder(), Published()), "off")
+        broken = controlled(ControlAdapter(log, broken=True), {}, NoOrder(), Published())
+        assert not await switched_to(switch, broken, "local control is off")
+        assert log.entries == ["serving"]
+    assert "local control is off: no bus" in caplog.text
+
+
+def test_tools_with_no_command_on_the_bus_are_not_watched() -> None:
+    assert (watched_tools(()), watched_tools(BARE)) == (None, None)
+
+
+def test_no_vocabulary_is_made_when_no_tool_follows_a_standard() -> None:
+    assert (vocabulary_of("en", {}, ()), vocabulary_of("en", {}, BARE)) == (None, None)
+
+
+def test_the_vocabulary_names_the_tools_with_their_domains() -> None:
+    assert [(each.alias, each.domains) for each in vocabulary().names] == [("Player", ("media_player",))]
+
+
+async def test_the_players_are_those_the_watch_in_place_sees() -> None:
+    async with switched(nullcontext[ToolWatch | None](None)) as switch:
+        players = Players(switch=switch)
+        before = players()
+        _ = await switched_to(switch, watched(WatchAdapter(), {}, watch(), Published()), "off")
+        after = players()
+    assert (before, after) == (
+        (),
+        (Running(alias="Player", name="org.mpris.MediaPlayer2.player", active=False, rank=None),),
+    )
+
+
+async def heard(texts: Mapping[str, bool]) -> list[Intent | None]:
+    async with switched(no_grammar()) as switch:
+        recognize = Recognizing(switch=switch)
+        before = [recognize(text) for text, grammar in texts.items() if not grammar]
+        _ = await switched_to(switch, recognizing(FakeGrammarAdapter(), {}, vocabulary(), Published()), "off")
+        return [*before, *(recognize(text) for text, grammar in texts.items() if grammar)]
+
+
+async def test_orders_are_heard_once_a_grammar_is_in_place() -> None:
+    assert await heard({"pause Player ": False, "pause Player": True, "hello": True}) == [
+        None,
+        Intent(name="HassMediaPause", tool="Player", slots=()),
+        None,
+    ]

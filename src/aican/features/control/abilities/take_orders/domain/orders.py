@@ -34,6 +34,12 @@ class TooLong:
 type Refusal = UnknownKind | NothingToSay | TooLong
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Refused:
+    name: str
+    reason: str
+
+
 def notification_of(sentence: str, kind: str, expiries: Mapping[str, float]) -> Notification | Refusal:
     said = " ".join(sentence.split())
     if kind not in expiries:
@@ -55,3 +61,7 @@ def reason(refusal: Refusal) -> str:
             return f"the sentence holds {length} characters, at most {longest}"
         case _:
             assert_never(refusal)
+
+
+def refused(refusal: Refusal) -> Refused:
+    return Refused(name=type(refusal).__name__, reason=reason(refusal))

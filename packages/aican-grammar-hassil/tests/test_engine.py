@@ -1,23 +1,26 @@
 from typing import Final
 
 import pytest
-
-from aican.configuration.language import language_pack
-from aican.configuration.settings import Language
-from aican.features.control.abilities.recognize_orders.domain.direct_orders import (
-    Intent,
-    Named,
-    standard_domains,
-)
-from aican.features.control.abilities.recognize_orders.implementation.hassil_grammar import hassil_grammar
+from aican_grammar.vocabulary import Intent, Named, Vocabulary
+from aican_grammar_hassil.engine import hassil_grammar
 
 NAMED: Final = (Named(alias="Player", domains=("media_player",)), Named(alias="Timer", domains=()))
 OWN: Final = {"stop": ("stop {name}",), "quit": ("quit {name}",), "empty": ()}
+INTENTS: Final = (
+    "HassMediaPause",
+    "HassMediaUnpause",
+    "HassMediaNext",
+    "HassMediaPrevious",
+    "HassSetVolume",
+    "stop",
+    "quit",
+)
+DOMAINS: Final[dict[str, str]] = dict.fromkeys(INTENTS, "media_player")
 PACKS: Final = ("ar", "de", "en", "es", "fr", "hi", "it", "nl", "pt")
 
 
 def heard(language: str, text: str) -> Intent | None:
-    return hassil_grammar(language, OWN, standard_domains(), NAMED)(text)
+    return hassil_grammar(Vocabulary(language=language, sentences=OWN, domains=DOMAINS, names=NAMED))(text)
 
 
 def test_a_sentence_of_home_assistant_names_its_intent_and_tool() -> None:
@@ -82,52 +85,3 @@ def test_a_language_home_assistant_does_not_know_keeps_the_own_sentences() -> No
 @pytest.mark.parametrize("language", PACKS)
 def test_every_language_of_the_packs_is_heard_without_a_missing_list(language: str) -> None:
     assert heard(language, "Player Player Player") is None
-
-
-SAID: Final[tuple[tuple[Language, str, str], ...]] = (
-    ("en", "stop Player", "stop"),
-    ("en", "quit Player", "quit"),
-    ("fr", "Arrête Player.", "stop"),
-    ("fr", "Quitte Player.", "quit"),
-    ("de", "Stoppe Player.", "stop"),
-    ("de", "Beende Player.", "quit"),
-    ("es", "Para Player.", "stop"),
-    ("es", "Cierra Player.", "quit"),
-    ("it", "Ferma Player.", "stop"),
-    ("it", "Chiudi Player.", "quit"),
-    ("nl", "Stop Player.", "stop"),
-    ("nl", "Sluit Player af.", "quit"),
-    ("pt", "Pare Player.", "stop"),
-    ("pt", "Feche Player.", "quit"),
-    ("ar", "أوقف Player", "stop"),
-    ("ar", "أغلق Player", "quit"),
-    ("hi", "Player रोको", "stop"),
-    ("hi", "Player बंद करो", "quit"),
-)
-
-
-@pytest.mark.parametrize(("language", "text", "intent"), SAID)
-def test_the_orders_of_every_language_pack_are_heard(language: Language, text: str, intent: str) -> None:
-    grammar = hassil_grammar(language, language_pack(language).orders, standard_domains(), NAMED)
-    assert grammar(text) == Intent(name=intent, tool="Player", slots=())
-
-
-FRENCH_DEVICES: Final = (
-    Named(alias="lecteur", domains=("media_player",)),
-    Named(alias="orgue", domains=("media_player",)),
-)
-ARTICLES_FR: Final = (
-    ("arrête le lecteur", "stop", "lecteur"),
-    ("quitte le lecteur", "quit", "lecteur"),
-    ("arrête lecteur", "stop", "lecteur"),
-    ("quitte lecteur", "quit", "lecteur"),
-    ("arrête la lecteur", "stop", "lecteur"),
-    ("ferme l'orgue", "quit", "orgue"),
-    ("stoppe l'orgue", "stop", "orgue"),
-)
-
-
-@pytest.mark.parametrize(("text", "intent", "tool"), ARTICLES_FR)
-def test_a_french_order_takes_an_optional_article_before_the_name(text: str, intent: str, tool: str) -> None:
-    grammar = hassil_grammar("fr", language_pack("fr").orders, standard_domains(), FRENCH_DEVICES)
-    assert grammar(text) == Intent(name=intent, tool=tool, slots=())

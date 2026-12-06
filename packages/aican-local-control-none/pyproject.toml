@@ -1,0 +1,32 @@
+[project]
+name = "aican-local-control-none"
+version = "0.1.0"
+description = "An Aican local control that no program can reach"
+license = "MIT"
+license-files = ["LICENSE"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Programming Language :: Python :: 3.14",
+    "Typing :: Typed",
+]
+requires-python = ">=3.14"
+dependencies = [
+    "aican-kernel>=0.1,<1",
+    "aican-local-control>=0.1,<1",
+    "anyio>=4.15.1",
+]
+
+[project.entry-points."aican.local_controls"]
+none = "aican_local_control_none.adapter:NoLocalControlAdapter"
+
+[project.urls]
+Repository = "https://github.com/tin-can-agents/aican"
+Issues = "https://github.com/tin-can-agents/aican/issues"
+
+[tool.uv.sources]
+aican-kernel = { workspace = true }
+aican-local-control = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14"]
+build-backend = "uv_build"

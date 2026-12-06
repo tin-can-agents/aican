@@ -14,6 +14,9 @@ requires-python = ">=3.14"
 dependencies = [
     "aican-acknowledgement>=0.1,<1",
     "aican-audio-source>=0.1,<1",
+    "aican-grammar>=0.1,<1",
+    "aican-local-control>=0.1,<1",
+    "aican-tool-watch>=0.1,<1",
     "aican-kernel>=0.1,<1",
     "aican-speech>=0.1,<1",
     "aican-transcriber>=0.1,<1",
@@ -36,6 +39,9 @@ Issues = "https://github.com/tin-can-agents/aican/issues"
 [tool.uv.sources]
 aican-acknowledgement = { workspace = true }
 aican-audio-source = { workspace = true }
+aican-grammar = { workspace = true }
+aican-local-control = { workspace = true }
+aican-tool-watch = { workspace = true }
 aican-kernel = { workspace = true }
 aican-speech = { workspace = true }
 aican-transcriber = { workspace = true }
