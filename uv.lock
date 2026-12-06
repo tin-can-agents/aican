@@ -15,6 +15,7 @@ members = [
     "aican-tool-sound-none",
     "aican-tool-sound-pipewire",
     "aican-transport",
+    "aican-transport-mumble",
 ]
 
 [[package]]
@@ -24,6 +25,7 @@ source = { editable = "." }
 dependencies = [
     { name = "aican-kernel" },
     { name = "aican-tool-sound" },
+    { name = "aican-transport" },
     { name = "anyio" },
     { name = "av" },
     { name = "dbus-fast" },
@@ -43,7 +45,6 @@ dependencies = [
     { name = "pooch" },
     { name = "pydantic" },
     { name = "pydantic-settings" },
-    { name = "pymumble-rev" },
     { name = "rapidfuzz" },
     { name = "soxr" },
     { name = "stamina" },
@@ -76,6 +77,7 @@ dev = [
     { name = "aican-testing" },
     { name = "aican-tool-sound-none" },
     { name = "aican-tool-sound-pipewire" },
+    { name = "aican-transport-mumble" },
     { name = "alint" },
     { name = "ast-grep-cli" },
     { name = "basedpyright" },
@@ -112,6 +114,7 @@ dev = [
 requires-dist = [
     { name = "aican-kernel", editable = "packages/aican-kernel" },
     { name = "aican-tool-sound", editable = "packages/aican-tool-sound" },
+    { name = "aican-transport", editable = "packages/aican-transport" },
     { name = "anyio", specifier = ">=4.15.1" },
     { name = "av", specifier = ">=19.0.2" },
     { name = "dbus-fast", specifier = ">=5.2.0" },
@@ -139,7 +142,6 @@ requires-dist = [
     { name = "pooch", specifier = ">=1.9.0" },
     { name = "pydantic", specifier = ">=2.14.2" },
     { name = "pydantic-settings", specifier = ">=2.16.2" },
-    { name = "pymumble-rev", specifier = "==0.1.0" },
     { name = "pyroomacoustics", marker = "extra == 'livekit'", specifier = ">=0.10.1" },
     { name = "rapidfuzz", specifier = ">=3.14.6" },
     { name = "sentry-sdk", marker = "extra == 'sentry'", specifier = ">=3.0.0" },
@@ -155,6 +157,7 @@ dev = [
     { name = "aican-testing", editable = "packages/aican-testing" },
     { name = "aican-tool-sound-none", editable = "packages/aican-tool-sound-none" },
     { name = "aican-tool-sound-pipewire", editable = "packages/aican-tool-sound-pipewire" },
+    { name = "aican-transport-mumble", editable = "packages/aican-transport-mumble" },
     { name = "alint", specifier = ">=0.23.0" },
     { name = "ast-grep-cli", specifier = ">=0.51.3" },
     { name = "basedpyright", specifier = ">=1.40.2" },
@@ -276,6 +279,29 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [{ name = "aican-kernel", editable = "packages/aican-kernel" }]
+
+[[package]]
+name = "aican-transport-mumble"
+version = "0.1.0"
+source = { editable = "packages/aican-transport-mumble" }
+dependencies = [
+    { name = "aican-kernel" },
+    { name = "aican-transport" },
+    { name = "anyio" },
+    { name = "pydantic" },
+    { name = "pymumble-rev" },
+    { name = "stamina" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aican-kernel", editable = "packages/aican-kernel" },
+    { name = "aican-transport", editable = "packages/aican-transport" },
+    { name = "anyio", specifier = ">=4.15.1" },
+    { name = "pydantic", specifier = ">=2.14.2" },
+    { name = "pymumble-rev", specifier = "==0.1.0" },
+    { name = "stamina", specifier = ">=26.1.0" },
+]
 
 [[package]]
 name = "aiofiles"

@@ -22,11 +22,13 @@ from aican.configuration.sections import (
 from aican.configuration.settings import Settings
 
 MUMBLE: Final = """
+[transport]
+adapter = "mumble"
+
 [transport.mumble]
 host = "voice.example.org"
 password = "secret"
 server_certificate = "/etc/aican/server.pem"
-speaker_certificate_hash = "6f0b58787b96ff978ba512c74a1c3ca4aabab441"
 """
 TWO_WRONG_SECTIONS: Final = MUMBLE + "[voice_activity]\nbarge_in = 'soon'\n[echo_filter]\nlikeness = 2.0\n"
 
@@ -69,6 +71,27 @@ def test_a_section_the_bridge_does_not_know_is_reported_at_the_root() -> None:
     }
 
 
+def test_a_transport_adapter_nobody_registered_is_reported_with_those_that_are() -> None:
+    wrong = refused(MUMBLE.replace('adapter = "mumble"', 'adapter = "discord"')).problems["transport"]
+    assert wrong == (problem("adapter", "no adapter named discord is installed; installed: loopback, mumble"),)
+
+
+def test_the_problems_of_the_adapters_table_come_from_the_adapter() -> None:
+    wrong = refused(MUMBLE.replace('password = "secret"\n', "")).problems["transport"]
+    assert wrong == (problem("mumble.password", "Field required"),)
+
+
+def test_the_table_of_a_transport_adapter_not_chosen_is_reported() -> None:
+    wrong = refused(MUMBLE + "[transport.discord]\ntoken = 'x'\n").problems["transport"]
+    assert wrong == (problem("discord", "not a section of the adapter chosen, mumble"),)
+
+
+def test_a_transport_without_an_adapter_is_reported_once() -> None:
+    assert refused("[transport]\nlistened = []\n").problems["transport"] == (
+        problem("transport.adapter", "Field required"),
+    )
+
+
 def test_a_problem_leaves_the_value_out() -> None:
     assert "hunter2" not in report(refused(MUMBLE + "[voice_activity]\nbarge_in = 'hunter2'\n"))
 
@@ -84,7 +107,11 @@ def test_the_environment_wins_over_the_file(monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setenv("AICAN_TRANSPORT__MUMBLE__HOST", "env.example.org")
     settings = validated(file_of(MUMBLE))
     assert isinstance(settings, Settings)
-    assert settings.transport.mumble.host == "env.example.org"
+    assert settings.transport.tables()["mumble"] == {
+        "host": "env.example.org",
+        "password": "secret",
+        "server_certificate": "/etc/aican/server.pem",
+    }
 
 
 def test_the_environment_reaches_the_problems_of_its_section(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -132,7 +159,25 @@ def test_the_schema_of_a_section_is_its_owners() -> None:
 
 def test_the_schema_gathers_the_definitions_of_every_section() -> None:
     definitions = cast("dict[str, JsonValue]", settings_schema()["$defs"])
-    assert {"MumbleSettings", "SileroSettings", "ClaudeCodePhrasingSettings"} <= definitions.keys()
+    assert {"TransportSettings", "SileroSettings", "ClaudeCodePhrasingSettings"} <= definitions.keys()
+
+
+def _transport_properties() -> dict[str, JsonValue]:
+    definitions = cast("dict[str, dict[str, JsonValue]]", settings_schema()["$defs"])
+    return cast("dict[str, JsonValue]", definitions["TransportSettings"]["properties"])
+
+
+def test_the_schema_of_the_transport_holds_the_keys_every_transport_shares() -> None:
+    assert {"adapter", "listened", "distrusted"} <= _transport_properties().keys()
+
+
+def test_the_schema_of_the_transport_holds_the_section_of_every_adapter_installed() -> None:
+    assert {"mumble", "loopback"} <= _transport_properties().keys()
+
+
+def test_the_schema_of_an_adapters_section_is_its_own() -> None:
+    mumble = cast("dict[str, dict[str, JsonValue]]", _transport_properties()["mumble"])
+    assert "host" in mumble["properties"]
 
 
 def test_the_schema_requires_the_sections_that_must_be_given() -> None:

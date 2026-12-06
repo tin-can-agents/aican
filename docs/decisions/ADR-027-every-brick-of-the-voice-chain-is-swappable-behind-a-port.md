@@ -1,7 +1,7 @@
 # ADR-027 — Every brick of the voice chain is swappable behind a port
 
 **Date**: 2026-11-16
-**Status**: accepted; amended on 2026-12-06 (#242, #320): each section of the settings is checked, documented and reloaded by what owns it, and the composition root only assembles them
+**Status**: accepted; amended on 2026-12-06 (#242, #320, #323): the transport port is the contract package's, and each section of the settings is checked, documented and reloaded by what owns it, and the composition root only assembles them
 
 ## Context
 
@@ -30,7 +30,7 @@ For the assistant, the [Agent Client Protocol](https://agentclientprotocol.com/p
 
 Every brick of the chain is reached through a port in an ability's `domain`, with one adapter per tool in that ability's `implementation`, chosen by the settings and built by the entry points, as [ADR-005](ADR-005-features-and-abilities-on-a-hexagonal-core.md) already asks.
 
-- **Transport, first.** One port for audio in and out at a rate the transport declares, the chosen speaker's frames as a neutral type, and the transport's events: speaker joined or left, stalled, disconnected, reconnected. Identity, codec and reconnection stay inside each adapter. Mumble moves from `libraries` behind this port and becomes its first adapter, with no change in behaviour; `Packet` leaves `listen` and `record`, and `MUMBLE_RATE` leaves the wiring. LiveKit and Discord are the two candidate adapters. Discord through Python waits for receive with DAVE to be merged and to hold across reconnections.
+- **Transport, first.** One port for audio in and out at one canonical rate, every speaker's frames as a neutral type with the speaker named, and the transport's events: speaker joined or left, stalled, and, on the bus of the lifecycle, disconnected and reconnected. The codec and the reconnection stay inside each adapter, the identity of a speaker is the identifier the adapter gives, and the bridge decides whom it listens to. Mumble moves from `libraries` behind this port and becomes its first adapter, in a package of its own; `Packet` leaves `listen` and `record`, and `MUMBLE_RATE` leaves the wiring. LiveKit and Discord are the two candidate adapters. Discord through Python waits for receive with DAVE to be merged and to hold across reconnections.
 - **Assistant, second.** A neutral port of our own, whose shape follows ACP: the same notions and the same messages, a session, a prompt, its interruption, the updates that stream replies and activity, the end of a turn and of the session. One adapter per assistant, Claude Code first, holding its channel, its hooks, its tool names and its process. When ACP is a stable standard, an ACP adapter maps almost one to one. The `Claude` port is renamed, and the hook format leaves *understanding*.
 - **Listening pipeline, third.** Listening is a pipeline of four steps, each with its own port and adapters: audio decoding, voice activity detection, end of turn and speech recognition. One tool may serve several steps by default, as faster-whisper does today, but each step must be swappable alone. The first change cuts the hidden dependencies: Silero from its own source, Smart Turn's features without faster-whisper, audio files decoded with PyAV directly. Then voice detection gets a port that takes Silero's state out of the shell, and speech recognition a port in `transcribe/domain` with a neutral transcript and a neutral language code.
 - **Acknowledgement routing, fourth.** No new port: the embedding model's repository and revision become settings, before #56 tries a trained model.
@@ -56,7 +56,7 @@ The other open issues fit in this frame:
 
 ## Consequences
 
-- Each adapter can be tested with fakes of its port, and `libraries/mumble/connection.py` stays the only network code omitted from coverage until a transport adapter gives it a testable seam.
+- Each adapter can be tested with fakes of its port, and the connection of the Mumble transport stays the only network code omitted from coverage until it gets a testable seam.
 - The transport port changes the README's Mermaid diagrams ([ADR-007](ADR-007-hand-written-mermaid-for-the-system.md)) and the recorder, which becomes a client of the port rather than of Mumble.
 - The assistant port inverts nothing yet: Claude Code still spawns the bridge. An ACP adapter would make the bridge the client that spawns the assistant, which the port's shape allows but this decision does not do.
 - The voice instructions and tool descriptions in the language files still speak to Claude Code; another assistant needs its own.

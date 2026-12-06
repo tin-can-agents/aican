@@ -11,10 +11,11 @@ from aican.features.hearing.abilities.listen.implementation.listen import DelayF
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
+    from aican_transport.received import Frame
+
     from aican.configuration.settings import InputProcessingSettings
     from aican.features.speaking.abilities.mix.domain.played import Played
     from aican.features.speaking.abilities.mix.domain.ports import Reference
-    from aican.features.transport.abilities.carry.domain.received import Frame
 
 logger = logging.getLogger(__name__)
 

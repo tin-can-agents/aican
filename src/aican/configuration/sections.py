@@ -4,10 +4,18 @@ from typing import TYPE_CHECKING, ClassVar, cast
 from aican_kernel.discovery import Unfit, Unknown
 from aican_kernel.problems import Category, Problem
 from aican_tool_sound.discovery import tool_sound_adapter, tool_sound_names
+from aican_transport.discovery import transport_adapter, transport_names
 from pydantic import BaseModel, ConfigDict, ValidationError, create_model
 from pydantic_settings import EnvSettingsSource
 
-from aican.configuration.settings import APP_NAME, AdaptedSection, Settings, ToolSoundSettings, read_config
+from aican.configuration.settings import (
+    APP_NAME,
+    AdaptedSection,
+    Settings,
+    ToolSoundSettings,
+    TransportSettings,
+    read_config,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -116,6 +124,7 @@ class Adapted:
 
 ADAPTED: dict[str, Adapted] = {
     "tool_sound": Adapted(name="tool_sound", model=ToolSoundSettings, find=tool_sound_adapter, names=tool_sound_names),
+    "transport": Adapted(name="transport", model=TransportSettings, find=transport_adapter, names=transport_names),
 }
 
 

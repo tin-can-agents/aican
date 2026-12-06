@@ -165,20 +165,6 @@ def test_an_ability_implementation_imports_only_its_ability_its_feature_librarie
     assert not forbidden, forbidden
 
 
-def test_the_mumble_adapter_is_built_only_where_the_settings_choose_the_transport(graph: grimp.ImportGraph) -> None:
-    assert graph.find_modules_that_directly_import(f"{FEATURES}.transport.abilities.carry.implementation.mumble") == {
-        f"{ROOT}.entrypoints.transport"
-    }
-
-
-def test_the_mumble_connection_is_opened_only_where_the_settings_choose_the_transport(
-    graph: grimp.ImportGraph,
-) -> None:
-    assert graph.find_modules_that_directly_import(
-        f"{FEATURES}.transport.abilities.carry.implementation.mumble_connection"
-    ) == {f"{ROOT}.entrypoints.transport"}
-
-
 def test_a_shell_imports_only_its_domains_the_pure_audio_libraries_and_anyio(graph: grimp.ImportGraph) -> None:
     forbidden = _forbidden_imports_of(graph, _shells(graph), _shell_may_import)
     assert not forbidden, forbidden

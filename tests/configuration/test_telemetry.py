@@ -66,12 +66,12 @@ def settings(claude: dict[str, str], end_of_turn: dict[str, object] = SMART_TURN
             "assistant": {"claude_code": claude},
             "language": "fr",
             "transport": {
+                "adapter": "mumble",
                 "mumble": {
                     "host": "voice.example.org",
                     "password": "secret",
                     "server_certificate": "/etc/aican/server.pem",
-                    "speaker_certificate_hash": "6f0b58787b96ff978ba512c74a1c3ca4aabab441",
-                }
+                },
             },
             "speech_recognition": {"faster_whisper": {"model": "large-v3"}},
             "end_of_turn": end_of_turn,

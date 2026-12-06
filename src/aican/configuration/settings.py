@@ -1,4 +1,5 @@
 import tomllib
+from dataclasses import fields
 from importlib.resources import files
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, ClassVar, Literal, Self, cast, override
@@ -6,6 +7,7 @@ from typing import TYPE_CHECKING, Annotated, ClassVar, Literal, Self, cast, over
 from aican_tool_sound.settings import DEFAULT_ADAPTER as TOOL_SOUND_DEFAULT_ADAPTER
 from aican_tool_sound.settings import HELD as TOOL_SOUND_HELD
 from aican_tool_sound.settings import SCHEMA as TOOL_SOUND_SCHEMA
+from aican_transport.capabilities import Capabilities
 from platformdirs import (
     user_cache_path,
     user_config_path,
@@ -32,6 +34,8 @@ from pydantic import (
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from pydantic.config import JsonDict
 
 APP_NAME = "aican"
@@ -78,43 +82,6 @@ class Section(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(extra="forbid", frozen=True)
     reloadable: ClassVar[frozenset[str]] = frozenset()
     rebuilt: ClassVar[bool] = False
-
-
-class MumbleSettings(Section):
-    host: str = Field(description="The Mumble server's host name or address.")
-    port: int = Field(default=64738, description="The Mumble server's port.")
-    password: SecretStr = Field(description="The server password.")
-    username: str = Field(default="claude", description="The bridge's name on the server.")
-    server_certificate: Path = Field(
-        description=(
-            "The server certificate the bridge trusts, a PEM file: the bridge pins it rather than "
-            "checking the server's name (ADR-003)."
-        )
-    )
-    speaker_certificate_hash: str = Field(
-        description="The certificate hash of the one person the bridge listens to, as Mumble shows it."
-    )
-
-
-class MumbleTransportSettings(Section):
-    adapter: Literal["mumble"] = Field(
-        default="mumble", description="What carries the voice between you and the bridge; Mumble is the only adapter."
-    )
-    mumble: MumbleSettings = Field(description="The Mumble adapter's settings.")
-
-
-def _transport_adapter(value: object) -> object:
-    match value:
-        case {"adapter": object() as adapter}:
-            return adapter
-        case _:
-            return getattr(value, "adapter", "mumble")
-
-
-type TransportSettings = Annotated[
-    Annotated[MumbleTransportSettings, Tag("mumble")],
-    Discriminator(_transport_adapter),
-]
 
 
 class OpenAISpeechSettings(Section):
@@ -703,6 +670,45 @@ class ToolSoundSettings(AdaptedSection):
     @classmethod
     def _removed_keys_say_what_replaced_them(cls, data: object) -> object:
         return _refused_if_removed(data, REMOVED_TOOL_SOUND_KEYS)
+
+
+def _capability(name: str) -> str:
+    known = {each.name for each in fields(Capabilities)}
+    if name not in known:
+        message = f"{name} is not a capability of a transport; they are {', '.join(sorted(known))}"
+        raise ValueError(message)
+    return name
+
+
+class TransportSettings(AdaptedSection):
+    adapter: Annotated[str, Field(min_length=1)] = Field(
+        description=(
+            "Name of the transport adapter, as its package registers it in the entry point group "
+            "`aican.transports`. Its settings sit in the table named after it, such as `[transport.mumble]`. "
+            "A change needs a restart."
+        ),
+    )
+    listened: frozenset[str] = Field(
+        default=frozenset(),
+        description=(
+            "Identifiers of the people the bridge listens to, as the transport names them. Empty, the bridge "
+            "listens to everyone, and warns at start."
+        ),
+        json_schema_extra=_without_default,
+    )
+    distrusted: frozenset[Annotated[str, AfterValidator(_capability)]] = Field(
+        default=frozenset(),
+        description=(
+            "Capabilities the adapter declares and the bridge does not trust, such as `cancels_echo`: "
+            "the bridge then does that work itself, as for an adapter that lacks the capability."
+        ),
+        json_schema_extra=_without_default,
+    )
+
+    @override
+    def __repr_args__(self) -> Iterable[tuple[str | None, object]]:
+        pairs = cast("Iterable[tuple[str | None, object]]", super().__repr_args__())
+        return [pair for pair in pairs if pair[0] in type(self).model_fields]
 
 
 class LocalControlSettings(Section):

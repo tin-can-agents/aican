@@ -14,11 +14,13 @@ from aican.configuration.settings import Settings
 from aican.entrypoints.hangup import reload_on
 
 MUMBLE: Final = """
+[transport]
+adapter = "mumble"
+
 [transport.mumble]
 host = "voice.example.org"
 password = "secret"
 server_certificate = "/etc/aican/server.pem"
-speaker_certificate_hash = "6f0b58787b96ff978ba512c74a1c3ca4aabab441"
 """
 SETTLE: Final = "[end_of_turn]\nsettle = 2.0\n"
 LONGER_SETTLE: Final = "[end_of_turn]\nsettle = 3.0\n"

@@ -2,6 +2,7 @@ from dataclasses import dataclass, field
 
 import anyio
 import pytest
+from aican_transport.received import Frame, Speaker
 
 from aican.configuration.settings import (
     DelayFollowingSettings,
@@ -18,13 +19,12 @@ from aican.features.hearing.abilities.listen.implementation.livekit_echo_cancell
     LiveKitEchoCancellation,
 )
 from aican.features.speaking.abilities.mix.domain.played import Played
-from aican.features.transport.abilities.carry.domain.received import Frame
 
 pytestmark = pytest.mark.anyio
 
 RATE = 48000
 TWENTY_MS = b"\x01\x00" * 960
-FRAME = Frame(pcm=TWENTY_MS, at=2.5, frame_number=7, last=False)
+FRAME = Frame(pcm=TWENTY_MS, at=2.5, position=0, speaker=Speaker(id="someone", name="Someone"))
 PLAYED = Played(pcm=TWENTY_MS, at=2.0)
 LIVEKIT = LiveKitInputProcessingSettings(reference_delay=0.45, jitter=0.02, livekit=LiveKitSettings(stream_delay=0.23))
 
@@ -134,9 +134,9 @@ async def test_a_frame_heard_goes_through_the_stage_with_what_was_played_the_del
     assert [frame.pcm for frame in await heard_through(processing)] == [bytes(len(TWENTY_MS))]
 
 
-async def test_a_processed_frame_keeps_its_moment_and_number() -> None:
+async def test_a_processed_frame_keeps_its_moment_its_position_and_its_speaker() -> None:
     frame = (await heard_through(processed(LIVEKIT)))[0]
-    assert (frame.at, frame.frame_number, frame.last) == (2.5, 7, False)
+    assert (frame.at, frame.position, frame.speaker) == (FRAME.at, FRAME.position, FRAME.speaker)
 
 
 def test_a_retune_aligns_the_reference_anew() -> None:

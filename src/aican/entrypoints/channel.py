@@ -9,7 +9,9 @@ from functools import partial
 from typing import TYPE_CHECKING, assert_never, cast
 
 import anyio
+from aican_kernel.adapter import Context
 from aican_kernel.bus import Bus
+from aican_transport.audio import RATE
 
 from aican.configuration.language import LanguagePack, language_pack, load_instructions
 from aican.configuration.log_config import logging_of, reapply_logging
@@ -19,10 +21,11 @@ from aican.configuration.settings import Settings, read_config
 from aican.entrypoints.arguments import config_file
 from aican.entrypoints.crashes import crash_file_of, watching_crashes, watching_hangs
 from aican.entrypoints.hangup import reload_on
+from aican.entrypoints.lifecycle import published
 from aican.entrypoints.logs import configure_logging, run_logged
 from aican.entrypoints.reload import PID_FILE
 from aican.entrypoints.telemetry import report_errors
-from aican.entrypoints.transport import build_transport
+from aican.entrypoints.transport import TRANSPORT, opened_transport
 from aican.entrypoints.voice import AssistantSide, Retune, Wiring, audio_source, converse
 from aican.features.conversation.abilities.hold_conversation.domain.assistant import SessionUpdate
 from aican.features.conversation.abilities.hold_conversation.implementation.claude_activity import (
@@ -146,8 +149,8 @@ async def _retune_all(
 async def serve(settings: Settings, language: LanguagePack, reloading: _Reloading) -> None:
     updates_in, updates_out = anyio.create_memory_object_stream[SessionUpdate](math.inf)
     board = WorkBoard(clock=now)
-    transport = build_transport(settings.transport, anyio.current_time)
     bus = Bus(buffer=BUFFER)
+    context = Context(brick=TRANSPORT, clock=anyio.current_time, publish=bus.publish)
     serving = _Serving(settings=settings)
 
     def health() -> str:
@@ -157,6 +160,7 @@ async def serve(settings: Settings, language: LanguagePack, reloading: _Reloadin
         updates_in,
         updates_out,
         voice_readiness(str(settings.speech_synthesis.openai.url), health) as voice_ready,
+        published(TRANSPORT, opened_transport(settings.transport, context), bus.publish) as transport,
     ):
         server = channel_server(
             instructions=load_instructions(
@@ -172,7 +176,7 @@ async def serve(settings: Settings, language: LanguagePack, reloading: _Reloadin
                     description=language.end_tool_description, text_description=language.end_text_description
                 ),
                 board=BoardTool(description=language.board_tool_description, read=board.report),
-                play=_play_tool(settings, language, transport.rate),
+                play=_play_tool(settings, language, RATE),
             ),
             updates=updates_in,
         )

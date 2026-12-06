@@ -120,6 +120,7 @@ jobs:
             resolution: lowest-direct
     steps:
       - *checkout
+      - run: sudo apt-get install --yes --no-install-recommends libopus0
       - *setup-uv
       - env:
           FOLDER: ${{ matrix.folder }}

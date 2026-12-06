@@ -1,7 +1,7 @@
 # ADR-003 — Trust certificates, not names
 
 **Date**: 2026-11-10
-**Status**: accepted
+**Status**: accepted; amended on 2026-12-06 (#323): the transport names each speaker by the certificate hash, and the bridge listens to the people of `transport.listened`
 
 ## Context
 
@@ -16,15 +16,15 @@ Mumble already authenticates with asymmetric keys: every client holds a certific
 
 ## Decision
 
-- **Listen to one certificate.** The bridge only takes audio from the user whose client certificate hash equals `speaker_certificate_hash`. A name proves nothing; the private key behind the certificate stays on the phone.
+- **Listen to certificates.** The Mumble transport names each speaker by the hash of their client certificate, and the bridge only takes audio from the people listed in `transport.listened`. A name proves nothing; the private key behind the certificate stays on the phone.
 - **Pin the server's certificate.** The bridge trusts only the certificate given as `server_certificate`, refuses protocols older than TLS 1.2, and skips the host name check that a self-signed Murmur certificate cannot pass, as the official client does when it pins a server.
-- **Say who was ignored.** The end of each ignored transmission is logged with the sender's name and certificate hash, which shows who tries to talk to the bridge and gives the hash to configure.
+- **Say who was ignored.** The end of each ignored transmission is logged with the sender's name and identifier, the certificate hash on Mumble, which shows who tries to talk to the bridge and gives the hash to configure.
 
 ## Consequences
 
 - Nothing changes on the server: no account to register, no setting to turn on.
 - When the server generates a new certificate, the bridge refuses to connect until the new one is exported to `server_certificate`.
-- When the phone's app generates a new certificate, the bridge ignores it until `speaker_certificate_hash` is updated, which the log makes easy.
+- When the phone's app generates a new certificate, the bridge ignores it until `transport.listened` is updated, which the log makes easy.
 
 ## Alternatives considered
 

@@ -1,7 +1,7 @@
 # ADR-030 — The transport pulls what it sends from one player
 
 **Date**: 2026-11-16
-**Status**: accepted, details the audio output of [ADR-027](ADR-027-every-brick-of-the-voice-chain-is-swappable-behind-a-port.md); amended on 2026-12-06 (#262, #318): the transport gives the time each pulled frame leaves the speaker, the reference is dated by it, and the port's audio has one canonical format
+**Status**: accepted, details the audio output of [ADR-027](ADR-027-every-brick-of-the-voice-chain-is-swappable-behind-a-port.md); amended on 2026-12-06 (#262, #318, #323): the transport gives the time each pulled frame leaves the speaker, the reference is dated by it, and the port's audio has one canonical format
 
 ## Context
 
@@ -21,7 +21,7 @@ The issue asks for no change in what the speaker hears.
 ## Consequences
 
 - Mixing happens as a frame leaves, so a sound queued late still mixes with what has not been sent yet, and the reference no longer guesses what the transport still holds: the transport, which knows its buffers, dates it.
-- The code of the Mumble adapter still has the former port, a size alone and its own rate, until it moves to the transport contract package with #323.
+- The Mumble adapter pulls the player with the size and the time of each frame, and its frames carry `at`, `position` and their speaker; it has no rate of its own that callers read.
 - The queue has no bound, where pymumble's buffer had one; what each producer queues ahead keeps it short.
 - Summing in pure Python costs about 0.12 ms per frame of 20 ms with both layers, measured on the development machine, on the event loop. A layer keeps its position in its audio rather than slicing it, so a long clip costs no more per frame.
 - The recorder, which sends nothing, gives a silent `Outgoing`.
