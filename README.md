@@ -794,6 +794,7 @@ flowchart LR
         processing["Input processing<br/>echo cancelled against what was played,<br/>only when the settings turn it on"]
         ears["Ears<br/>loudness, Silero VAD,<br/>Smart Turn"]
         whisper["Transcription<br/>faster-whisper"]
+        stages["Text stages before Claude<br/>hallucinations, own words, direct orders"]
         turns["Turn taking<br/>pure state machine"]
         understanding["Understanding<br/>MiniLM routes, stop flag"]
         channel["Channel<br/>MCP server"]
@@ -817,8 +818,8 @@ flowchart LR
     output["Aican output<br/>PipeWire"] -->|"raw PCM"| relay -->|"tools layer"| player
     programs["Your programs"] -->|"Cut, Announce"| orders -->|"cut, notification of a known kind"| turns
     turns -->|"what a program did, in fixed sentences"| channel
-    whisper -->|"text, or noise"| turns
-    turns -->|"sentences said, from when"| whisper
+    whisper -->|"text"| stages -->|"words, an order, or noise"| turns
+    turns -->|"sentences said, from when"| stages
     turns -->|"forward"| understanding -->|"route, stop"| channel -->|"channel message"| claude
     claude -->|"reply"| channel -->|"sentences"| turns
     claude -->|"hooks over a Unix socket"| board -->|"busy, idle, agents changed"| turns
@@ -845,7 +846,7 @@ src/aican/
     hearing/       process what is heard against what was played, such as cancelling the echo (WebRTC through LiveKit), detect utterances, transcribe, filter hallucinations and the bridge's own sentences heard back (Silero, Whisper, RapidFuzz)
     speaking/      sentences written for the ear, acknowledgements, from the router or written by a Claude model (Claude Code over stream-json), counts of tasks in progress, synthesis (OpenAI speech API, Voxtral by default) and the post-processing of its voice (FFmpeg's atempo and acompressor through PyAV), clips Claude plays, the player that mixes all the bridge sends and ducks every sound below the voice by its priority, the relay of that sound from an output the bridge creates (PipeWire's pw-record), the audio source port that the clips and the hold music share and its adapters: a file, a folder, a live HTTP stream and a Subsonic server (httpx), with audio decoded frame by frame by FFmpeg through PyAV
     conversation/  turn taking, interruptions, turn traces and events, the board of agents, the assistant port shaped like ACP and its adapter: Claude Code (MCP channel, hooks, delegation by the main agent)
-    understanding/ routes by meaning for acknowledgements and stops (MiniLM on ONNX Runtime)
+    understanding/ routes by meaning for acknowledgements and stops (MiniLM on ONNX Runtime), and the one shape of the text stages before Claude, which the filters of hearing and the direct orders of control take
     recording/     what the bridge hears and plays, cut into takes at silences, laid on one clock and kept as WAV files for a number of days; plugged in by the entry points only, when the settings ask
     transport/     the transport port: audio in at the transport's rate and out pulled from the player, the speaker's frames, stalls and reconnections; Mumble its first adapter, with the pinned connection and the speaker's certificate (pymumble-rev)
     control/       your tools: accepted or refused in the terminal before the session, their command sheets, drawn up from their MCP server, the D-Bus descriptions they link or their introspection (dbus-fast), their desktop entry, or the completion of cobra and argcomplete programs, the orders your own programs give on the session bus (dbus-fast), and the service that serves the accepted commands of an application on D-Bus over MCP (MCP SDK, dbus-fast, gio launch, or setsid for its own launch command)
