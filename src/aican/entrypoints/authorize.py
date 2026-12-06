@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING
 
 import anyio
 
-from aican.configuration.settings import load_settings
+from aican.configuration.sections import load_settings
 from aican.entrypoints.arguments import authorize_options
 from aican.entrypoints.tools import authorization, chosen_tools, declared_tools
 from aican.features.control.abilities.authorize_tools.implementation.authorize_tools import (

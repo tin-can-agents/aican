@@ -215,7 +215,7 @@ OpenTelemetry's SDK and its file exporter come with every install, to [keep trac
 
 ## Configure
 
-The bridge reads `~/.config/aican/config.toml`; `--config` points at another file. Each step of the voice chain has its own section, which names the adapter that fills it with `adapter`; the adapter's own settings sit in a sub-section named after it, and what holds whatever the adapter stays in the step's section, such as `[transport]` with `adapter = "mumble"` and `[transport.mumble]` ([ADR-027](docs/decisions/ADR-027-every-brick-of-the-voice-chain-is-swappable-behind-a-port.md)). Variables named `AICAN_<KEY>`, or `AICAN_<SECTION>__<KEY>` for a key inside a section, one `__` per level, such as `AICAN_TRANSPORT__MUMBLE__PASSWORD`, override the file. An unknown key, a sub-section of an adapter the step did not choose, or a missing value stops the bridge at start. Start from [`config.example.toml`](config.example.toml) and keep the file readable by you only, since it holds the server password:
+The bridge reads `~/.config/aican/config.toml`; `--config` points at another file. Each step of the voice chain has its own section, which names the adapter that fills it with `adapter`; the adapter's own settings sit in a sub-section named after it, and what holds whatever the adapter stays in the step's section, such as `[transport]` with `adapter = "mumble"` and `[transport.mumble]` ([ADR-027](docs/decisions/ADR-027-every-brick-of-the-voice-chain-is-swappable-behind-a-port.md)). Variables named `AICAN_<KEY>`, or `AICAN_<SECTION>__<KEY>` for a key inside a section, one `__` per level, such as `AICAN_TRANSPORT__MUMBLE__PASSWORD`, override the file. An unknown key, a sub-section of an adapter the step did not choose, or a missing value stops the bridge at start: every section is checked before anything starts, and the bridge lists every problem of the file at once, section by section, each with the key it is about ([ADR-027](docs/decisions/ADR-027-every-brick-of-the-voice-chain-is-swappable-behind-a-port.md)). Start from [`config.example.toml`](config.example.toml) and keep the file readable by you only, since it holds the server password:
 
 ```bash
 mkdir -p ~/.config/aican
@@ -223,7 +223,7 @@ cp config.example.toml ~/.config/aican/config.toml
 chmod 600 ~/.config/aican/config.toml
 ```
 
-Every key, its default and what it does are described in the settings themselves, and the documentation is generated from the schema they produce, the common settings of each step and those of each adapter, so it cannot fall out of step with the code ([ADR-041](docs/decisions/ADR-041-only-the-adapters-that-declare-a-tool-import-it.md)). It is never committed: write it with
+Every key, its default and what it does are described in the settings themselves, and the documentation is generated from the schemas they produce, one per section with the common settings of its step and those of each adapter, assembled into one document, so it cannot fall out of step with the code ([ADR-041](docs/decisions/ADR-041-only-the-adapters-that-declare-a-tool-import-it.md)). It is never committed: write it with
 
 ```bash
 scripts/settings-doc.sh settings.md
@@ -301,7 +301,7 @@ A wait already under way, such as the settle after your words, keeps the length 
 - `hang_after`, at once;
 - `[acknowledgement]`, at once: the router answers until the new Claude Code sessions are warm.
 
-Every other setting that changed is named in the log as needing a restart, and keeps its running value until then: `language`, which Claude Code receives once in the channel's instructions; the speech server's `url`, `timeout` and `connect_timeout`; `clips.source`, listed to Claude once in the `play` tool's description; `log_file`, given to the hooks in Claude Code's settings; a `first_audio_timeout` above the running `timeout`; the models of Whisper, Silero, Smart Turn and the understanding; Mumble and PipeWire. So does a whole section whose `adapter` changed, except `settle`, `tool_sound.held` and `reference_delay` and `jitter` of `[input_processing]`, which every adapter of their section shares, and `[echo_filter]`. A key set by a `AICAN_*` variable wins over the file at every reload, and the log names the variable when the file changes it.
+Every other setting that changed is named in the log as needing a restart, and keeps its running value until then: `language`, which Claude Code receives once in the channel's instructions; the speech server's `url`, `timeout` and `connect_timeout`; `clips.source`, listed to Claude once in the `play` tool's description; `log_file`, given to the hooks in Claude Code's settings; a `first_audio_timeout` above the running `timeout`; the models of Whisper, Silero, Smart Turn and the understanding; Mumble and PipeWire. So does a whole section whose `adapter` changed, except the keys every adapter of the step shares, such as `settle` and `silence` of `[end_of_turn]`, `tool_sound.held` and `reference_delay` and `jitter` of `[input_processing]`, which apply when the running adapter's settings still hold with them, and `[echo_filter]` and `[acknowledgement]`, whose new adapter is built. A key set by a `AICAN_*` variable wins over the file at every reload, and the log names the variable when the file changes it.
 
 ### Authorize your tools
 
@@ -855,7 +855,7 @@ src/aican/
     claude_code/   the input and the refusal of Claude Code's PreToolUse hook, the settings that register the hooks, choose the models and allow the accepted tools, and the MCP configuration of their servers
     rotation/      files rotated daily into gzip copies, kept a number of days (logging's TimedRotatingFileHandler)
     pid_file/      a PID file held with flock while its process runs, which tells a running process from a stale file
-  configuration/   settings (pydantic-settings), languages, default instructions, and what a reloaded file changes
+  configuration/   settings (pydantic-settings), their sections, languages, default instructions, and what a reloaded file changes
   entrypoints/     aican-channel, aican-tool-hook, aican-activity-hook, aican-claude-settings, aican-authorize, aican-sheets, aican-serve-tool, aican-reload
 ```
 

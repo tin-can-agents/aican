@@ -7,6 +7,7 @@ import pytest
 from platformdirs import user_data_path, user_runtime_path, user_state_path
 from pydantic import HttpUrl, JsonValue, ValidationError
 
+from aican.configuration.sections import load_settings, settings_schema
 from aican.configuration.settings import (
     DEFAULT_HOLD_MUSIC,
     LANGUAGES,
@@ -44,7 +45,6 @@ from aican.configuration.settings import (
     RecordingFilesSettings,
     RecordingSettings,
     RouterAcknowledgementSettings,
-    Settings,
     SileroSettings,
     SmartTurnEndOfTurnSettings,
     SmartTurnSettings,
@@ -56,8 +56,6 @@ from aican.configuration.settings import (
     ToolSoundSettings,
     VoiceActivitySettings,
     default_config_file,
-    load_settings,
-    settings_schema,
 )
 
 MINIMAL = """
@@ -193,14 +191,14 @@ def test_the_transport_named_in_the_settings_brings_its_adapters_settings(tmp_pa
 def test_an_unknown_transport_stops_the_start(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
     _ = path.write_text('[transport]\nadapter = "discord"\n' + MINIMAL, encoding="utf-8")
-    with pytest.raises(ValidationError, match="adapter"):
+    with pytest.raises(SystemExit, match="adapter"):
         _ = load_settings(path)
 
 
 def test_the_settings_of_an_adapter_not_chosen_stop_the_start(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
     _ = path.write_text(MINIMAL + '[transport.discord]\ntoken = "secret"\n', encoding="utf-8")
-    with pytest.raises(ValidationError, match="discord"):
+    with pytest.raises(SystemExit, match="discord"):
         _ = load_settings(path)
 
 
@@ -238,14 +236,14 @@ def test_the_instructions_file_belongs_to_claude_code(tmp_path: Path) -> None:
 def test_an_unknown_key_stops_the_start(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
     _ = path.write_text(MINIMAL + 'mystery = "value"\n', encoding="utf-8")
-    with pytest.raises(ValidationError, match="mystery"):
+    with pytest.raises(SystemExit, match="mystery"):
         _ = load_settings(path)
 
 
 def test_a_missing_server_stops_the_start(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
     _ = path.write_text("", encoding="utf-8")
-    with pytest.raises(ValidationError, match="transport"):
+    with pytest.raises(SystemExit, match="transport"):
         _ = load_settings(path)
 
 
@@ -377,7 +375,7 @@ def test_the_extreme_compressor_settings_are_accepted() -> None:
 def test_the_former_speed_of_the_speech_synthesis_says_what_replaced_it(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
     _ = path.write_text(MINIMAL + "[speech_synthesis]\nspeed = 1.2\n", encoding="utf-8")
-    with pytest.raises(ValidationError, match=r"speech_synthesis\.speed became speed in \[post_processing\]"):
+    with pytest.raises(SystemExit, match=r"speech_synthesis\.speed became speed in \[post_processing\]"):
         _ = load_settings(path)
 
 
@@ -436,7 +434,7 @@ def test_opentelemetry_records_the_telemetry_by_default(config_file: Path) -> No
 def test_an_unknown_telemetry_adapter_stops_the_start(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
     _ = path.write_text(MINIMAL + '[telemetry]\nadapter = "statsd"\n', encoding="utf-8")
-    with pytest.raises(ValidationError, match="adapter"):
+    with pytest.raises(SystemExit, match="adapter"):
         _ = load_settings(path)
 
 
@@ -462,7 +460,7 @@ def test_keeping_the_telemetry_forever_is_asked_in_words(tmp_path: Path) -> None
 def test_no_retention_of_zero_days_is_accepted(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
     _ = path.write_text("log_retention = 0\n" + MINIMAL, encoding="utf-8")
-    with pytest.raises(ValidationError, match="log_retention"):
+    with pytest.raises(SystemExit, match="log_retention"):
         _ = load_settings(path)
 
 
@@ -529,7 +527,7 @@ def test_the_voice_probability_comes_from_the_silero_section(tmp_path: Path) -> 
 def test_a_voice_probability_at_the_root_of_the_voice_activity_stops_the_start(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
     _ = path.write_text(MINIMAL + "[voice_activity]\nvoice_probability = 0.7\n", encoding="utf-8")
-    with pytest.raises(ValidationError, match="voice_probability"):
+    with pytest.raises(SystemExit, match="voice_probability"):
         _ = load_settings(path)
 
 
@@ -588,14 +586,14 @@ def test_the_smart_turn_model_comes_from_its_adapters_section(tmp_path: Path) ->
 def test_smart_turns_settings_without_smart_turn_chosen_stop_the_start(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
     _ = path.write_text(MINIMAL + "[end_of_turn.smart_turn]\nturn_threshold = 0.7\n", encoding="utf-8")
-    with pytest.raises(ValidationError, match="smart_turn"):
+    with pytest.raises(SystemExit, match="smart_turn"):
         _ = load_settings(path)
 
 
 def test_an_unknown_end_of_turn_stops_the_start(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
     _ = path.write_text(MINIMAL + '[end_of_turn]\nadapter = "vad"\n', encoding="utf-8")
-    with pytest.raises(ValidationError, match="vad"):
+    with pytest.raises(SystemExit, match="vad"):
         _ = load_settings(path)
 
 
@@ -622,7 +620,7 @@ def test_an_unfinished_silence_no_longer_than_the_silence_stops_the_start() -> N
 def test_smart_turns_bounds_are_checked_against_the_silence_of_the_config_file(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
     _ = path.write_text(SMART_TURN + "silence = 0.1\n", encoding="utf-8")
-    with pytest.raises(ValidationError, match="short_pause"):
+    with pytest.raises(SystemExit, match="short_pause"):
         _ = load_settings(path)
 
 
@@ -683,7 +681,7 @@ def test_a_stream_gives_up_after_ten_seconds_by_default() -> None:
 def test_a_stream_that_is_not_http_stops_the_start(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
     _ = path.write_text(MINIMAL + HOLD_MUSIC_STREAM.replace("https://", "ftp://"), encoding="utf-8")
-    with pytest.raises(ValidationError, match="URL scheme"):
+    with pytest.raises(SystemExit, match="URL scheme"):
         _ = load_settings(path)
 
 
@@ -715,7 +713,7 @@ def test_the_subsonic_password_is_never_shown(tmp_path: Path, monkeypatch: pytes
 def test_a_subsonic_server_without_a_password_stops_the_start(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
     _ = path.write_text(MINIMAL + HOLD_MUSIC_SUBSONIC, encoding="utf-8")
-    with pytest.raises(ValidationError, match="password"):
+    with pytest.raises(SystemExit, match="password"):
         _ = load_settings(path)
 
 
@@ -742,7 +740,7 @@ def test_the_hold_musics_file_path_is_read_from_the_environment(
 def test_a_hold_music_source_without_its_adapter_stops_the_start(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
     _ = path.write_text(MINIMAL + '[hold_music.source.file]\npath = "/music/hold.mp3"\n', encoding="utf-8")
-    with pytest.raises(ValidationError, match="adapter"):
+    with pytest.raises(SystemExit, match="adapter"):
         _ = load_settings(path)
 
 
@@ -751,7 +749,7 @@ def test_a_folders_settings_beside_a_file_source_stop_the_start(tmp_path: Path) 
     _ = path.write_text(
         MINIMAL + HOLD_MUSIC_FILE + '[hold_music.source.folder]\ndirectories = ["/music"]\n', encoding="utf-8"
     )
-    with pytest.raises(ValidationError, match="folder"):
+    with pytest.raises(SystemExit, match="folder"):
         _ = load_settings(path)
 
 
@@ -781,14 +779,14 @@ def test_a_folder_needs_at_least_one_directory() -> None:
 def test_clips_are_read_from_a_folder_only(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
     _ = path.write_text(MINIMAL + '[clips.source]\nadapter = "file"\n', encoding="utf-8")
-    with pytest.raises(ValidationError, match="folder"):
+    with pytest.raises(SystemExit, match="folder"):
         _ = load_settings(path)
 
 
 def test_the_former_clips_directory_says_what_replaced_it(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
     _ = path.write_text(MINIMAL + '[clips]\ndirectory = "/srv/clips"\n', encoding="utf-8")
-    with pytest.raises(ValidationError, match=r"clips\.directory became directories in \[clips\.source\.folder\]"):
+    with pytest.raises(SystemExit, match=r"clips\.directory became directories in \[clips\.source\.folder\]"):
         _ = load_settings(path)
 
 
@@ -799,7 +797,7 @@ def test_a_clip_plays_at_its_own_volume_by_default(config_file: Path) -> None:
 def test_the_former_clip_limits_say_that_a_clip_is_streamed(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
     _ = path.write_text(MINIMAL + "[clips]\nlongest = 300.0\nlargest = 50000000\n", encoding="utf-8")
-    with pytest.raises(ValidationError, match=r"largest is gone: .*; clips\.longest is gone: a clip is streamed"):
+    with pytest.raises(SystemExit, match=r"largest is gone: .*; clips\.longest is gone: a clip is streamed"):
         _ = load_settings(path)
 
 
@@ -822,7 +820,7 @@ def test_a_hang_is_reported_after_thirty_seconds_by_default(config_file: Path) -
 
 def test_a_hang_delay_must_be_positive(config_file: Path) -> None:
     _ = config_file.write_text(f"hang_after = 0\n{MINIMAL}", encoding="utf-8")
-    with pytest.raises(ValidationError, match="hang_after"):
+    with pytest.raises(SystemExit, match="hang_after"):
         _ = load_settings(config_file)
 
 
@@ -939,7 +937,7 @@ def test_the_settings_of_claude_codes_acknowledgements_come_from_its_sections(tm
 
 
 def test_claude_codes_settings_with_the_router_stop_the_start(tmp_path: Path) -> None:
-    with pytest.raises(ValidationError, match="wait"):
+    with pytest.raises(SystemExit, match="wait"):
         _ = acknowledgement_of(tmp_path, 'adapter = "router"\nwait = 0.4\n')
 
 
@@ -949,12 +947,12 @@ def test_an_acknowledgement_model_read_as_an_option_stops_the_start() -> None:
 
 
 def test_the_removed_word_limit_of_the_acknowledgement_says_it_is_gone(tmp_path: Path) -> None:
-    with pytest.raises(ValidationError, match=r"acknowledgement\.most_words is gone: a written sentence"):
+    with pytest.raises(SystemExit, match=r"acknowledgement\.most_words is gone: a written sentence"):
         _ = acknowledgement_of(tmp_path, 'adapter = "claude_code"\nmost_words = 6\n')
 
 
 def test_an_unknown_acknowledgement_adapter_stops_the_start(tmp_path: Path) -> None:
-    with pytest.raises(ValidationError, match="ollama"):
+    with pytest.raises(SystemExit, match="ollama"):
         _ = acknowledgement_of(tmp_path, 'adapter = "ollama"\n')
 
 
@@ -991,12 +989,12 @@ def test_the_echo_filters_rules_come_from_its_section(tmp_path: Path) -> None:
 
 
 def test_the_echo_filters_rules_with_the_filter_off_stop_the_start(tmp_path: Path) -> None:
-    with pytest.raises(ValidationError, match="window"):
+    with pytest.raises(SystemExit, match="window"):
         _ = echo_filter_of(tmp_path, 'adapter = "none"\nwindow = 10.0\n')
 
 
 def test_an_unknown_echo_filter_stops_the_start(tmp_path: Path) -> None:
-    with pytest.raises(ValidationError, match="webrtc"):
+    with pytest.raises(SystemExit, match="webrtc"):
         _ = echo_filter_of(tmp_path, 'adapter = "webrtc"\n')
 
 
@@ -1069,7 +1067,7 @@ def test_a_lowered_level_of_one_is_refused() -> None:
 
 @pytest.mark.parametrize("key", ["lowered", "drop", "fade", "quiet", "rise"])
 def test_a_former_ducking_key_of_the_tools_sound_says_what_replaced_it(tmp_path: Path, key: str) -> None:
-    with pytest.raises(ValidationError, match=rf"tool_sound\.{key} moved to ducking\.{key}"):
+    with pytest.raises(SystemExit, match=rf"tool_sound\.{key} moved to ducking\.{key}"):
         _ = tool_sound_of(tmp_path, f'adapter = "none"\n{key} = 0.5\n')
 
 
@@ -1240,7 +1238,7 @@ def test_a_launch_command_with_an_empty_program_is_refused() -> None:
 
 def test_two_tools_with_the_same_alias_whatever_its_case_are_refused(tmp_path: Path) -> None:
     twice = '[[tools]]\nalias = "VLC"\ncommand = "vlc"\n[[tools]]\nalias = "vlc"\ncommand = "cvlc"\n'
-    with pytest.raises(ValidationError, match="two tools share an alias"):
+    with pytest.raises(SystemExit, match="two tools share an alias"):
         _ = load_settings(with_tools(tmp_path, twice))
 
 
@@ -1287,7 +1285,7 @@ def _properties(schema: dict[str, JsonValue]) -> list[tuple[str, dict[str, JsonV
 
 
 def test_every_setting_is_described_in_the_schema_its_documentation_is_generated_from() -> None:
-    undescribed = [name for name, value in _properties(Settings.model_json_schema()) if "description" not in value]
+    undescribed = [name for name, value in _properties(settings_schema()) if "description" not in value]
     assert undescribed == []
 
 
@@ -1296,7 +1294,7 @@ def _machine_paths_in(text: str) -> list[str]:
 
 
 def test_the_schema_gives_no_default_path_of_the_machine_it_is_generated_on() -> None:
-    assert _machine_paths_in(json.dumps(Settings.model_json_schema())) == []
+    assert _machine_paths_in(json.dumps(settings_schema())) == []
 
 
 def _titles(value: JsonValue) -> list[str]:
@@ -1361,7 +1359,7 @@ def test_keeping_the_recordings_forever_is_asked_in_words(tmp_path: Path) -> Non
 
 
 def test_the_files_settings_without_their_adapter_stop_the_start(tmp_path: Path) -> None:
-    with pytest.raises(ValidationError, match="files"):
+    with pytest.raises(SystemExit, match="files"):
         _ = recording_of(tmp_path, "[recording.files]\nheard = false\n")
 
 
@@ -1480,7 +1478,7 @@ def test_a_stream_delay_beyond_what_webrtc_takes_stops_the_start() -> None:
 
 
 def test_the_livekit_settings_without_their_adapter_stop_the_start(tmp_path: Path) -> None:
-    with pytest.raises(ValidationError, match="livekit"):
+    with pytest.raises(SystemExit, match="livekit"):
         _ = input_processing_of(tmp_path, "[input_processing.livekit]\nstream_delay = 0.1\n")
 
 

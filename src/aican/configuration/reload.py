@@ -2,26 +2,15 @@ import tomllib
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Final, cast
 
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
-from aican.configuration.settings import (
-    AssistantSettings,
-    EndOfTurnSettings,
-    HoldMusicSettings,
-    InputProcessingSettings,
-    OpenAISpeechSettings,
-    Settings,
-    SilenceEndOfTurnSettings,
-    SmartTurnEndOfTurnSettings,
-    SpeechSynthesisSettings,
-    TelemetrySettings,
-    ToolSoundSettings,
-    VoiceActivitySettings,
-)
+from aican.configuration.sections import Refused, report, validated
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
+
+    from aican.configuration.settings import HoldMusicSettings, Settings
 
 ENVIRONMENT_PREFIX: Final = "AICAN_"
 NESTED_DELIMITER: Final = "__"
@@ -55,11 +44,10 @@ class Reloaded:
     overridden: tuple[Overridden, ...]
 
 
-def _invalid(error: ValidationError) -> str:
-    return "; ".join(
-        f"{'.'.join(str(part) for part in each['loc'])}: {each['msg']}"
-        for each in error.errors(include_url=False, include_input=False, include_context=False)
-    )
+@dataclass(slots=True, kw_only=True)
+class Configuration:
+    path: Path
+    loaded: Loaded
 
 
 def read_settings(config_file: Path) -> Loaded | Unreadable:
@@ -69,10 +57,11 @@ def read_settings(config_file: Path) -> Loaded | Unreadable:
         return Unreadable(reason=f"cannot read {config_file}: {error.strerror}")
     except tomllib.TOMLDecodeError as error:
         return Unreadable(reason=f"{config_file} is not valid TOML: {error}")
-    try:
-        return Loaded(settings=Settings.model_validate(file), file=file)
-    except ValidationError as error:
-        return Unreadable(reason=_invalid(error))
+    match validated(file):
+        case Refused() as refused:
+            return Unreadable(reason=report(refused).replace("\n", " "))
+        case settings:
+            return Loaded(settings=settings, file=file)
 
 
 def leaves(value: object, prefix: str = "") -> dict[str, object]:
@@ -90,118 +79,51 @@ def changed(before: Mapping[str, object], after: Mapping[str, object]) -> tuple[
     )
 
 
-def _voice_activity(running: VoiceActivitySettings, loaded: VoiceActivitySettings) -> VoiceActivitySettings:
-    return running.model_copy(
-        update={
-            "volume_threshold": loaded.volume_threshold,
-            "longest": loaded.longest,
-            "shortest_voice": loaded.shortest_voice,
-            "preroll": loaded.preroll,
-            "barge_in": loaded.barge_in,
-            "barge_window": loaded.barge_window,
-            "silero": running.silero.model_copy(update={"voice_probability": loaded.silero.voice_probability}),
-        }
-    )
+def _reloadable(model: BaseModel) -> frozenset[str]:
+    return cast("frozenset[str]", getattr(model, "reloadable", frozenset[str]()))
 
 
-def _end_of_turn(running: EndOfTurnSettings, loaded: EndOfTurnSettings) -> EndOfTurnSettings:
-    match running, loaded:
-        case SmartTurnEndOfTurnSettings(), SmartTurnEndOfTurnSettings():
-            smart_turn = loaded.smart_turn
-            return running.model_copy(
-                update={
-                    "silence": loaded.silence,
-                    "settle": loaded.settle,
-                    "smart_turn": running.smart_turn.model_copy(
-                        update={
-                            "short_pause": smart_turn.short_pause,
-                            "unfinished_silence": smart_turn.unfinished_silence,
-                            "turn_threshold": smart_turn.turn_threshold,
-                        }
-                    ),
-                }
-            )
-        case SilenceEndOfTurnSettings(), SilenceEndOfTurnSettings():
-            return running.model_copy(update={"silence": loaded.silence, "settle": loaded.settle})
-        case _:
-            return running.model_copy(update={"settle": loaded.settle})
+def _rebuilt(model: BaseModel) -> bool:
+    return cast("bool", getattr(model, "rebuilt", False))
 
 
-def _tool_sound(running: ToolSoundSettings, loaded: ToolSoundSettings) -> ToolSoundSettings:
-    return running.model_copy(update={"held": loaded.held})
+def _valid(model: BaseModel) -> bool:
+    try:
+        _ = type(model).model_validate(dict(model))
+    except ValidationError:
+        return False
+    return True
 
 
-def _first_audio_timeout(running: OpenAISpeechSettings, loaded: OpenAISpeechSettings) -> float:
-    if loaded.first_audio_timeout > running.timeout:
-        return running.first_audio_timeout
-    return loaded.first_audio_timeout
+def _applied[M: BaseModel](running: M, updates: Mapping[str, object]) -> M:
+    whole = running.model_copy(update=updates)
+    if _valid(whole):
+        return whole
+    kept = running
+    for key, value in updates.items():
+        candidate = kept.model_copy(update={key: value})
+        kept = candidate if _valid(candidate) else kept
+    return kept
 
 
-def _speech_synthesis(running: SpeechSynthesisSettings, loaded: SpeechSynthesisSettings) -> SpeechSynthesisSettings:
-    openai = running.openai.model_copy(
-        update={
-            "model": loaded.openai.model,
-            "voice": loaded.openai.voice,
-            "first_audio_timeout": _first_audio_timeout(running.openai, loaded.openai),
-            "health": loaded.openai.health,
-        }
-    )
-    return running.model_copy(update={"gain": loaded.gain, "openai": openai})
+def _value(model: BaseModel, key: str) -> object:
+    return cast("object", getattr(model, key))
 
 
-def _hold_music(running: HoldMusicSettings, loaded: HoldMusicSettings) -> HoldMusicSettings:
-    return running.model_copy(
-        update={
-            "delay": loaded.delay,
-            "volume": loaded.volume,
-            "fade_in": loaded.fade_in,
-            "fade_out": loaded.fade_out,
-            "source": loaded.source,
-        }
-    )
-
-
-def _input_processing(running: InputProcessingSettings, loaded: InputProcessingSettings) -> InputProcessingSettings:
-    follow = loaded.follow.model_copy(update={"adapter": running.follow.adapter})
-    if running.adapter == loaded.adapter:
-        return loaded.model_copy(update={"follow": follow})
-    return running.model_copy(
-        update={"reference_delay": loaded.reference_delay, "jitter": loaded.jitter, "follow": follow}
-    )
-
-
-def _telemetry(running: TelemetrySettings, loaded: TelemetrySettings) -> TelemetrySettings:
-    return running.model_copy(update={"opentelemetry": loaded.opentelemetry})
-
-
-def _assistant(running: AssistantSettings, loaded: AssistantSettings) -> AssistantSettings:
-    claude_code = running.claude_code.model_copy(update={"unanswered_after": loaded.claude_code.unanswered_after})
-    return running.model_copy(update={"claude_code": claude_code})
+def _retuned(running: object, loaded: object) -> object:
+    if not (isinstance(running, BaseModel) and isinstance(loaded, BaseModel)):
+        return loaded
+    if type(running) is type(loaded):
+        keys = _reloadable(running)
+    elif _rebuilt(loaded):
+        return loaded
+    else:
+        keys = _reloadable(running) & _reloadable(loaded)
+    return _applied(running, {key: _retuned(_value(running, key), _value(loaded, key)) for key in sorted(keys)})
 
 
 def tuned(running: Settings, loaded: Settings) -> Settings:
-    return running.model_copy(
-        update={
-            "voice_activity": _voice_activity(running.voice_activity, loaded.voice_activity),
-            "end_of_turn": _end_of_turn(running.end_of_turn, loaded.end_of_turn),
-            "echo_filter": loaded.echo_filter,
-            "acknowledgement": loaded.acknowledgement,
-            "input_processing": _input_processing(running.input_processing, loaded.input_processing),
-            "hold_music": _hold_music(running.hold_music, loaded.hold_music),
-            "tool_sound": _tool_sound(running.tool_sound, loaded.tool_sound),
-            "ducking": loaded.ducking,
-            "understanding": running.understanding.model_copy(update={"threshold": loaded.understanding.threshold}),
-            "assistant": _assistant(running.assistant, loaded.assistant),
-            "speech_synthesis": _speech_synthesis(running.speech_synthesis, loaded.speech_synthesis),
-            "post_processing": loaded.post_processing,
-            "clips": running.clips.model_copy(update={"volume": loaded.clips.volume}),
-            "logging": loaded.logging,
-            "log_retention": loaded.log_retention,
-            "telemetry": _telemetry(running.telemetry, loaded.telemetry),
-            "hang_after": loaded.hang_after,
-            "cache_directory": loaded.cache_directory,
-        }
-    )
+    return cast("Settings", _retuned(running, loaded))
 
 
 def _key_of(variable: str) -> str | None:

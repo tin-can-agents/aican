@@ -68,6 +68,8 @@ def _without_default(schema: JsonDict) -> None:
 
 class Section(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(extra="forbid", frozen=True)
+    reloadable: ClassVar[frozenset[str]] = frozenset()
+    rebuilt: ClassVar[bool] = False
 
 
 class MumbleSettings(Section):
@@ -108,6 +110,7 @@ type TransportSettings = Annotated[
 
 
 class OpenAISpeechSettings(Section):
+    reloadable: ClassVar[frozenset[str]] = frozenset({"model", "voice", "first_audio_timeout", "health"})
     url: HttpUrl = Field(
         default=HttpUrl("http://127.0.0.1:8123"),
         description=(
@@ -178,6 +181,7 @@ REMOVED_SPEECH_SYNTHESIS_KEYS: dict[str, str] = {
 
 
 class SpeechSynthesisSettings(Section):
+    reloadable: ClassVar[frozenset[str]] = frozenset({"gain", "openai"})
     adapter: Literal["openai"] = Field(
         default="openai", description="What voices the replies; a client of the OpenAI speech API is the only adapter."
     )
@@ -195,6 +199,7 @@ class SpeechSynthesisSettings(Section):
 
 
 class CompressorSettings(Section):
+    reloadable: ClassVar[frozenset[str]] = frozenset({"enabled", "threshold", "ratio", "attack", "release", "makeup"})
     enabled: bool = Field(
         default=False,
         description=(
@@ -225,6 +230,7 @@ class CompressorSettings(Section):
 
 
 class PostProcessingSettings(Section):
+    reloadable: ClassVar[frozenset[str]] = frozenset({"speed", "compressor"})
     adapter: Literal["ffmpeg"] = Field(
         default="ffmpeg",
         description=(
@@ -274,6 +280,7 @@ class SpeechRecognitionSettings(Section):
 
 
 class SileroSettings(Section):
+    reloadable: ClassVar[frozenset[str]] = frozenset({"voice_probability"})
     url: HttpUrl = Field(
         default=HttpUrl(DEFAULT_SILERO_URL), description="Where Silero's model is downloaded from on first start."
     )
@@ -290,6 +297,9 @@ class SileroSettings(Section):
 
 
 class VoiceActivitySettings(Section):
+    reloadable: ClassVar[frozenset[str]] = frozenset(
+        {"volume_threshold", "longest", "shortest_voice", "preroll", "barge_in", "barge_window", "silero"}
+    )
     adapter: Literal["silero"] = Field(
         default="silero", description="What tells voice from noise; Silero VAD is the only adapter."
     )
@@ -324,6 +334,7 @@ class VoiceActivitySettings(Section):
 
 
 class SmartTurnSettings(Section):
+    reloadable: ClassVar[frozenset[str]] = frozenset({"short_pause", "unfinished_silence", "turn_threshold"})
     model: str = Field(
         default="pipecat-ai/smart-turn-v3", description="The Hugging Face repository of Smart Turn's model."
     )
@@ -349,6 +360,7 @@ class SmartTurnSettings(Section):
 
 
 class EndOfTurnSection(Section):
+    reloadable: ClassVar[frozenset[str]] = frozenset({"silence", "settle"})
     silence: float = Field(
         default=0.8, description="The silence, in seconds, that ends a sentence, and Smart Turn's fallback."
     )
@@ -368,6 +380,7 @@ class SilenceEndOfTurnSettings(EndOfTurnSection):
 
 
 class SmartTurnEndOfTurnSettings(EndOfTurnSection):
+    reloadable: ClassVar[frozenset[str]] = EndOfTurnSection.reloadable | {"smart_turn"}
     adapter: Literal["smart_turn"] = Field(
         default="smart_turn",
         description=(
@@ -412,10 +425,13 @@ type EndOfTurnSettings = Annotated[
 
 
 class NoEchoFilterSettings(Section):
+    rebuilt: ClassVar[bool] = True
     adapter: Literal["none"] = Field(default="none", description="Lets every transcript through.")
 
 
 class RapidfuzzEchoFilterSettings(Section):
+    reloadable: ClassVar[frozenset[str]] = frozenset({"window", "fewest_words", "likeness"})
+    rebuilt: ClassVar[bool] = True
     adapter: Literal["rapidfuzz"] = Field(
         default="rapidfuzz",
         description=(
@@ -464,6 +480,7 @@ type EchoFilterSettings = Annotated[
 
 
 class FileSettings(Section):
+    reloadable: ClassVar[frozenset[str]] = frozenset({"path"})
     path: Path = Field(description="An audio file, in any format FFmpeg reads.")
 
 
@@ -471,6 +488,7 @@ type Directories = Annotated[tuple[Annotated[Path, AfterValidator(Path.expanduse
 
 
 class FolderSettings(Section):
+    reloadable: ClassVar[frozenset[str]] = frozenset({"directories"})
     directories: Directories = Field(
         description=(
             "Folders whose audio files, subfolders included, are read, at least one, a leading `~` "
@@ -480,16 +498,21 @@ class FolderSettings(Section):
 
 
 class FileSourceSettings(Section):
+    reloadable: ClassVar[frozenset[str]] = frozenset({"file"})
+    rebuilt: ClassVar[bool] = True
     adapter: Literal["file"] = Field(default="file", description="Audio from one file.")
     file: FileSettings = Field(description="The file adapter's settings.")
 
 
 class FolderSourceSettings(Section):
+    reloadable: ClassVar[frozenset[str]] = frozenset({"folder"})
+    rebuilt: ClassVar[bool] = True
     adapter: Literal["folder"] = Field(default="folder", description="Audio from folders.")
     folder: FolderSettings = Field(description="The folder adapter's settings.")
 
 
 class StreamSettings(Section):
+    reloadable: ClassVar[frozenset[str]] = frozenset({"url", "timeout"})
     url: HttpUrl = Field(
         description=(
             "The address of an HTTP or HTTPS audio stream, such as an Icecast or Shoutcast mount, in any "
@@ -506,11 +529,28 @@ class StreamSettings(Section):
 
 
 class StreamSourceSettings(Section):
+    reloadable: ClassVar[frozenset[str]] = frozenset({"stream"})
+    rebuilt: ClassVar[bool] = True
     adapter: Literal["stream"] = Field(default="stream", description="Audio from a live stream, such as a radio.")
     stream: StreamSettings = Field(description="The stream adapter's settings.")
 
 
 class SubsonicSettings(Section):
+    reloadable: ClassVar[frozenset[str]] = frozenset(
+        {
+            "url",
+            "user",
+            "password",
+            "batch",
+            "genre",
+            "from_year",
+            "to_year",
+            "music_folder_id",
+            "stream_format",
+            "max_bit_rate",
+            "timeout",
+        }
+    )
     url: HttpUrl = Field(
         description="The address of a server of the Subsonic API, such as Navidrome, without its `/rest` path."
     )
@@ -547,6 +587,8 @@ class SubsonicSettings(Section):
 
 
 class SubsonicSourceSettings(Section):
+    reloadable: ClassVar[frozenset[str]] = frozenset({"subsonic"})
+    rebuilt: ClassVar[bool] = True
     adapter: Literal["subsonic"] = Field(
         default="subsonic", description="Songs drawn at random from a library served with the Subsonic API."
     )
@@ -560,6 +602,7 @@ type AudioSourceSettings = Annotated[
 
 
 class NoHoldMusicSettings(Section):
+    rebuilt: ClassVar[bool] = True
     adapter: Literal["none"] = Field(default="none", description="Plays no music while you wait.")
 
 
@@ -570,6 +613,7 @@ type HoldMusicSourceSettings = Annotated[
 
 
 class HoldMusicSettings(Section):
+    reloadable: ClassVar[frozenset[str]] = frozenset({"delay", "volume", "fade_in", "fade_out", "source"})
     delay: float = Field(
         default=2.0,
         description=(
@@ -631,6 +675,7 @@ REMOVED_TOOL_SOUND_KEYS: dict[str, str] = {
 
 
 class ToolSoundSection(Section):
+    reloadable: ClassVar[frozenset[str]] = frozenset({"held"})
     held: PositiveFloat = Field(
         default=0.2,
         description=(
@@ -646,6 +691,7 @@ class ToolSoundSection(Section):
 
 
 class DuckingSettings(Section):
+    reloadable: ClassVar[frozenset[str]] = frozenset({"lowered", "drop", "fade", "quiet", "rise"})
     lowered: Annotated[float, Field(ge=0.0, lt=1.0)] = Field(
         default=0.3,
         description=(
@@ -717,6 +763,7 @@ REMOVED_CLIP_KEYS: dict[str, str] = {
 
 
 class ClipsSettings(Section):
+    reloadable: ClassVar[frozenset[str]] = frozenset({"volume"})
     volume: NonNegativeFloat = Field(
         default=1.0,
         description=(
@@ -740,6 +787,7 @@ class ClipsSettings(Section):
 
 
 class ClaudeCodeSettings(Section):
+    reloadable: ClassVar[frozenset[str]] = frozenset({"unanswered_after"})
     model: ClaudeModel | None = Field(
         default=None,
         description=(
@@ -793,6 +841,7 @@ class ClaudeCodeSettings(Section):
 
 
 class AssistantSettings(Section):
+    reloadable: ClassVar[frozenset[str]] = frozenset({"claude_code"})
     adapter: Literal["claude_code"] = Field(
         default="claude_code",
         description="The assistant the bridge talks to; Claude Code is the only adapter.",
@@ -821,6 +870,7 @@ class OnnxEncoderSettings(Section):
 
 
 class UnderstandingSettings(Section):
+    reloadable: ClassVar[frozenset[str]] = frozenset({"threshold"})
     adapter: Literal["onnx"] = Field(
         default="onnx",
         description=(
@@ -847,6 +897,7 @@ type Effort = Literal["low", "medium", "high", "xhigh", "max"]
 
 
 class ClaudeCodePhrasingSettings(Section):
+    reloadable: ClassVar[frozenset[str]] = frozenset({"model", "effort", "executable", "turns", "timeout", "retry"})
     model: ClaudeModel = Field(
         default="haiku",
         description="The model that writes the acknowledgements, an alias such as `haiku` or a full name.",
@@ -876,6 +927,7 @@ class ClaudeCodePhrasingSettings(Section):
 
 
 class RouterAcknowledgementSettings(Section):
+    rebuilt: ClassVar[bool] = True
     adapter: Literal["router"] = Field(
         default="router",
         description="The sentences of the language, chosen by the routes of their meaning (ADR-010).",
@@ -888,6 +940,8 @@ REMOVED_ACKNOWLEDGEMENT_KEYS: dict[str, str] = {
 
 
 class ClaudeCodeAcknowledgementSettings(Section):
+    reloadable: ClassVar[frozenset[str]] = frozenset({"wait", "routed", "claude_code"})
+    rebuilt: ClassVar[bool] = True
     adapter: Literal["claude_code"] = Field(
         default="claude_code",
         description=(
@@ -936,6 +990,7 @@ type AcknowledgementSettings = Annotated[
 
 
 class OpenTelemetrySettings(Section):
+    reloadable: ClassVar[frozenset[str]] = frozenset({"directory", "retention"})
     directory: Path = Field(
         default=user_state_path(APP_NAME) / "telemetry",
         description=(
@@ -953,6 +1008,7 @@ class OpenTelemetrySettings(Section):
 
 
 class TelemetrySettings(Section):
+    reloadable: ClassVar[frozenset[str]] = frozenset({"opentelemetry"})
     adapter: Literal["opentelemetry"] = Field(
         default="opentelemetry",
         description=(
@@ -1059,6 +1115,7 @@ type RecordingSettings = Annotated[
 
 
 class DelayFollowingSettings(Section):
+    reloadable: ClassVar[frozenset[str]] = frozenset({"every", "window", "longest", "strength", "agreement"})
     adapter: Literal["pyroomacoustics", "none"] = Field(
         default="pyroomacoustics",
         description=(
@@ -1087,6 +1144,7 @@ class DelayFollowingSettings(Section):
 
 
 class InputProcessingSection(Section):
+    reloadable: ClassVar[frozenset[str]] = frozenset({"reference_delay", "follow", "jitter"})
     reference_delay: NonNegativeFloat = Field(
         default=0.5,
         description=(
@@ -1114,6 +1172,7 @@ class NoInputProcessingSettings(InputProcessingSection):
 
 
 class LiveKitSettings(Section):
+    reloadable: ClassVar[frozenset[str]] = frozenset({"stream_delay"})
     stream_delay: Annotated[float, Field(ge=0.0, le=0.5)] = Field(
         default=0.18,
         description=(
@@ -1124,6 +1183,7 @@ class LiveKitSettings(Section):
 
 
 class LiveKitInputProcessingSettings(InputProcessingSection):
+    reloadable: ClassVar[frozenset[str]] = InputProcessingSection.reloadable | {"livekit"}
     adapter: Literal["livekit"] = Field(
         default="livekit",
         description=(
@@ -1258,6 +1318,17 @@ class ToolSettings(Section):
         return self
 
 
+def _each_alias_names_one_tool(tools: tuple[ToolSettings, ...]) -> tuple[ToolSettings, ...]:
+    aliases = [tool.alias.casefold() for tool in tools]
+    if len(set(aliases)) != len(aliases):
+        message = "two tools share an alias"
+        raise ValueError(message)
+    return tools
+
+
+type Tools = Annotated[tuple[ToolSettings, ...], AfterValidator(_each_alias_names_one_tool)]
+
+
 class McpSheetSettings(Section):
     timeout: PositiveFloat = Field(default=10.0, description="Seconds the MCP server has to start and list its tools.")
 
@@ -1325,6 +1396,28 @@ class CommandSheetsSettings(Section):
 class Settings(BaseSettings):
     model_config: ClassVar[SettingsConfigDict] = SettingsConfigDict(
         env_prefix="AICAN_", env_nested_delimiter="__", extra="forbid", frozen=True
+    )
+    reloadable: ClassVar[frozenset[str]] = frozenset(
+        {
+            "voice_activity",
+            "end_of_turn",
+            "echo_filter",
+            "acknowledgement",
+            "input_processing",
+            "hold_music",
+            "tool_sound",
+            "ducking",
+            "understanding",
+            "assistant",
+            "speech_synthesis",
+            "post_processing",
+            "clips",
+            "logging",
+            "log_retention",
+            "telemetry",
+            "hang_after",
+            "cache_directory",
+        }
     )
 
     language: Language = Field(
@@ -1470,7 +1563,7 @@ class Settings(BaseSettings):
         ),
         json_schema_extra={"default": "~/.cache/aican"},
     )
-    tools: tuple[ToolSettings, ...] = Field(
+    tools: Tools = Field(
         default=(),
         description=(
             "Your tools, each a `[[tools]]` table with its `alias` and at least one way to reach it: "
@@ -1483,14 +1576,6 @@ class Settings(BaseSettings):
         json_schema_extra=_without_default,
     )
 
-    @model_validator(mode="after")
-    def _each_alias_names_one_tool(self) -> Self:
-        aliases = [tool.alias.casefold() for tool in self.tools]
-        if len(set(aliases)) != len(aliases):
-            message = "two tools share an alias"
-            raise ValueError(message)
-        return self
-
     @classmethod
     @override
     def settings_customise_sources(
@@ -1501,22 +1586,7 @@ class Settings(BaseSettings):
         dotenv_settings: PydanticBaseSettingsSource,
         file_secret_settings: PydanticBaseSettingsSource,
     ) -> tuple[PydanticBaseSettingsSource, ...]:
-        return (env_settings, init_settings)
-
-
-def _untitled(value: JsonValue) -> JsonValue:
-    match value:
-        case dict():
-            return {key: _untitled(item) for key, item in value.items() if key != "title"}
-        case list():
-            return [_untitled(item) for item in value]
-        case _:
-            return value
-
-
-def settings_schema() -> dict[str, JsonValue]:
-    untitled = cast("dict[str, JsonValue]", _untitled(cast("JsonValue", Settings.model_json_schema())))
-    return {"title": f"{APP_NAME} settings", **untitled}
+        return (init_settings,)
 
 
 def default_config_file() -> Path:
@@ -1525,7 +1595,3 @@ def default_config_file() -> Path:
 
 def read_config(config_file: Path) -> dict[str, object]:
     return tomllib.loads(config_file.read_text(encoding="utf-8")) if config_file.exists() else {}
-
-
-def load_settings(config_file: Path) -> Settings:
-    return Settings.model_validate(read_config(config_file))

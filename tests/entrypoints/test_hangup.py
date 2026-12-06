@@ -6,9 +6,10 @@ from typing import Final
 
 import anyio
 import pytest
+from aican_kernel.events import Event, Reloaded
 from anyio.streams.memory import MemoryObjectSendStream
 
-from aican.configuration.reload import Loaded, read_settings
+from aican.configuration.reload import Configuration, Loaded, read_settings
 from aican.configuration.settings import Settings
 from aican.entrypoints.hangup import reload_on
 
@@ -61,18 +62,44 @@ def refusing_all(running: Settings, sent: MemoryObjectSendStream[Settings]) -> R
     return refuse
 
 
+class Published(list[Event]):
+    async def __call__(self, event: Event, /) -> None:
+        self.append(event)
+
+
+async def reloading(
+    path: Path,
+    texts: tuple[str, ...],
+    environ: dict[str, str],
+    retune: Callable[[Settings, MemoryObjectSendStream[Settings]], Retune],
+    published: Published,
+) -> tuple[list[Settings], Configuration]:
+    sent, received = anyio.create_memory_object_stream[Settings](math.inf)
+    configuration = Configuration(path=path, loaded=running_from(path))
+    retuning = retune(configuration.loaded.settings, sent)
+    async with received:
+        async with sent:
+            await reload_on(hangups_after_writing(path, *texts), configuration, environ, retuning, published)
+        return [settings async for settings in received], configuration
+
+
 async def handed_over(
     path: Path,
     texts: tuple[str, ...],
     environ: dict[str, str],
     retune: Callable[[Settings, MemoryObjectSendStream[Settings]], Retune],
 ) -> list[Settings]:
-    sent, received = anyio.create_memory_object_stream[Settings](math.inf)
-    running = running_from(path)
-    async with received:
-        async with sent:
-            await reload_on(hangups_after_writing(path, *texts), path, running, environ, retune(running.settings, sent))
-        return [settings async for settings in received]
+    return (await reloading(path, texts, environ, retune, Published()))[0]
+
+
+async def published_after(path: Path, *texts: str) -> Published:
+    published = Published()
+    _ = await reloading(path, texts, NO_ENVIRONMENT, lambda _running, sent: taking_all(sent), published)
+    return published
+
+
+async def configured_after_refusing(path: Path, *texts: str) -> Configuration:
+    return (await reloading(path, texts, NO_ENVIRONMENT, refusing_all, Published()))[1]
 
 
 async def retuned_after(path: Path, *texts: str, environ: dict[str, str]) -> list[Settings]:
@@ -181,3 +208,21 @@ async def test_a_setting_refused_while_applied_is_not_logged_as_applied(
 @pytest.mark.anyio
 async def test_a_setting_refused_while_applied_is_tried_again_at_the_next_reload(tmp_path: Path) -> None:
     assert len(await refused_after(tmp_path / "config.toml", SETTLE, SETTLE)) == 2
+
+
+@pytest.mark.anyio
+async def test_a_reload_that_applies_a_change_publishes_the_keys_it_changed(tmp_path: Path) -> None:
+    assert await published_after(tmp_path / "config.toml", SETTLE) == [
+        Reloaded(changed=frozenset({"end_of_turn.settle"}))
+    ]
+
+
+@pytest.mark.anyio
+async def test_a_reload_that_applies_nothing_publishes_nothing(tmp_path: Path) -> None:
+    assert await published_after(tmp_path / "config.toml", WHISPER) == []
+
+
+@pytest.mark.anyio
+async def test_the_configuration_read_holds_the_settings_taken(tmp_path: Path) -> None:
+    configuration = await configured_after_refusing(tmp_path / "config.toml", SETTLE)
+    assert configuration.loaded.settings.end_of_turn.settle != 2.0

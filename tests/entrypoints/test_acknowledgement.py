@@ -1,13 +1,11 @@
 import sys
-from collections.abc import AsyncGenerator, Sequence
-from contextlib import asynccontextmanager
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Final, cast
 
 import anyio
 import pytest
-from anyio.abc import TaskGroup
 
 from aican.configuration.language import PhrasingWording
 from aican.configuration.settings import (
@@ -17,16 +15,17 @@ from aican.configuration.settings import (
 )
 from aican.entrypoints.acknowledgement import (
     GRACE,
-    Acknowledging,
+    Acknowledged,
     PhrasingWiring,
-    SwitchedAcknowledgement,
+    anticipate,
     chosen,
     claude_code_setup,
-    switch_acknowledgement,
+    phrasing,
 )
+from aican.entrypoints.lifecycle import Switched, switched
 from aican.features.conversation.domain.turn_trace import AcknowledgementChosen, Report
 from aican.features.speaking.abilities.acknowledge.domain.phrase import PhraseOutcome
-from aican.features.speaking.abilities.acknowledge.implementation.acknowledge import Clips
+from aican.features.speaking.abilities.acknowledge.implementation.acknowledge import Clips, Phrased
 from aican.features.speaking.abilities.acknowledge.implementation.claude_code import ClaudeCode, ClaudeCodeSetup
 
 pytestmark = pytest.mark.anyio
@@ -87,22 +86,18 @@ class Wired:
         )
 
 
-async def warm(acknowledging: Acknowledging) -> None:
-    assert acknowledging.phrased is not None
-    phrasing = cast("ClaudeCode", acknowledging.phrased.phrase)
+async def warm(switch: Switched[Phrased | None]) -> None:
+    assert switch.current is not None
+    writing = cast("ClaudeCode", switch.current.phrase)
     with anyio.fail_after(PATIENCE):
         while True:
-            if phrasing.spares.statistics().tasks_waiting_send > 0:
+            if writing.spares.statistics().tasks_waiting_send > 0:
                 return
             await anyio.sleep(0.01)
 
 
-@asynccontextmanager
-async def switching() -> AsyncGenerator[tuple[Acknowledging, TaskGroup]]:
-    acknowledging = Acknowledging()
-    async with anyio.create_task_group() as tasks:
-        yield acknowledging, tasks
-        tasks.cancel_scope.cancel()
+async def said(switch: Switched[Phrased | None], words: str) -> object:
+    return await Acknowledged(phrasing=switch, clips=await clips())(words)
 
 
 def test_the_claude_code_setup_takes_the_settings_and_the_wording_of_the_language() -> None:
@@ -129,60 +124,49 @@ def test_an_outcome_is_reported_as_the_acknowledgement_chosen_at_its_time() -> N
 
 
 async def test_the_router_says_the_acknowledgement_by_default() -> None:
-    acknowledging = Acknowledging()
-    acknowledging.anticipate("Where are we?")
-    assert await SwitchedAcknowledgement(acknowledging=acknowledging, clips=await clips())("Where are we?") == (
-        "Let me see.",
-        SOUND,
-    )
+    async with switched(phrasing(RouterAcknowledgementSettings(), Wired().wiring())) as switch:
+        anticipate(switch, "Where are we?")
+        assert await said(switch, "Where are we?") == ("Let me see.", SOUND)
 
 
 async def test_claude_code_writes_the_acknowledgement_once_chosen(tmp_path: Path) -> None:
-    async with switching() as (acknowledging, tasks):
-        await switch_acknowledgement(acknowledging, claude_code_settings(tmp_path), Wired().wiring(), tasks)
-        await warm(acknowledging)
-        acknowledging.anticipate("Where are we?")
-        said = await SwitchedAcknowledgement(acknowledging=acknowledging, clips=await clips())("Where are we?")
-    assert said == ("Go on.", SOUND)
+    async with switched(phrasing(claude_code_settings(tmp_path), Wired().wiring())) as switch:
+        await warm(switch)
+        anticipate(switch, "Where are we?")
+        assert await said(switch, "Where are we?") == ("Go on.", SOUND)
 
 
 async def test_the_acknowledgement_chosen_is_reported(tmp_path: Path) -> None:
     wired = Wired()
-    async with switching() as (acknowledging, tasks):
-        await switch_acknowledgement(acknowledging, claude_code_settings(tmp_path), wired.wiring(), tasks)
-        await warm(acknowledging)
-        _ = await SwitchedAcknowledgement(acknowledging=acknowledging, clips=await clips())("Where are we?")
+    async with switched(phrasing(claude_code_settings(tmp_path), wired.wiring())) as switch:
+        await warm(switch)
+        _ = await said(switch, "Where are we?")
     assert [
         (report.source, report.sentence) for report in wired.reports if isinstance(report, AcknowledgementChosen)
     ] == [("phrased", "Go on.")]
 
 
 async def test_the_words_of_a_routed_route_keep_the_routers_acknowledgement(tmp_path: Path) -> None:
-    async with switching() as (acknowledging, tasks):
-        await switch_acknowledgement(acknowledging, claude_code_settings(tmp_path), Wired().wiring(), tasks)
-        said = await SwitchedAcknowledgement(acknowledging=acknowledging, clips=await clips())("Stop it.")
-    assert said == ("Let me see.", SOUND)
+    async with switched(phrasing(claude_code_settings(tmp_path), Wired().wiring())) as switch:
+        assert await said(switch, "Stop it.") == ("Let me see.", SOUND)
 
 
 async def test_a_language_without_wording_keeps_the_router(tmp_path: Path) -> None:
-    async with switching() as (acknowledging, tasks):
-        await switch_acknowledgement(acknowledging, claude_code_settings(tmp_path), Wired().wiring(None), tasks)
-        assert acknowledging.phrased is None
+    async with switched(phrasing(claude_code_settings(tmp_path), Wired().wiring(None))) as switch:
+        assert switch.current is None
 
 
 async def test_going_back_to_the_router_closes_claude_code(tmp_path: Path) -> None:
-    async with switching() as (acknowledging, tasks):
-        await switch_acknowledgement(acknowledging, claude_code_settings(tmp_path), Wired().wiring(), tasks)
-        phrased = acknowledging.phrased
-        await switch_acknowledgement(acknowledging, RouterAcknowledgementSettings(), Wired().wiring(), tasks)
+    async with switched(phrasing(claude_code_settings(tmp_path), Wired().wiring())) as switch:
+        written = switch.current
+        await switch.switch(phrasing(RouterAcknowledgementSettings(), Wired().wiring()))
         await anyio.wait_all_tasks_blocked()
-        assert (acknowledging.phrased, phrased is not None and phrased.closed) == (None, True)
+        assert (switch.current, written is not None and written.closed) == (None, True)
 
 
 async def test_new_settings_start_a_new_claude_code(tmp_path: Path) -> None:
     settings = claude_code_settings(tmp_path)
-    async with switching() as (acknowledging, tasks):
-        await switch_acknowledgement(acknowledging, settings, Wired().wiring(), tasks)
-        before = acknowledging.phrased
-        await switch_acknowledgement(acknowledging, settings.model_copy(update={"wait": 0.1}), Wired().wiring(), tasks)
-        assert (acknowledging.phrased is not before, acknowledging.phrased is not None) == (True, True)
+    async with switched(phrasing(settings, Wired().wiring())) as switch:
+        before = switch.current
+        await switch.switch(phrasing(settings.model_copy(update={"wait": 0.1}), Wired().wiring()))
+        assert (switch.current is not before, switch.current is not None) == (True, True)
