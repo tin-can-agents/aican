@@ -13,14 +13,14 @@ The `main` ruleset requires the status checks `checks` and `secrets` by name. Gi
 
 ## Decision
 
-- Seven independent jobs run in parallel, each with its own checkout, setup-uv with its cache and `uv sync`: `files` (pre-commit-hooks, validate-pyproject, ShellCheck, typos and, on a pull request, commitizen), `workflows` (actionlint and zizmor), `lint` (Ruff), `types` (basedpyright), `architecture` (import-linter, alint, deptry), `tests` (pytest with coverage) and `audit` (`uv audit`, which reads only the lockfile and skips `uv sync`).
+- Independent jobs run in parallel, one per kind of check, each with its own checkout, setup-uv with its cache and `uv sync`; `checks.yml` lists them and what each runs.
 - The shared steps are written once, as YAML anchors in `checks.yml`, which GitHub Actions supports since September 2025.
-- A last job keeps the name `checks`, runs `if: always()` after the seven, and fails unless each of them succeeded, with [`re-actors/alls-green`](https://github.com/re-actors/alls-green). The ruleset keeps requiring `checks` and `secrets`, unchanged.
+- A last job keeps the name `checks`, runs `if: always()` after the others, and fails unless each of them succeeded, with [`re-actors/alls-green`](https://github.com/re-actors/alls-green). The ruleset keeps requiring `checks` and `secrets`, unchanged.
 - Mutation testing stays a weekly workflow of its own.
 
 ## Consequences
 
-- A run lasts about as long as its longest job, the tests: about 32 s of setup, 3 s of cache and 31 s of tests, so about 70 to 80 s with the aggregating job, against 96 s on average. The first push measures it.
+- A run lasts about as long as its longest job, the tests, rather than the sum of every check.
 - Each failing check shows as its own red job, and the others still report.
 - The runners spend more minutes in total, one setup per job; the repository is public, so they cost nothing.
 - A new check goes into the job of its kind, or into a new job added to the `needs` of `checks`; a job missing from that list would not block a merge.
@@ -28,6 +28,6 @@ The `main` ruleset requires the status checks `checks` and `secrets` by name. Gi
 ## Alternatives considered
 
 - **A composite action in `.github/actions/setup`**: the usual way to share steps, but zizmor's `self-repository` audit asks for GitHub's `uses: $/…` syntax, which actionlint 1.7.12 rejects (rhysd/actionlint#711), so one of the two checks would have had to be turned off.
-- **Listing the seven jobs in the ruleset**: no aggregating job, but every new or renamed job would need a change of the ruleset by hand.
+- **Listing every job in the ruleset**: no aggregating job, but every new or renamed job would need a change of the ruleset by hand.
 - **A shell step comparing `needs.*.result`**: the same check without a third-party action, but the maintained action is the common practice and handles every result, cancelled and skipped included.
 - **pytest-xdist in the `tests` job**: it would shorten the longest job, but ADR-017 set it aside for the risk of tests that share state failing only in parallel.

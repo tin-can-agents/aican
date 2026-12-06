@@ -13,7 +13,7 @@
 
 - **A post-processing port.** `speak/domain` has `PostProcessing`: given the rate of the audio, it gives an `Effect`, which takes PCM pushed in pieces and gives PCM, with `end` to flush what it holds back; and a `fingerprint` that names what it does. The synthesis adapter applies it to each sentence, streamed or whole.
 - **FFmpeg as its first adapter.** `FfmpegEffects` in the speak ability's `implementation` builds the `atempo` graph through PyAV from the speed, and lets the audio through at the natural speed, as `tempo.py` did; it leaves `libraries`.
-- **Settings by stage.** `[post_processing]` names its `adapter`, `ffmpeg` by default, and holds `speed`, the need, whatever the tool. The `ffmpeg` adapter has no value of its own, so no sub-section yet. `speech_synthesis.speed` is refused with a message that says where it went, as `clips` does for its removed keys.
+- **Settings by stage.** `[post_processing]` names its `adapter` and holds `speed`, the need, whatever the tool. The `ffmpeg` adapter has no value of its own, so no sub-section yet. `speech_synthesis.speed` is refused with a message that says where it went, as `clips` does for its removed keys.
 - **Nothing changes in the sound.** The stage still runs inside the synthesis adapter, at the server's rate, before resampling and gain: moving it between synthesis and the mix, or the gain into it, would change the voice, and stays with #121.
 - **The cache key follows the stage.** The synthesis fingerprint ends with the post-processing's, `atempo` and the speed, in place of the speed and the `atempo` the entry point added.
 

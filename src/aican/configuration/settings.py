@@ -815,7 +815,7 @@ class OnnxEncoderSettings(Section):
         default="faf4aa4225822f3bc6376869cb1164e8e3feedd0",
         description=(
             "The commit, branch or tag of the repository to download. Another encoder changes the cosine "
-            "similarities, so the thresholds may need calibrating again (ADR-030)."
+            "similarities, so the thresholds may need calibrating again."
         ),
     )
 
@@ -833,7 +833,7 @@ class UnderstandingSettings(Section):
         description=(
             "The cosine similarity to its closest example a sentence needs to take a route; the presence "
             "route asks 0.7, and the end and stop routes 0.75, set in each language's pack. 0.6 sits "
-            "above the 0.5 to 0.65 that MiniLM gives two unrelated sentences (ADR-030)."
+            "above the 0.5 to 0.65 that MiniLM gives two unrelated sentences."
         ),
     )
     onnx: OnnxEncoderSettings = Field(

@@ -9,7 +9,7 @@ In a voice session the main agent talks and delegates: [ADR-015](ADR-015-the-mai
 
 Claude Code documents what it takes to run the two on different models:
 
-- The main session's model is set, from highest priority, by `/model`, the `--model` flag, `ANTHROPIC_MODEL`, then the `model` key of a settings file, which accepts an alias such as `sonnet` or `opus` or a full name such as `claude-sonnet-5-5` ([model configuration](https://code.claude.com/docs/en/model-config)).
+- The main session's model is set, from highest priority, by `/model`, the `--model` flag, `ANTHROPIC_MODEL`, then the `model` key of a settings file, which accepts an alias or a full name ([model configuration](https://code.claude.com/docs/en/model-config)).
 - A subagent runs on the first of: the model Claude passes when it starts it, the `model` field of its definition, `CLAUDE_CODE_SUBAGENT_MODEL`, then the main session's model. The built-in general-purpose agent has no `model` field; Explore runs on Opus with a Claude subscription whatever is set; Plan and forks follow the session unless `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is `1`, and a fork follows it even then ([subagents](https://code.claude.com/docs/en/sub-agents#choose-a-model), [environment variables](https://code.claude.com/docs/en/env-vars)).
 - Variables in the `env` block of a settings file apply to the session, `CLAUDE_CODE_SUBAGENT_MODEL` included.
 
@@ -17,18 +17,18 @@ The launcher already passes Claude Code a settings file written by `aican-claude
 
 ## Decision
 
-- Two optional settings, `claude.model` and `claude.subagent_model`, unset by default. `aican-claude-settings` writes the first as the `model` key and the second as `CLAUDE_CODE_SUBAGENT_MODEL` in the `env` block of the settings it already prints; unset, it writes neither, and the session runs as before.
-- A value is a model name or alias: lower-case letters, digits, dots and dashes, starting with a letter or digit, with an optional `[1m]`. An empty value or one starting with a dash stops the start, so a value is never read as an option.
-- The run's attributes name both, `aican.claude.model` and `aican.claude.subagent_model`, `default` when unset, so that the turns of each run can be compared.
-- The experiment sets the session on Sonnet 5.5 and the agents on Opus 5.5. It compares the median of the `claude` span and of `response.latency` with the baseline of 3.65 s for Claude, and the speaker judges whether the answers he hears and the tasks the agents bring back keep their quality. The setting stays or goes on that result.
+- **The models are optional settings carried by the settings file the bridge already generates.** `aican-claude-settings` writes the session's model as the `model` key and the agents' model as `CLAUDE_CODE_SUBAGENT_MODEL` in the `env` block; unset, it writes neither, and the session runs as before.
+- **A model's value can never be read as an option**: the settings accept only the shape of a model name or alias.
+- **The run's attributes name both models**, so that the turns of each run can be compared.
+- **The setting stays or goes on the result of an experiment**: the session on a faster model and the agents on the strongest, compared with the baseline on the `claude` span and `response.latency`, and on the quality the speaker hears.
 
 ## Consequences
 
 - With the settings unset nothing changes: the hooks' settings are the same and Claude Code keeps the model of its own settings.
-- The models change at the next launch of `scripts/claude-voice.sh`, like the hooks' settings; `/model` still changes the session's model while it runs.
-- The settings' `model` key ranks below `--model` and `ANTHROPIC_MODEL`: one given to the launcher or set in its shell wins over `claude.model`.
-- A fork, and Plan, run on the session's model: a task the session forks rather than delegates runs on the faster model. A model Claude passes when it starts an agent wins over `claude.subagent_model`.
-- Effort stays at each model's default, `medium` for Sonnet 5.5 and Opus 5.5, so that the experiment changes one thing.
+- The models change at the next launch, like the hooks' settings; `/model` still changes the session's model while it runs.
+- The settings' `model` key ranks below `--model` and `ANTHROPIC_MODEL`: one given to the launcher or set in its shell wins over the bridge's setting.
+- A fork, and Plan, run on the session's model: a task the session forks rather than delegates runs on the faster model. A model Claude passes when it starts an agent wins over the agents' setting.
+- Effort stays at each model's default, so that the experiment changes one thing.
 
 ## Alternatives considered
 
