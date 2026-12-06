@@ -1,11 +1,11 @@
 # ADR-070 — Claude Code may write the acknowledgement, and the router stays its fallback
 
 **Date**: 2026-11-30
-**Status**: accepted, as a trial; leaves [ADR-010](ADR-010-semantic-routing-chooses-the-acknowledgement-and-detects-a-stop.md) and [ADR-026](ADR-026-words-the-acknowledgement-answers-bring-no-hold-music.md) as they are: the router still detects a stop, chooses the hold music and stays the default; amended by [ADR-072](ADR-072-the-written-acknowledgement-is-refused-only-for-what-the-voice-cannot-say-and-a-few-forbidden-words.md): no refusal for the length or for several sentences, fewer French forbidden patterns and a softer prompt
+**Status**: accepted, as a trial; leaves [ADR-010](ADR-010-semantic-routing-chooses-the-acknowledgement-and-detects-a-stop.md) as it is: the router still detects a stop, chooses the hold music and stays the default; amended by [ADR-072](ADR-072-the-written-acknowledgement-is-refused-only-for-what-the-voice-cannot-say-and-a-few-forbidden-words.md): no refusal for the length or for several sentences, fewer French forbidden patterns and a softer prompt
 
 ## Context
 
-The acknowledgement is drawn from the sentences of the route the router understood ([ADR-010](ADR-010-semantic-routing-chooses-the-acknowledgement-and-detects-a-stop.md), [ADR-032](ADR-032-a-question-no-route-understands-gets-a-neutral-acknowledgement-of-its-own.md)). It is instant and reviewed, but a third of real sentences got another kind than a person would pick, and a long question falls back on a neutral sentence that says little. ADR-010 set Haiku aside as a classifier for its round trip and its cost before an acknowledgement due within half a second.
+The acknowledgement is drawn from the sentences of the route the router understood ([ADR-010](ADR-010-semantic-routing-chooses-the-acknowledgement-and-detects-a-stop.md)). It is instant and reviewed, but a third of real sentences got another kind than a person would pick, and a long question falls back on a neutral sentence that says little. ADR-010 set Haiku aside as a classifier for its round trip and its cost before an acknowledgement due within half a second.
 
 The maintainer asked to try a sentence written by Haiku, paid by the Claude subscription only: no API key, no paid credit, the `claude` program unchanged, and no token read or kept by the bridge. Measured on 2026-11-30 on 17 of the speaker's sentences, with a French prompt asking for one to five words:
 
