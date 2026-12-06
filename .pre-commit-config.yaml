@@ -40,7 +40,7 @@ repos:
         name: validate pyproject.toml
         entry: uv run --frozen validate-pyproject
         language: system
-        files: ^pyproject\.toml$
+        files: ^(scripts/voxtral/)?pyproject\.toml$
       - id: zizmor
         name: zizmor
         entry: uv run --frozen zizmor --offline .
@@ -105,6 +105,12 @@ repos:
         entry: uv lock --check
         language: system
         files: ^(pyproject\.toml|uv\.lock)$
+        pass_filenames: false
+      - id: uv-lock-voxtral
+        name: Voxtral's uv lock is up to date
+        entry: uv lock --check --project scripts/voxtral
+        language: system
+        files: ^scripts/voxtral/(pyproject\.toml|uv\.lock)$
         pass_filenames: false
       - id: typos
         name: spelling
