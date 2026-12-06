@@ -3,6 +3,9 @@ from importlib.resources import files
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, ClassVar, Literal, Self, cast, override
 
+from aican_tool_sound.settings import DEFAULT_ADAPTER as TOOL_SOUND_DEFAULT_ADAPTER
+from aican_tool_sound.settings import HELD as TOOL_SOUND_HELD
+from aican_tool_sound.settings import SCHEMA as TOOL_SOUND_SCHEMA
 from platformdirs import (
     user_cache_path,
     user_config_path,
@@ -60,6 +63,11 @@ def _refused_if_removed(data: object, removed_keys: dict[str, str]) -> object:
     if removed:
         raise ValueError("; ".join(removed_keys[key] for key in removed))
     return data
+
+
+def _shared(key: str) -> str:
+    properties = cast("dict[str, dict[str, str]]", TOOL_SOUND_SCHEMA["properties"])
+    return properties[key]["description"]
 
 
 def _without_default(schema: JsonDict) -> None:
@@ -652,42 +660,10 @@ class HoldMusicSettings(Section):
     )
 
 
-class PipeWireSettings(Section):
-    program: str = Field(default="pw-record", description="The program run to capture the sound.")
-    sink: Annotated[str, Field(min_length=1)] = Field(
-        default=APP_NAME, description="The name of the output the bridge creates, which a program is pointed at."
-    )
-    description: str = Field(default=APP_NAME, description="The name the desktop shows for that output.")
-    target: str | None = Field(
-        default=None,
-        description=(
-            "An existing output, by its node name such as `alsa_output.usb-…`, whose sound is taken "
-            "instead of creating one; `pactl list short sinks` lists them."
-        ),
-    )
-    latency: str = Field(default="20ms", description="The latency the program asks of PipeWire.")
-
-
 REMOVED_TOOL_SOUND_KEYS: dict[str, str] = {
     key: f"tool_sound.{key} moved to ducking.{key}, which every sound below the voice shares"
     for key in ("lowered", "drop", "fade", "quiet", "rise")
 }
-
-
-class ToolSoundSection(Section):
-    reloadable: ClassVar[frozenset[str]] = frozenset({"held"})
-    held: PositiveFloat = Field(
-        default=0.2,
-        description=(
-            "The most of that sound held ahead, in seconds; beyond, the oldest is dropped, so the sound "
-            "never drifts late."
-        ),
-    )
-
-    @model_validator(mode="before")
-    @classmethod
-    def _removed_keys_say_what_replaced_them(cls, data: object) -> object:
-        return _refused_if_removed(data, REMOVED_TOOL_SOUND_KEYS)
 
 
 class DuckingSettings(Section):
@@ -708,32 +684,25 @@ class DuckingSettings(Section):
     rise: PositiveFloat = Field(default=1.5, description="The seconds it takes to rise from nothing to its full level.")
 
 
-class NoToolSoundSettings(ToolSoundSection):
-    adapter: Literal["none"] = Field(default="none", description="Leaves the sound of your programs out.")
+class AdaptedSection(Section):
+    model_config: ClassVar[ConfigDict] = ConfigDict(extra="allow", frozen=True)
+    adapter: Annotated[str, Field(min_length=1)]
+
+    def tables(self) -> dict[str, object]:
+        return dict(self.model_extra or {})
 
 
-class PipeWireToolSoundSettings(ToolSoundSection):
-    adapter: Literal["pipewire"] = Field(
-        default="pipewire",
-        description="Runs `pw-record` as an output of the bridge's own, or takes the sound of an existing one.",
+class ToolSoundSettings(AdaptedSection):
+    reloadable: ClassVar[frozenset[str]] = frozenset({"held"})
+    adapter: Annotated[str, Field(min_length=1)] = Field(
+        default=TOOL_SOUND_DEFAULT_ADAPTER, description=_shared("adapter")
     )
-    pipewire: PipeWireSettings = Field(
-        default=PipeWireSettings(), description="The PipeWire adapter's settings.", json_schema_extra=_without_default
-    )
+    held: PositiveFloat = Field(default=TOOL_SOUND_HELD, description=_shared("held"))
 
-
-def _tool_sound_adapter(value: object) -> object:
-    match value:
-        case {"adapter": object() as adapter}:
-            return adapter
-        case _:
-            return getattr(value, "adapter", "pipewire")
-
-
-type ToolSoundSettings = Annotated[
-    Annotated[NoToolSoundSettings, Tag("none")] | Annotated[PipeWireToolSoundSettings, Tag("pipewire")],
-    Discriminator(_tool_sound_adapter),
-]
+    @model_validator(mode="before")
+    @classmethod
+    def _removed_keys_say_what_replaced_them(cls, data: object) -> object:
+        return _refused_if_removed(data, REMOVED_TOOL_SOUND_KEYS)
 
 
 class LocalControlSettings(Section):
@@ -1481,8 +1450,8 @@ class Settings(BaseSettings):
         json_schema_extra=_without_default,
     )
     tool_sound: ToolSoundSettings = Field(
-        default=PipeWireToolSoundSettings(),
-        description=("What brings the sound of your own programs into the call: `pipewire`, the default, or `none`."),
+        default=ToolSoundSettings(),
+        description="What brings the sound of your own programs into the call, through the adapter it names.",
         json_schema_extra=_without_default,
     )
     ducking: DuckingSettings = Field(

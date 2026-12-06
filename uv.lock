@@ -11,6 +11,9 @@ members = [
     "aican",
     "aican-kernel",
     "aican-testing",
+    "aican-tool-sound",
+    "aican-tool-sound-none",
+    "aican-tool-sound-pipewire",
     "aican-transport",
 ]
 
@@ -20,6 +23,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "aican-kernel" },
+    { name = "aican-tool-sound" },
     { name = "anyio" },
     { name = "av" },
     { name = "dbus-fast" },
@@ -70,6 +74,8 @@ sentry = [
 [package.dev-dependencies]
 dev = [
     { name = "aican-testing" },
+    { name = "aican-tool-sound-none" },
+    { name = "aican-tool-sound-pipewire" },
     { name = "alint" },
     { name = "ast-grep-cli" },
     { name = "basedpyright" },
@@ -105,6 +111,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "aican-kernel", editable = "packages/aican-kernel" },
+    { name = "aican-tool-sound", editable = "packages/aican-tool-sound" },
     { name = "anyio", specifier = ">=4.15.1" },
     { name = "av", specifier = ">=19.0.2" },
     { name = "dbus-fast", specifier = ">=5.2.0" },
@@ -146,6 +153,8 @@ provides-extras = ["cuda", "otel", "sentry", "livekit"]
 [package.metadata.requires-dev]
 dev = [
     { name = "aican-testing", editable = "packages/aican-testing" },
+    { name = "aican-tool-sound-none", editable = "packages/aican-tool-sound-none" },
+    { name = "aican-tool-sound-pipewire", editable = "packages/aican-tool-sound-pipewire" },
     { name = "alint", specifier = ">=0.23.0" },
     { name = "ast-grep-cli", specifier = ">=0.51.3" },
     { name = "basedpyright", specifier = ">=1.40.2" },
@@ -195,6 +204,7 @@ version = "0.1.0"
 source = { editable = "packages/aican-testing" }
 dependencies = [
     { name = "aican-kernel" },
+    { name = "aican-tool-sound" },
     { name = "aican-transport" },
     { name = "anyio" },
     { name = "pydantic" },
@@ -204,10 +214,56 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "aican-kernel", editable = "packages/aican-kernel" },
+    { name = "aican-tool-sound", editable = "packages/aican-tool-sound" },
     { name = "aican-transport", editable = "packages/aican-transport" },
     { name = "anyio", specifier = ">=4.15.1" },
     { name = "pydantic", specifier = ">=2.14.2" },
     { name = "pytest", specifier = ">=9.2.0" },
+]
+
+[[package]]
+name = "aican-tool-sound"
+version = "0.1.0"
+source = { editable = "packages/aican-tool-sound" }
+dependencies = [
+    { name = "aican-kernel" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "aican-kernel", editable = "packages/aican-kernel" }]
+
+[[package]]
+name = "aican-tool-sound-none"
+version = "0.1.0"
+source = { editable = "packages/aican-tool-sound-none" }
+dependencies = [
+    { name = "aican-kernel" },
+    { name = "aican-tool-sound" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aican-kernel", editable = "packages/aican-kernel" },
+    { name = "aican-tool-sound", editable = "packages/aican-tool-sound" },
+]
+
+[[package]]
+name = "aican-tool-sound-pipewire"
+version = "0.1.0"
+source = { editable = "packages/aican-tool-sound-pipewire" }
+dependencies = [
+    { name = "aican-kernel" },
+    { name = "aican-tool-sound" },
+    { name = "anyio" },
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aican-kernel", editable = "packages/aican-kernel" },
+    { name = "aican-tool-sound", editable = "packages/aican-tool-sound" },
+    { name = "anyio", specifier = ">=4.15.1" },
+    { name = "pydantic", specifier = ">=2.14.2" },
 ]
 
 [[package]]

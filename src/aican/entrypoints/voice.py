@@ -19,8 +19,6 @@ from aican.configuration.settings import (
     FolderSourceSettings,
     NoEchoFilterSettings,
     NoHoldMusicSettings,
-    NoToolSoundSettings,
-    PipeWireToolSoundSettings,
     PostProcessingSettings,
     RapidfuzzEchoFilterSettings,
     SilenceEndOfTurnSettings,
@@ -35,6 +33,7 @@ from aican.entrypoints.input_processing import Processed, Unprocessed, chosen_in
 from aican.entrypoints.lifecycle import Switched, published, switched
 from aican.entrypoints.recording import chosen_recording
 from aican.entrypoints.telemetry import ChosenTelemetry, chosen_telemetry
+from aican.entrypoints.tool_sound import entered as tool_sound_entered
 from aican.entrypoints.tools import accepted_commands, declared_tools
 from aican.features.control.abilities.recognize_orders.domain.direct_orders import (
     Command,
@@ -123,7 +122,6 @@ from aican.features.speaking.abilities.mix.domain.ducking import DuckingRules
 from aican.features.speaking.abilities.mix.domain.mixing import Layer, Mix, empty_mix
 from aican.features.speaking.abilities.mix.implementation.player import Channel, Player
 from aican.features.speaking.abilities.play_clip.implementation.clip_file import ClipStream
-from aican.features.speaking.abilities.relay_tools.implementation.pipewire import PipeWireCapture
 from aican.features.speaking.abilities.relay_tools.implementation.relay_tools import relay_tools
 from aican.features.speaking.abilities.speak.domain.ports import SynthesisFailed
 from aican.features.speaking.abilities.speak.implementation.ffmpeg_effects import METHOD as PACE_METHOD
@@ -459,29 +457,6 @@ def _held(settings: ToolSoundSettings, rate: int) -> int:
 
 def _mix(settings: Settings, rate: int) -> Mix:
     return empty_mix(ducking=_ducking(settings.ducking, rate), held=_held(settings.tool_sound, rate))
-
-
-def _tool_capture(settings: ToolSoundSettings, rate: int) -> PipeWireCapture | None:
-    match settings:
-        case PipeWireToolSoundSettings(pipewire=pipewire):
-            return PipeWireCapture(
-                program=pipewire.program,
-                rate=rate,
-                sink=pipewire.sink,
-                description=pipewire.description,
-                target=pipewire.target,
-                latency=pipewire.latency,
-            )
-        case NoToolSoundSettings():
-            return None
-        case _:
-            assert_never(settings)
-
-
-async def _relay_tools(settings: ToolSoundSettings, rate: int, speaker: Channel) -> None:
-    capture = _tool_capture(settings, rate)
-    if capture is not None:
-        await relay_tools(capture, speaker)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -1194,6 +1169,7 @@ async def converse(
                 bus.publish,
             )
         )
+        tool_sound = await tool_sound_entered(adapters, settings.tool_sound, bus.publish)
         echo_filter = _Echo(
             switch=await adapters.enter_async_context(
                 switched(published(ECHO_FILTER, _echo_filter_opened(settings), bus.publish))
@@ -1282,7 +1258,8 @@ async def converse(
         )
         _ = tasks.start_soon(recording.keep)
         _ = tasks.start_soon(input_processing.follow)
-        _ = tasks.start_soon(_relay_tools, settings.tool_sound, transport.rate, player.channel(Layer.TOOLS))
+        if tool_sound is not None:
+            _ = tasks.start_soon(relay_tools, tool_sound, player.channel(Layer.TOOLS))
         _ = tasks.start_soon(
             listen,
             _ears(settings, transport.rate),

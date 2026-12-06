@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Final, cast
 
 import pytest
+from aican_tool_sound.settings import SCHEMA as TOOL_SOUND_SCHEMA
 from platformdirs import user_data_path, user_runtime_path, user_state_path
 from pydantic import HttpUrl, JsonValue, ValidationError
 
@@ -35,11 +36,8 @@ from aican.configuration.settings import (
     NoHoldMusicSettings,
     NoInputProcessingSettings,
     NoRecordingSettings,
-    NoToolSoundSettings,
     OnnxEncoderSettings,
     OpenAISpeechSettings,
-    PipeWireSettings,
-    PipeWireToolSoundSettings,
     PostProcessingSettings,
     RapidfuzzEchoFilterSettings,
     RecordingFilesSettings,
@@ -1024,26 +1022,26 @@ def tool_sound_of(tmp_path: Path, section: str) -> ToolSoundSettings:
 
 
 def test_pipewire_brings_the_tools_sound_back_by_default(config_file: Path) -> None:
-    assert load_settings(config_file).tool_sound == PipeWireToolSoundSettings()
+    assert load_settings(config_file).tool_sound.adapter == "pipewire"
 
 
-def test_the_bridge_creates_its_own_output_by_default() -> None:
-    assert PipeWireSettings().target is None
-
-
-def test_the_output_the_bridge_creates_is_named_after_it() -> None:
-    assert PipeWireSettings().sink == "aican"
+def test_the_tools_sound_is_held_for_a_fifth_of_a_second_by_default(config_file: Path) -> None:
+    assert load_settings(config_file).tool_sound.held == 0.2
 
 
 def test_an_existing_output_is_designated_in_the_adapters_section(tmp_path: Path) -> None:
     section = 'adapter = "pipewire"\n[tool_sound.pipewire]\ntarget = "alsa_output.usb"\n'
-    assert tool_sound_of(tmp_path, section) == PipeWireToolSoundSettings(
-        pipewire=PipeWireSettings(target="alsa_output.usb")
-    )
+    assert tool_sound_of(tmp_path, section).tables() == {"pipewire": {"target": "alsa_output.usb"}}
 
 
 def test_the_tools_sound_can_be_left_out(tmp_path: Path) -> None:
-    assert tool_sound_of(tmp_path, 'adapter = "none"\n') == NoToolSoundSettings()
+    assert tool_sound_of(tmp_path, 'adapter = "none"\n').adapter == "none"
+
+
+def test_the_keys_every_tool_sound_shares_are_described_by_the_contract() -> None:
+    properties = cast("dict[str, dict[str, str]]", TOOL_SOUND_SCHEMA["properties"])
+    described = {name: field.description for name, field in ToolSoundSettings.model_fields.items()}
+    assert described == {name: field["description"] for name, field in properties.items()}
 
 
 def test_every_sound_below_the_voice_fades_to_nothing_in_five_seconds_by_default(config_file: Path) -> None:
@@ -1081,9 +1079,9 @@ def test_a_drop_of_no_time_stops_the_start() -> None:
         _ = DuckingSettings(drop=0.0)
 
 
-def test_an_empty_name_for_the_output_stops_the_start() -> None:
+def test_an_empty_name_for_the_tool_sound_adapter_stops_the_start() -> None:
     with pytest.raises(ValidationError):
-        _ = PipeWireSettings(sink="")
+        _ = ToolSoundSettings(adapter="")
 
 
 def with_tools(tmp_path: Path, extra: str) -> Path:

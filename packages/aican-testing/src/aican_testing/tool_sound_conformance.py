@@ -1,0 +1,93 @@
+import time
+from collections.abc import Mapping
+from contextlib import aclosing
+from typing import TYPE_CHECKING, ClassVar, Final, cast
+
+import anyio
+import pytest
+from aican_kernel.adapter import Context, Section
+from aican_kernel.bus import Bus
+from aican_tool_sound.audio import WIDTH
+
+if TYPE_CHECKING:
+    from aican_tool_sound.ports import ToolSoundAdapter
+
+LISTENING: Final = 1.0
+CHUNKS: Final = 4
+
+
+def context() -> Context:
+    return Context(brick="tool_sound", clock=time.monotonic, publish=Bus(buffer=1).publish)
+
+
+def nothing_wrong(wrongs: list[str]) -> None:
+    if wrongs:
+        raise AssertionError("\n".join(wrongs))
+
+
+async def heard(adapter: ToolSoundAdapter, section: Section) -> list[bytes]:
+    chunks: list[bytes] = []
+    async with adapter.opened(section, context()) as sound:
+        with anyio.move_on_after(LISTENING):
+            async with aclosing(sound.heard()) as stream:
+                async for chunk in stream:
+                    chunks.append(chunk)
+                    if len(chunks) == CHUNKS:
+                        break
+    return chunks
+
+
+def undescribed(adapter: ToolSoundAdapter) -> list[str]:
+    properties = adapter.schema.get("properties")
+    named: Mapping[str, object] = cast("Mapping[str, object]", properties) if isinstance(properties, Mapping) else {}
+    return [f"the setting {name} has no description" for name, field in named.items() if not _described(field)]
+
+
+def _described(field: object) -> bool:
+    return isinstance(field, Mapping) and bool(cast("Mapping[str, object]", field).get("description"))
+
+
+def problems(adapter: ToolSoundAdapter, section: Section) -> list[str]:
+    return [f"{problem.category.value}: {problem.message} ({problem.detail})" for problem in adapter.problems(section)]
+
+
+def broken(chunks: list[bytes]) -> list[str]:
+    return [f"{len(chunk)} bytes are not whole samples" for chunk in chunks if not chunk or len(chunk) % WIDTH]
+
+
+def late(chunks: list[bytes]) -> list[str]:
+    return [f"{len(chunks)} chunks heard after the adapter closed"] if chunks else []
+
+
+def unnamed(output: str | None) -> list[str]:
+    return [] if output is None or output else ["the output is named by an empty string"]
+
+
+class ToolSoundConformance:
+    pytestmark: ClassVar[list[pytest.MarkDecorator]] = [pytest.mark.anyio]
+
+    def test_every_setting_of_the_adapter_has_a_description(self, tool_sound_adapter: ToolSoundAdapter) -> None:
+        nothing_wrong(undescribed(tool_sound_adapter))
+
+    def test_the_settings_given_raise_no_problem(
+        self, tool_sound_adapter: ToolSoundAdapter, tool_sound_section: Section
+    ) -> None:
+        nothing_wrong(problems(tool_sound_adapter, tool_sound_section))
+
+    def test_the_output_programs_are_pointed_at_is_named_or_absent(
+        self, tool_sound_adapter: ToolSoundAdapter, tool_sound_section: Section
+    ) -> None:
+        nothing_wrong(unnamed(tool_sound_adapter.output(tool_sound_section)))
+
+    async def test_each_chunk_heard_is_whole_samples(
+        self, tool_sound_adapter: ToolSoundAdapter, tool_sound_section: Section
+    ) -> None:
+        nothing_wrong(broken(await heard(tool_sound_adapter, tool_sound_section)))
+
+    async def test_nothing_is_heard_once_the_adapter_is_closed(
+        self, tool_sound_adapter: ToolSoundAdapter, tool_sound_section: Section
+    ) -> None:
+        async with tool_sound_adapter.opened(tool_sound_section, context()) as sound:
+            stream = sound.heard()
+        with anyio.fail_after(LISTENING):
+            nothing_wrong(late([chunk async for chunk in stream]))

@@ -1,12 +1,15 @@
 import tomllib
+from dataclasses import replace
 from pathlib import Path
 from typing import Final, cast
 
 import pytest
+from aican_kernel.discovery import Unfit
 from aican_kernel.problems import Category, Problem
 from pydantic import JsonValue
 
 from aican.configuration.sections import (
+    ADAPTED,
     OWNED,
     Refused,
     load_settings,
@@ -142,3 +145,53 @@ def test_the_schema_refuses_a_section_it_does_not_know() -> None:
 
 def test_every_section_is_checked_when_none_is_wrong() -> None:
     assert problems_of(file_of(MUMBLE)) == {}
+
+
+def test_the_adapter_of_a_section_checks_its_own_table() -> None:
+    assert refused(MUMBLE + '[tool_sound.pipewire]\nsink = ""\nvolume = 1\n').problems["tool_sound"] == (
+        problem("pipewire.sink", "String should have at least 1 character"),
+        problem("pipewire.volume", "Extra inputs are not permitted"),
+    )
+
+
+def test_a_table_of_an_adapter_the_section_did_not_choose_is_reported() -> None:
+    wrong = refused(MUMBLE + '[tool_sound.none]\nsink = "call"\n').problems["tool_sound"]
+    assert wrong[0] == problem("none", "not a section of the adapter chosen, pipewire")
+
+
+def test_an_adapter_that_is_not_installed_is_reported_with_the_ones_that_are() -> None:
+    wrong = refused(MUMBLE + '[tool_sound]\nadapter = "no-such-adapter"\n').problems["tool_sound"]
+    assert wrong == (problem("adapter", "no adapter named no-such-adapter is installed; installed: none, pipewire"),)
+
+
+def test_a_table_of_the_adapter_that_is_not_a_table_is_reported() -> None:
+    assert refused(MUMBLE + "[tool_sound]\npipewire = 3\n").problems["tool_sound"] == (
+        problem("pipewire", "must be a table"),
+    )
+
+
+def test_an_adapter_that_does_not_fill_its_step_is_reported(monkeypatch: pytest.MonkeyPatch) -> None:
+    def unfit_of(name: str) -> Unfit:
+        return Unfit(name=name, value="somewhere:Anything")
+
+    unfit = replace(ADAPTED["tool_sound"], find=unfit_of)
+    monkeypatch.setitem(ADAPTED, "tool_sound", unfit)
+    wrong = refused(MUMBLE).problems["tool_sound"]
+    assert wrong == (problem("adapter", "pipewire is registered as somewhere:Anything, which does not fill this step"),)
+
+
+def test_the_environment_reaches_the_table_of_an_adapter(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AICAN_TOOL_SOUND__PIPEWIRE__SINK", "call")
+    settings = validated(file_of(MUMBLE))
+    assert isinstance(settings, Settings)
+    assert settings.tool_sound.tables() == {"pipewire": {"sink": "call"}}
+
+
+def test_the_schema_of_a_step_documents_every_adapter_installed() -> None:
+    definitions = cast("dict[str, dict[str, JsonValue]]", settings_schema()["$defs"])
+    assert sorted(cast("dict[str, JsonValue]", definitions["ToolSoundSettings"]["properties"])) == [
+        "adapter",
+        "held",
+        "none",
+        "pipewire",
+    ]

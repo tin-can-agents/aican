@@ -10,13 +10,8 @@ import pytest
 from dbus_fast.aio import MessageBus
 from mcp import Client, types
 
-from aican.configuration.settings import (
-    NoToolSoundSettings,
-    PipeWireSettings,
-    PipeWireToolSoundSettings,
-)
 from aican.entrypoints.authorize import main as authorize
-from aican.entrypoints.serve_tool import main, server_for, sound_output
+from aican.entrypoints.serve_tool import main, server_for
 
 TRANSPORT: Final = """
 [transport.mumble]
@@ -123,19 +118,6 @@ def named_over_stdio(arguments: list[str]) -> str:
 
 def test_the_service_answers_on_stdio_named_after_the_tool(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert named_over_stdio(chosen(configured(tmp_path, monkeypatch), "y\n")) == "VLC"
-
-
-def test_a_launched_tool_plays_to_the_output_the_bridge_creates() -> None:
-    assert sound_output(PipeWireToolSoundSettings()) == "aican"
-
-
-def test_a_launched_tool_plays_to_the_output_whose_sound_the_bridge_takes() -> None:
-    target = PipeWireToolSoundSettings(pipewire=PipeWireSettings(target="alsa_output.usb"))
-    assert sound_output(target) == "alsa_output.usb"
-
-
-def test_a_launched_tool_is_told_no_output_when_the_bridge_takes_no_sound() -> None:
-    assert sound_output(NoToolSoundSettings()) is None
 
 
 def launched(home: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:

@@ -1,7 +1,7 @@
 # ADR-035 — The sound of the user's tools comes back through an output the bridge creates, and goes down under every voice
 
 **Date**: 2026-11-29
-**Status**: proposed, amends [ADR-030](ADR-030-the-transport-pulls-what-it-sends-from-one-player.md) for how the layers meet and what stopping drops
+**Status**: proposed, amends [ADR-030](ADR-030-the-transport-pulls-what-it-sends-from-one-player.md) for how the layers meet and what stopping drops; amended on 2026-12-06 (#242, #290, #324): the capture is an adapter in a package of its own, which owns the output and its recorder
 
 ## Context
 
@@ -18,7 +18,11 @@ Checked on 2026-11-29 with PipeWire 1.0.5, on an output of test fed with a gener
 
 ## Decision
 
-- **An output of the bridge's own, from one process.** The `relay_tools` ability of the speaking feature has a `Capture` port; its PipeWire adapter runs `pw-record` as a child process, as an output of the bridge's own with the lowest priorities, or takes the sound of an existing output the settings name. The output lives exactly as long as the process: the bridge creates it at start, and ends the process when it stops. The adapter `none` leaves it out.
+- **An output of the bridge's own, from one process.** The sound of the tools comes through a port of its own, the tool sound, whose contract is the package `aican-tool-sound` and whose adapters are found by name through the entry point group `aican.tool_sounds`. Its PipeWire adapter, the package `aican-tool-sound-pipewire`, runs `pw-record` as a child process, as an output of the bridge's own with the lowest priorities, or takes the sound of an existing output the settings name. The adapter `none`, the package `aican-tool-sound-none`, leaves it out.
+- **The adapter owns the lifetime of the output.** The output lives exactly as long as the process, and the process exactly as long as the adapter's async context manager: opening it starts the recorder, leaving it ends the recorder, and the port it gives, `heard()`, is an async generator of whole samples, PCM s16 mono at 48 kHz, which the core closes when it stops relaying. The bridge enters it through its factory, with its lifecycle published on the bus; a recorder that stops by itself is a `Failed` problem that says why, and the core goes on without the tools' sound. The `relay_tools` ability of the speaking feature keeps only what is the mix's: it plays what is heard, silence left out.
+- **The recorder dies with the bridge.** It starts under `setpriv --pdeathsig SIGKILL` from util-linux, so the kernel ends it as soon as its parent ends, including when the bridge is killed outright, and the output goes with it. Measured on 2026-12-06 with PipeWire: after a `kill -9` of the process that held the adapter open, neither the output nor `pw-record` was left a second later.
+- **An orphan's place is taken back.** Before it creates its output, the adapter looks in `/proc` for a recorder of the same user that holds an output of the same name, and stops it, by `SIGTERM` then `SIGKILL` after a second: an element bearing the name of the bridge's own is an orphan that should not be there. A second bridge started in parallel takes the place of the first.
+- **Settings.** `[tool_sound]` holds the keys every tool sound shares, which the contract fixes as a JSON Schema: `adapter`, `pipewire` by default, and `held`, which the mix applies. The keys of an adapter live in `[tool_sound.<adapter>]`, which only it reads and checks. The name of the output a launched program is pointed at comes from the adapter, through `output(section)`, so that the core knows no output name.
 - **Nothing proper to a player.** Any program that plays to that output is heard in the call; the bridge's own voice never passes through it, since it goes straight to the mix.
 - **A third layer, live.** The `TOOLS` layer of the mix takes what the capture gives. Unlike the bridge's layers, it plays at once rather than after what is queued, nothing waits for it, and it holds a bounded amount of sound, so that the two clocks, PipeWire's and the transport's, never let it drift late.
 - **Ducking in the pure domain.** The level of the `TOOLS` layer moves on every frame the transport pulls, from whether the voice layer sounds or the speaker's voice is detected; the entry point hands these moments from listening to the player. The rules are scenarios of the mix's domain, and their levels and durations are settings.
@@ -26,7 +30,7 @@ Checked on 2026-11-29 with PipeWire 1.0.5, on an output of test fed with a gener
 
 ## Consequences
 
-- Nothing needs setting up on the machine, and nothing is left on it when the bridge ends normally. If the bridge is killed, `pw-record` may live on until it next writes to its closed output, so the output may linger until something plays to it; this was not tried.
+- Nothing needs setting up on the machine, and nothing is left on it when the bridge ends, normally or killed. It needs `setpriv`, which util-linux ships.
 - A player has to be pointed at the output, by its own setting or by the user's; the bridge does not move streams.
 - At zero, the music keeps playing unheard: pausing it, so that nothing of a track is lost, needs the orders of #130 over MPRIS, and telling a track from a live stream too.
 - The hold music still plays on its own layer, over the tools' sound, which it does not duck.
@@ -36,6 +40,7 @@ Checked on 2026-11-29 with PipeWire 1.0.5, on an output of test fed with a gener
 
 ## Alternatives considered
 
+- **Ending the recorder from the bridge only**, as the first version did: when the bridge was killed, nothing ended the recorder, and an orphan kept the output of the previous session while a new one ran.
 - **`pactl load-module module-null-sink`**, the PulseAudio way: a module of the server that outlives the bridge when it is killed, has to be unloaded by its index, and needs a second process to read its monitor.
 - **`pw-cli create-node` with `support.null-audio-sink`**: the node belongs to the `pw-cli` process that created it, so a process must stay alive anyway, and one more process still has to read it.
 - **The output's sound through the sound card**, played to the speakers and heard again by the microphone: the echo of #35, and no music for the listener on the other side of the call.

@@ -13,6 +13,7 @@ classifiers = [
 requires-python = ">=3.14,<3.15"
 dependencies = [
     "aican-kernel>=0.1,<1",
+    "aican-tool-sound>=0.1,<1",
     "anyio>=4.15.1",
     "av>=19.0.2",
     "dbus-fast>=5.2.0",
@@ -77,6 +78,8 @@ livekit = [
 [dependency-groups]
 dev = [
     "aican-testing",
+    "aican-tool-sound-none",
+    "aican-tool-sound-pipewire",
     "alint>=0.23.0",
     "ast-grep-cli>=0.51.3",
     "basedpyright>=1.40.2",
@@ -123,6 +126,9 @@ members = ["packages/*"]
 [tool.uv.sources]
 aican-kernel = { workspace = true }
 aican-testing = { workspace = true }
+aican-tool-sound = { workspace = true }
+aican-tool-sound-none = { workspace = true }
+aican-tool-sound-pipewire = { workspace = true }
 
 [tool.ruff]
 line-length = 120
@@ -159,7 +165,15 @@ ban-relative-imports = "all"
 [tool.basedpyright]
 typeCheckingMode = "all"
 include = ["src", "tests", "packages"]
-extraPaths = ["src", "packages/aican-kernel/src", "packages/aican-transport/src", "packages/aican-testing/src"]
+extraPaths = [
+    "src",
+    "packages/aican-kernel/src",
+    "packages/aican-testing/src",
+    "packages/aican-tool-sound-none/src",
+    "packages/aican-tool-sound-pipewire/src",
+    "packages/aican-tool-sound/src",
+    "packages/aican-transport/src",
+]
 stubPath = "typings"
 
 [tool.pytest]
@@ -171,7 +185,15 @@ filterwarnings = ["error"]
 timeout = "60"
 
 [tool.coverage.run]
-source = ["aican", "aican_kernel", "aican_transport", "aican_testing"]
+source = [
+    "aican",
+    "aican_kernel",
+    "aican_testing",
+    "aican_tool_sound",
+    "aican_tool_sound_none",
+    "aican_tool_sound_pipewire",
+    "aican_transport",
+]
 omit = [
     "*/aican/entrypoints/activity_hook.py",
     "*/aican/entrypoints/channel.py",
@@ -187,32 +209,77 @@ fail_under = 100
 exclude_also = ["assert_never\\("]
 
 [tool.importlinter]
-root_packages = ["aican", "aican_kernel", "aican_testing", "aican_transport"]
+root_packages = [
+    "aican",
+    "aican_kernel",
+    "aican_testing",
+    "aican_tool_sound",
+    "aican_tool_sound_none",
+    "aican_tool_sound_pipewire",
+    "aican_transport",
+]
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
 name = "The core imports no adapter: it finds one through its entry point"
 type = "forbidden"
 source_modules = ["aican"]
-forbidden_modules = ["aican_testing"]
+forbidden_modules = ["aican_testing", "aican_tool_sound_none", "aican_tool_sound_pipewire"]
 
 [[tool.importlinter.contracts]]
 name = "The kernel imports no other package of the workspace"
 type = "forbidden"
 source_modules = ["aican_kernel"]
-forbidden_modules = ["aican", "aican_testing", "aican_transport"]
+forbidden_modules = [
+    "aican",
+    "aican_testing",
+    "aican_tool_sound",
+    "aican_tool_sound_none",
+    "aican_tool_sound_pipewire",
+    "aican_transport",
+]
 
 [[tool.importlinter.contracts]]
 name = "The testing package imports only the kernel and the contracts"
 type = "forbidden"
 source_modules = ["aican_testing"]
-forbidden_modules = ["aican"]
+forbidden_modules = ["aican", "aican_tool_sound_none", "aican_tool_sound_pipewire"]
 
 [[tool.importlinter.contracts]]
 name = "The transport contract imports only the kernel"
 type = "forbidden"
 source_modules = ["aican_transport"]
-forbidden_modules = ["aican", "aican_testing"]
+forbidden_modules = [
+    "aican",
+    "aican_testing",
+    "aican_tool_sound",
+    "aican_tool_sound_none",
+    "aican_tool_sound_pipewire",
+]
+
+[[tool.importlinter.contracts]]
+name = "The tool sound contract imports only the kernel"
+type = "forbidden"
+source_modules = ["aican_tool_sound"]
+forbidden_modules = [
+    "aican",
+    "aican_testing",
+    "aican_tool_sound_none",
+    "aican_tool_sound_pipewire",
+    "aican_transport",
+]
+
+[[tool.importlinter.contracts]]
+name = "The adapter that brings in no tool sound imports only the kernel and its contract"
+type = "forbidden"
+source_modules = ["aican_tool_sound_none"]
+forbidden_modules = ["aican", "aican_testing", "aican_tool_sound_pipewire", "aican_transport"]
+
+[[tool.importlinter.contracts]]
+name = "The PipeWire tool sound imports only the kernel and its contract"
+type = "forbidden"
+source_modules = ["aican_tool_sound_pipewire"]
+forbidden_modules = ["aican", "aican_testing", "aican_tool_sound_none", "aican_transport"]
 
 [[tool.importlinter.contracts]]
 name = "Entry points wire configuration and features, which rest on libraries"
