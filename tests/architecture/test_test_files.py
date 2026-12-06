@@ -17,7 +17,6 @@ GAPS: Final = frozenset(
         "configuration/test_language_nl.py",
         "configuration/test_language_pt.py",
         "entrypoints/test_hooks.py",
-        "features/hearing/abilities/transcribe/implementation/test_rapidfuzz_likeness_fr.py",
     }
 )
 

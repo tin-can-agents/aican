@@ -21,13 +21,10 @@ from aican_transport.received import Frame
 
 from aican.configuration.log_config import kept_days
 from aican.configuration.reload import hold_music_changed, kept, kept_voice, voice_changed
-from aican.configuration.settings import (
-    NoEchoFilterSettings,
-    RapidfuzzEchoFilterSettings,
-)
 from aican.configuration.telemetry import exports_telemetry, run_attributes
 from aican.entrypoints.acknowledgement import Acknowledged, Opening, bridge_of, request_of
 from aican.entrypoints.adapters import adapter_of, section_of
+from aican.entrypoints.echo_filter import Filtering, opened_echo_filter
 from aican.entrypoints.hearing import (
     Detecting,
     Judging,
@@ -38,7 +35,7 @@ from aican.entrypoints.hearing import (
     refusal_of,
 )
 from aican.entrypoints.hold_music import music_opened
-from aican.entrypoints.input_processing import Processed, Unprocessed, chosen_input
+from aican.entrypoints.input_processing import Processing, opened_input_processor
 from aican.entrypoints.lifecycle import Standby, Switched, Watch, published, switched, watching
 from aican.entrypoints.orders import (
     AskedOfTheConversation,
@@ -106,9 +103,6 @@ from aican.features.hearing.abilities.listen.domain.heard import (
 )
 from aican.features.hearing.abilities.listen.domain.voicing import Voicing
 from aican.features.hearing.abilities.listen.implementation.listen import Ears, Tuning, listen
-from aican.features.hearing.abilities.transcribe.domain.own_words import EchoRules
-from aican.features.hearing.abilities.transcribe.implementation.rapidfuzz_likeness import RapidfuzzLikeness
-from aican.features.hearing.abilities.transcribe.implementation.recent_sayings import RecentSayings
 from aican.features.hearing.abilities.transcribe.implementation.text_filters import (
     HallucinationFilter,
     OwnWordsFilter,
@@ -117,7 +111,6 @@ from aican.features.hearing.abilities.transcribe.implementation.transcribe impor
     Transcription,
     transcribe_utterances,
 )
-from aican.features.hearing.abilities.transcribe.implementation.unfiltered import Unfiltered
 from aican.features.hearing.domain.approval import approves
 from aican.features.hearing.domain.noise import Hallucinations
 from aican.features.hearing.domain.utterance import Dismissed, UtteranceRules
@@ -182,7 +175,6 @@ VOICE: Final = "voice"
 HOLD_MUSIC: Final = "hold_music"
 STARTUP_MUSIC: Final = "startup_music"
 CLIPS: Final = "clips"
-ECHO_FILTER: Final = "echo_filter"
 TELEMETRY: Final = "telemetry"
 ACKNOWLEDGEMENT: Final = "acknowledgement"
 RECORDING: Final = "recording"
@@ -266,34 +258,6 @@ def _tuning(settings: Settings, ports: _Ports) -> Tuning:
         rules=_rules(settings, ports.turn.current),
         turn_threshold=_threshold(ports.turn.current),
     )
-
-
-def _echo_rules(settings: RapidfuzzEchoFilterSettings) -> EchoRules:
-    return EchoRules(window=settings.window, fewest_words=settings.fewest_words, likeness=settings.likeness)
-
-
-def _echo_filter(settings: Settings) -> RecentSayings | Unfiltered:
-    match settings.echo_filter:
-        case RapidfuzzEchoFilterSettings():
-            return RecentSayings(
-                likeness=RapidfuzzLikeness(), rules=_echo_rules(settings.echo_filter), clock=anyio.current_time
-            )
-        case NoEchoFilterSettings():
-            return Unfiltered()
-        case _:
-            assert_never(settings.echo_filter)
-
-
-def _echo_filter_opened(settings: Settings) -> AbstractAsyncContextManager[RecentSayings | Unfiltered]:
-    return nullcontext(_echo_filter(settings))
-
-
-def _retune_echo_filter(echo_filter: RecentSayings | Unfiltered, settings: Settings) -> None:
-    match echo_filter, settings.echo_filter:
-        case RecentSayings(), RapidfuzzEchoFilterSettings():
-            echo_filter.rules = _echo_rules(settings.echo_filter)
-        case _:
-            pass
 
 
 type _Reply = Order | Unrunnable | Unnamed
@@ -431,17 +395,6 @@ def _stalls_told(telemetry: Telemetry) -> Callable[[float], None]:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class _Echo:
-    switch: Switched[RecentSayings | Unfiltered]
-
-    def said(self, sentence: str, at: float, /) -> None:
-        self.switch.current.said(sentence, at)
-
-    def __call__(self, text: str, /) -> bool:
-        return self.switch.current(text)
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
 class _Telemetry:
     switch: Switched[ChosenTelemetry]
 
@@ -525,8 +478,8 @@ class _Kit:
     language: LanguagePack
     rate: int
     player: Player
-    input_processing: Processed | Unprocessed
-    echo_filter: _Echo
+    input_processing: Processing
+    echo_filter: Filtering
     telemetry: _Telemetry
     understanding: Understanding
     orders: DirectOrders
@@ -583,16 +536,6 @@ async def _rebuild_hold_music(tunable: _Tunable, running: Settings, settings: Se
     speaker = tunable.kit.player.channel(Layer.MUSIC)
     await tunable.kit.parts.hold_music.switch(_hold_music_opening(settings, speaker, tunable.kit.bus))
     logger.info("hold music rebuilt: %s", settings.hold_music.adapter)
-
-
-async def _rebuild_echo_filter(tunable: _Tunable, running: Settings, settings: Settings) -> None:
-    if running.echo_filter.adapter == settings.echo_filter.adapter:
-        _retune_echo_filter(tunable.kit.echo_filter.switch.current, settings)
-        return
-    await tunable.kit.echo_filter.switch.switch(
-        published(ECHO_FILTER, _echo_filter_opened(settings), tunable.kit.bus.publish)
-    )
-    logger.info("echo filter rebuilt: %s", settings.echo_filter.adapter)
 
 
 async def _rebuild_telemetry(tunable: _Tunable, running: Settings, settings: Settings) -> None:
@@ -769,9 +712,19 @@ async def _rebuild_local(tunable: _Tunable, running: Settings, settings: Setting
     return taken
 
 
+async def _rebuild_input(tunable: _Tunable, running: Settings, settings: Settings) -> Settings:
+    publish = tunable.kit.bus.publish
+    if not await tunable.kit.input_processing.reload(running.input_processing, settings.input_processing, publish):
+        settings = kept(settings, running, "input_processing")
+    if not await tunable.kit.echo_filter.reload(running.echo_filter, settings.echo_filter, publish):
+        settings = kept(settings, running, "echo_filter")
+    return settings
+
+
 async def _rebuild(tunable: _Tunable, running: Settings, settings: Settings) -> Settings:
-    heard = await _rebuild_local(tunable, running, await _rebuild_hearing(tunable, running, settings))
-    await _rebuild_echo_filter(tunable, running, heard)
+    heard = await _rebuild_input(
+        tunable, running, await _rebuild_local(tunable, running, await _rebuild_hearing(tunable, running, settings))
+    )
     await _rebuild_hold_music(tunable, running, heard)
     _rebuild_recordings(tunable, running, heard)
     taken, swapped = await _rebuild_voice(tunable, running, heard)
@@ -793,7 +746,6 @@ async def _retune(tunable: _Tunable, settings: Settings) -> Settings:
         ducking=_ducking(taken.ducking, tunable.kit.rate), held=_held(taken.tool_sound, tunable.kit.rate)
     )
     tunable.kit.understanding.reroute(_routes(taken, tunable.kit.language))
-    tunable.kit.input_processing.retune(taken.input_processing)
     await tunable.tunings.send(_tuning(taken, tunable.kit.ports))
     await tunable.events.send(
         Reconfigured(
@@ -1092,7 +1044,6 @@ async def converse(
     utterances_in, utterances_out = anyio.create_memory_object_stream[bytes](math.inf)
     tunings_in, tunings_out = anyio.create_memory_object_stream[Tuning](math.inf)
     rebuilds_in, rebuilds_out = anyio.create_memory_object_stream[Mouth](math.inf)
-    input_processing = chosen_input(settings.input_processing, RATE)
     understanding = await anyio.to_thread.run_sync(_understanding, settings, language)
     running = _Running(settings=settings, told=_Told(hearing={}, speech={}))
 
@@ -1119,10 +1070,15 @@ async def converse(
             )
         )
         tool_sound = await tool_sound_entered(adapters, settings.tool_sound, bus.publish)
-        echo_filter = _Echo(
-            switch=await adapters.enter_async_context(
-                switched(published(ECHO_FILTER, _echo_filter_opened(settings), bus.publish))
-            )
+        input_processing = Processing(
+            await adapters.enter_async_context(
+                switched(opened_input_processor(settings.input_processing, bus.publish))
+            ),
+            settings.input_processing,
+            RATE,
+        )
+        echo_filter = Filtering(
+            switch=await adapters.enter_async_context(switched(opened_echo_filter(settings.echo_filter, bus.publish)))
         )
         voice_watch = await adapters.enter_async_context(watching(bus, SPEECH_SYNTHESIS))
         voice = await adapters.enter_async_context(switched(opened_speech(settings, language, bus.publish)))

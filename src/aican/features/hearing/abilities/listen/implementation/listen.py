@@ -89,11 +89,6 @@ class DelayFollower:
             logger.info("the echo now comes %.0f ms after it was played", self.state.echo * 1000)
         self._align()
 
-    async def follow(self, every: float) -> None:
-        while True:
-            await anyio.sleep(every)
-            await self.estimate()
-
     def retune(self, *, rules: Following, window: float, lead: float, alignment: Alignment) -> None:
         self.rules = rules
         self.window = window

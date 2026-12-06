@@ -1,0 +1,31 @@
+[project]
+name = "aican-input-processor-none"
+version = "0.1.0"
+description = "An Aican input processor that leaves what is heard as it is"
+license = "MIT"
+license-files = ["LICENSE"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Programming Language :: Python :: 3.14",
+    "Typing :: Typed",
+]
+requires-python = ">=3.14"
+dependencies = [
+    "aican-input-processor>=0.1,<1",
+    "aican-kernel>=0.1,<1",
+]
+
+[project.entry-points."aican.input_processors"]
+none = "aican_input_processor_none.adapter:NoInputProcessorAdapter"
+
+[project.urls]
+Repository = "https://github.com/tin-can-agents/aican"
+Issues = "https://github.com/tin-can-agents/aican/issues"
+
+[tool.uv.sources]
+aican-input-processor = { workspace = true }
+aican-kernel = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14"]
+build-backend = "uv_build"

@@ -354,14 +354,6 @@ async def test_nothing_is_estimated_before_anything_is_heard() -> None:
     assert following.estimator == Estimating([0.9])
 
 
-@pytest.mark.anyio
-async def test_a_follower_estimates_again_and_again() -> None:
-    following = follower([0.9, 0.9, None])
-    with anyio.move_on_after(0.05):
-        await following.follow(0.01)
-    assert following.processing.alignment.delay == pytest.approx(0.72)
-
-
 def test_a_retuned_follower_keeps_the_echo_it_followed_with_the_new_share_of_the_stage() -> None:
     following = follower([])
     following.retune(rules=FOLLOWING, window=1.0, lead=0.08, alignment=replace(FOLLOWED_ALIGNMENT, delay=0.1))

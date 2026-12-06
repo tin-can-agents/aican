@@ -1,0 +1,22 @@
+from typing import Annotated, ClassVar, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class LiveKitSettings(BaseModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(strict=True, frozen=True, extra="forbid")
+
+    stream_delay: Annotated[float, Field(ge=0.0, le=0.5)] = Field(
+        default=0.18,
+        description=(
+            "The seconds WebRTC is told the echo comes after the reference it is handed, up to the 0.5 "
+            "it accepts; with `reference_delay`, the whole delay of the echo."
+        ),
+    )
+    delay_estimator: Literal["pyroomacoustics", "none"] = Field(
+        default="pyroomacoustics",
+        description=(
+            "What estimates the delay of the echo, so that the bridge follows it: `pyroomacoustics`, which "
+            "correlates what is heard with what was played with GCC-PHAT, or `none`, which keeps `reference_delay`."
+        ),
+    )

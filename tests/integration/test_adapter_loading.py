@@ -16,7 +16,10 @@ ENGINES: Final = (
     "faster_whisper",
     "hassil",
     "home_assistant_intents",
+    "livekit",
     "onnxruntime",
+    "pyroomacoustics",
+    "rapidfuzz",
     "transformers",
 )
 SPY: Final = """

@@ -1,7 +1,7 @@
 # ADR-058 — The bridge follows the delay of the echo, with GCC-PHAT from pyroomacoustics
 
 **Date**: 2026-11-30
-**Status**: proposed, amends [ADR-052](ADR-052-the-sound-heard-goes-through-an-input-processing-stage-and-cancelling-the-echo-is-its-first-adapter.md): `reference_delay` and `stream_delay` become the delay the following starts from
+**Status**: proposed, amends [ADR-052](ADR-052-the-sound-heard-goes-through-an-input-processing-stage-and-cancelling-the-echo-is-its-first-adapter.md): `reference_delay` and `stream_delay` become the delay the following starts from; amended on 2026-12-06 (#327): the estimator is part of the LiveKit adapter's package
 
 ## Context
 
@@ -11,13 +11,13 @@ WebRTC estimates the delay itself, but only within a narrow window after the one
 
 ## Decision
 
-- **The delay of the echo is estimated, at a steady pace.** `PyroomacousticsDelay` in the listening ability's `implementation` correlates the last of what was heard, before any processing, with what was played over it and before, with GCC-PHAT; the lag of the peak is the delay, the height of the peak its strength.
+- **The delay of the echo is estimated, at a steady pace.** `PyroomacousticsDelay`, in the package of the LiveKit input processor, correlates the last of what was heard, before any processing, with what was played over it and before, with GCC-PHAT; the lag of the peak is the delay, the height of the peak its strength.
 - **The domain decides whether to follow.** `domain/echo_delay.py` trusts an estimate strong enough and inside the range searched, and moves the delay followed only once trusted estimates in a row agree. The rules are written as Gherkin scenarios, and Hypothesis checks that the delay followed is always where it started or a trusted estimate.
 - **The reference takes what the stage does not.** The reference is handed late by the delay followed less the share left to the stage, never below zero. The following starts from the delays ADR-052 set, added.
 - **What it needs is kept by the timeline.** The timeline of [ADR-052](ADR-052-the-sound-heard-goes-through-an-input-processing-stage-and-cancelling-the-echo-is-its-first-adapter.md) keeps, besides what was played, what was heard, as long as the estimator reads; without following, it keeps what it kept before.
 - **Off the event loop.** An estimate costs too much to run on the event loop at its pace: it runs in a worker thread through `anyio.to_thread.run_sync`, as Whisper does; the windows are taken on the event loop, so the thread reads only its own copies.
-- **Settings.** `[input_processing.follow]` names its adapter, or `none` to keep the delay fixed, and holds the pace, the windows and the thresholds of the following. All but the adapter apply at a reload, which keeps the delay followed.
-- **An extra and a contract.** pyroomacoustics joins the `livekit` extra, since it serves only the echo canceller, and the development dependencies; a `protected` contract lets only its adapter import it, as [ADR-041](ADR-041-only-the-adapters-that-declare-a-tool-import-it.md) asks. Without it, the bridge logs a warning and keeps the delay fixed.
+- **Settings.** `[input_processing.follow]` holds the pace, the windows and the thresholds of the following, which are the bridge's whatever the adapter: they apply at a reload, which keeps the delay followed. What estimates the delay is the adapter's choice, in its own table: `delay_estimator` in `[input_processing.livekit]`, or `none` to keep the delay fixed. A processor gives the bridge its estimator through the port, and the bridge follows only when it gives one.
+- **A dependency and a contract.** pyroomacoustics is a dependency of the LiveKit adapter's package, since it serves only the echo canceller; a `protected` contract lets only its module there import it, as [ADR-041](ADR-041-only-the-adapters-that-declare-a-tool-import-it.md) asks.
 
 ## Consequences
 
@@ -25,7 +25,7 @@ WebRTC estimates the delay itself, but only within a narrow window after the one
 - The speaker's voice keeps its level, as with the delay fixed.
 - Until estimates agree, at the start of a session or when the delay jumps, the reference stays where it was, and some echo may get through, as before.
 - A spurious estimate could move the reference where there is no echo; with headphones, where nothing comes back, that costs nothing, and the next echo moves it back. The threshold of strength is set above the spurious peaks seen in the replays.
-- The `livekit` extra grows by pyroomacoustics and SciPy; pyroomacoustics also declares Cython as a dependency of its install.
+- The LiveKit adapter brings pyroomacoustics and SciPy; pyroomacoustics also declares Cython as a dependency of its install.
 
 ## Alternatives considered
 
