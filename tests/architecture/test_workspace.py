@@ -212,6 +212,14 @@ def _locked_members() -> list[str]:
     return sorted(cast("list[str]", manifest["members"]))
 
 
+def _locked_packages(lock: Path) -> frozenset[str]:
+    return frozenset(cast("str", package["name"]) for package in cast("list[Table]", _document(lock)["package"]))
+
+
+def _server_projects() -> list[Path]:
+    return sorted(PACKAGES.glob("*/server/pyproject.toml"))
+
+
 def _group(contract: str) -> str:
     port = contract.removeprefix("aican-").replace("-", "_")
     return f"{GROUP_PREFIX}{port}{'es' if port.endswith('ch') else 's'}"
@@ -288,3 +296,17 @@ def test_an_adapter_registers_its_entry_points_in_the_group_of_its_port_and_only
     members: dict[str, Member],
 ) -> None:
     assert _registrations_out_of_step(members) == {}
+
+
+def test_the_server_of_an_adapter_is_locked_apart_from_the_workspace() -> None:
+    projects = _server_projects()
+    names = {_member(project.parent).name for project in projects}
+
+    assert projects
+    assert names.isdisjoint(_locked_packages(ROOT / "uv.lock"))
+    assert all(project.with_name("uv.lock").is_file() for project in projects)
+
+
+def test_the_workspace_installs_no_speech_server() -> None:
+    assert "vllm" not in _locked_packages(ROOT / "uv.lock")
+    assert "vllm" in _locked_packages(PACKAGES / "aican-speech-openai" / "server" / "uv.lock")
