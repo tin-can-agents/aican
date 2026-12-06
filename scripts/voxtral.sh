@@ -24,6 +24,10 @@ case "${1:-}" in
       active) exit 0 ;;
       activating) exec systemctl --user start "${no_block[@]}" "$unit" ;;
     esac
+    if ! snapshot="$(HF_HUB_OFFLINE=1 uv run --project "$environment" --frozen --offline hf download --quiet "$model")"; then
+      echo "$model or its environment is not installed: run $0 install" >&2
+      exit 1
+    fi
     systemd-run --user --unit="$unit" --collect "${no_block[@]}" \
       --property=Type=exec \
       --property=TimeoutStartSec="$ready_within" \
@@ -32,7 +36,7 @@ case "${1:-}" in
       --setenv=HF_HUB_OFFLINE=1 \
       --setenv=PATH="$PATH" \
       uv run --project "$environment" --frozen --offline \
-        vllm serve "$model" --omni --host "$host" --port "$port"
+        vllm serve "$snapshot" --served-model-name "$model" --omni --host "$host" --port "$port"
     ;;
   stop)
     if [[ "$state" != inactive ]]; then
