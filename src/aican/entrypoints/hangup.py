@@ -2,13 +2,16 @@ import logging
 from typing import TYPE_CHECKING, assert_never
 
 import anyio
+from aican_kernel import events
 
 from aican.configuration.reload import Loaded, Reloaded, Unreadable, read_settings, reloaded, taken
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterable, Awaitable, Callable, Mapping
-    from pathlib import Path
 
+    from aican_kernel.adapter import Publish
+
+    from aican.configuration.reload import Configuration
     from aican.configuration.settings import Settings
 
 logger = logging.getLogger(__name__)
@@ -38,29 +41,33 @@ async def _retuned(reload: Reloaded, running: Loaded, retune: Callable[[Settings
 
 
 async def _reload(
-    config_file: Path, running: Loaded, environ: Mapping[str, str], retune: Callable[[Settings], Awaitable[Settings]]
-) -> Loaded:
-    logger.info("reloading the settings from %s", config_file)
-    read = await anyio.to_thread.run_sync(read_settings, config_file)
+    configuration: Configuration,
+    environ: Mapping[str, str],
+    retune: Callable[[Settings], Awaitable[Settings]],
+    publish: Publish,
+) -> None:
+    logger.info("reloading the settings from %s", configuration.path)
+    running = configuration.loaded
+    read = await anyio.to_thread.run_sync(read_settings, configuration.path)
     match read:
         case Unreadable(reason=reason):
             logger.warning("settings not reloaded, the running ones are kept: %s", reason)
-            return running
         case Loaded():
             reload = await _retuned(reloaded(running=running, loaded=read, environ=environ), running, retune)
             _log(reload)
-            return Loaded(settings=reload.settings, file=reload.file)
+            configuration.loaded = Loaded(settings=reload.settings, file=reload.file)
+            if reload.applied:
+                await publish(events.Reloaded(changed=frozenset(reload.applied)))
         case _:
             assert_never(read)
 
 
 async def reload_on(
     hangups: AsyncIterable[object],
-    config_file: Path,
-    running: Loaded,
+    configuration: Configuration,
     environ: Mapping[str, str],
     retune: Callable[[Settings], Awaitable[Settings]],
+    publish: Publish,
 ) -> None:
-    current = running
     async for _ in hangups:
-        current = await _reload(config_file, current, environ, retune)
+        await _reload(configuration, environ, retune, publish)

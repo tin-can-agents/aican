@@ -1,5 +1,6 @@
 import logging
-from dataclasses import dataclass, field
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, assert_never
 
 import anyio
@@ -14,12 +15,11 @@ from aican.features.speaking.abilities.acknowledge.implementation.claude_code im
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
-
-    from anyio.abc import TaskGroup, TaskStatus
+    from collections.abc import AsyncGenerator, Callable, Mapping
 
     from aican.configuration.language import PhrasingWording
     from aican.configuration.settings import AcknowledgementSettings, ClaudeCodePhrasingSettings
+    from aican.entrypoints.lifecycle import Switched
     from aican.features.conversation.domain.turn_trace import Report
     from aican.features.speaking.abilities.acknowledge.implementation.acknowledge import Clip, Clips, Voicing
 
@@ -64,26 +64,22 @@ class PhrasingWiring:
     environment: Mapping[str, str]
 
 
-@dataclass(slots=True, kw_only=True)
-class Acknowledging:
-    phrased: Phrased | None = None
-    scope: anyio.CancelScope = field(default_factory=anyio.CancelScope)
-
-    def anticipate(self, words: str) -> None:
-        if self.phrased is not None:
-            self.phrased.anticipate(words)
-
-
 @dataclass(frozen=True, slots=True, kw_only=True)
-class SwitchedAcknowledgement:
-    acknowledging: Acknowledging
+class Acknowledged:
+    phrasing: Switched[Phrased | None]
     clips: Clips
 
     async def __call__(self, words: str) -> Clip | None:
-        phrased = self.acknowledging.phrased
+        phrased = self.phrasing.current
         if phrased is None:
             return await self.clips(words)
         return await phrased.acknowledge(words, self.clips)
+
+
+def anticipate(phrasing: Switched[Phrased | None], words: str) -> None:
+    phrased = phrasing.current
+    if phrased is not None:
+        phrased.anticipate(words)
 
 
 def _routed(wiring: PhrasingWiring, routes: tuple[str, ...]) -> Callable[[str], bool]:
@@ -100,55 +96,50 @@ def _told(wiring: PhrasingWiring) -> Callable[[PhraseOutcome], None]:
     return told
 
 
-async def _phrase(
-    settings: ClaudeCodeAcknowledgementSettings,
-    wording: PhrasingWording,
-    wiring: PhrasingWiring,
-    acknowledging: Acknowledging,
-    *,
-    task_status: TaskStatus[None] = anyio.TASK_STATUS_IGNORED,
-) -> None:
+@asynccontextmanager
+async def _phrased(
+    settings: ClaudeCodeAcknowledgementSettings, wording: PhrasingWording, wiring: PhrasingWiring
+) -> AsyncGenerator[Phrased]:
     setup = claude_code_setup(settings.claude_code, wording)
-    with acknowledging.scope:
-        async with claude_code(setup, wiring.environment) as phrase, anyio.create_task_group() as tasks:
-            phrased = Phrased(
-                phrase=phrase,
-                voice=wiring.voice,
-                rules=PhraseRules(forbidden=wording.forbidden),
-                routed=_routed(wiring, settings.routed),
-                wait=settings.wait,
-                clock=anyio.current_time,
-                tasks=tasks,
-                told=_told(wiring),
-            )
-            acknowledging.phrased = phrased
-            logger.info("%s through Claude Code writes the acknowledgements", setup.model)
-            task_status.started()
-            try:
-                await anyio.sleep_forever()
-            finally:
-                phrased.closed = True
+    async with claude_code(setup, wiring.environment) as phrase, anyio.create_task_group() as tasks:
+        phrased = Phrased(
+            phrase=phrase,
+            voice=wiring.voice,
+            rules=PhraseRules(forbidden=wording.forbidden),
+            routed=_routed(wiring, settings.routed),
+            wait=settings.wait,
+            clock=anyio.current_time,
+            tasks=tasks,
+            told=_told(wiring),
+        )
+        logger.info("%s through Claude Code writes the acknowledgements", setup.model)
+        try:
+            yield phrased
+        finally:
+            phrased.closed = True
+            tasks.cancel_scope.cancel()
 
 
-async def _start_phrasing(
-    acknowledging: Acknowledging, settings: ClaudeCodeAcknowledgementSettings, wiring: PhrasingWiring, tasks: TaskGroup
-) -> None:
+@asynccontextmanager
+async def _written(
+    settings: ClaudeCodeAcknowledgementSettings, wiring: PhrasingWiring
+) -> AsyncGenerator[Phrased | None]:
     if wiring.wording is None:
         logger.warning("the language has no wording to write acknowledgements: the router says them")
+        yield None
         return
-    await tasks.start(_phrase, settings, wiring.wording, wiring, acknowledging)
+    async with _phrased(settings, wiring.wording, wiring) as phrased:
+        yield phrased
 
 
-async def switch_acknowledgement(
-    acknowledging: Acknowledging, settings: AcknowledgementSettings, wiring: PhrasingWiring, tasks: TaskGroup
-) -> None:
-    acknowledging.scope.cancel()
-    acknowledging.phrased = None
-    acknowledging.scope = anyio.CancelScope()
+@asynccontextmanager
+async def phrasing(settings: AcknowledgementSettings, wiring: PhrasingWiring) -> AsyncGenerator[Phrased | None]:
     match settings:
         case RouterAcknowledgementSettings():
             logger.info("the router says the acknowledgements")
+            yield None
         case ClaudeCodeAcknowledgementSettings():
-            await _start_phrasing(acknowledging, settings, wiring, tasks)
+            async with _written(settings, wiring) as phrased:
+                yield phrased
         case _:
             assert_never(settings)

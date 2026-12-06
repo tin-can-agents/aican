@@ -9,10 +9,11 @@ from functools import partial
 from typing import TYPE_CHECKING, assert_never, cast
 
 import anyio
+from aican_kernel.bus import Bus
 
 from aican.configuration.language import LanguagePack, language_pack, load_instructions
 from aican.configuration.log_config import logging_of, reapply_logging
-from aican.configuration.reload import Loaded, kept_logging, logging_changed
+from aican.configuration.reload import Configuration, Loaded, kept_logging, logging_changed
 from aican.configuration.sections import Refused, report, validated
 from aican.configuration.settings import Settings, read_config
 from aican.entrypoints.arguments import config_file
@@ -22,7 +23,7 @@ from aican.entrypoints.logs import configure_logging, run_logged
 from aican.entrypoints.reload import PID_FILE
 from aican.entrypoints.telemetry import report_errors
 from aican.entrypoints.transport import build_transport
-from aican.entrypoints.voice import AssistantSide, Retune, audio_source, converse
+from aican.entrypoints.voice import AssistantSide, Retune, Wiring, audio_source, converse
 from aican.features.conversation.abilities.hold_conversation.domain.assistant import SessionUpdate
 from aican.features.conversation.abilities.hold_conversation.implementation.claude_activity import (
     listen_to_claude,
@@ -51,6 +52,8 @@ if TYPE_CHECKING:
     from aican.features.conversation.abilities.hold_conversation.domain.ports import Assistant
 
 logger = logging.getLogger(__name__)
+
+BUFFER = 16
 
 
 def now() -> datetime:
@@ -107,8 +110,7 @@ def _log_pid_file(outcome: Written | Taken) -> None:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class _Reloading:
-    config_file: Path
-    running: Loaded
+    configuration: Configuration
     hangups: AsyncIterable[object]
     rewatch: Callable[[float], None]
 
@@ -145,6 +147,7 @@ async def serve(settings: Settings, language: LanguagePack, reloading: _Reloadin
     updates_in, updates_out = anyio.create_memory_object_stream[SessionUpdate](math.inf)
     board = WorkBoard(clock=now)
     transport = build_transport(settings.transport, anyio.current_time)
+    bus = Bus(buffer=BUFFER)
     serving = _Serving(settings=settings)
 
     def health() -> str:
@@ -182,17 +185,19 @@ async def serve(settings: Settings, language: LanguagePack, reloading: _Reloadin
                 _ = tasks.start_soon(listen_to_claude, settings.assistant.claude_code.activity_socket, updates_in.send)
 
                 async def conversing(*, task_status: TaskStatus[Retune]) -> None:
-                    await converse(settings, language, side, transport, task_status=task_status)
+                    await converse(
+                        settings, language, side, Wiring(transport=transport, bus=bus), task_status=task_status
+                    )
                     tasks.cancel_scope.cancel()
 
                 retune = cast("Retune", await tasks.start(conversing))
                 _ = tasks.start_soon(
                     reload_on,
                     reloading.hangups,
-                    reloading.config_file,
-                    reloading.running,
+                    reloading.configuration,
                     os.environ,
                     partial(_retune_all, serving, reloading.rewatch, retune),
+                    bus.publish,
                 )
 
         await serve_over_stdio(server, talk_to, pid=settings.assistant.claude_code.claude_pid)
@@ -203,8 +208,8 @@ async def _serve_reloading(
 ) -> None:
     with anyio.open_signal_receiver(signal.SIGHUP) as hangups, written(PID_FILE) as pid_file:
         _log_pid_file(pid_file)
-        running = Loaded(settings=settings, file=file)
-        await serve(settings, language, _Reloading(config_file=path, running=running, hangups=hangups, rewatch=rewatch))
+        configuration = Configuration(path=path, loaded=Loaded(settings=settings, file=file))
+        await serve(settings, language, _Reloading(configuration=configuration, hangups=hangups, rewatch=rewatch))
 
 
 def main() -> None:
