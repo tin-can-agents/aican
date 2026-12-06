@@ -19,6 +19,7 @@ rules:
       - "src/aican/**"
       - "!src/aican/configuration"
       - "!src/aican/configuration/languages"
+      - "!src/aican/configuration/music"
       - "!src/aican/entrypoints"
       - "!src/aican/features"
       - "!src/aican/features/*"
@@ -78,11 +79,12 @@ rules:
   - id: every-package-has-its-init
     kind: for_each_dir
     level: error
-    message: "Every folder of the code is a package with its __init__.py; only the languages hold data."
+    message: "Every folder of the code is a package with its __init__.py; only the languages and the music hold data."
     select:
       - "src/aican"
       - "src/aican/**"
       - "!src/aican/configuration/languages"
+      - "!src/aican/configuration/music"
       - "!**/__pycache__"
     require:
       - kind: file_exists
@@ -125,6 +127,22 @@ rules:
     message: "languages holds, per language code, its TOML pack and its Markdown instructions."
     select: "src/aican/configuration/languages"
     allow: ["[a-z][a-z].toml", "[a-z][a-z].md"]
+
+  - id: the-music-holds-audio-and-its-licence
+    kind: dir_only_contains
+    level: error
+    message: "music holds the audio files shipped with the bridge, each with its REUSE licence file."
+    select: "src/aican/configuration/music"
+    allow: ["*.mp3", "*.mp3.license"]
+
+  - id: shipped-music-has-its-licence
+    kind: for_each_file
+    level: error
+    message: "Each audio file shipped with the bridge has its REUSE licence file beside it."
+    select: ["src/aican/configuration/music/*.mp3"]
+    require:
+      - kind: file_exists
+        paths: "{path}.license"
 
   - id: a-language-has-both-files
     kind: for_each_file

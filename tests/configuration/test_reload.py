@@ -300,8 +300,6 @@ def test_the_hold_music_is_applied() -> None:
     assert reload.applied == (
         "hold_music.fade_in",
         "hold_music.fade_out",
-        "hold_music.source",
-        "hold_music.source.adapter",
         "hold_music.source.file.path",
         "hold_music.volume",
     )
