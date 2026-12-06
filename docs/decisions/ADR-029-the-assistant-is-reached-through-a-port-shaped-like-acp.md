@@ -5,7 +5,7 @@
 
 ## Context
 
-[ADR-027](ADR-027-every-brick-of-the-voice-chain-is-swappable-behind-a-port.md) puts the assistant second in its order of work: a neutral port of our own, whose notions and messages follow the [Agent Client Protocol](https://agentclientprotocol.com/protocol/overview) (ACP), with Claude Code as its first adapter (#79). Until then, the conversation called a port named `Claude`, shaped like Claude Code's channel notification, and left by a callable that sent `SIGTERM` to Claude Code's process. The board of agents read the models of Claude Code's activity hook and its `subagent` task type, the stop rule in *understanding* parsed the `PreToolUse` event and wrote its denial, and the tool hook's entry point listed Claude Code's tool names. The rehearsal faked the assistant with a bare function.
+[ADR-027](ADR-027-every-brick-of-the-voice-chain-is-swappable-behind-a-port.md) puts the assistant second in its order of work: a neutral port of our own, whose notions and messages follow the [Agent Client Protocol](https://agentclientprotocol.com/protocol/overview) (ACP), with Claude Code as its first adapter (#79). Until then, the conversation called a port named `Claude`, shaped like Claude Code's channel notification, and left by a callable that sent `SIGTERM` to Claude Code's process. The board of agents read the models of Claude Code's activity hook and its `subagent` task type, the stop rule in *understanding* parsed the `PreToolUse` event and wrote its denial, and the tool hook's entry point listed Claude Code's tool names.
 
 ACP's specification, checked on 2026-11-16, has a client prompt an agent with `session/prompt`, which is answered with a stop reason (`end_turn`, `max_tokens`, `max_turn_requests`, `refusal`, `cancelled`); interrupt it with `session/cancel`; end a session with `session/close`. While the turn runs, the agent sends `session/update` notifications: `agent_message_chunk`, `tool_call` with an id, a title, a kind and a status, `tool_call_update` with the fields that changed, `plan`, among others. ACP has no notion of a subagent, of an agent ending the session, or of an update outside a prompt turn.
 
@@ -21,8 +21,6 @@ The conversation reaches the assistant through the `Assistant` port in `hold_con
   - `ToolCall`, `ToolCallUpdate` and `ToolCallCompleted`, after `tool_call` and `tool_call_update`: an agent at work is a tool call, titled with its type, updated with its latest action, and completed with its last message.
 
 The **Claude Code adapter** keeps everything Claude Code's: the MCP channel and its experimental `claude/channel` capability, turning a prompt into a channel notification and the channel's tools into message chunks; the activity hook, whose wire format between hook and bridge is unchanged and whose events become session updates as the bridge hears them, keeping the rule that only a `subagent` task is an agent; the tool hook's answer, with Claude Code's tool names and its `PreToolUse` denial, asking *understanding* only whether a tool is refused after a stop; and the process, ended with `SIGTERM` on close. The channel's entry point listens to the hooks beside the conversation, so the voice wiring no longer knows the activity socket.
-
-The **echo** of the rehearsal is a second adapter: it answers each prompt with its own words, and closing it ends nothing.
 
 Turn taking's events are named after the assistant, `AssistantBusy` and `AssistantIdle`, and its scenarios speak of the assistant.
 

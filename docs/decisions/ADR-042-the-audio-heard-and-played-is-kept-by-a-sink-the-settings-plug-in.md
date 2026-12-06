@@ -31,7 +31,6 @@ The maintainer decided on 2026-11-30, in the comments of #127.
 - The last takes are kept when the bridge stops: the shell keeps the takes still open when its stream ends or it is cancelled, shielded from the cancellation.
 - A take heard and the take played it answers are named to the millisecond on one clock, which #35 needs to read the delay of the echo; a sound's moment is when the transport received it or took it to send, not when it was voiced, so the delay read includes the transport's own buffering.
 - What the server relays to the phone is no longer recorded: a loss between the server and the phone, which the recorder told from a loss in the bridge, is read from Mumble's statistics or the server's logs.
-- The rehearsal, which shares the conversation, records the same way.
 - The recordings hold the speaker's voice and what the bridge repeats of the machine; they stay in the XDG state directory, which backups usually leave out, as the event files of ADR-021 do.
 
 ## Alternatives considered
