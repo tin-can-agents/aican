@@ -1,0 +1,52 @@
+# ADR-062 — Voxtral starts offline from a locked environment, and its unit fails when it dies
+
+**Date**: 2026-12-06
+**Status**: proposed, amends [ADR-033](ADR-033-the-launcher-waits-for-the-voice-before-starting-the-bridge.md) and [ADR-060](ADR-060-claude-code-starts-at-once-and-the-bridge-takes-nothing-heard-until-the-voice-is-ready.md): the unit's wait for the health stops as soon as vLLM's process ends, and Voxtral starts from a locked environment without the network
+
+## Context
+
+On 2026-12-06, a voice session never got a voice. `scripts/voxtral.sh` ran vLLM through `uv run --no-project --with …`: an environment with no lock, which uv resolves again at each launch, asking pypi.org once its cache of the index has expired. The machine had just woken from sleep, a WireGuard tunnel had come up with it and taken the DNS, and uv failed to fetch the index, although the packages were all in uv's cache from the session before.
+
+The unit then waited until its start timed out. Its `ExecStartPost` of [ADR-033](ADR-033-the-launcher-waits-for-the-voice-before-starting-the-bridge.md) retries `/health` for up to `TimeoutStartSec`, and systemd does not end a start job whose main process exits while a `ExecStartPost` still runs. Meanwhile the bridge played its startup music, as [ADR-060](ADR-060-claude-code-starts-at-once-and-the-bridge-takes-nothing-heard-until-the-voice-is-ready.md) says, and nothing told the speaker that the voice would never come.
+
+An analysis of the same morning found that uv offline starts the same command from the cache within seconds, and that the Hugging Face hub, unless told it is offline too, is asked for the model's files at each start.
+
+## Decision
+
+Marc decided on 2026-12-06 that the start of Voxtral must not depend on the network, in two steps.
+
+**Now, in the core, where the script is:**
+
+- **The environment is locked.** `scripts/voxtral/` is a project of its own, with no package: its `pyproject.toml` pins vLLM and what it serves the voice with, and its `uv.lock`, committed, pins every other package with its hashes. The lock reproduces the environment that served the sessions of 2026-12-06.
+- **The start is offline.** The unit runs vLLM from the locked project with uv frozen and offline, and the Hugging Face hub offline: uv neither resolves nor checks the index, and installs from its cache only; the hub reads the model from its cache only. A missing package or model fails at once instead of waiting for the network.
+- **vLLM is given the model's folder, not its name.** Offline, vLLM guesses the format of a model given by name by listing its repository's files through the hub's API, which returns nothing, so the Mistral format goes unrecognised. `start` therefore asks the hub, offline, for the folder of the model in its cache, serves that folder, and keeps the model's name for the clients. A model missing from the cache makes `start` fail before the unit exists.
+- **The network is used once, on purpose.** An `install` command of `scripts/voxtral.sh` syncs the locked environment and downloads the model, with the network, once after the installation and again when an update of Aican changes the lock.
+- **The unit fails as soon as vLLM's process ends.** `ExecStartPost` asks `/health` only while `$MAINPID`, which systemd sets for the control processes of a service, still lives, and fails when it no longer does; `TimeoutStartSec` still bounds a process that lives and never answers. Throwaway units of `systemd-run --user` checked the three cases: a server that answers, a main process that exits, and one that lives without answering.
+- **The lock is checked.** A commit hook and the CI check that the lock is in step with the project's `pyproject.toml`, and validate it as they do the root's.
+- **The lock is updated on purpose.** Renovate reads the `pyproject.toml` and the `uv.lock` of the folder like the root's once it is installed on the organisation (#270); until then, an update is a pull request that changes the versions and runs `uv lock`. The user manages nothing: an update of Aican brings its lock, and `install` fetches it.
+
+**Later, with the adapters of #242:** the start of Voxtral and its lock belong to the Voxtral adapter, a package of its own with its own dependencies, found through an entry point as the decisions of 2026-12-05 on #242 say. The core knows only the port of speech synthesis; someone who picks another adapter never installs vLLM. Today the script lives in the core's `scripts`, which contradicts these decisions; it moves with the adapter.
+
+## Consequences
+
+- A start no longer depends on PyPI, the DNS or a VPN, once `install` has run: a VPN that takes the DNS, a network that is down or slow, or a PyPI incident no longer stop the voice.
+- A vLLM that cannot start fails its unit within seconds, and `scripts/voxtral.sh logs` says why, instead of a silence as long as the start's timeout. The bridge still says nothing of it: it keeps playing its startup music, as ADR-060 says.
+- The versions of the voice change only through a commit, reviewed and checked, instead of at the first launch after an upstream release.
+- Installing takes one more command, and an update that changes the lock needs it again; without it, the start fails at once.
+- `uv audit` is not run on this lock: it finds known vulnerabilities in packages whose versions vLLM constrains. Checking it in CI would need a decision on these exceptions.
+- The environment lives in `scripts/voxtral/.venv`, ignored by git like the root's.
+- The delay of `exclude-newer` that the root's `pyproject.toml` sets is not set here: with it, the lock resolved older versions of many packages than those that ran on 2026-12-06, a set never tried with vLLM. Renovate's `minimumReleaseAge` still applies to the updates it proposes.
+
+## Alternatives considered
+
+- **`UV_OFFLINE=1` on the same `--with` command.** It starts from the cache, but without a lock: the versions are those the cache happens to hold, uv's cache can be cleaned, and a new machine resolves whatever PyPI serves that day.
+- **`uv run --frozen` without `--offline`.** With a lock and an environment in step, uv does not ask the network either, but a missing package would be fetched at start time, which brings back the dependency on the network the incident showed.
+- **A `requirements.txt` with hashes, from `uv pip compile`.** It locks as well, but `uv.lock` is the format the repository and Renovate already use for the root.
+- **vLLM's container image.** It pins everything too, but it adds a container runtime with GPU access to the requirements, and the systemd user unit of ADR-033 would have to drive it.
+- **Removing `--retry-all-errors` only.** curl would still retry refused connections, which is what a dead server gives, until `--retry-max-time`.
+- **A readiness notification of systemd.** vLLM does not send `sd_notify`, as ADR-033 found.
+- **`Restart=on-failure`.** It would restart a vLLM that crashed, but restarting a start that fails for a missing package or model only repeats the failure; it is left to study with the follow-ups below.
+
+## Follow-ups
+
+These are tracked on #282, not decided here: the bridge saying on the voice channel that Voxtral failed to start, with its own ADR; a check before the start that the caches hold the environment and the model and that the GPU has enough memory free; and `Restart=on-failure` for a vLLM that dies during a session.

@@ -1,0 +1,40 @@
+# ADR-037 — A short word cuts what the bridge plays unless it approves, and the hold music yields to the speaker and to the tools
+
+**Date**: 2026-11-29
+**Status**: proposed, amends [ADR-035](ADR-035-the-sound-of-the-users-tools-comes-back-through-an-output-the-bridge-creates-and-goes-down-under-every-voice.md) for the hold music over the tools' sound
+
+## Context
+
+#138 counts, on 2026-11-29 between 16:10 and 17:58, 99 of 444 pieces of speech overlapping a sound of the bridge by more than 0.15 s: 85 the hold music, 11 a reply, 2 an acknowledgement, 1 an announcement. Three defects of turn taking explain them:
+
+- A first piece shorter than the voice that interrupts is transcribed while the bridge plays; `_interrupt` then began with `if state.hearing: return`, so no later voice cut anything until the words were forwarded.
+- A voice that cut a reply left a wait for the hold music scheduled, and that wait started the music without looking at the speaker, nor at the music already playing: about 14 s of music over six pieces of speech, and the music started twice in a row.
+- Acknowledgements, announcements and the warning that the voice is lost were played by the conversation's shell without turn taking knowing it: the voice never cut them, and the reply's planned end, which times the echo filter of [ADR-034](ADR-034-the-bridge-drops-its-own-sentences-heard-back-in-the-transcripts.md) and the hold music, left them out.
+
+The maintainer decided, to be reassessed with use on 2026-11-30: while the bridge talks or plays, a short word of approval, such as « oui », « hm » or « d'accord », does not cut; any other short word cuts; a long sentence always cuts; the hold music does not play while the sound of a tool ([ADR-035](ADR-035-the-sound-of-the-users-tools-comes-back-through-an-output-the-bridge-creates-and-goes-down-under-every-voice.md)) plays, and fades when a tool starts to sound.
+
+## Decision
+
+- **A long sentence cuts at voice detection, a short word at its transcription.** A short word never lasts long enough to interrupt, so its words are known only once Whisper has transcribed them. `Transcribed` now carries its moment, whether it stops and whether it approves, and turn taking decides from them; the rules are scenarios of turn taking.
+- **Approval is a list per language, decided outside the router.** The words of approval are a list in each language's pack. The domain only receives the verdict; the entry point computes it, outside the router, so that no threshold of the router decides whether the voice is cut.
+- **The tools' sound is told to turn taking.** The relay of ADR-035 tells the sound it relays, at a bounded rate, as `ToolsSounded`, so that turn taking can keep the hold music from playing over it.
+- **The clips the shell plays are told back.** After it plays an acknowledgement, an announcement or the warning, the shell steps turn taking at once with `Interjected`, the clip's length and moment, before any other event, so that turn taking times what follows after it.
+- **Only words cut a clip, never the voice alone.** Without headphones a clip comes back to the microphone and is detected as voice before it is transcribed; cut then, it would cut itself, and nothing could resume it as a reply is resumed. Its words, once transcribed, are the bridge's own, which ADR-034 drops as noise, so words that cut a clip are the speaker's.
+
+## Consequences
+
+- A short word other than approval cuts later than a voice: once it has been transcribed, after the end of turn, which can be longer when Smart Turn judges the word unfinished, as « ou alors… » or « attends… » may be.
+- A word of approval transcribed wrong, such as « oui » heard as « non », cuts the voice; a word of approval held long enough to interrupt cuts it too, since voice detection knows no words.
+- A word of approval still reaches Claude as words, as before. Whether such words should reach Claude at all was not decided; they still do.
+- An acknowledgement lasts about a second, so it is mostly over before the words that would cut it are transcribed: in practice the speaker's voice still plays over most acknowledgements. Only echo cancellation on the audio (#35) would let the voice alone cut them safely.
+- The rate of the tools' tellings and the quiet that follows them are constants, not settings: they only need the second to exceed the first.
+- The hold music no longer plays over the tools' sound, as ADR-035 left it.
+
+## Alternatives considered
+
+- **Cutting on every short word, approval included**: the speaker could no longer say « hm » while listening; set aside by the maintainer.
+- **Never cutting on a short word, as before but for the stop**: the defect of #138, words such as « non » or « attends » playing on under the voice.
+- **Deciding approval with a route of the router**: its scores on one or two words are close to its threshold for unrelated words, so a list is more predictable for a choice that cuts the voice.
+- **Cutting the clips at voice detection**, as the replies: they would cut themselves on their own echo without headphones, and a clip cut is not resumed.
+- **Turning off the hearing guard without looking at what sounds**: a reply arriving after a cut, still held for the speaker, would have been cut and dropped by the speaker going on.
+- **A setting for the tools' quiet**: no measure yet asks for another value than the constant's.

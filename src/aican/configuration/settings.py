@@ -146,7 +146,7 @@ class OpenAISpeechSettings(Section):
             "Seconds the bridge waits from the request, connection included, to the first audio of a "
             "reply's sentence before giving up on it and going on to the next; once the audio flows, only"
             " `timeout` applies. Over 3,120 sentences the first audio came in 0.22 s at the 99th "
-            "percentile and 0.43 s at most (ADR-035)."
+            "percentile and 0.43 s at most (ADR-027)."
         ),
     )
     health: str = Field(
@@ -199,7 +199,7 @@ class CompressorSettings(Section):
         default=False,
         description=(
             "Whether FFmpeg's acompressor narrows the gap between the loud and the soft parts of the voice, "
-            "right after its pace; off, the voice keeps the dynamics the speech server gave it (ADR-073)."
+            "right after its pace; off, the voice keeps the dynamics the speech server gave it (ADR-059)."
         ),
     )
     threshold: Annotated[float, Field(ge=-60.0, le=0.0)] = Field(
@@ -229,7 +229,7 @@ class PostProcessingSettings(Section):
         default="ffmpeg",
         description=(
             "What shapes the voice the speech server returns before it is played; FFmpeg's filters, "
-            "through PyAV, are the only adapter, and need no settings of their own (ADR-050)."
+            "through PyAV, are the only adapter, and need no settings of their own (ADR-039)."
         ),
     )
     speed: Annotated[float, Field(ge=0.5, le=2.0)] = Field(
@@ -237,7 +237,7 @@ class PostProcessingSettings(Section):
         description=(
             "Pace of the speech, from 0.5 to 2.0: 1.2 speaks a fifth faster at the same pitch. The speech"
             " server is asked for no speed; changing it voices the cached acknowledgements and "
-            "announcements again (ADR-027)."
+            "announcements again (ADR-022)."
         ),
     )
     compressor: CompressorSettings = Field(
@@ -746,7 +746,7 @@ class ClaudeCodeSettings(Section):
             "The model of the Claude Code session that talks to you, an alias such as `sonnet` or a full "
             "name, passed as the `model` key of the settings `aican-claude-settings` writes; "
             "unset, Claude Code picks it from its own settings. `/model` still changes it during the "
-            "session (ADR-031)."
+            "session (ADR-025)."
         ),
     )
     subagent_model: ClaudeModel | None = Field(
@@ -893,7 +893,7 @@ class ClaudeCodeAcknowledgementSettings(Section):
         description=(
             "A short sentence written by a Claude model through Claude Code, asked as soon as your first "
             "words are transcribed; the router's sentence is said instead when it comes late, fails or breaks "
-            "a rule of the acknowledgements (ADR-070)."
+            "a rule of the acknowledgements (ADR-057)."
         ),
     )
     wait: NonNegativeFloat = Field(
