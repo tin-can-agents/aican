@@ -1,11 +1,10 @@
+from dataclasses import dataclass, field
+
 import pytest
 
-from aican.features.speaking.abilities.announce.domain.ports import Voice
+from aican.features.speaking.abilities.announce.domain import ports
 from aican.features.speaking.abilities.announce.domain.wording import Wording
-from aican.features.speaking.abilities.announce.implementation.announce import (
-    Announcements,
-    record_announcements,
-)
+from aican.features.speaking.abilities.announce.implementation.announce import Announcements, Spoken
 
 SOUND = b"\x01\x00" * 480
 WORDING = Wording(
@@ -16,57 +15,76 @@ WORDING = Wording(
 )
 
 
-async def voiced(sentence: str) -> bytes | None:
-    return None if sentence.startswith("Silent") else SOUND
+@dataclass(slots=True)
+class Cache:
+    pruned: list[str]
+    name: str
+
+    async def __call__(self, sentence: str, /) -> bytes | None:
+        return None if sentence.startswith("Silent") else SOUND
+
+    async def stored(self, sentence: str, /) -> bytes | None:
+        return SOUND if sentence.endswith("starting.") else None
+
+    async def prune(self) -> None:
+        self.pruned.append(self.name)
 
 
-async def recorded() -> Announcements:
+@dataclass(slots=True)
+class Voice:
+    fingerprint: str = "first"
+    pruned: list[str] = field(default_factory=list)
+
+    def cache(self, name: str, /) -> Cache:
+        return Cache(self.pruned, name)
+
+
+async def recorded() -> Spoken:
     announcements = Announcements(wording=WORDING)
-    voice: Voice = voiced
-    await record_announcements(announcements, voice)
-    return announcements
+    voice: ports.Voice = Voice()
+    await announcements.prepare(voice, live="first")
+    return announcements.spoken_in("first")
+
+
+def unrecorded() -> Spoken:
+    return Announcements(wording=WORDING).spoken_in("first")
 
 
 def test_no_warning_that_the_voice_is_lost_is_ready_before_it_is_recorded() -> None:
-    assert Announcements(wording=WORDING).voice_lost() is None
+    assert unrecorded().voice_lost() is None
 
 
 @pytest.mark.anyio
 async def test_a_recorded_warning_that_the_voice_is_lost_gives_its_sentence_and_voice() -> None:
-    announcements = await recorded()
-    assert announcements.voice_lost() == ("The voice is lost.", SOUND)
+    assert (await recorded()).voice_lost() == ("The voice is lost.", SOUND)
 
 
 def test_no_notice_that_the_voice_is_starting_is_ready_before_it_is_recorded() -> None:
-    assert Announcements(wording=WORDING).voice_starting() is None
+    assert unrecorded().voice_starting() is None
 
 
 @pytest.mark.anyio
 async def test_a_recorded_notice_that_the_voice_is_starting_gives_its_sentence_and_voice() -> None:
-    announcements = await recorded()
-    assert announcements.voice_starting() == ("The voice is starting.", SOUND)
+    assert (await recorded()).voice_starting() == ("The voice is starting.", SOUND)
 
 
 def test_no_announcement_is_ready_before_it_is_recorded() -> None:
-    assert Announcements(wording=WORDING)(2) is None
+    assert unrecorded()(2) is None
 
 
 @pytest.mark.anyio
 async def test_a_recorded_announcement_gives_its_sentence_and_voice() -> None:
-    announcements = await recorded()
-    assert announcements(2) == ("Two at work.", SOUND)
+    assert (await recorded())(2) == ("Two at work.", SOUND)
 
 
 @pytest.mark.anyio
 async def test_a_single_agent_at_work_has_no_announcement() -> None:
-    announcements = await recorded()
-    assert announcements(1) is None
+    assert (await recorded())(1) is None
 
 
 @pytest.mark.anyio
 async def test_an_announcement_without_voice_is_not_played() -> None:
-    announcements = await recorded()
-    assert announcements(3) is None
+    assert (await recorded())(3) is None
 
 
 @pytest.mark.anyio
@@ -74,3 +92,27 @@ async def test_the_number_of_announcements_ready_is_logged(caplog: pytest.LogCap
     caplog.set_level("INFO")
     _ = await recorded()
     assert "3 announcements ready" in caplog.text
+
+
+@pytest.mark.anyio
+async def test_before_the_voice_is_ready_the_announcements_kept_from_before_are_said() -> None:
+    announcements = Announcements(wording=WORDING)
+    await announcements.recall(Voice())
+    spoken = announcements.spoken_in("first")
+    assert (spoken.voice_starting(), spoken.voice_lost()) == (("The voice is starting.", SOUND), None)
+
+
+@pytest.mark.anyio
+async def test_the_clips_of_the_live_voice_are_kept_while_another_is_voiced() -> None:
+    announcements = Announcements(wording=WORDING)
+    await announcements.prepare(Voice("first"), live="first")
+    await announcements.prepare(Voice("second"), live="first")
+    await announcements.prepare(Voice("third"), live="first")
+    assert sorted(announcements.voices) == ["first", "third"]
+
+
+@pytest.mark.anyio
+async def test_the_announcements_voiced_prune_their_cache() -> None:
+    voice = Voice()
+    await Announcements(wording=WORDING).prepare(voice, live="first")
+    assert voice.pruned == ["announcements"]

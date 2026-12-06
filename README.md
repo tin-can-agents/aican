@@ -201,7 +201,7 @@ sequenceDiagram
 uv sync --extra cuda
 ```
 
-The Mumble transport and the speech synthesis are packages of their own, `aican-transport-mumble` and `aican-speech-openai`, which the bridge finds by their names through their entry points ([ADR-063](docs/decisions/ADR-063-each-port-has-a-contract-package-and-adapters-are-packages-found-through-their-entry-points.md)). `uv sync` installs them with the development group; without a clone, install them beside the bridge. The audio sources of the hold music and of `play` are packages too, `aican-audio-source-file`, `-folder`, `-stream`, `-subsonic` and `-none`, installed the same way: without the one a section names, the bridge refuses the file and lists the adapters installed.
+The Mumble transport and the speech synthesis are packages of their own, `aican-transport-mumble` and `aican-speech-openai`, which the bridge finds by their names through their entry points ([ADR-063](docs/decisions/ADR-063-each-port-has-a-contract-package-and-adapters-are-packages-found-through-their-entry-points.md)). `uv sync` installs them with the development group; without a clone, install them beside the bridge. So are the acknowledgements, `aican-acknowledgement-router` and `aican-acknowledgement-claude-code`. The audio sources of the hold music and of `play` are packages too, `aican-audio-source-file`, `-folder`, `-stream`, `-subsonic` and `-none`, installed the same way: without the one a section names, the bridge refuses the file and lists the adapters installed.
 
 Voxtral runs in an environment of its own, locked in `scripts/voxtral/uv.lock`, with vLLM 0.32.0 and Python 3.12. Install it, and download the model, about 8 GB, once, with the network:
 
@@ -263,15 +263,18 @@ The acknowledgement can be written by a small Claude model rather than drawn fro
 ```toml
 [acknowledgement]
 adapter = "claude_code"
-wait = 0.6
+fallback = "router"
 
 [acknowledgement.claude_code]
+wait = 0.6
 model = "haiku"
 ```
 
+`wait` and `routed` were keys of `[acknowledgement]` itself: left there, they are refused with a message that says where they went.
+
 The bridge runs Claude Code, the `claude` program as installed and logged in to your Claude subscription, as a process that stays open and reads one message per line, `--input-format stream-json`, with no tool, no MCP server, no hook, no slash command, no saved session and no thinking, in an empty folder, with only `HOME`, `PATH`, the user, the locale, `XDG_CONFIG_HOME`, `XDG_RUNTIME_DIR` and `CLAUDE_CONFIG_DIR` of its environment. A session that would be paid by an API key rather than the subscription, as its first message tells, is refused. The bridge reads no key nor token, and gives none. A spare session is always started and warmed by a first message, the language's `warm_up`; each session writes `acknowledgement.claude_code.turns` acknowledgements, 5 by default, and is then replaced by the spare.
 
-As soon as a piece of what you said is transcribed, its words are sent to the model, with the instructions of the language's `[phrasing]` table; its sentence is checked, then voiced. When your words are ready to reach Claude, they wait at most `acknowledgement.wait` seconds for that sentence; the router's sentence plays instead when it comes later, when no session is warm, when Claude Code fails, or when the sentence breaks a rule: empty, markup the voice cannot say or a second line, the sentence played just before, or a pattern of the language's `forbidden` list, such as a commitment with « on », a stop or a goodbye announced, or a word about the model itself; its length is never refused, and the prompt only asks for a short one. The routes of `routed`, stop and end by default, always keep the router's sentence. The router still decides alone whether your words ask to stop, whether they bring hold music and whether a short word approves, and only French has a `[phrasing]` table: in another language the router says every acknowledgement. Each acknowledgement is reported as a `aican.acknowledgement.chosen` [event](#events), with its source and delays.
+As soon as a piece of what you said is transcribed, its words are sent to the model, with the instructions of the language's `[phrasing]` table; its sentence is checked, then voiced. When your words are ready to reach Claude, they wait at most `acknowledgement.claude_code.wait` seconds for that sentence; the router's sentence plays instead when it comes later, when no session is warm, when Claude Code fails, or when the sentence breaks a rule: empty, markup the voice cannot say or a second line, the sentence played just before, or a pattern of the language's `forbidden` list, such as a commitment with « on », a stop or a goodbye announced, or a word about the model itself; its length is never refused, and the prompt only asks for a short one. The routes of `acknowledgement.claude_code.routed`, stop and end by default, always keep the router's sentence. `acknowledgement.fallback` names the adapter that speaks when the model's sentence does not, the router by default; below, the router stands for it. The router still decides alone whether your words ask to stop, whether they bring hold music and whether a short word approves, and only French has a `[phrasing]` table: in another language the router says every acknowledgement. Each acknowledgement is reported as a `aican.acknowledgement.chosen` [event](#events), with its source and delays.
 
 The section reloads while the bridge runs: changing it starts new sessions, and the router answers until they are warm; going back to `router` ends them.
 
@@ -749,7 +752,7 @@ tail -f ~/.local/state/aican/log/aican.log
 | Claude does not know one of your tools, or asks for a permission to use it | The tool is not accepted, or was accepted as declared another way: its `decision` and `declaration` are in `authorizations.state.json`, next to the sheets. `uv run aican-authorize --alias <alias>` asks about it again; the next launch adds its server, `tool-<alias>`, which `/mcp` lists in the session. A tool with only a `command` has no MCP server, so Claude is not told about it |
 | Claude cannot drive an application on D-Bus | `/mcp` in the session lists `tool-<alias>` with the commands accepted; none at all: the tool has no sheet, see the start's line for it, such as `dbus-description: unreadable: …`. A call answered `the application is not running: launch it first` needs `launch`, which a sheet has only when `desktop` names an entry that launches an application or `launch` names an installed program. `uv run aican-serve-tool --alias <alias>` starts the service by hand, reading MCP on its standard input |
 | The start says that a tool's descriptions cannot be read | A link failed, often the network: the accepted sheet is kept as it was until the link reads again |
-| Acknowledgements written by Claude seldom play | `aican.acknowledgement.chosen` events with `routed` and their `reason`: `late` calls for a longer `acknowledgement.wait`, `no phrase` with `no warm Claude Code session` in the log for a session not warm yet, and `phrase refused as …` lines name the rule a sentence broke |
+| Acknowledgements written by Claude seldom play | `aican.acknowledgement.chosen` events with `routed` and their `reason`: `late` calls for a longer `acknowledgement.claude_code.wait`, `no phrase` with `no warm Claude Code session` in the log for a session not warm yet, and `phrase refused as …` lines name the rule a sentence broke |
 | No acknowledgement after you speak | `acknowledgements ready` in the log: until Voxtral has voiced them, the bridge has none to play |
 | `server:voice · no MCP server configured with that name` | The session was not started with `scripts/claude-voice.sh` |
 | The bridge hears you but Claude never answers | `/mcp` in the session, then the log for `forwarded` lines |
@@ -877,6 +880,9 @@ packages/
   aican-tool-sound-none/       the adapter that brings in no sound
   aican-speech/      the contract of the speech synthesis port: its protocols, the keys of [speech_synthesis], and the discovery of its adapters
   aican-speech-openai/  the speech synthesis adapter for servers with the OpenAI speech API, such as Voxtral: its health, its FFmpeg post-processing (PyAV) and its clip cache
+  aican-acknowledgement/              the contract of the acknowledgement port: its protocols, the keys of [acknowledgement] its adapters share, and the discovery of its adapters
+  aican-acknowledgement-router/       the sentences of the route understood, voiced ahead in the bridge's voice, registered as `router`
+  aican-acknowledgement-claude-code/  a sentence written by a Claude model through Claude Code, with a fallback behind it, registered as `claude_code`
   aican-audio-source/          the contract of the audio source port, read by the hold music and by `play`: its protocols, the audio and the discovery of its adapters
   aican-audio-source-file/     the adapter that loops a file, with the track shipped by default; -folder, -stream, -subsonic and -none give a shuffled folder, a live stream, the songs of a Subsonic server and no audio
   aican-transport-mumble/  the Mumble transport, registered as `mumble`: pinned server certificate, reconnection, one speaker per certificate (pymumble-rev)

@@ -1,48 +1,73 @@
-import logging
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
-from typing import TYPE_CHECKING, Final, assert_never
+from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING, cast
 
 import anyio
+from aican_acknowledgement.discovery import acknowledgement_adapter
+from aican_acknowledgement.ports import Bridge, Refused, Request
+from aican_acknowledgement.settings import PROMPT, SENTENCES, WARM_UP
+from aican_kernel.discovery import Unfit, Unknown
 
-from aican.configuration.settings import ClaudeCodeAcknowledgementSettings, RouterAcknowledgementSettings
 from aican.features.conversation.domain.turn_trace import AcknowledgementChosen
-from aican.features.speaking.abilities.acknowledge.domain.phrase import PhraseOutcome, PhraseRules
-from aican.features.speaking.abilities.acknowledge.implementation.acknowledge import Phrased
-from aican.features.speaking.abilities.acknowledge.implementation.claude_code import (
-    ClaudeCodeSetup,
-    claude_code,
-)
+from aican.features.speaking.abilities.acknowledge.domain.kinds import NEUTRAL, NEUTRAL_QUESTION, fallback
+from aican.features.speaking.abilities.acknowledge.domain.phrase import PhraseRefused, PhraseRules, checked
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable, Mapping
 
-    from aican.configuration.language import PhrasingWording
-    from aican.configuration.settings import AcknowledgementSettings, ClaudeCodePhrasingSettings
+    from aican_acknowledgement.ports import (
+        Acknowledgement,
+        AcknowledgementAdapter,
+        Clip,
+        Outcome,
+        Review,
+        Voices,
+    )
+    from aican_kernel.adapter import Context
+
+    from aican.configuration.language import LanguagePack, PhrasingWording
+    from aican.configuration.settings import AcknowledgementSettings
     from aican.entrypoints.lifecycle import Switched
     from aican.features.conversation.domain.turn_trace import Report
-    from aican.features.speaking.abilities.acknowledge.implementation.acknowledge import Clip, Clips, Voicing
-
-logger = logging.getLogger(__name__)
-
-GRACE: Final = 5.0
 
 
-def claude_code_setup(settings: ClaudeCodePhrasingSettings, wording: PhrasingWording) -> ClaudeCodeSetup:
-    return ClaudeCodeSetup(
-        executable=settings.executable,
-        model=settings.model,
-        effort=settings.effort,
-        prompt=wording.prompt,
-        warm_up=wording.warm_up,
-        turns=settings.turns,
-        timeout=settings.timeout,
-        retry=settings.retry,
-        grace=GRACE,
-    )
+def adapter_of(name: str) -> AcknowledgementAdapter:
+    match acknowledgement_adapter(name):
+        case Unknown() | Unfit():
+            message = f"the acknowledgement {name} is not an installed adapter"
+            raise LookupError(message)
+        case adapter:
+            return adapter
 
 
-def chosen(outcome: PhraseOutcome, at: float) -> AcknowledgementChosen:
+def section_of(settings: AcknowledgementSettings, language: LanguagePack, name: str) -> Mapping[str, object]:
+    own = cast("Mapping[str, object]", settings.tables().get(name, {}))
+    sentences = {
+        **{route.name: list(route.sentences) for route in language.acknowledgements},
+        NEUTRAL: list(language.neutral_acknowledgements),
+        NEUTRAL_QUESTION: list(language.neutral_question_acknowledgements),
+    }
+    wording = language.phrasing
+    phrasing = {} if wording is None else {PROMPT: wording.prompt, WARM_UP: wording.warm_up}
+    return {**own, SENTENCES: sentences, **phrasing}
+
+
+def review_of(wording: PhrasingWording | None) -> Review | None:
+    if wording is None:
+        return None
+    rules = PhraseRules(forbidden=wording.forbidden)
+
+    def review(text: str, /, *, last: str | None) -> str | Refused:
+        match checked(text, rules, last=last):
+            case PhraseRefused(reason=reason, phrase=phrase, matched=matched):
+                return Refused(reason=reason, phrase=phrase, matched=matched)
+            case sentence:
+                return sentence
+
+    return review
+
+
+def chosen(outcome: Outcome, at: float) -> AcknowledgementChosen:
     return AcknowledgementChosen(
         words=outcome.words,
         sentence=outcome.sentence,
@@ -55,91 +80,52 @@ def chosen(outcome: PhraseOutcome, at: float) -> AcknowledgementChosen:
     )
 
 
+def bridge_of(voices: Voices, language: LanguagePack, telemetry: Callable[[Report], None]) -> Bridge:
+    def tell(outcome: Outcome, /) -> None:
+        telemetry(chosen(outcome, anyio.current_time()))
+
+    return Bridge(voices=voices, review=review_of(language.phrasing), tell=tell, fallback=None)
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
-class PhrasingWiring:
-    voice: Voicing
-    route_of: Callable[[str], str | None]
-    telemetry: Callable[[Report], None]
-    wording: PhrasingWording | None
-    environment: Mapping[str, str]
+class Opening:
+    settings: AcknowledgementSettings
+    language: LanguagePack
+    bridge: Bridge
+    context: Context
+
+    @asynccontextmanager
+    async def _joined(self, name: str, behind: Acknowledgement | None) -> AsyncGenerator[Acknowledgement]:
+        section = section_of(self.settings, self.language, name)
+        async with (
+            adapter_of(name).opened(section, self.context) as joinable,
+            joinable.joined(replace(self.bridge, fallback=behind)) as acknowledgement,
+        ):
+            yield acknowledgement
+
+    @asynccontextmanager
+    async def opened(self) -> AsyncGenerator[Acknowledgement]:
+        name, behind = self.settings.adapter, self.settings.fallback
+        if behind == name:
+            async with self._joined(name, None) as alone:
+                yield alone
+            return
+        async with self._joined(behind, None) as fallback_said, self._joined(name, fallback_said) as acknowledgement:
+            yield acknowledgement
+
+
+type Routed = Callable[[str], str | None]
+
+
+def request_of(words: str, route_of: Routed, voice: str) -> Request:
+    return Request(words=words, route=route_of(words), fallback=fallback(words), voice=voice)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Acknowledged:
-    phrasing: Switched[Phrased | None]
-    clips: Clips
+    switch: Switched[Acknowledgement]
+    route_of: Routed
+    voice: str
 
     async def __call__(self, words: str) -> Clip | None:
-        phrased = self.phrasing.current
-        if phrased is None:
-            return await self.clips(words)
-        return await phrased.acknowledge(words, self.clips)
-
-
-def anticipate(phrasing: Switched[Phrased | None], words: str) -> None:
-    phrased = phrasing.current
-    if phrased is not None:
-        phrased.anticipate(words)
-
-
-def _routed(wiring: PhrasingWiring, routes: tuple[str, ...]) -> Callable[[str], bool]:
-    def routed(words: str) -> bool:
-        return wiring.route_of(words) in routes
-
-    return routed
-
-
-def _told(wiring: PhrasingWiring) -> Callable[[PhraseOutcome], None]:
-    def told(outcome: PhraseOutcome) -> None:
-        wiring.telemetry(chosen(outcome, anyio.current_time()))
-
-    return told
-
-
-@asynccontextmanager
-async def _phrased(
-    settings: ClaudeCodeAcknowledgementSettings, wording: PhrasingWording, wiring: PhrasingWiring
-) -> AsyncGenerator[Phrased]:
-    setup = claude_code_setup(settings.claude_code, wording)
-    async with claude_code(setup, wiring.environment) as phrase, anyio.create_task_group() as tasks:
-        phrased = Phrased(
-            phrase=phrase,
-            voice=wiring.voice,
-            rules=PhraseRules(forbidden=wording.forbidden),
-            routed=_routed(wiring, settings.routed),
-            wait=settings.wait,
-            clock=anyio.current_time,
-            tasks=tasks,
-            told=_told(wiring),
-        )
-        logger.info("%s through Claude Code writes the acknowledgements", setup.model)
-        try:
-            yield phrased
-        finally:
-            phrased.closed = True
-            tasks.cancel_scope.cancel()
-
-
-@asynccontextmanager
-async def _written(
-    settings: ClaudeCodeAcknowledgementSettings, wiring: PhrasingWiring
-) -> AsyncGenerator[Phrased | None]:
-    if wiring.wording is None:
-        logger.warning("the language has no wording to write acknowledgements: the router says them")
-        yield None
-        return
-    async with _phrased(settings, wiring.wording, wiring) as phrased:
-        yield phrased
-
-
-@asynccontextmanager
-async def phrasing(settings: AcknowledgementSettings, wiring: PhrasingWiring) -> AsyncGenerator[Phrased | None]:
-    match settings:
-        case RouterAcknowledgementSettings():
-            logger.info("the router says the acknowledgements")
-            yield None
-        case ClaudeCodeAcknowledgementSettings():
-            async with _written(settings, wiring) as phrased:
-                yield phrased
-        case _:
-            assert_never(settings)
+        return await self.switch.current(request_of(words, self.route_of, self.voice))

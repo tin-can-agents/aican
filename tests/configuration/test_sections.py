@@ -159,7 +159,7 @@ def test_the_schema_of_a_section_is_its_owners() -> None:
 
 def test_the_schema_gathers_the_definitions_of_every_section() -> None:
     definitions = cast("dict[str, JsonValue]", settings_schema()["$defs"])
-    assert {"TransportSettings", "VoiceActivitySettings", "ClaudeCodePhrasingSettings"} <= definitions.keys()
+    assert {"TransportSettings", "VoiceActivitySettings", "AcknowledgementSettings"} <= definitions.keys()
 
 
 def _properties_of(definition: str) -> dict[str, JsonValue]:

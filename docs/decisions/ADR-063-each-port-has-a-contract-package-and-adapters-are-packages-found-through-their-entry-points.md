@@ -97,6 +97,17 @@ Provisional: the future mixing console (#253) may move where the music is played
 - **The telemetry's run attributes** come from the ports, as the speech's do: a `TurnDetector` and a `Transcriber` have `attributes`, which the core adds to the run's without reading them. They keep their names, `aican.hearing.smart_turn`, `aican.hearing.turn_threshold` and `aican.whisper.model`.
 - **Engines load when the adapter opens.** Importing ONNX Runtime creates a folder in the home directory, importing transformers prints, and every command that reads the settings imports the adapter chosen to check its table. The module an entry point names therefore imports no engine: each engine is a module of its own in the adapter's package, which `opened` loads off the event loop through `deferred`, a function of the kernel's `discovery.py`, the one place that may load by name. Its type is declared to the checker where it is loaded.
 
+### The acknowledgement (#326)
+
+- **Packages.** `aican-acknowledgement` is the contract, with its adapters in the group `aican.acknowledgements`; `aican-acknowledgement-router`, registered as `router`, and `aican-acknowledgement-claude-code`, registered as `claude_code`.
+- **Two stages.** The kernel's `opened` takes the section and the context only, while an acknowledgement also needs what the bridge holds. It gives a `Joinable`, whose `joined(bridge)` is the async context manager of the port: the bridge hands there the voices to follow and to speak with, the check of a written sentence, where to tell what was chosen, and the fallback as a port.
+- **The request.** The bridge understands the words and says their route, the pool they fall back on and the voice to answer in, so that no adapter reads the understanding, and a rebuilt mouth changes the clips with the voice, between turns.
+- **Voices.** An owner of clips follows the bridge's voices with a function that prepares one: it is called when it joins a ready voice, each time the synthesis says it is ready, and for a new voice before it takes over. It keeps the clips of the live voice while it voices another. A `Synthesis` is such a voice as it is.
+- **Settings.** `[acknowledgement]` keeps `adapter` and `fallback`; `wait` and `routed` moved to `[acknowledgement.claude_code]` and are refused in the shared section with a message that says so. The table of the fallback is read beside the chosen adapter's. The bridge hands each of the two its table with the sentences of the language and, when the language has one, its wording.
+- **Reload.** A change of the section opens the new adapter and its fallback beside the running ones, through the generic switch; one that cannot start leaves the running section as it was.
+- **The announcements** have no port: they are the core's and follow the voices as the router does.
+- **Conformance.** `AcknowledgementConformance`: every setting described, the section given raises no problem, an acknowledgement gives a sentence and its voice, and nothing follows the voices once it is left.
+
 ## Consequences
 
 - The kernel and the transport contract import only the standard library, anyio and, for the contract, the kernel; a test on the import graph fails otherwise.

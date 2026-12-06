@@ -12,8 +12,6 @@ from aican.configuration.sections import load_settings, settings_schema
 from aican.configuration.settings import (
     LANGUAGES,
     AcknowledgementSettings,
-    ClaudeCodeAcknowledgementSettings,
-    ClaudeCodePhrasingSettings,
     ClaudeCodeSettings,
     CommandSheetsSettings,
     CompletionSheetSettings,
@@ -34,7 +32,6 @@ from aican.configuration.settings import (
     RapidfuzzEchoFilterSettings,
     RecordingFilesSettings,
     RecordingSettings,
-    RouterAcknowledgementSettings,
     Settings,
     ToolSettings,
     ToolSoundSettings,
@@ -771,37 +768,41 @@ def acknowledgement_of(tmp_path: Path, sections: str) -> AcknowledgementSettings
     return load_settings(path).acknowledgement
 
 
-def test_the_router_says_the_acknowledgements_by_default(config_file: Path) -> None:
-    assert load_settings(config_file).acknowledgement == RouterAcknowledgementSettings()
+def test_the_router_says_the_acknowledgements_and_is_the_fallback_by_default(config_file: Path) -> None:
+    acknowledgement = load_settings(config_file).acknowledgement
+    assert (acknowledgement.adapter, acknowledgement.fallback) == ("router", "router")
 
 
-def test_claude_code_writes_the_acknowledgements_when_chosen(tmp_path: Path) -> None:
-    assert acknowledgement_of(tmp_path, 'adapter = "claude_code"\n') == ClaudeCodeAcknowledgementSettings()
+def test_the_settings_of_claude_codes_acknowledgements_come_from_its_table(tmp_path: Path) -> None:
+    sections = 'adapter = "claude_code"\n[acknowledgement.claude_code]\nwait = 0.4\nmodel = "claude-haiku-5-5"\n'
+    acknowledgement = acknowledgement_of(tmp_path, sections)
+    assert acknowledgement.tables() == {"claude_code": {"wait": 0.4, "model": "claude-haiku-5-5"}}
 
 
-def test_claude_code_writes_the_acknowledgements_with_haiku_by_default() -> None:
-    assert (ClaudeCodePhrasingSettings().model, ClaudeCodePhrasingSettings().effort) == ("haiku", "low")
+def test_the_table_of_the_fallback_is_read_beside_the_adapters(tmp_path: Path) -> None:
+    sections = 'adapter = "router"\nfallback = "claude_code"\n[acknowledgement.claude_code]\nmodel = "sonnet"\n'
+    assert acknowledgement_of(tmp_path, sections).beside() == ("claude_code",)
 
 
-def test_the_words_of_a_stop_or_an_end_keep_the_routers_acknowledgement_by_default() -> None:
-    assert ClaudeCodeAcknowledgementSettings().routed == ("stop", "end")
+def test_claude_codes_table_with_the_router_alone_stops_the_start(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit, match="not a section of the adapter chosen"):
+        _ = acknowledgement_of(tmp_path, "[acknowledgement.claude_code]\nwait = 0.4\n")
 
 
-def test_the_settings_of_claude_codes_acknowledgements_come_from_its_sections(tmp_path: Path) -> None:
-    sections = 'adapter = "claude_code"\nwait = 0.4\n[acknowledgement.claude_code]\nmodel = "claude-haiku-5-5"\n'
-    assert acknowledgement_of(tmp_path, sections) == ClaudeCodeAcknowledgementSettings(
-        wait=0.4, claude_code=ClaudeCodePhrasingSettings(model="claude-haiku-5-5")
-    )
+def test_an_unknown_fallback_stops_the_start(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit, match="fallback: no adapter named ollama"):
+        _ = acknowledgement_of(tmp_path, 'fallback = "ollama"\n')
 
 
-def test_claude_codes_settings_with_the_router_stop_the_start(tmp_path: Path) -> None:
-    with pytest.raises(SystemExit, match="wait"):
-        _ = acknowledgement_of(tmp_path, 'adapter = "router"\nwait = 0.4\n')
+def test_a_wrong_setting_of_the_fallback_stops_the_start(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit, match=r"claude_code\.turns"):
+        _ = acknowledgement_of(tmp_path, 'fallback = "claude_code"\n[acknowledgement.claude_code]\nturns = 0\n')
 
 
-def test_an_acknowledgement_model_read_as_an_option_stops_the_start() -> None:
-    with pytest.raises(ValidationError, match="model"):
-        _ = ClaudeCodePhrasingSettings(model="--dangerously-skip-permissions")
+@pytest.mark.parametrize("key", ["wait", "routed"])
+def test_a_key_of_claude_code_left_in_the_shared_section_says_where_it_went(tmp_path: Path, key: str) -> None:
+    with pytest.raises(SystemExit, match=rf"moved to acknowledgement\.claude_code\.{key}"):
+        _ = acknowledgement_of(tmp_path, f'adapter = "claude_code"\n{key} = 1\n')
 
 
 def test_the_removed_word_limit_of_the_acknowledgement_says_it_is_gone(tmp_path: Path) -> None:
