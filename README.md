@@ -709,7 +709,7 @@ While it runs:
 
 To stop, leave Claude Code with `/exit`, or say goodbye. The launcher runs Claude Code as a child and stops Voxtral when it exits, whoever started it, so that the GPU is free again; the next session loads it again ([ADR-074](docs/decisions/ADR-074-claude-code-starts-at-once-and-the-bridge-takes-nothing-heard-until-the-voice-is-ready.md)).
 
-`scripts/voxtral.sh` takes `install`, `start`, `stop`, `status` and `logs`; it runs Voxtral with [vLLM](https://docs.vllm.ai) as a systemd user unit, which is active only once Voxtral's health answers, so `start` returns when the voice is ready, or fails after ten minutes, and `start --no-block`, which the launcher uses, returns at once.
+`scripts/voxtral.sh` takes `install`, `start`, `stop`, `status` and `logs`; it runs Voxtral with [vLLM](https://docs.vllm.ai) as a systemd user unit, which is active only once Voxtral's health answers, so `start` returns when the voice is ready, fails as soon as vLLM's process ends before, or fails after ten minutes, and `start --no-block`, which the launcher uses, returns at once.
 
 ## Diagnose
 

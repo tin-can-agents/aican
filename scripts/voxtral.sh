@@ -8,6 +8,7 @@ environment="$(cd "$(dirname "$0")/voxtral" && pwd)"
 ready_within=600
 health_every=1
 health_timeout=2
+health="while kill -0 \$MAINPID 2>/dev/null; do curl --silent --fail --output /dev/null --max-time $health_timeout http://$host:$port/health && exit 0; sleep $health_every; done; exit 1"
 state="$(systemctl --user is-active "$unit" || true)"
 case "${1:-}" in
   install)
@@ -26,7 +27,7 @@ case "${1:-}" in
     systemd-run --user --unit="$unit" --collect "${no_block[@]}" \
       --property=Type=exec \
       --property=TimeoutStartSec="$ready_within" \
-      --property=ExecStartPost="curl --silent --fail --output /dev/null --retry-connrefused --retry-all-errors --retry $ready_within --retry-delay $health_every --retry-max-time $ready_within --max-time $health_timeout http://$host:$port/health" \
+      --property=ExecStartPost="sh -c '$health'" \
       --setenv=VLLM_USE_FLASHINFER_SAMPLER=0 \
       --setenv=HF_HUB_OFFLINE=1 \
       --setenv=PATH="$PATH" \
