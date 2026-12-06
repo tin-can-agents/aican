@@ -15,12 +15,15 @@ dependencies = [
     "aican-acknowledgement>=0.1,<1",
     "aican-audio-source>=0.1,<1",
     "aican-echo-filter>=0.1,<1",
+    "aican-error-reporter>=0.1,<1",
     "aican-input-processor>=0.1,<1",
     "aican-grammar>=0.1,<1",
     "aican-local-control>=0.1,<1",
     "aican-tool-watch>=0.1,<1",
     "aican-kernel>=0.1,<1",
+    "aican-recording>=0.1,<1",
     "aican-speech>=0.1,<1",
+    "aican-telemetry-sink>=0.1,<1",
     "aican-transcriber>=0.1,<1",
     "aican-tool-sound>=0.1,<1",
     "aican-transport>=0.1,<1",
@@ -43,11 +46,14 @@ aican-acknowledgement = { workspace = true }
 aican-input-processor = { workspace = true }
 aican-echo-filter = { workspace = true }
 aican-audio-source = { workspace = true }
+aican-error-reporter = { workspace = true }
 aican-grammar = { workspace = true }
 aican-local-control = { workspace = true }
 aican-tool-watch = { workspace = true }
 aican-kernel = { workspace = true }
+aican-recording = { workspace = true }
 aican-speech = { workspace = true }
+aican-telemetry-sink = { workspace = true }
 aican-transcriber = { workspace = true }
 aican-tool-sound = { workspace = true }
 aican-transport = { workspace = true }

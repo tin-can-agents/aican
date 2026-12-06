@@ -9,7 +9,9 @@ from aican_input_processor.discovery import input_processor_adapter, input_proce
 from aican_kernel.discovery import Unfit, Unknown
 from aican_kernel.problems import Category, Problem
 from aican_local_control.discovery import local_control_adapter, local_control_names
+from aican_recording.discovery import recording_adapter, recording_names
 from aican_speech.discovery import speech_adapter, speech_names
+from aican_telemetry_sink.discovery import telemetry_sink_adapter, telemetry_sink_names
 from aican_tool_sound.discovery import tool_sound_adapter, tool_sound_names
 from aican_tool_watch.discovery import tool_watch_adapter, tool_watch_names
 from aican_transcriber.discovery import transcriber_adapter, transcriber_names
@@ -31,10 +33,12 @@ from aican.configuration.settings import (
     HoldMusicSettings,
     InputProcessingSettings,
     LocalControlSettings,
+    RecordingSettings,
     Settings,
     SpeechRecognitionSettings,
     SpeechSynthesisSettings,
     StartupMusicSettings,
+    TelemetrySettings,
     ToolSoundSettings,
     ToolWatchSettings,
     TransportSettings,
@@ -234,6 +238,10 @@ ADAPTED: dict[str, tuple[Adapted, ...]] = {
     ),
     "speech_synthesis": (
         Adapted(name="speech_synthesis", model=SpeechSynthesisSettings, find=speech_adapter, names=speech_names),
+    ),
+    "recording": (Adapted(name="recording", model=RecordingSettings, find=recording_adapter, names=recording_names),),
+    "telemetry": (
+        Adapted(name="telemetry", model=TelemetrySettings, find=telemetry_sink_adapter, names=telemetry_sink_names),
     ),
     "tool_sound": (
         Adapted(name="tool_sound", model=ToolSoundSettings, find=tool_sound_adapter, names=tool_sound_names),

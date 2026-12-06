@@ -18,13 +18,13 @@
 3. **Fakes and conformance suites** live in a testing package of their own; no contract depends on pytest.
 4. **What a contract imports:** the standard library and anyio only. The schema of a settings section is a JSON Schema, which is the reference; our own adapters validate their section with pydantic in strict mode, and the contracts stay free of pydantic.
 5. **Allowed graph.** An adapter depends on its contract and its own third-party packages. The core depends on the contracts. The core never imports an adapter: it loads one through its entry point at run time. An adapter never imports the core or another adapter.
-6. **Shared code.** Code used by one adapter lives in it; code used by the core only lives in the core; code used by at least two packages becomes a small package of its own, `aican-<name>` with its module `aican_<name>`, which imports no other member and may be depended on by the core and by every adapter, never by a contract, the kernel or the testing package. The first is `aican-audio`, the PCM and WAV computations that the core, the recording buffer, the Mumble transport and the speech synthesis adapter share; it declares numpy and soxr, which it alone imports for them.
+6. **Shared code.** Code used by one adapter lives in it; code used by the core only lives in the core; code used by at least two packages becomes a small package of its own, `aican-<name>` with its module `aican_<name>`, which imports no other member and may be depended on by the core and by every adapter, never by a contract, the kernel or the testing package. The first is `aican-audio`, the PCM and WAV computations that the core, the recording, the Mumble transport and the speech synthesis adapter share; it declares numpy and soxr, which it alone imports for them. `aican-rotation`, the daily file that the core's log and the OpenTelemetry adapter write, is another.
 7. **Versions.** Semantic versioning for every package, each with its own version, in 0.1.x as long as nothing is published.
 8. **Bounds between members.** A compatible range, `>=x.y,<x+1`, with the workspace link in development; CI also tests against the lowest supported contract version, with the `lowest-direct` resolution.
 9. **Public surface.** Public means the names without a leading underscore. `griffe check` compares each contract with its last tag, to catch a breaking change before it is released. Griffe is the de facto tool, not a standard; its maintenance was checked on 2026-12-06: version 2.4.1 of 2026-10-22, six releases since August 2026, the last commit on 2026-11-28, ISC licence, about 27 million downloads a month according to pypistats, 58 contributors, but one maintainer wrote nearly all of it, who is funded by sponsors. That one maintainer is the risk to watch.
 10. **Environment per package.** A CI matrix runs `uv sync --package X --exact`, then the tests and deptry of that package alone, so a package that only works thanks to a neighbour's dependency fails.
 11. **Incompatible environments.** The Voxtral client is a member of the workspace; the vLLM server stays a locked project of its own, outside the workspace, since its dependencies do not fit the bridge's.
-12. **Extras.** The current extras stay, as shortcuts to adapter packages, to reassess with use, except `livekit`, removed (#327): each adapter declares its own dependencies, and an extra the bridge never imports from has no reason to stay.
+12. **Extras.** An adapter's package declares its own dependencies, so an extra of the core that brings nothing of its own is removed: `livekit` (#327) and `sentry` (#331) went with their adapters, a revision of the first answer, which kept the current extras as shortcuts to adapter packages. `otel` stays: it holds the tools of zero-code instrumentation, which the launcher runs and no module imports, so no package can declare them for itself. `cuda` stays.
 13. **Default install.** It includes Voxtral, the only speech synthesis adapter today; to revisit, towards a light default, once there are alternatives.
 14. **Names and layout, Python's standard ones.** A package is `aican-<port>-<adapter>`, its module `aican_<port>_<adapter>`, in `packages/<package>/src` with its tests in `packages/<package>/tests`; its entry points are in the group `aican.<port>s`. No namespace package. The kernel is `aican-kernel`, the contract of a port `aican-<port>`, the testing package `aican-testing`, and a shared package named after what it holds, as decision 6 says.
 15. **Development tools** are in one `dev` group, at the root.
@@ -123,6 +123,16 @@ Provisional: the future mixing console (#253) may move where the music is played
 - **Echo filter.** The rule, what it remembers and the likeness are the adapter's. The values of the rule speak of the need (ADR-034), so they stay in `[echo_filter]`, and the bridge hands them to the adapter with its table. A change to the section builds a new filter.
 - **Conformance.** `InputProcessorConformance` and `EchoFilterConformance` in `aican-testing`.
 
+### Telemetry, recording and error reports (#331)
+
+- **Three ports.** `aican-telemetry-sink` (group `aican.telemetry_sinks`, named so that the group reads as a plural), `aican-recording` (`aican.recordings`) and `aican-error-reporter` (`aican.error_reporters`), with the adapters `aican-telemetry-sink-opentelemetry`, `aican-recording-files`, `aican-recording-none` and `aican-error-reporter-sentry`.
+- **Telemetry.** The contract holds the reports of a turn; the core's turn taking keeps its own values, which the entry point translates, since a domain imports no package. The bridge hands the adapter its table with the attributes of the run. The check of the `OTEL_*` variables and the closing of the providers and files are the adapter's.
+- **Recording.** The port gives where the takes are kept, or nothing; the core cuts the takes and runs no task when there is nothing to keep them in (ADR-042).
+- **Error reports.** There is no section: the bridge enters every error reporter installed, at start and before it looks for the crash of the previous run, and each reads its own environment variables (ADR-013).
+- **Reload.** A change of `[telemetry]` or `[recording]` takes the whole section and rebuilds that adapter through the generic switch; one that cannot start leaves the running section as it was.
+- **Availability.** `Ready` comes from the opening; a take that cannot be written publishes the recording's failure and stops the bridge, as before. Nothing polls.
+- **Conformance.** `TelemetrySinkConformance`, `RecordingConformance` and `ErrorReporterConformance` in `aican-testing`.
+
 ## Consequences
 
 - The kernel and the transport contract import only the standard library, anyio and, for the contract, the kernel; a test on the import graph fails otherwise.
@@ -136,7 +146,7 @@ Provisional: the future mixing console (#253) may move where the music is played
 ## Alternatives considered
 
 - **The state of the watched tools inside the tool watch adapter:** the pure functions that rank the tools, with their property and mutation tests, would leave the domain of the control feature.
-
+- **A section choosing the error reporter:** a setting nobody changes, and a bridge that refuses to start without the package of its default.
 - **One contract package for every port:** one version for unrelated ports, so a change to one port would be a new version of all.
 - **Contracts on pydantic:** the schema would be pydantic's, and every adapter, including one written by someone else, would have to follow pydantic's versions.
 - **Fakes and the conformance suite inside each contract:** every contract would depend on pytest.

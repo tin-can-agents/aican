@@ -1,178 +1,84 @@
-from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from dataclasses import dataclass
 from pathlib import Path
 
 import anyio
 import pytest
-from aican_transport.received import Frame, Speaker
+from aican_kernel.bus import Bus
+from aican_kernel.events import Failed
 
-from aican.configuration.settings import (
-    FilesRecordingSettings,
-    NoRecordingSettings,
-    RecordingFilesSettings,
-    RecordingSettings,
-)
-from aican.entrypoints.recording import Recording, Unrecorded, chosen_recording, wall_clock
-from aican.features.recording.abilities.record.implementation.wav_files import WavFiles
-from aican.features.recording.domain.take import Sound, Stream
-from aican.features.speaking.abilities.mix.domain.played import Played
+from aican.configuration.settings import RecordingSettings
+from aican.entrypoints.recording import UNRECORDED, Taps, opened_recording
 
 pytestmark = pytest.mark.anyio
 
 TWENTY_MS = b"\x01\x00" * 960
-STARTED = datetime.fromtimestamp(1_790_000_000.0, tz=UTC).astimezone()
-FRAME = Frame(pcm=TWENTY_MS, at=2.5, position=0, speaker=Speaker(id="someone", name="Someone"))
-PLAYED = Played(pcm=TWENTY_MS, at=3.0)
 
 
-def unmoving() -> float:
-    return 2.5
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Audio:
+    pcm: bytes
+    at: float
 
 
-def on_the_wall() -> float:
-    return 1_790_000_000.0
+HEARD = Audio(pcm=TWENTY_MS, at=2.5)
 
 
-def chosen(settings: RecordingSettings) -> Recording | Unrecorded:
-    return chosen_recording(settings, rate=48000, clock=unmoving, now=on_the_wall)
+def files(directory: Path, **table: object) -> RecordingSettings:
+    return RecordingSettings.model_validate({"adapter": "files", "files": {"directory": str(directory), **table}})
 
 
-def files(directory: Path, *, heard: bool, played: bool) -> FilesRecordingSettings:
-    return FilesRecordingSettings(files=RecordingFilesSettings(directory=directory, heard=heard, played=played))
+async def recorded(directory: Path, settings: RecordingSettings) -> list[str]:
+    async with opened_recording(settings, Bus(buffer=8).publish, lambda: 2.5) as taps:
+        taps.heard(HEARD)
+        taps.played(HEARD)
+    return sorted([path.name.partition("-")[2] async for path in anyio.Path(directory).rglob("*.wav")])
 
 
-def recording_of(settings: RecordingSettings) -> Recording:
-    recording = chosen(settings)
-    assert isinstance(recording, Recording)
-    return recording
+async def test_what_is_heard_and_played_is_kept_once_the_recording_is_left(tmp_path: Path) -> None:
+    assert await recorded(tmp_path, files(tmp_path)) == ["heard.wav", "played.wav"]
 
 
-async def wav_files_of(settings: RecordingSettings) -> WavFiles:
-    async with recording_of(settings) as recording:
-        takes = recording.recorder.takes
-    assert isinstance(takes, WavFiles)
-    return takes
+async def test_a_stream_the_adapter_does_not_ask_for_is_not_recorded(tmp_path: Path) -> None:
+    assert await recorded(tmp_path, files(tmp_path, heard=False)) == ["played.wav"]
 
 
-@dataclass
-class Received:
-    frames: list[Frame] = field(default_factory=list)
-
-    async def __call__(self, frame: Frame) -> None:
-        self.frames.append(frame)
+async def taps_of_none() -> Taps:
+    async with opened_recording(RecordingSettings(), Bus(buffer=8).publish) as taps:
+        return taps
 
 
-async def tapped(settings: RecordingSettings) -> tuple[list[Frame], list[Sound]]:
-    received = Received()
-    async with recording_of(settings) as recording:
-        await recording.heard(received)(FRAME)
-        recording.played(PLAYED)
-        await recording.sounds_in.aclose()
-        return received.frames, [sound async for sound in recording.sounds_out]
+async def test_a_recording_that_keeps_nothing_plugs_nothing_in() -> None:
+    assert await taps_of_none() is UNRECORDED
 
 
-async def recorded_files(tmp_path: Path) -> list[str]:
-    async with recording_of(files(tmp_path, heard=True, played=True)) as recording:
-        await recording.heard(Received())(FRAME)
-        await recording.sounds_in.aclose()
-        await recording.keep()
-    return sorted([path.name async for path in anyio.Path(tmp_path).rglob("*.wav")])
+async def running_tasks_while_recording(settings: RecordingSettings) -> int:
+    before = len(anyio.get_running_tasks())
+    async with opened_recording(settings, Bus(buffer=8).publish):
+        await anyio.wait_all_tasks_blocked()
+        return len(anyio.get_running_tasks()) - before
 
 
-async def unrecorded_frames() -> list[Frame]:
-    received = Received()
-    async with Unrecorded() as unrecorded:
-        await unrecorded.heard(received)(FRAME)
-        await unrecorded.keep()
-    return received.frames
+async def test_no_recording_task_runs_when_nothing_is_kept() -> None:
+    assert await running_tasks_while_recording(RecordingSettings()) == 0
 
 
-def test_nothing_is_plugged_in_when_the_settings_record_nothing() -> None:
-    assert chosen(NoRecordingSettings()) == Unrecorded()
+async def test_one_recording_task_runs_when_takes_are_kept(tmp_path: Path) -> None:
+    assert await running_tasks_while_recording(files(tmp_path)) == 1
 
 
-async def test_the_files_adapter_writes_under_the_directory_of_the_settings(tmp_path: Path) -> None:
-    assert (await wav_files_of(files(tmp_path, heard=True, played=True))).directory == tmp_path
+def test_audio_given_to_nothing_goes_nowhere() -> None:
+    assert UNRECORDED.heard(HEARD) is None
 
 
-async def test_the_files_keep_the_days_of_the_retention(tmp_path: Path) -> None:
-    assert (await wav_files_of(files(tmp_path, heard=True, played=True))).kept == 7
+async def failure_of_a_take_that_cannot_be_written(directory: Path) -> str:
+    bus = Bus(buffer=8)
+    async with bus.subscribed(Failed) as failures:
+        with pytest.RaisesGroup(OSError, flatten_subgroups=True):
+            async with opened_recording(files(directory), bus.publish, lambda: 2.5) as taps:
+                taps.heard(HEARD)
+        return failures.receive_nowait().problem.message
 
 
-async def test_the_files_kept_forever_have_no_day_deleted(tmp_path: Path) -> None:
-    settings = FilesRecordingSettings(retention="forever", files=RecordingFilesSettings(directory=tmp_path))
-    assert (await wav_files_of(settings)).kept is None
-
-
-async def test_the_files_are_written_at_the_rate_of_the_transport(tmp_path: Path) -> None:
-    assert (await wav_files_of(files(tmp_path, heard=True, played=True))).rate == 48000
-
-
-async def test_the_files_are_named_on_the_wall_clock(tmp_path: Path) -> None:
-    assert (await wav_files_of(files(tmp_path, heard=True, played=True))).wall(3.5) == datetime.fromtimestamp(
-        1_790_000_001.0, tz=UTC
-    ).astimezone()
-
-
-async def test_a_frame_heard_still_goes_where_it_is_heard(tmp_path: Path) -> None:
-    assert (await tapped(files(tmp_path, heard=True, played=True)))[0] == [FRAME]
-
-
-async def test_what_the_bridge_hears_and_plays_is_sent_to_the_recording(tmp_path: Path) -> None:
-    assert (await tapped(files(tmp_path, heard=True, played=True)))[1] == [
-        Sound(stream=Stream.HEARD, pcm=TWENTY_MS, at=2.5),
-        Sound(stream=Stream.PLAYED, pcm=TWENTY_MS, at=3.0),
-    ]
-
-
-async def test_only_what_the_bridge_plays_is_sent_when_the_settings_leave_out_what_it_hears(tmp_path: Path) -> None:
-    assert (await tapped(files(tmp_path, heard=False, played=True)))[1] == [
-        Sound(stream=Stream.PLAYED, pcm=TWENTY_MS, at=3.0)
-    ]
-
-
-async def test_only_what_the_bridge_hears_is_sent_when_the_settings_leave_out_what_it_plays(tmp_path: Path) -> None:
-    assert (await tapped(files(tmp_path, heard=True, played=False)))[1] == [
-        Sound(stream=Stream.HEARD, pcm=TWENTY_MS, at=2.5)
-    ]
-
-
-async def test_a_frame_still_goes_where_it_is_heard_when_the_settings_leave_it_out(tmp_path: Path) -> None:
-    assert (await tapped(files(tmp_path, heard=False, played=False)))[0] == [FRAME]
-
-
-async def test_the_recording_keeps_what_it_was_sent_in_files(tmp_path: Path) -> None:
-    assert await recorded_files(tmp_path) == [f"{STARTED:%H%M%S}.000-heard.wav"]
-
-
-async def test_without_a_recording_the_frames_go_straight_where_they_are_heard() -> None:
-    assert await unrecorded_frames() == [FRAME]
-
-
-def test_without_a_recording_what_the_bridge_plays_is_kept_nowhere() -> None:
-    assert Unrecorded().played(PLAYED) is None
-
-
-def test_the_wall_clock_shifts_the_bridges_clock_to_the_time_of_day() -> None:
-    assert (
-        wall_clock(lambda: 100.0, lambda: 1_790_000_000.0)(101.5)
-        == datetime.fromtimestamp(1_790_000_001.5, tz=UTC).astimezone()
-    )
-
-
-async def recorder_of(settings: RecordingSettings) -> tuple[float, float, float]:
-    async with recording_of(settings) as recording:
-        recorder = recording.recorder
-    return recorder.cut.silence, recorder.cut.longest, recorder.patience
-
-
-async def test_the_takes_are_cut_as_the_settings_ask(tmp_path: Path) -> None:
-    settings = FilesRecordingSettings(
-        silence=2.0, longest=60.0, patience=0.25, files=RecordingFilesSettings(directory=tmp_path)
-    )
-    assert await recorder_of(settings) == (2.0, 60.0, 0.25)
-
-
-async def test_the_files_tolerate_the_jitter_the_settings_ask(tmp_path: Path) -> None:
-    settings = FilesRecordingSettings(jitter=0.02, files=RecordingFilesSettings(directory=tmp_path))
-    assert (await wav_files_of(settings)).jitter == 0.02
+async def test_a_take_that_cannot_be_written_is_told_on_the_bus(tmp_path: Path) -> None:
+    _ = (tmp_path / "taken").write_text("", encoding="utf-8")
+    assert await failure_of_a_take_that_cannot_be_written(tmp_path / "taken") == "recording stopped while running"

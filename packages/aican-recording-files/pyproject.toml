@@ -1,0 +1,36 @@
+[project]
+name = "aican-recording-files"
+version = "0.1.0"
+description = "An Aican recording that keeps each take as a WAV file, for a number of days"
+license = "MIT"
+license-files = ["LICENSE"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Programming Language :: Python :: 3.14",
+    "Typing :: Typed",
+]
+requires-python = ">=3.14"
+dependencies = [
+    "aican-audio>=0.1,<1",
+    "aican-kernel>=0.1,<1",
+    "aican-recording>=0.1,<1",
+    "anyio>=4.15.1",
+    "platformdirs>=4.14.0",
+    "pydantic>=2.14.2",
+]
+
+[project.entry-points."aican.recordings"]
+files = "aican_recording_files.adapter:FilesRecordingAdapter"
+
+[project.urls]
+Repository = "https://github.com/tin-can-agents/aican"
+Issues = "https://github.com/tin-can-agents/aican/issues"
+
+[tool.uv.sources]
+aican-audio = { workspace = true }
+aican-kernel = { workspace = true }
+aican-recording = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14"]
+build-backend = "uv_build"

@@ -20,12 +20,12 @@ from aican.configuration.settings import Settings, read_config
 from aican.entrypoints.arguments import config_file
 from aican.entrypoints.audio_source import CLIP_SOURCE, location_of, opened_clips
 from aican.entrypoints.crashes import crash_file_of, watching_crashes, watching_hangs
+from aican.entrypoints.error_reporting import reporting_errors
 from aican.entrypoints.hangup import reload_on
 from aican.entrypoints.lifecycle import published, watching
 from aican.entrypoints.logs import configure_logging, run_logged
 from aican.entrypoints.reload import PID_FILE
 from aican.entrypoints.speech import SPEECH_SYNTHESIS
-from aican.entrypoints.telemetry import report_errors
 from aican.entrypoints.transport import TRANSPORT, opened_transport
 from aican.entrypoints.voice import AssistantSide, Retune, Wiring, converse
 from aican.features.conversation.abilities.hold_conversation.domain.assistant import SessionUpdate
@@ -223,6 +223,16 @@ async def _serve_reloading(
         await serve(settings, language, _Reloading(configuration=configuration, hangups=hangups, rewatch=rewatch))
 
 
+async def _watched(settings: Settings, path: Path, file: dict[str, object]) -> None:
+    async with reporting_errors(Bus(buffer=BUFFER).publish):
+        with watching_crashes(crash_file_of(settings.log_file)) as watch:
+            await watching_hangs(
+                watch,
+                settings.hang_after,
+                partial(_serve_reloading, settings, language_pack(settings.language), path, file),
+            )
+
+
 def main() -> None:
     path = config_file("Talk to this Claude Code session over Mumble.", sys.argv[1:])
     file = read_config(path)
@@ -231,11 +241,4 @@ def main() -> None:
         message = f"the settings of {path} are refused, so nothing started:\n{report(settings)}"
         raise SystemExit(message)
     configure_logging(settings.log_file, settings.log_retention, settings.logging)
-    _ = report_errors()
-    with watching_crashes(crash_file_of(settings.log_file)) as watch:
-        run_logged(
-            watching_hangs,
-            watch,
-            settings.hang_after,
-            partial(_serve_reloading, settings, language_pack(settings.language), path, file),
-        )
+    run_logged(_watched, settings, path, file)

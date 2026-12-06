@@ -18,14 +18,11 @@ from aican.configuration.settings import (
     CompressorSettings,
     DuckingSettings,
     EchoFilterSettings,
-    FilesRecordingSettings,
     InputProcessingSettings,
     LocalControlSettings,
     McpServerSettings,
-    NoRecordingSettings,
     OnnxEncoderSettings,
     PostProcessingSettings,
-    RecordingFilesSettings,
     RecordingSettings,
     Settings,
     ToolSettings,
@@ -373,23 +370,25 @@ def test_an_unknown_telemetry_adapter_stops_the_start(tmp_path: Path) -> None:
         _ = load_settings(path)
 
 
-def test_the_telemetry_is_written_beside_the_log_by_default(config_file: Path) -> None:
-    settings = load_settings(config_file)
-    assert settings.telemetry.opentelemetry.directory == settings.log_file.parent.parent / "telemetry"
-
-
 def test_the_log_keeps_thirty_days_by_default(config_file: Path) -> None:
     assert load_settings(config_file).log_retention == 30
 
 
-def test_the_telemetry_keeps_thirty_days_by_default(config_file: Path) -> None:
-    assert load_settings(config_file).telemetry.opentelemetry.retention == 30
+def telemetry_table_of(path: Path) -> object:
+    return load_settings(path).telemetry.tables()["opentelemetry"]
 
 
-def test_keeping_the_telemetry_forever_is_asked_in_words(tmp_path: Path) -> None:
+def test_the_table_of_the_telemetry_is_handed_as_it_is(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
     _ = path.write_text(MINIMAL + '[telemetry.opentelemetry]\nretention = "forever"\n', encoding="utf-8")
-    assert load_settings(path).telemetry.opentelemetry.retention == "forever"
+    assert telemetry_table_of(path) == {"retention": "forever"}
+
+
+def test_a_telemetry_setting_its_adapter_refuses_stops_the_start(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    _ = path.write_text(MINIMAL + "[telemetry.opentelemetry]\nretention = 0\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match=r"opentelemetry\.retention"):
+        _ = load_settings(path)
 
 
 def test_no_retention_of_zero_days_is_accepted(tmp_path: Path) -> None:
@@ -401,7 +400,7 @@ def test_no_retention_of_zero_days_is_accepted(tmp_path: Path) -> None:
 
 def test_a_retention_is_read_from_the_environment(config_file: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("AICAN_TELEMETRY__OPENTELEMETRY__RETENTION", "90")
-    assert load_settings(config_file).telemetry.opentelemetry.retention == 90
+    assert telemetry_table_of(config_file) == {"retention": "90"}
 
 
 def test_the_example_config_file_starts_the_bridge() -> None:
@@ -1173,39 +1172,20 @@ def recording_of(tmp_path: Path, section: str) -> RecordingSettings:
 
 
 def test_nothing_is_recorded_by_default(config_file: Path) -> None:
-    assert load_settings(config_file).recording == NoRecordingSettings()
+    assert load_settings(config_file).recording.adapter == "none"
 
 
 def test_the_recordings_keep_seven_days_by_default() -> None:
-    assert FilesRecordingSettings().retention == 7
-
-
-def test_the_recordings_are_kept_beside_the_telemetry_by_default() -> None:
-    assert RecordingFilesSettings().directory == user_state_path("aican") / "recordings"
-
-
-def test_the_files_keep_what_the_bridge_hears_by_default() -> None:
-    assert RecordingFilesSettings().heard
-
-
-def test_the_files_keep_what_the_bridge_plays_by_default() -> None:
-    assert RecordingFilesSettings().played
+    assert RecordingSettings().retention == 7
 
 
 def test_the_recording_in_files_is_turned_on_by_its_adapter(tmp_path: Path) -> None:
-    assert recording_of(tmp_path, 'adapter = "files"\n') == FilesRecordingSettings()
+    assert recording_of(tmp_path, 'adapter = "files"\n').adapter == "files"
 
 
-def test_the_directory_of_the_recordings_may_start_from_the_home_directory(tmp_path: Path) -> None:
-    section = 'adapter = "files"\n[recording.files]\ndirectory = "~/recordings"\n'
-    assert recording_of(tmp_path, section) == FilesRecordingSettings(
-        files=RecordingFilesSettings(directory=Path.home() / "recordings")
-    )
-
-
-def test_the_files_may_leave_out_what_the_bridge_plays(tmp_path: Path) -> None:
+def test_the_table_of_the_files_is_handed_as_it_is(tmp_path: Path) -> None:
     section = 'adapter = "files"\n[recording.files]\nplayed = false\n'
-    assert recording_of(tmp_path, section) == FilesRecordingSettings(files=RecordingFilesSettings(played=False))
+    assert recording_of(tmp_path, section).tables() == {"files": {"played": False}}
 
 
 def test_keeping_the_recordings_forever_is_asked_in_words(tmp_path: Path) -> None:
@@ -1219,40 +1199,39 @@ def test_the_files_settings_without_their_adapter_stop_the_start(tmp_path: Path)
 
 def test_the_recording_is_turned_on_from_the_environment(config_file: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("AICAN_RECORDING__ADAPTER", "files")
-    assert load_settings(config_file).recording == FilesRecordingSettings()
+    assert load_settings(config_file).recording.adapter == "files"
 
 
 def test_a_take_ends_after_a_second_and_a_half_of_silence_by_default() -> None:
-    assert NoRecordingSettings().silence == 1.5
+    assert RecordingSettings().silence == 1.5
 
 
 def test_a_take_lasts_five_minutes_at_most_by_default() -> None:
-    assert NoRecordingSettings().longest == 300.0
+    assert RecordingSettings().longest == 300.0
 
 
 def test_the_recording_checks_for_the_end_of_a_take_twice_a_second_by_default() -> None:
-    assert NoRecordingSettings().patience == 0.5
+    assert RecordingSettings().patience == 0.5
 
 
 def test_a_sound_late_by_sixty_milliseconds_or_less_follows_the_previous_one_by_default() -> None:
-    assert NoRecordingSettings().jitter == 0.06
+    assert RecordingSettings().jitter == 0.06
 
 
 def test_how_takes_are_cut_and_laid_comes_from_the_recording_section(tmp_path: Path) -> None:
     section = 'adapter = "files"\nsilence = 2.0\nlongest = 60.0\npatience = 0.25\njitter = 0.0\n'
-    assert recording_of(tmp_path, section) == FilesRecordingSettings(
-        silence=2.0, longest=60.0, patience=0.25, jitter=0.0
-    )
+    recording = recording_of(tmp_path, section)
+    assert (recording.silence, recording.longest, recording.patience, recording.jitter) == (2.0, 60.0, 0.25, 0.0)
 
 
 def test_a_silence_of_no_time_stops_the_start() -> None:
     with pytest.raises(ValidationError, match="silence"):
-        _ = FilesRecordingSettings(silence=0.0)
+        _ = RecordingSettings(silence=0.0)
 
 
 def test_a_negative_jitter_stops_the_start() -> None:
     with pytest.raises(ValidationError, match="jitter"):
-        _ = FilesRecordingSettings(jitter=-0.01)
+        _ = RecordingSettings(jitter=-0.01)
 
 
 def test_local_control_listens_on_the_session_bus_by_default(config_file: Path) -> None:
