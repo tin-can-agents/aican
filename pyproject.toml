@@ -344,6 +344,14 @@ source = [
     "aican_turn_detector_smart_turn",
     "aican_voice_detector",
     "aican_voice_detector_silero",
+    "aican_error_reporter",
+    "aican_error_reporter_sentry",
+    "aican_recording",
+    "aican_recording_files",
+    "aican_recording_none",
+    "aican_rotation",
+    "aican_telemetry_sink",
+    "aican_telemetry_sink_opentelemetry",
 ]
 omit = [
     "*/aican/entrypoints/activity_hook.py",

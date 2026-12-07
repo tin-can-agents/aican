@@ -207,6 +207,12 @@ def _misplaced(members: dict[str, Member]) -> list[str]:
     )
 
 
+def _unmeasured(members: dict[str, Member]) -> list[str]:
+    coverage = cast("Table", cast("Table", _document(ROOT / "pyproject.toml")["tool"])["coverage"])
+    measured = cast("list[str]", cast("Table", coverage["run"])["source"])
+    return sorted(member.module for member in members.values() if member.module not in measured)
+
+
 def _locked_members() -> list[str]:
     manifest = cast("Table", _document(ROOT / "uv.lock")["manifest"])
     return sorted(cast("list[str]", manifest["members"]))
@@ -260,6 +266,10 @@ def test_the_rules_tell_an_adapter_from_its_contract() -> None:
 
 def test_every_package_of_the_folder_is_a_member_of_the_workspace(members: dict[str, Member]) -> None:
     assert _locked_members() == sorted(members)
+
+
+def test_coverage_measures_every_member_of_the_workspace(members: dict[str, Member]) -> None:
+    assert _unmeasured(members) == []
 
 
 def test_a_package_lives_in_a_folder_named_after_it_with_its_module_named_after_it(members: dict[str, Member]) -> None:
