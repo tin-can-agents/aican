@@ -2,7 +2,7 @@ from typing import Final
 
 import pytest
 from aican_assistant_claude_code.tool_hook import AFTER_A_STOP
-from aican_assistant_claude_code.words import TOOLS_LEFT_AFTER_A_STOP, tools_left_after_a_stop
+from aican_assistant_claude_code.words import SAY_IT, TOOLS_LEFT_AFTER_A_STOP, say_it, tools_left_after_a_stop
 
 LANGUAGES: Final = ("ar", "de", "en", "es", "fr", "hi", "it", "nl", "pt")
 TOOLS_NAMED: Final = frozenset(tool.removeprefix("mcp__voice__") for tool in AFTER_A_STOP)
@@ -32,3 +32,20 @@ def test_a_language_without_words_of_its_own_gets_the_english_ones() -> None:
 
 def test_the_english_words_say_which_tools_still_run() -> None:
     assert tools_left_after_a_stop("en").startswith("The tools that still run are reply, TaskStop")
+
+
+def test_the_request_to_say_an_unsaid_turn_is_made_in_the_nine_languages_of_the_bridge() -> None:
+    assert tuple(sorted(SAY_IT)) == LANGUAGES
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_every_language_asks_to_say_it_with_reply(language: str) -> None:
+    assert "reply" in say_it(language)
+
+
+def test_a_language_without_its_own_request_to_say_it_gets_the_english_one() -> None:
+    assert say_it("xx") == say_it("en")
+
+
+def test_the_english_request_says_the_text_was_not_heard() -> None:
+    assert say_it("en").startswith("This turn wrote text without saying it with reply")

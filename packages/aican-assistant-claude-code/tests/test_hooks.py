@@ -2,7 +2,7 @@ import json
 
 from aican_assistant_claude_code.hooks import ToolCall, denial, hook_settings, tool_call
 
-TURN_EVENTS = ("UserPromptSubmit", "Stop", "StopFailure", "SessionEnd")
+TURN_EVENTS = ("UserPromptSubmit", "StopFailure", "SessionEnd")
 ASYNC_ACTIVITY = [{"hooks": [{"type": "command", "command": "activity", "async": True}]}]
 SYNC_ACTIVITY = [{"hooks": [{"type": "command", "command": "activity"}]}]
 
@@ -32,21 +32,36 @@ def test_a_denial_tells_claude_code_the_reason() -> None:
 
 
 def test_the_settings_register_the_tool_hook_before_every_tool() -> None:
-    assert hook_settings(activity="activity", tool="tool")["hooks"]["PreToolUse"][0]["matcher"] == "*"
+    assert hook_settings(activity="activity", tool="tool", spoken="spoken")["hooks"]["PreToolUse"][0]["matcher"] == "*"
 
 
 def test_the_settings_wait_for_the_tool_hook_and_tell_each_tool_call_without_waiting() -> None:
-    assert hook_settings(activity="activity", tool="tool")["hooks"]["PreToolUse"][0]["hooks"] == [
+    assert hook_settings(activity="activity", tool="tool", spoken="spoken")["hooks"]["PreToolUse"][0]["hooks"] == [
         {"type": "command", "command": "tool"},
         {"type": "command", "command": "activity", "async": True},
     ]
 
 
 def test_the_settings_tell_turns_without_waiting_for_the_activity_hook() -> None:
-    hooks = hook_settings(activity="activity", tool="tool")["hooks"]
-    assert [hooks[event] for event in TURN_EVENTS] == [ASYNC_ACTIVITY] * 4
+    hooks = hook_settings(activity="activity", tool="tool", spoken="spoken")["hooks"]
+    assert [hooks[event] for event in TURN_EVENTS] == [ASYNC_ACTIVITY] * 3
 
 
 def test_the_settings_wait_for_the_activity_hook_on_agents_so_that_their_order_is_kept() -> None:
-    hooks = hook_settings(activity="activity", tool="tool")["hooks"]
+    hooks = hook_settings(activity="activity", tool="tool", spoken="spoken")["hooks"]
     assert [hooks["SubagentStart"], hooks["SubagentStop"]] == [SYNC_ACTIVITY] * 2
+
+
+def test_the_settings_wait_for_the_spoken_hook_at_the_end_of_a_turn_and_tell_it_without_waiting() -> None:
+    assert hook_settings(activity="activity", tool="tool", spoken="spoken")["hooks"]["Stop"] == [
+        {"hooks": [{"type": "command", "command": "activity", "async": True}, {"type": "command", "command": "spoken"}]}
+    ]
+
+
+def test_the_settings_wait_for_the_spoken_hook_after_the_main_agent_speaks() -> None:
+    assert hook_settings(activity="activity", tool="tool", spoken="spoken")["hooks"]["PostToolUse"] == [
+        {
+            "matcher": "mcp__voice__end_session|mcp__voice__play|mcp__voice__reply",
+            "hooks": [{"type": "command", "command": "spoken"}],
+        }
+    ]

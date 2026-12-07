@@ -7,11 +7,16 @@ from typing import Final, cast
 import pytest
 from aican_assistant.launch import Launch, Refusals, Server, encoded
 from aican_assistant_claude_code.claude_settings import main
-from aican_assistant_claude_code.words import tools_left_after_a_stop
+from aican_assistant_claude_code.words import say_it, tools_left_after_a_stop
 from pydantic import ValidationError
 
 LAUNCH: Final = Launch(
-    section={"model": "sonnet", "activity_socket": "/run/aican/activity.sock", "stop_flag": "/run/aican/stop"},
+    section={
+        "model": "sonnet",
+        "activity_socket": "/run/aican/activity.sock",
+        "stop_flag": "/run/aican/stop",
+        "spoken_flag": "/run/aican/spoken",
+    },
     servers={"VLC": Server(command="uv", args=("run", "aican-serve-tool", "--alias", "VLC"))},
     commands=("chrono", "rm -rf /"),
     language="fr",
@@ -67,6 +72,21 @@ def test_the_activity_hook_tells_the_socket_of_the_section(capsys: pytest.Captur
         "aican-activity-hook",
         "--socket",
         "/run/aican/activity.sock",
+        "--log-file",
+        "/var/log/aican.log",
+    ]
+
+
+def test_the_spoken_hook_asks_in_the_bridges_language_to_say_an_unsaid_turn(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert hook_command(printed(capsys, LAUNCH), "Stop", 1) == [
+        *RUN,
+        "aican-spoken-hook",
+        "--spoken-flag",
+        "/run/aican/spoken",
+        "--reason",
+        say_it("fr"),
         "--log-file",
         "/var/log/aican.log",
     ]
