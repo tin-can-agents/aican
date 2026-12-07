@@ -5,7 +5,6 @@ message: Only a discovery module reads the metadata of the installed packages or
 files: ["src/**/*.py", "packages/*/src/**/*.py"]
 ignores:
   - "**/discovery.py"
-  - src/aican/features/control/abilities/serve_tools/implementation/tool_server.py
 rule:
   any:
     - kind: import_from_statement
