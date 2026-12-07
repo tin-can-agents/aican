@@ -216,9 +216,20 @@ rules:
   - id: code-holds-python-only
     kind: dir_only_contains
     level: error
-    message: "The code holds Python only; the languages hold their TOML pack and their instructions in Markdown, and the file audio source its music."
-    select: "{src/aican/{configuration,entrypoints,features/*/domain,features/*/implementation,features/*/abilities/*/domain,features/*/abilities/*/implementation,libraries/*},packages/*/src/*/**}"
-    allow: ["*.py", "*.mp3", "*.mp3.license"]
+    message: "The code holds Python only; the languages hold their TOML pack and their instructions in Markdown."
+    select: "src/aican/{configuration,entrypoints,features/*/domain,features/*/implementation,features/*/abilities/*/domain,features/*/abilities/*/implementation,libraries/*}"
+    allow: ["*.py"]
+
+  - id: a-package-source-holds-python-its-marker-and-the-default-music
+    kind: file_absent
+    level: error
+    message: "The source of a package holds Python and its py.typed marker only, and the file audio source the music of its default track."
+    paths:
+      - "packages/*/src/**"
+      - "!**/*.py"
+      - "!packages/*/src/*/py.typed"
+      - "!packages/aican-audio-source-file/src/aican_audio_source_file/music/*"
+      - "!**/__pycache__/**"
 
   - id: a-package-module-holds-python-and-its-marker
     kind: dir_only_contains
