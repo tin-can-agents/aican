@@ -26,12 +26,22 @@ def test_the_wait_is_read_from_the_text_of_a_variable() -> None:
 
 
 def test_the_files_are_read_from_their_paths_as_text() -> None:
-    settings = validated(stop_flag="/run/stop", activity_socket="/run/a.sock", instructions_file="/etc/voice.md")
-    assert (settings.stop_flag, settings.activity_socket, settings.instructions_file) == (
+    settings = validated(
+        stop_flag="/run/stop",
+        spoken_flag="/run/spoken",
+        activity_socket="/run/a.sock",
+        instructions_file="/etc/voice.md",
+    )
+    assert (settings.stop_flag, settings.spoken_flag, settings.activity_socket, settings.instructions_file) == (
         Path("/run/stop"),
+        Path("/run/spoken"),
         Path("/run/a.sock"),
         Path("/etc/voice.md"),
     )
+
+
+def test_the_spoken_flag_lies_beside_the_stop_flag_by_default() -> None:
+    assert validated().spoken_flag == validated().stop_flag.with_name("spoken")
 
 
 def test_claude_code_chooses_its_own_models_by_default() -> None:

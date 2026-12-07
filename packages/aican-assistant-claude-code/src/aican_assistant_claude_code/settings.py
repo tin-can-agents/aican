@@ -13,6 +13,10 @@ def default_stop_flag() -> Path:
     return user_runtime_path(APP_NAME) / "stop"
 
 
+def default_spoken_flag() -> Path:
+    return user_runtime_path(APP_NAME) / "spoken"
+
+
 def default_activity_socket() -> Path:
     return user_runtime_path(APP_NAME) / "activity.sock"
 
@@ -74,4 +78,13 @@ class ClaudeCodeSettings(BaseModel):
         strict=False,
         description="The file whose presence makes `aican-tool-hook` refuse Claude's tools after a stop.",
         json_schema_extra={"default": "$XDG_RUNTIME_DIR/aican/stop"},
+    )
+    spoken_flag: Path = Field(
+        default_factory=default_spoken_flag,
+        strict=False,
+        description=(
+            "The file `aican-spoken-hook` creates when the main agent speaks during a turn and removes when "
+            "the turn ends, to refuse once a turn whose text was not said."
+        ),
+        json_schema_extra={"default": "$XDG_RUNTIME_DIR/aican/spoken"},
     )

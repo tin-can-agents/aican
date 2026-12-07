@@ -30,3 +30,20 @@ TOOLS_LEFT_AFTER_A_STOP: Final[Mapping[str, str]] = {
 
 def tools_left_after_a_stop(language: str, /) -> str:
     return TOOLS_LEFT_AFTER_A_STOP.get(language, words_en.TOOLS_LEFT_AFTER_A_STOP)
+
+
+SAY_IT: Final[Mapping[str, str]] = {
+    "ar": words_ar.SAY_IT,
+    "de": words_de.SAY_IT,
+    "en": words_en.SAY_IT,
+    "es": words_es.SAY_IT,
+    "fr": words_fr.SAY_IT,
+    "hi": words_hi.SAY_IT,
+    "it": words_it.SAY_IT,
+    "nl": words_nl.SAY_IT,
+    "pt": words_pt.SAY_IT,
+}
+
+
+def say_it(language: str, /) -> str:
+    return SAY_IT.get(language, words_en.SAY_IT)

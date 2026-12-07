@@ -22,6 +22,7 @@ dependencies = [
 [project.scripts]
 aican-activity-hook = "aican_assistant_claude_code.activity_hook:main"
 aican-claude-settings = "aican_assistant_claude_code.claude_settings:main"
+aican-spoken-hook = "aican_assistant_claude_code.spoken_hook:main"
 aican-tool-hook = "aican_assistant_claude_code.tool_hook:main"
 
 [project.entry-points."aican.assistants"]

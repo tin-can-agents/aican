@@ -11,7 +11,7 @@ from aican_assistant_claude_code.hooks import hook_settings
 from aican_assistant_claude_code.models import model_settings
 from aican_assistant_claude_code.permissions import allow_rules, mcp_servers, permission_settings, server_names
 from aican_assistant_claude_code.settings import ClaudeCodeSettings
-from aican_assistant_claude_code.words import tools_left_after_a_stop
+from aican_assistant_claude_code.words import say_it, tools_left_after_a_stop
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -20,6 +20,7 @@ if TYPE_CHECKING:
 LAUNCH: Final = TypeAdapter(Launch)
 ACTIVITY_HOOK: Final = "aican-activity-hook"
 TOOL_HOOK: Final = "aican-tool-hook"
+SPOKEN_HOOK: Final = "aican-spoken-hook"
 
 
 class ClaudeSettingsOptions(Namespace):
@@ -61,8 +62,11 @@ def claude_settings(launch: Launch, /) -> Mapping[str, object]:
         *log_file,
         *(argument for name in names.values() for argument in ("--server", name)),
     ]
+    spoken = [*run, SPOKEN_HOOK, "--spoken-flag", str(claude_code.spoken_flag), "--reason", say_it(launch.language)]
     models = model_settings(model=claude_code.model, subagent_model=claude_code.subagent_model)
-    hooks = hook_settings(activity=shlex.join(activity), tool=shlex.join(tool_hook))
+    hooks = hook_settings(
+        activity=shlex.join(activity), tool=shlex.join(tool_hook), spoken=shlex.join([*spoken, *log_file])
+    )
     permissions = permission_settings(allow_rules(servers=names.values(), commands=launch.commands))
     return {**hooks, **models, **permissions}
 
