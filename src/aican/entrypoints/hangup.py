@@ -1,4 +1,6 @@
 import logging
+import signal
+from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING, assert_never
 
 import anyio
@@ -7,7 +9,7 @@ from aican_kernel import events
 from aican.configuration.reload import Loaded, Reloaded, Unreadable, read_settings, reloaded, taken
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterable, Awaitable, Callable, Mapping
+    from collections.abc import AsyncGenerator, AsyncIterable, Awaitable, Callable, Mapping
 
     from aican_kernel.adapter import Publish
 
@@ -71,3 +73,17 @@ async def reload_on(
 ) -> None:
     async for _ in hangups:
         await _reload(configuration, environ, retune, publish)
+
+
+async def _end_on(terminations: AsyncIterable[object], scope: anyio.CancelScope) -> None:
+    async for _ in terminations:
+        scope.cancel()
+
+
+@asynccontextmanager
+async def ending_on_termination() -> AsyncGenerator[None]:
+    with anyio.open_signal_receiver(signal.SIGTERM) as terminations:
+        async with anyio.create_task_group() as serving, anyio.create_task_group() as watching:
+            _ = watching.start_soon(_end_on, terminations, serving.cancel_scope)
+            yield
+            watching.cancel_scope.cancel()

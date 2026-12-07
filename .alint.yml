@@ -112,11 +112,19 @@ rules:
   - id: a-package-has-no-other-folder
     kind: dir_absent
     level: error
-    message: "A package holds only src and tests."
+    message: "A package holds only src, tests and, when its engine is served apart, server (ADR-062)."
     paths:
       - "packages/*/*"
       - "!packages/*/src"
       - "!packages/*/tests"
+      - "!packages/*/server"
+
+  - id: a-server-holds-its-locked-project-and-its-launch
+    kind: dir_only_contains
+    level: error
+    message: "server holds a project locked apart from the workspace, its pyproject.toml and uv.lock, and the scripts that launch it (ADR-062)."
+    select: "packages/*/server"
+    allow: ["pyproject.toml", "uv.lock", "*.sh"]
 
   - id: the-src-of-a-package-holds-its-module
     kind: file_absent

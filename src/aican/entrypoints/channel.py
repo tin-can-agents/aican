@@ -22,7 +22,7 @@ from aican.entrypoints.assistant import ASSISTANT, Asking, Spoken, bridge_of, op
 from aican.entrypoints.audio_source import CLIP_SOURCE, location_of, opened_clips
 from aican.entrypoints.crashes import crash_file_of, watching_crashes, watching_hangs
 from aican.entrypoints.error_reporting import reporting_errors
-from aican.entrypoints.hangup import reload_on
+from aican.entrypoints.hangup import ending_on_termination, reload_on
 from aican.entrypoints.lifecycle import published, watching
 from aican.entrypoints.logs import configure_logging, run_logged
 from aican.entrypoints.reload import PID_FILE
@@ -197,7 +197,8 @@ async def _serve_reloading(
     with anyio.open_signal_receiver(signal.SIGHUP) as hangups, written(PID_FILE) as pid_file:
         _log_pid_file(pid_file)
         configuration = Configuration(path=path, loaded=Loaded(settings=settings, file=file))
-        await serve(settings, language, _Reloading(configuration=configuration, hangups=hangups, rewatch=rewatch))
+        async with ending_on_termination():
+            await serve(settings, language, _Reloading(configuration=configuration, hangups=hangups, rewatch=rewatch))
 
 
 async def _watched(settings: Settings, path: Path, file: dict[str, object]) -> None:
