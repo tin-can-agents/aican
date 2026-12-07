@@ -8,6 +8,7 @@ import pytest
 
 from aican.configuration.log_config import (
     LoggingRefused,
+    WholeTracebacks,
     apply_logging,
     default_logging,
     kept_days,
@@ -138,4 +139,24 @@ def test_the_default_log_keeps_the_days_of_its_retention(tmp_path: Path) -> None
 def test_a_section_replaces_the_default_log(tmp_path: Path) -> None:
     assert logging_of(tmp_path / "aican.log", 30, file_section(tmp_path / "chosen.log")) == file_section(
         tmp_path / "chosen.log"
+    )
+
+
+def nested(depth: int) -> Exception:
+    return ValueError("the cause at the bottom") if depth == 0 else ExceptionGroup("a task group", [nested(depth - 1)])
+
+
+def logged_error(log_file: Path, error: Exception) -> str:
+    apply_logging(default_logging(log_file, 30))
+    logging.getLogger("aican.test").error("stopped on an unexpected error", exc_info=error)
+    return log_file.read_text(encoding="utf-8")
+
+
+def test_an_error_nested_deeper_than_ten_task_groups_is_logged_with_its_cause(tmp_path: Path) -> None:
+    assert "ValueError: the cause at the bottom" in logged_error(tmp_path / "aican.log", nested(12))
+
+
+def test_a_record_without_an_error_is_formatted_as_the_standard_library_does() -> None:
+    assert WholeTracebacks().formatException((None, None, None)) == logging.Formatter().formatException(
+        (None, None, None)
     )
