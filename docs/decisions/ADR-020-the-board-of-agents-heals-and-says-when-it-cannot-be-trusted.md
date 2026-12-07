@@ -16,7 +16,7 @@ The bridge's log shows that every message forwarded to Claude brought a `busy` f
 
 ## Decision
 
-- **The hooks do not read the config file.** The activity hook takes the socket's path, the tool hook the stop flag's path and the language, both the bridge's log file, as options on their command line, with the bridge's defaults when one is missing. `aican-claude-settings`, run by `claude-voice.sh` at launch, reads the config once and prints the Claude Code settings that register the hooks with these values; it replaces the jq that wrote them.
+- **The hooks do not read the config file.** The activity hook takes the socket's path, the tool hook the stop flag's path and the reasons of its refusals, both the bridge's log file, as options on their command line. `aican-claude-settings`, run by `claude-voice.sh` at launch on what `aican-assistant-launch` read once in the config, prints the Claude Code settings that register the hooks with these values; it replaces the jq that wrote them.
 - **A hook that fails is seen.** A hook that cannot reach the bridge, or fails, writes it to the bridge's log file, with the bridge's line format.
 - **The board knows when it may be stale.** It notes the first message forwarded since the last `busy`, and when too long passes without one, the `board` tool tells Claude that the board is not reliable, since when and why, until a `Stop` or `SubagentStop` that lists the tasks reconciles it. The board's domain holds the rules, tested in `tests/features/conversation/domain/test_board.py`, and the README's Diagnose section the log lines.
 - **A resume reopens the same entry.** A `SubagentStart` for an agent found among the finished moves it back to work, so that an agent appears at most once on the board.

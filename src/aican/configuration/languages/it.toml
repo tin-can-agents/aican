@@ -1,6 +1,6 @@
 code = "it"
 voice = "it_female"
-stop_refusal = "La persona ha chiesto di fermarsi: fino al suo prossimo messaggio non viene eseguito nessuno strumento tranne reply, TaskStop, ToolSearch per caricarlo, SubagentHandback e gli strumenti delle applicazioni della persona, il cui nome inizia con mcp__tool-. Non riprovare; di' in una frase cosa è stato fermato e cosa era già fatto."
+stop_refusal = "La persona ha chiesto di fermarsi: fino al suo prossimo messaggio non viene eseguito nessuno strumento tranne quelli che le rispondono o fermano il lavoro. Non riprovare; di' in una frase cosa è stato fermato e cosa era già fatto."
 delegation_refusal = "In una sessione vocale non fai il lavoro da solo: affida questo compito a un agente in background, termina subito il tuo turno e resta disponibile per parlare."
 unanswered = "Claude non risponde: la sessione probabilmente attende una conferma sullo schermo del computer."
 voice_lost = "Ho perso la voce: il server vocale non risponde."

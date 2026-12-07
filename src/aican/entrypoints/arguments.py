@@ -1,15 +1,7 @@
 from argparse import ArgumentParser, Namespace
 from pathlib import Path
 
-from aican_claude_code.settings import default_activity_socket, default_stop_flag
-
-from aican.configuration.settings import (
-    DEFAULT_LANGUAGE,
-    DEFAULT_LOG_FILE,
-    LANGUAGES,
-    Language,
-    default_config_file,
-)
+from aican.configuration.settings import default_config_file
 
 
 class Options(Namespace):
@@ -18,27 +10,10 @@ class Options(Namespace):
         self.config: Path = default_config_file()
 
 
-class ActivityHookOptions(Namespace):
-    def __init__(self) -> None:
-        super().__init__()
-        self.socket: Path = default_activity_socket()
-        self.log_file: Path = DEFAULT_LOG_FILE
-
-
-class ToolHookOptions(Namespace):
-    def __init__(self) -> None:
-        super().__init__()
-        self.stop_flag: Path = default_stop_flag()
-        self.language: Language = DEFAULT_LANGUAGE
-        self.log_file: Path = DEFAULT_LOG_FILE
-        self.servers: list[str] = []
-
-
-class ClaudeSettingsOptions(Options):
+class AssistantLaunchOptions(Options):
     def __init__(self) -> None:
         super().__init__()
         self.project: Path = Path()
-        self.mcp_servers: bool = False
 
 
 class ToolsOptions(Options):
@@ -53,47 +28,21 @@ class ServeToolOptions(Options):
         self.alias: str = ""
 
 
-def _parser(description: str) -> ArgumentParser:
-    parser = ArgumentParser(description=description)
-    _ = parser.add_argument("--log-file", type=Path, help="the bridge's log file, where a failure is written")
-    return parser
-
-
 def config_file(description: str, arguments: list[str]) -> Path:
     parser = ArgumentParser(description=description)
     _ = parser.add_argument("--config", type=Path, help="the TOML settings file")
     return parser.parse_args(arguments, namespace=Options()).config
 
 
-def activity_hook_options(arguments: list[str]) -> ActivityHookOptions:
-    parser = _parser("Tell the bridge what Claude Code and its agents do.")
-    _ = parser.add_argument("--socket", type=Path, help="the bridge's activity socket")
-    return parser.parse_args(arguments, namespace=ActivityHookOptions())
-
-
-def tool_hook_options(arguments: list[str]) -> ToolHookOptions:
-    parser = _parser("Refuse Claude Code's tools after a stop, and the main agent's working tools.")
-    _ = parser.add_argument("--stop-flag", type=Path, help="the file whose presence refuses the tools")
-    _ = parser.add_argument("--language", choices=LANGUAGES, help="the language of the refusals")
-    _ = parser.add_argument(
-        "--server",
-        action="append",
-        dest="servers",
-        help="an MCP server of an accepted tool, which the main agent may use; may be repeated",
+def assistant_launch_options(arguments: list[str] | None) -> AssistantLaunchOptions:
+    parser = ArgumentParser(
+        description="Print what the bridge hands its assistant to launch it: its section and the session's tools."
     )
-    return parser.parse_args(arguments, namespace=ToolHookOptions())
-
-
-def claude_settings_options(arguments: list[str]) -> ClaudeSettingsOptions:
-    parser = ArgumentParser(description="Print the Claude Code settings that register the bridge's hooks.")
     _ = parser.add_argument("--config", type=Path, help="the TOML settings file")
-    _ = parser.add_argument("--project", type=Path, required=True, help="the checkout the hooks run from")
     _ = parser.add_argument(
-        "--mcp-servers",
-        action="store_true",
-        help="print the MCP configuration of the accepted tools instead of the settings",
+        "--project", type=Path, required=True, help="the checkout the assistant's commands run from"
     )
-    return parser.parse_args(arguments, namespace=ClaudeSettingsOptions())
+    return parser.parse_args(arguments, namespace=AssistantLaunchOptions())
 
 
 def _tools_options(description: str, alias: str, arguments: list[str] | None) -> ToolsOptions:

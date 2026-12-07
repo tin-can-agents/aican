@@ -14,7 +14,6 @@ requires-python = ">=3.14,<3.15"
 dependencies = [
     "aican-acknowledgement>=0.1,<1",
     "aican-assistant>=0.1,<1",
-    "aican-claude-code>=0.1,<1",
     "aican-audio>=0.1,<1",
     "aican-audio>=0.1,<1",
     "aican-audio-source>=0.1,<1",
@@ -48,9 +47,7 @@ dependencies = [
 
 [project.scripts]
 aican-channel = "aican.entrypoints.channel:main"
-aican-tool-hook = "aican.entrypoints.tool_hook:main"
-aican-activity-hook = "aican.entrypoints.activity_hook:main"
-aican-claude-settings = "aican.entrypoints.claude_settings:main"
+aican-assistant-launch = "aican.entrypoints.assistant_launch:main"
 aican-sheets = "aican.entrypoints.sheets:main"
 aican-authorize = "aican.entrypoints.authorize:main"
 aican-serve-tool = "aican.entrypoints.serve_tool:main"
@@ -354,11 +351,8 @@ source = [
     "aican_telemetry_sink_opentelemetry",
 ]
 omit = [
-    "*/aican/entrypoints/activity_hook.py",
     "*/aican/entrypoints/channel.py",
-    "*/aican/entrypoints/claude_settings.py",
     "*/aican/entrypoints/logs.py",
-    "*/aican/entrypoints/tool_hook.py",
     "*/aican/entrypoints/voice.py",
     "*/aican_transport_mumble/connection.py",
 ]
@@ -3736,17 +3730,11 @@ allowed_importers = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "Only the Claude Code adapters of the core and the Claude Code assistant import the Claude Code package"
+name = "Only the Claude Code assistant imports the Claude Code package"
 type = "protected"
 protected_modules = ["aican_claude_code"]
 allowed_importers = [
-    "aican.features.conversation.abilities.hold_conversation.implementation.claude_tools",
     "aican_assistant_claude_code",
-]
-ignore_imports = [
-    "aican.entrypoints.activity_hook -> aican_claude_code.activity",
-    "aican.entrypoints.arguments -> aican_claude_code.settings",
-    "aican.entrypoints.claude_settings -> aican_claude_code.*",
 ]
 
 [tool.deptry]

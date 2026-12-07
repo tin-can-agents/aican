@@ -1,19 +1,13 @@
 from pathlib import Path
 
 import pytest
-from aican_claude_code.settings import default_activity_socket, default_stop_flag
 
-from aican.configuration.settings import (
-    DEFAULT_LOG_FILE,
-    default_config_file,
-)
+from aican.configuration.settings import default_config_file
 from aican.entrypoints.arguments import (
-    activity_hook_options,
+    assistant_launch_options,
     authorize_options,
-    claude_settings_options,
     config_file,
     sheets_options,
-    tool_hook_options,
 )
 
 
@@ -25,53 +19,16 @@ def test_the_config_file_can_be_given_on_the_command_line() -> None:
     assert config_file("Bridge.", ["--config", "/etc/aican.toml"]) == Path("/etc/aican.toml")
 
 
-def test_the_activity_hook_tells_the_default_socket_and_logs_to_the_default_file() -> None:
-    assert vars(activity_hook_options([])) == {"socket": default_activity_socket(), "log_file": DEFAULT_LOG_FILE}
-
-
-def test_the_activity_hook_takes_its_socket_and_log_file_on_the_command_line() -> None:
-    options = activity_hook_options(["--socket", "/run/bridge.sock", "--log-file", "/var/log/bridge.log"])
-    assert vars(options) == {"socket": Path("/run/bridge.sock"), "log_file": Path("/var/log/bridge.log")}
-
-
-def test_the_tool_hook_reads_the_default_stop_flag_in_english_by_default() -> None:
-    assert vars(tool_hook_options([])) == {
-        "stop_flag": default_stop_flag(),
-        "language": "en",
-        "log_file": DEFAULT_LOG_FILE,
-        "servers": [],
+def test_the_assistant_launch_names_the_project_it_runs_from() -> None:
+    assert vars(assistant_launch_options(["--project", "/src/aican"])) == {
+        "config": default_config_file(),
+        "project": Path("/src/aican"),
     }
 
 
-def test_the_tool_hook_takes_its_stop_flag_language_and_log_file_on_the_command_line() -> None:
-    options = tool_hook_options(["--stop-flag", "/run/stop", "--language", "fr", "--log-file", "/var/log/bridge.log"])
-    assert vars(options) == {
-        "stop_flag": Path("/run/stop"),
-        "language": "fr",
-        "log_file": Path("/var/log/bridge.log"),
-        "servers": [],
-    }
-
-
-def test_the_tool_hook_lets_the_main_agent_use_the_servers_it_is_given() -> None:
-    assert tool_hook_options(["--server", "tool-chrono", "--server", "tool-vlc"]).servers == ["tool-chrono", "tool-vlc"]
-
-
-def test_the_tool_hook_refuses_an_unknown_language() -> None:
+def test_the_assistant_launch_needs_the_project() -> None:
     with pytest.raises(SystemExit):
-        _ = tool_hook_options(["--language", "xx"])
-
-
-def test_the_claude_settings_name_the_project_they_run_from() -> None:
-    assert claude_settings_options(["--project", "/src/aican"]).project == Path("/src/aican")
-
-
-def test_the_claude_settings_are_printed_by_default() -> None:
-    assert claude_settings_options(["--project", "/src/aican"]).mcp_servers is False
-
-
-def test_the_claude_settings_may_print_the_mcp_servers_of_the_accepted_tools_instead() -> None:
-    assert claude_settings_options(["--project", "/src/aican", "--mcp-servers"]).mcp_servers is True
+        _ = assistant_launch_options([])
 
 
 def test_every_declared_tool_is_settled_by_default() -> None:

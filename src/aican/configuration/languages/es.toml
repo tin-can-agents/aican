@@ -1,6 +1,6 @@
 code = "es"
 voice = "es_female"
-stop_refusal = "La persona pidió parar: hasta su próximo mensaje, no se ejecuta ninguna herramienta salvo reply, TaskStop, ToolSearch para cargarla, SubagentHandback y las herramientas de las aplicaciones de la persona, cuyo nombre empieza por mcp__tool-. No lo vuelvas a intentar; di en una frase qué se detuvo y qué ya estaba hecho."
+stop_refusal = "La persona pidió parar: hasta su próximo mensaje, no se ejecuta ninguna herramienta salvo las que le responden o detienen el trabajo. No lo vuelvas a intentar; di en una frase qué se detuvo y qué ya estaba hecho."
 delegation_refusal = "En una sesión de voz no haces el trabajo tú mismo: encarga esta tarea a un agente en segundo plano, termina tu turno de inmediato y sigue disponible para hablar."
 unanswered = "Claude no responde: la sesión probablemente espera una confirmación en la pantalla del ordenador."
 voice_lost = "He perdido la voz: el servidor de voz no responde."

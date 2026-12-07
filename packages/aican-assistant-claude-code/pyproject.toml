@@ -19,6 +19,11 @@ dependencies = [
     "pydantic>=2.14.2",
 ]
 
+[project.scripts]
+aican-activity-hook = "aican_assistant_claude_code.activity_hook:main"
+aican-claude-settings = "aican_assistant_claude_code.claude_settings:main"
+aican-tool-hook = "aican_assistant_claude_code.tool_hook:main"
+
 [project.entry-points."aican.assistants"]
 claude_code = "aican_assistant_claude_code.adapter:ClaudeCodeAssistantAdapter"
 
