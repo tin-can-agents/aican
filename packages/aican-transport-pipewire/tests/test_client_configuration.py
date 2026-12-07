@@ -16,21 +16,19 @@ def named() -> str:
 
 def test_the_private_configuration_is_the_shipped_one_with_two_properties_added() -> None:
     with private_configuration(SHIPPED):
-        own = named().replace("\n    loop.cancel = false", "").replace("\n    jack.default-as-system = true", "")
+        own = named().replace("\n    node.always-process = false\n    jack.default-as-system = true", "")
     assert own == SHIPPED.read_text(encoding="utf-8")
 
 
-def test_each_property_is_set_in_its_section() -> None:
-    assert adapted("context.properties = {\n}\njack.properties = {\n}\n") == (
-        "context.properties = {\n    loop.cancel = false\n}\n"
-        "jack.properties = {\n    jack.default-as-system = true\n}\n"
+def test_the_properties_are_set_among_those_of_jack() -> None:
+    assert adapted("jack.properties = {\n}\n") == (
+        "jack.properties = {\n    node.always-process = false\n    jack.default-as-system = true\n}\n"
     )
 
 
-@pytest.mark.parametrize("shipped", ["jack.properties = {\n}\n", "context.properties = {\n}\n"])
-def test_a_configuration_without_one_of_the_sections_is_refused(shipped: str) -> None:
+def test_a_configuration_without_jack_properties_is_refused() -> None:
     with pytest.raises(OSError, match="holds no"):
-        _ = adapted(shipped)
+        _ = adapted("context.properties = {\n}\n")
 
 
 def test_a_variable_that_was_unset_is_unset_again(monkeypatch: pytest.MonkeyPatch) -> None:

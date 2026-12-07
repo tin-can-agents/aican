@@ -3,7 +3,7 @@ import re
 from collections import deque
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Final, Protocol, cast
+from typing import TYPE_CHECKING, Final, Protocol, cast, override
 
 import anyio
 import cffi
@@ -29,6 +29,7 @@ if TYPE_CHECKING:
     from aican_transport_pipewire.settings import PipeWireSettings
 
 CLIENT: Final = "aican"
+_IDLE_PERIODS: Final = 4
 _LATENCY: Final = """
 typedef struct { uint32_t min; uint32_t max; } latency_range;
 void jack_port_get_latency_range(void *port, int mode, latency_range *range);
@@ -41,6 +42,15 @@ _PLAYBACK_MODE: Final = 1
 
 class DeviceError(Exception):
     pass
+
+
+class Client(jack.Client):
+    abandoned: bool = False
+
+    @override
+    def close(self, ignore_errors: bool = True) -> None:
+        if not self.abandoned:
+            super().close(ignore_errors)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -89,8 +99,8 @@ class Session:
 
 
 class Device:
-    def __init__(self, *, client: jack.Client, settings: PipeWireSettings, context: Context, tasks: TaskGroup) -> None:
-        self._client: jack.Client = client
+    def __init__(self, *, client: Client, settings: PipeWireSettings, context: Context, tasks: TaskGroup) -> None:
+        self._client: Client = client
         self._settings: PipeWireSettings = settings
         self._context: Context = context
         self._tasks: TaskGroup = tasks
@@ -103,6 +113,7 @@ class Device:
         self._changed: anyio.Event = anyio.Event()
         self._stopped: str | None = None
         self._found: dict[str, bool] = {}
+        self._cycles: int = 0
 
     @property
     def capabilities(self) -> Capabilities:
@@ -112,6 +123,23 @@ class Device:
         self._playback.discard()
         if self._session is not None:
             self._session.filled = False
+
+    async def stop(self) -> None:
+        if self._client.abandoned:
+            return
+        self._session = None
+        for port in (self._input, self._output):
+            with suppress(jack.JackError):
+                port.disconnect()
+        with anyio.CancelScope(shield=True):
+            await self._idle()
+        self._client.deactivate()
+
+    async def _idle(self) -> None:
+        seen = -1
+        while seen != self._cycles:
+            seen = self._cycles
+            await anyio.sleep(_IDLE_PERIODS * self._client.blocksize / RATE)
 
     async def start(self) -> None:
         self._client.set_process_callback(self._process)
@@ -124,6 +152,7 @@ class Device:
             _ = self._tasks.start_soon(self._follow)
 
     def _process(self, frames: int) -> None:
+        self._cycles += 1
         session = self._session
         taken = b"" if session is None else self._playback.take(frames)
         self._output.get_buffer()[:] = taken.ljust(frames * SAMPLE, b"\0")
@@ -141,6 +170,7 @@ class Device:
         _ = self._loop.call_soon_threadsafe(self._wake)
 
     def _shutdown(self, _status: jack.Status, reason: str) -> None:
+        self._client.abandoned = True
         _ = self._loop.call_soon_threadsafe(self._stop, reason)
 
     def _wake(self) -> None:
@@ -275,7 +305,7 @@ class Device:
 async def opened_device(settings: PipeWireSettings, context: Context) -> AsyncGenerator[Transport]:
     try:
         with private_configuration(SHIPPED):
-            client = jack.Client(CLIENT, no_start_server=True)
+            client = Client(CLIENT, no_start_server=True)
     except (jack.JackOpenError, OSError) as error:
         problem = Problem(category=Category.COULD_NOT_START, message="PipeWire cannot be reached", detail=str(error))
         await context.publish(Failed(brick=context.brick, problem=problem))
@@ -295,7 +325,7 @@ async def opened_device(settings: PipeWireSettings, context: Context) -> AsyncGe
             try:
                 yield device
             finally:
-                client.deactivate()
                 tasks.cancel_scope.cancel()
+                await device.stop()
     finally:
         client.close()

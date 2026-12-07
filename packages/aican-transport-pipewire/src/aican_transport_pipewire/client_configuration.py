@@ -9,21 +9,15 @@ if TYPE_CHECKING:
 
 SHIPPED: Final = Path("/usr/share/pipewire/jack.conf")
 VARIABLE: Final = "PIPEWIRE_CONFIG_NAME"
-_SECTION: Final = "context.properties = {"
-_PROPERTY: Final = "loop.cancel = false"
-_JACK_SECTION: Final = "jack.properties = {"
-_JACK_PROPERTY: Final = "jack.default-as-system = true"
-
-
-def _added(configuration: str, section: str, line: str) -> str:
-    if section not in configuration:
-        message = f"PipeWire's JACK configuration holds no `{section}`"
-        raise OSError(message)
-    return configuration.replace(section, f"{section}\n    {line}", 1)
+_SECTION: Final = "jack.properties = {"
+_PROPERTIES: Final = ("node.always-process = false", "jack.default-as-system = true")
 
 
 def adapted(shipped: str) -> str:
-    return _added(_added(shipped, _SECTION, _PROPERTY), _JACK_SECTION, _JACK_PROPERTY)
+    if _SECTION not in shipped:
+        message = f"PipeWire's JACK configuration holds no `{_SECTION}`"
+        raise OSError(message)
+    return shipped.replace(_SECTION, "\n    ".join((_SECTION, *_PROPERTIES)), 1)
 
 
 def _restore(before: str | None) -> None:
