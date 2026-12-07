@@ -12,6 +12,8 @@ members = [
     "aican-acknowledgement",
     "aican-acknowledgement-claude-code",
     "aican-acknowledgement-router",
+    "aican-assistant",
+    "aican-assistant-claude-code",
     "aican-audio",
     "aican-audio-source",
     "aican-audio-source-file",
@@ -19,6 +21,7 @@ members = [
     "aican-audio-source-none",
     "aican-audio-source-stream",
     "aican-audio-source-subsonic",
+    "aican-claude-code",
     "aican-echo-filter",
     "aican-echo-filter-none",
     "aican-echo-filter-rapidfuzz",
@@ -64,8 +67,10 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "aican-acknowledgement" },
+    { name = "aican-assistant" },
     { name = "aican-audio" },
     { name = "aican-audio-source" },
+    { name = "aican-claude-code" },
     { name = "aican-echo-filter" },
     { name = "aican-error-reporter" },
     { name = "aican-grammar" },
@@ -113,6 +118,7 @@ otel = [
 dev = [
     { name = "aican-acknowledgement-claude-code" },
     { name = "aican-acknowledgement-router" },
+    { name = "aican-assistant-claude-code" },
     { name = "aican-audio-source-file" },
     { name = "aican-audio-source-folder" },
     { name = "aican-audio-source-none" },
@@ -171,8 +177,10 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "aican-acknowledgement", editable = "packages/aican-acknowledgement" },
+    { name = "aican-assistant", editable = "packages/aican-assistant" },
     { name = "aican-audio", editable = "packages/aican-audio" },
     { name = "aican-audio-source", editable = "packages/aican-audio-source" },
+    { name = "aican-claude-code", editable = "packages/aican-claude-code" },
     { name = "aican-echo-filter", editable = "packages/aican-echo-filter" },
     { name = "aican-error-reporter", editable = "packages/aican-error-reporter" },
     { name = "aican-grammar", editable = "packages/aican-grammar" },
@@ -215,6 +223,7 @@ provides-extras = ["cuda", "otel"]
 dev = [
     { name = "aican-acknowledgement-claude-code", editable = "packages/aican-acknowledgement-claude-code" },
     { name = "aican-acknowledgement-router", editable = "packages/aican-acknowledgement-router" },
+    { name = "aican-assistant-claude-code", editable = "packages/aican-assistant-claude-code" },
     { name = "aican-audio-source-file", editable = "packages/aican-audio-source-file" },
     { name = "aican-audio-source-folder", editable = "packages/aican-audio-source-folder" },
     { name = "aican-audio-source-none", editable = "packages/aican-audio-source-none" },
@@ -314,6 +323,40 @@ dependencies = [
 requires-dist = [
     { name = "aican-acknowledgement", editable = "packages/aican-acknowledgement" },
     { name = "aican-kernel", editable = "packages/aican-kernel" },
+    { name = "pydantic", specifier = ">=2.14.2" },
+]
+
+[[package]]
+name = "aican-assistant"
+version = "0.1.0"
+source = { editable = "packages/aican-assistant" }
+dependencies = [
+    { name = "aican-kernel" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "aican-kernel", editable = "packages/aican-kernel" }]
+
+[[package]]
+name = "aican-assistant-claude-code"
+version = "0.1.0"
+source = { editable = "packages/aican-assistant-claude-code" }
+dependencies = [
+    { name = "aican-assistant" },
+    { name = "aican-claude-code" },
+    { name = "aican-kernel" },
+    { name = "anyio" },
+    { name = "mcp" },
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aican-assistant", editable = "packages/aican-assistant" },
+    { name = "aican-claude-code", editable = "packages/aican-claude-code" },
+    { name = "aican-kernel", editable = "packages/aican-kernel" },
+    { name = "anyio", specifier = ">=4.15.1" },
+    { name = "mcp", specifier = ">=2.3.0" },
     { name = "pydantic", specifier = ">=2.14.2" },
 ]
 
@@ -437,6 +480,21 @@ requires-dist = [
     { name = "aican-kernel", editable = "packages/aican-kernel" },
     { name = "anyio", specifier = ">=4.15.1" },
     { name = "httpx", specifier = ">=0.28.1" },
+    { name = "pydantic", specifier = ">=2.14.2" },
+]
+
+[[package]]
+name = "aican-claude-code"
+version = "0.1.0"
+source = { editable = "packages/aican-claude-code" }
+dependencies = [
+    { name = "platformdirs" },
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "platformdirs", specifier = ">=4.11.0" },
     { name = "pydantic", specifier = ">=2.14.2" },
 ]
 
@@ -806,6 +864,7 @@ version = "0.1.0"
 source = { editable = "packages/aican-testing" }
 dependencies = [
     { name = "aican-acknowledgement" },
+    { name = "aican-assistant" },
     { name = "aican-audio-source" },
     { name = "aican-echo-filter" },
     { name = "aican-error-reporter" },
@@ -830,6 +889,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "aican-acknowledgement", editable = "packages/aican-acknowledgement" },
+    { name = "aican-assistant", editable = "packages/aican-assistant" },
     { name = "aican-audio-source", editable = "packages/aican-audio-source" },
     { name = "aican-echo-filter", editable = "packages/aican-echo-filter" },
     { name = "aican-error-reporter", editable = "packages/aican-error-reporter" },

@@ -1,9 +1,9 @@
 import math
 from collections import OrderedDict
 from collections.abc import Mapping, MutableMapping
-from importlib.metadata import EntryPoint, EntryPoints
+from importlib.metadata import EntryPoint, EntryPoints, version
 
-from aican_kernel.discovery import Unfit, Unknown, deferred, found
+from aican_kernel.discovery import Unfit, Unknown, deferred, found, version_of
 
 GROUP = "aican.examples"
 
@@ -32,3 +32,7 @@ def test_a_registered_object_that_builds_nothing_is_unfit() -> None:
 
 def test_what_a_reference_names_is_imported_only_when_asked_for() -> None:
     assert deferred("math:floor") is math.floor
+
+
+def test_the_version_of_an_installed_distribution_is_read_from_its_metadata() -> None:
+    assert version_of("aican-kernel") == version("aican-kernel")

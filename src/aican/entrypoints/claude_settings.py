@@ -1,14 +1,17 @@
 import json
 import shlex
 import sys
+from typing import cast
+
+from aican_claude_code.hooks import hook_settings
+from aican_claude_code.models import model_settings
+from aican_claude_code.permissions import allow_rules, mcp_servers, permission_settings, server_names
+from aican_claude_code.settings import ClaudeCodeSettings
 
 from aican.configuration.sections import load_settings
 from aican.entrypoints.arguments import claude_settings_options
 from aican.entrypoints.tools import declared_tools, ledger, tool_servers
 from aican.features.control.abilities.authorize_tools.domain.authorization import reachable
-from aican.libraries.claude_code.hooks import hook_settings
-from aican.libraries.claude_code.models import model_settings
-from aican.libraries.claude_code.permissions import allow_rules, mcp_servers, permission_settings, server_names
 
 
 def main() -> None:
@@ -21,7 +24,8 @@ def main() -> None:
         servers = {names[alias]: server for alias, server in served.items()}
         _ = sys.stdout.write(json.dumps(mcp_servers(servers)))
         return
-    claude_code = settings.assistant.claude_code
+    table = cast("dict[str, object]", settings.assistant.tables().get("claude_code", {}))
+    claude_code = ClaudeCodeSettings.model_validate(table)
     run = ["uv", "run", "--project", str(options.project), "--frozen", "--quiet"]
     log_file = ["--log-file", str(settings.log_file)]
     activity = [*run, "aican-activity-hook", "--socket", str(claude_code.activity_socket), *log_file]

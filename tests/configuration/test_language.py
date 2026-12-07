@@ -1,5 +1,4 @@
 from collections.abc import Callable
-from pathlib import Path
 from typing import Final
 
 import pytest
@@ -9,7 +8,6 @@ from aican.configuration.language import (
     AcknowledgementRoute,
     PhrasingWording,
     language_pack,
-    load_instructions,
     parse_language_pack,
 )
 from aican.configuration.settings import Language, UnderstandingSettings
@@ -159,16 +157,6 @@ def test_english_instructions_ask_to_hand_work_to_a_background_agent() -> None:
 
 def test_default_instructions_are_written_in_the_language() -> None:
     assert "in English" in language_pack("en").instructions
-
-
-def test_instructions_come_from_the_user_file_when_it_exists(tmp_path: Path) -> None:
-    path = tmp_path / "instructions.md"
-    _ = path.write_text("  Speak like a pirate.\n", encoding="utf-8")
-    assert load_instructions(path, default="Be brief.") == "Speak like a pirate."
-
-
-def test_instructions_fall_back_to_the_default_without_a_user_file(tmp_path: Path) -> None:
-    assert load_instructions(tmp_path / "absent.md", default="Be brief.") == "Be brief."
 
 
 @pytest.mark.parametrize(

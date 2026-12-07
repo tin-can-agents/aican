@@ -7,18 +7,9 @@ from dataclasses import dataclass, replace
 
 import anyio
 import pytest
-from anyio.streams.memory import MemoryObjectReceiveStream
-from mcp import ClientSession, types
-from mcp.shared.memory import create_client_server_memory_streams
-from mcp.shared.message import SessionMessage
-
-from aican.features.conversation.abilities.hold_conversation.domain.assistant import (
-    AgentMessageChunk,
-    Prompt,
-    SessionUpdate,
-)
-from aican.features.conversation.abilities.hold_conversation.domain.ports import Assistant
-from aican.features.conversation.abilities.hold_conversation.implementation.claude_channel import (
+from aican_assistant.ports import AgentMessageChunk, Assistant, Prompt, Recording
+from aican_assistant.ports import Update as SessionUpdate
+from aican_assistant_claude_code.channel import (
     VOICE_UNAVAILABLE,
     BoardTool,
     ChannelTools,
@@ -32,7 +23,10 @@ from aican.features.conversation.abilities.hold_conversation.implementation.clau
     serve_over_stdio,
     tell,
 )
-from aican.features.conversation.domain.turn_taking import Recording
+from anyio.streams.memory import MemoryObjectReceiveStream
+from mcp import ClientSession, types
+from mcp.shared.memory import create_client_server_memory_streams
+from mcp.shared.message import SessionMessage
 
 pytestmark = pytest.mark.anyio
 
@@ -88,7 +82,8 @@ async def connected(tools: ChannelTools = TOOLS) -> AsyncGenerator[Connection]:
     server = channel_server(
         instructions="Answer with reply.",
         tools=tools,
-        updates=replies_in,
+        version="1.0.0",
+        heard=replies_in.send,
     )
     async with (
         replies_in,
@@ -434,7 +429,8 @@ async def exchanged(*requests: Mapping[str, object]) -> list[types.JSONRPCMessag
     server = channel_server(
         instructions="Answer with reply.",
         tools=TOOLS,
-        updates=replies_in,
+        version="1.0.0",
+        heard=replies_in.send,
     )
     written = io.StringIO()
 

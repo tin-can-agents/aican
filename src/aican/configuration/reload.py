@@ -2,6 +2,7 @@ import tomllib
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Final, cast
 
+from aican_assistant.discovery import assistant_adapter
 from pydantic import BaseModel, ValidationError
 
 from aican.configuration.sections import Refused, report, validated
@@ -11,7 +12,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
 
-    from aican.configuration.settings import HoldMusicSettings, Settings
+    from aican.configuration.settings import AssistantSettings, HoldMusicSettings, Settings
 
 ENVIRONMENT_PREFIX: Final = "AICAN_"
 NESTED_DELIMITER: Final = "__"
@@ -130,9 +131,25 @@ def _taken_whole(running: BaseModel, loaded: BaseModel) -> BaseModel:
     return whole if _valid(whole) else running
 
 
+def _table(section: AssistantSettings) -> dict[str, object]:
+    return cast("dict[str, object]", section.tables().get(section.adapter, {}))
+
+
+def _assistant(running: AssistantSettings, loaded: AssistantSettings) -> AssistantSettings:
+    if not running.keeps_adapter_of(loaded):
+        return running
+    live = cast("frozenset[str]", getattr(assistant_adapter(running.adapter), "reloadable", frozenset[str]()))
+    kept = {key: value for key, value in _table(running).items() if key not in live}
+    taken_live = {key: value for key, value in _table(loaded).items() if key in live}
+    table = kept | taken_live
+    return running if table == _table(running) else running.model_copy(update={running.adapter: table})
+
+
 def _retuned(running: object, loaded: object) -> object:
     if not (isinstance(running, BaseModel) and isinstance(loaded, BaseModel)):
         return loaded
+    if cast("bool", getattr(running, "adapter_names_what_reloads", False)):
+        return _assistant(cast("AssistantSettings", running), cast("AssistantSettings", loaded))
     if _replaced(loaded):
         return _taken_whole(running, loaded)
     keys = _reloadable(running) | _tables(running, loaded)

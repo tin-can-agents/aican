@@ -1,4 +1,4 @@
-from aican.libraries.claude_code.models import model_settings
+from aican_claude_code.models import model_settings
 
 
 def test_no_model_leaves_claude_codes_defaults() -> None:

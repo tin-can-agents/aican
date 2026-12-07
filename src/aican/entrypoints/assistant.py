@@ -1,0 +1,123 @@
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Final, assert_never
+
+from aican_assistant import ports
+from aican_assistant.discovery import assistant_adapter
+from aican_kernel.discovery import version_of
+
+from aican.entrypoints.adapters import adapter_of, context_of, section_of
+from aican.features.conversation.abilities.hold_conversation.domain.assistant import (
+    AgentMessageChunk,
+    ToolCall,
+    ToolCallCompleted,
+    ToolCallUpdate,
+    TurnEnded,
+    TurnStarted,
+)
+from aican.features.conversation.domain.board import Task
+from aican.features.conversation.domain.turn_taking import Recording
+
+if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+    from contextlib import AbstractAsyncContextManager
+
+    from aican_kernel.adapter import Publish
+
+    from aican.configuration.language import LanguagePack
+    from aican.configuration.settings import AssistantSettings
+    from aican.features.conversation.abilities.hold_conversation.domain.assistant import Prompt, SessionUpdate
+
+ASSISTANT: Final = "assistant"
+
+
+def opened_assistant(settings: AssistantSettings, publish: Publish) -> AbstractAsyncContextManager[ports.AssistantPeer]:
+    adapter = adapter_of(assistant_adapter, settings, ASSISTANT)
+    return adapter.opened(section_of(settings), context_of(ASSISTANT, publish))
+
+
+async def unanswered_after_of(settings: AssistantSettings, publish: Publish) -> float:
+    async with opened_assistant(settings, publish) as peer:
+        return peer.unanswered_after
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Asking:
+    board: Callable[[], str]
+    voice_ready: Callable[[], Awaitable[bool]]
+    check_clip: Callable[[str], Awaitable[None]]
+
+
+def bridge_of(
+    language: LanguagePack,
+    location: str,
+    asking: Asking,
+    heard: Callable[[SessionUpdate], Awaitable[None]],
+) -> ports.Bridge:
+    async def told(update: ports.Update) -> None:
+        await heard(update_of(update))
+
+    words = ports.Words(
+        instructions=language.instructions,
+        reply=language.reply_tool_description,
+        reply_text=language.reply_text_description,
+        end_session=language.end_tool_description,
+        end_session_text=language.end_text_description,
+        board=language.board_tool_description,
+        play=language.play_tool_description,
+        play_path=language.play_path_description.format(directories=location),
+        play_label=language.play_label_description,
+    )
+    return ports.Bridge(
+        words=words,
+        version=version_of("aican"),
+        heard=told,
+        board=asking.board,
+        voice_ready=asking.voice_ready,
+        check_clip=asking.check_clip,
+    )
+
+
+def _tasks(tasks: tuple[ports.Task, ...] | None) -> tuple[Task, ...] | None:
+    if tasks is None:
+        return None
+    return tuple(Task(id=each.id, description=each.description, kind=each.kind) for each in tasks)
+
+
+def update_of(update: ports.Update) -> SessionUpdate:
+    match update:
+        case ports.AgentMessageChunk(text=text, recording=recording, closing=closing):
+            clip = None if recording is None else Recording(name=recording.name, path=recording.path)
+            return AgentMessageChunk(text=text, recording=clip, closing=closing)
+        case ports.TurnStarted():
+            return TurnStarted()
+        case ports.TurnEnded(working=working, agents=agents):
+            return TurnEnded(working=working, agents=_tasks(agents))
+        case ports.ToolCall(tool_call_id=tool_call_id, title=title):
+            return ToolCall(tool_call_id=tool_call_id, title=title)
+        case ports.ToolCallUpdate(tool_call_id=tool_call_id, title=title, at=at):
+            return ToolCallUpdate(tool_call_id=tool_call_id, title=title, at=at)
+        case ports.ToolCallCompleted(tool_call_id=tool_call_id, content=content, agents=agents):
+            return ToolCallCompleted(tool_call_id=tool_call_id, content=content, agents=_tasks(agents))
+        case _:
+            assert_never(update)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Spoken:
+    assistant: ports.Assistant
+
+    async def prompt(self, prompt: Prompt) -> None:
+        await self.assistant.prompt(
+            ports.Prompt(
+                text=prompt.text,
+                interrupted=prompt.interrupted,
+                acknowledgement=prompt.acknowledgement,
+                failure=prompt.failure,
+            )
+        )
+
+    async def tell(self, text: str) -> None:
+        await self.assistant.tell(text)
+
+    async def close(self) -> None:
+        await self.assistant.close()

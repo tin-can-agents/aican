@@ -13,6 +13,7 @@ classifiers = [
 requires-python = ">=3.14"
 dependencies = [
     "aican-acknowledgement>=0.1,<1",
+    "aican-assistant>=0.1,<1",
     "aican-audio-source>=0.1,<1",
     "aican-echo-filter>=0.1,<1",
     "aican-error-reporter>=0.1,<1",
@@ -43,6 +44,7 @@ Issues = "https://github.com/tin-can-agents/aican/issues"
 
 [tool.uv.sources]
 aican-acknowledgement = { workspace = true }
+aican-assistant = { workspace = true }
 aican-input-processor = { workspace = true }
 aican-echo-filter = { workspace = true }
 aican-audio-source = { workspace = true }

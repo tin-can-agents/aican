@@ -12,12 +12,13 @@ import anyio
 from aican_kernel.adapter import Context
 from aican_kernel.bus import Bus
 
-from aican.configuration.language import LanguagePack, language_pack, load_instructions
+from aican.configuration.language import LanguagePack, language_pack
 from aican.configuration.log_config import logging_of, reapply_logging
 from aican.configuration.reload import Configuration, Loaded, kept_logging, logging_changed
 from aican.configuration.sections import Refused, report, validated
 from aican.configuration.settings import Settings, read_config
 from aican.entrypoints.arguments import config_file
+from aican.entrypoints.assistant import ASSISTANT, Asking, Spoken, bridge_of, opened_assistant
 from aican.entrypoints.audio_source import CLIP_SOURCE, location_of, opened_clips
 from aican.entrypoints.crashes import crash_file_of, watching_crashes, watching_hangs
 from aican.entrypoints.error_reporting import reporting_errors
@@ -29,26 +30,15 @@ from aican.entrypoints.speech import SPEECH_SYNTHESIS
 from aican.entrypoints.transport import TRANSPORT, opened_transport
 from aican.entrypoints.voice import AssistantSide, Retune, Wiring, converse
 from aican.features.conversation.abilities.hold_conversation.domain.assistant import SessionUpdate
-from aican.features.conversation.abilities.hold_conversation.implementation.claude_activity import (
-    listen_to_claude,
-)
-from aican.features.conversation.abilities.hold_conversation.implementation.claude_channel import (
-    BoardTool,
-    ChannelTools,
-    EndSessionTool,
-    PlayTool,
-    ReplyTool,
-    channel_server,
-    serve_over_stdio,
-)
 from aican.features.conversation.abilities.hold_conversation.implementation.work_board import WorkBoard
 from aican.features.speaking.abilities.play_clip.implementation.clip_file import check_clip
 from aican.libraries.pid_file.pid_file import Taken, Written, written
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterable, Callable
+    from collections.abc import AsyncIterable, Awaitable, Callable
     from pathlib import Path
 
+    from aican_assistant import ports
     from aican_audio_source.ports import AudioSource
     from anyio.abc import TaskStatus
 
@@ -64,17 +54,11 @@ def now() -> datetime:
     return datetime.now().astimezone()
 
 
-def _play_tool(settings: Settings, language: LanguagePack, source: AudioSource) -> PlayTool:
+def _clip_check(source: AudioSource) -> Callable[[str], Awaitable[None]]:
     async def check(path: str) -> None:
         await anyio.to_thread.run_sync(partial(check_clip, path, source=source))
 
-    directories = location_of(settings.clips.source)
-    return PlayTool(
-        description=language.play_tool_description,
-        path_description=language.play_path_description.format(directories=directories),
-        label_description=language.play_label_description,
-        check=check,
-    )
+    return check
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -164,32 +148,25 @@ async def serve(settings: Settings, language: LanguagePack, reloading: _Reloadin
             ),
             bus.publish,
         ) as clips,
+        published(ASSISTANT, opened_assistant(settings.assistant, bus.publish), bus.publish) as peer,
     ):
-        server = channel_server(
-            instructions=load_instructions(
-                settings.assistant.claude_code.instructions_file, default=language.instructions
-            ),
-            tools=ChannelTools(
-                reply=ReplyTool(
-                    description=language.reply_tool_description,
-                    text_description=language.reply_text_description,
-                    voice_ready=voice_watch.is_ready,
-                ),
-                end_session=EndSessionTool(
-                    description=language.end_tool_description, text_description=language.end_text_description
-                ),
-                board=BoardTool(description=language.board_tool_description, read=board.report),
-                play=_play_tool(settings, language, clips),
-            ),
-            updates=updates_in,
+        bridge = bridge_of(
+            language,
+            location_of(settings.clips.source),
+            Asking(board=board.report, voice_ready=voice_watch.is_ready, check_clip=_clip_check(clips)),
+            updates_in.send,
         )
 
-        async def talk_to(claude_code: Assistant) -> None:
+        async def talk_to(assistant: ports.Assistant) -> None:
             side = AssistantSide(
-                assistant=_Logged(assistant=claude_code, board=board), updates=updates_out, board=board
+                assistant=_Logged(assistant=Spoken(assistant=assistant), board=board),
+                updates=updates_out,
+                board=board,
+                tool_refusal=peer.tool_refusal,
+                unanswered_after=peer.unanswered_after,
+                attributes=peer.attributes,
             )
             async with anyio.create_task_group() as tasks:
-                _ = tasks.start_soon(listen_to_claude, settings.assistant.claude_code.activity_socket, updates_in.send)
 
                 async def conversing(*, task_status: TaskStatus[Retune]) -> None:
                     await converse(
@@ -211,7 +188,7 @@ async def serve(settings: Settings, language: LanguagePack, reloading: _Reloadin
                     bus.publish,
                 )
 
-        await serve_over_stdio(server, talk_to, pid=settings.assistant.claude_code.claude_pid)
+        await peer.serve(bridge, talk_to)
 
 
 async def _serve_reloading(

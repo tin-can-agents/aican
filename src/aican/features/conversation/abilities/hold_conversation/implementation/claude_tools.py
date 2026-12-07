@@ -1,8 +1,9 @@
 from typing import TYPE_CHECKING, Final
 
+from aican_claude_code.hooks import denial, tool_call
+from aican_claude_code.permissions import served_by
+
 from aican.features.conversation.domain.delegation import must_delegate
-from aican.libraries.claude_code.hooks import denial, tool_call
-from aican.libraries.claude_code.permissions import served_by
 
 if TYPE_CHECKING:
     from collections.abc import Callable
