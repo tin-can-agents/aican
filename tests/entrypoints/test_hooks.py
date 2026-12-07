@@ -8,17 +8,11 @@ from pathlib import Path
 
 import anyio
 import pytest
+from aican_assistant.ports import Activity, ToolCallUpdate, TurnStarted
+from aican_assistant_claude_code.listener import listen_to_claude
 from anyio.streams.memory import MemoryObjectReceiveStream
 
 from aican.configuration.language import language_pack
-from aican.features.conversation.abilities.hold_conversation.domain.assistant import (
-    Activity,
-    ToolCallUpdate,
-    TurnStarted,
-)
-from aican.features.conversation.abilities.hold_conversation.implementation.claude_activity import (
-    listen_to_claude,
-)
 
 SCRIPTS = Path(sys.executable).parent
 PROMPT = json.dumps({"hook_event_name": "UserPromptSubmit", "prompt": "Hello"}).encode()

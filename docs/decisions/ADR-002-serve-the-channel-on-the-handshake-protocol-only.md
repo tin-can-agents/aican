@@ -18,7 +18,7 @@ The hand-written server had worked because it answered `server/discover` with *M
 
 Serve the channel with the SDK's `serve_loop`, which speaks the `initialize` handshake only, instead of `Server.run`. Claude Code's `server/discover` gets *Method not found*, Claude Code falls back to `initialize`, the connection settles on protocol 2025-11-25, and channel messages are delivered.
 
-`serve_over_stdio` in `claude_channel.py` owns the transport and hands the conversation a function to forward to Claude. Its tests replay Claude Code's sequence over in-memory files: a modern discovery, refused, then the handshake declaring `claude/channel`, then a channel notification.
+`serve_over_stdio` in `channel.py` of `aican-assistant-claude-code` owns the transport and hands the conversation a function to forward to Claude. Its tests replay Claude Code's sequence over in-memory files: a modern discovery, refused, then the handshake declaring `claude/channel`, then a channel notification.
 
 ## Consequences
 

@@ -6,8 +6,6 @@ from typing import TYPE_CHECKING, Annotated, ClassVar
 from pydantic import AfterValidator, BaseModel, ConfigDict
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from aican.configuration.settings import Language
 
 
@@ -96,7 +94,3 @@ def _packaged(language: Language, extension: str) -> str:
 
 def language_pack(language: Language) -> LanguagePack:
     return parse_language_pack(_packaged(language, "toml"), instructions=_packaged(language, "md").strip())
-
-
-def load_instructions(path: Path, default: str) -> str:
-    return path.read_text(encoding="utf-8").strip() if path.exists() else default

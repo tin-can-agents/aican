@@ -6,7 +6,6 @@ files: ["src/**/*.py", "packages/*/src/**/*.py"]
 ignores:
   - "**/discovery.py"
   - src/aican/features/control/abilities/serve_tools/implementation/tool_server.py
-  - src/aican/features/conversation/abilities/hold_conversation/implementation/claude_channel.py
 rule:
   any:
     - kind: import_from_statement

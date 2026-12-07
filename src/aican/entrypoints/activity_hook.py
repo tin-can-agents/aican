@@ -2,12 +2,10 @@ import logging
 import sys
 from datetime import datetime
 
+from aican_claude_code.activity import news_of, tell_bridge
+
 from aican.entrypoints.arguments import activity_hook_options
 from aican.entrypoints.logs import log_hook_to
-from aican.features.conversation.abilities.hold_conversation.implementation.claude_activity import (
-    news_of,
-    tell_bridge,
-)
 
 logger = logging.getLogger(__name__)
 

@@ -2,11 +2,11 @@ import logging
 import os
 import signal
 from dataclasses import dataclass
-from importlib.metadata import version
 from pathlib import PurePath
 from typing import TYPE_CHECKING, Final, Protocol
 
 import anyio
+from aican_assistant.ports import AgentMessageChunk, Prompt, Recording
 from mcp import types
 from mcp.server.lowlevel.server import Server
 from mcp.server.runner import serve_loop
@@ -14,18 +14,12 @@ from mcp.server.stdio import stdio_server
 from mcp.shared.message import SessionMessage
 from pydantic import BaseModel, ValidationError
 
-from aican.features.conversation.abilities.hold_conversation.domain.assistant import AgentMessageChunk, Prompt
-from aican.features.conversation.domain.turn_taking import Recording
-
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Coroutine
 
-    from anyio.abc import ObjectSendStream
+    from aican_assistant.ports import Assistant, Update
     from mcp.server.context import ServerRequestContext
     from mcp.server.models import InitializationOptions
-
-    from aican.features.conversation.abilities.hold_conversation.domain.assistant import SessionUpdate
-    from aican.features.conversation.abilities.hold_conversation.domain.ports import Assistant
 
 SERVER_NAME: Final = "voice"
 TOOL_NAME: Final = "reply"
@@ -197,7 +191,7 @@ async def _received(
 
 
 def channel_server(
-    *, instructions: str, tools: ChannelTools, updates: ObjectSendStream[SessionUpdate]
+    *, instructions: str, version: str, tools: ChannelTools, heard: Callable[[Update], Awaitable[None]]
 ) -> Server[object]:
     reply = types.Tool.model_validate(
         {
@@ -231,13 +225,13 @@ def channel_server(
         if params.name == TOOL_NAME and not await tools.reply.voice_ready():
             logger.warning("reply not said, the speech server does not answer: %r", received.text)
             return _error(VOICE_UNAVAILABLE)
-        await updates.send(received)
+        await heard(received)
         answer = "ending" if received.closing else "sent"
         return types.CallToolResult(content=[types.TextContent(type="text", text=answer)])
 
     return Server(
         SERVER_NAME,
-        version=version("aican"),
+        version=version,
         instructions=instructions,
         on_list_tools=list_tools,
         on_call_tool=call_tool,

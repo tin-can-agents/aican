@@ -21,6 +21,7 @@ from aican.configuration.reload import hold_music_changed, kept, kept_voice, voi
 from aican.configuration.telemetry import run_attributes
 from aican.entrypoints.acknowledgement import Acknowledged, Opening, bridge_of, request_of
 from aican.entrypoints.adapters import adapter_of, section_of
+from aican.entrypoints.assistant import unanswered_after_of
 from aican.entrypoints.echo_filter import Filtering, opened_echo_filter
 from aican.entrypoints.hearing import (
     Detecting,
@@ -121,7 +122,6 @@ from aican.features.speaking.abilities.play_clip.implementation.clip_file import
 from aican.features.speaking.abilities.relay_tools.implementation.relay_tools import relay_tools
 from aican.features.speaking.domain.text import sentences_of
 from aican.features.understanding.abilities.understand.implementation.embeddings import load_encoder, router
-from aican.features.understanding.abilities.understand.implementation.stop_file import StopFile
 from aican.features.understanding.abilities.understand.implementation.understand import Understanding, follow
 from aican.features.understanding.domain.meaning import Route
 from aican.features.understanding.domain.text_stages import TextStage, through
@@ -418,10 +418,11 @@ class _Recorded:
 class _Told:
     hearing: Mapping[str, str | float | bool]
     speech: Mapping[str, str]
+    assistant: Mapping[str, str]
 
 
 def _run_attributes(settings: Settings, said: _Told) -> Mapping[str, str | float | bool]:
-    return run_attributes(settings, hearing=said.hearing, speech=said.speech)
+    return run_attributes(settings, hearing=said.hearing, speech=said.speech, assistant=said.assistant)
 
 
 def _telemetry_opened(settings: Settings, said: _Told, bus: Bus) -> AbstractAsyncContextManager[Sink]:
@@ -532,7 +533,11 @@ async def _rebuild_hold_music(tunable: _Tunable, running: Settings, settings: Se
 
 
 async def _rebuild_telemetry(tunable: _Tunable, running: Settings, settings: Settings) -> Settings:
-    said = _Told(hearing=tunable.kit.ports.attributes(), speech=tunable.kit.parts.voices.target.attributes)
+    said = _Told(
+        hearing=tunable.kit.ports.attributes(),
+        speech=tunable.kit.parts.voices.target.attributes,
+        assistant=tunable.running.told.assistant,
+    )
     before = (running.telemetry, _run_attributes(running, tunable.running.told))
     tunable.running.told = said
     if before == (settings.telemetry, _run_attributes(settings, said)):
@@ -760,7 +765,7 @@ async def _retune(tunable: _Tunable, settings: Settings) -> Settings:
         Reconfigured(
             settle=taken.end_of_turn.settle,
             hold_music_delay=taken.hold_music.delay,
-            unanswered_after=taken.assistant.claude_code.unanswered_after,
+            unanswered_after=await unanswered_after_of(taken.assistant, tunable.kit.bus.publish),
         )
     )
     logger.info(
@@ -774,6 +779,9 @@ class AssistantSide:
     assistant: Assistant
     updates: ObjectReceiveStream[SessionUpdate]
     board: WorkBoard
+    tool_refusal: Flag
+    unanswered_after: float
+    attributes: Mapping[str, str]
 
 
 async def _relay_updates(side: AssistantSide, events: ObjectSendStream[Event]) -> None:
@@ -984,7 +992,7 @@ def _base_mouth(settings: Settings, side: AssistantSide, kit: _Kit) -> Mouth:
         assistant=_FollowingStops(
             assistant=side.assistant,
             understanding=understanding,
-            flag=StopFile(settings.assistant.claude_code.stop_flag),
+            flag=side.tool_refusal,
         ),
         rate=kit.rate,
         clock=anyio.current_time,
@@ -996,10 +1004,10 @@ def _base_mouth(settings: Settings, side: AssistantSide, kit: _Kit) -> Mouth:
         hold_music=parts.hold_music.current,
         hold_music_delay=settings.hold_music.delay,
         unanswered=sentences_of(kit.language.unanswered),
-        unanswered_after=settings.assistant.claude_code.unanswered_after,
+        unanswered_after=side.unanswered_after,
         telemetry=kit.telemetry,
         said_aloud=kit.echo_filter.said,
-        refuse_tools=StopFile(settings.assistant.claude_code.stop_flag).hoist,
+        refuse_tools=side.tool_refusal.hoist,
         news=_news(kit.language),
         notification_voice=partial(voice_of, engine),
         orders=_RunningOrders(direct=kit.orders),
@@ -1054,7 +1062,7 @@ async def converse(
     tunings_in, tunings_out = anyio.create_memory_object_stream[Tuning](math.inf)
     rebuilds_in, rebuilds_out = anyio.create_memory_object_stream[Mouth](math.inf)
     understanding = await anyio.to_thread.run_sync(_understanding, settings, language)
-    running = _Running(settings=settings, told=_Told(hearing={}, speech={}))
+    running = _Running(settings=settings, told=_Told(hearing={}, speech={}, assistant=side.attributes))
 
     async with (
         events_in,
@@ -1089,7 +1097,7 @@ async def converse(
         voice = await adapters.enter_async_context(switched(opened_speech(settings, language, bus.publish)))
         engine = voice.current
         ports = await _entered_ports(adapters, settings, bus)
-        running.told = _Told(hearing=ports.attributes(), speech=engine.attributes)
+        running.told = _Told(hearing=ports.attributes(), speech=engine.attributes, assistant=side.attributes)
         telemetry = _Reporting(
             switch=await adapters.enter_async_context(switched(_telemetry_opened(settings, running.told, bus)))
         )

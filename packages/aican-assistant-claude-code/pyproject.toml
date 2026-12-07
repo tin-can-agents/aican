@@ -1,0 +1,36 @@
+[project]
+name = "aican-assistant-claude-code"
+version = "0.1.0"
+description = "The Aican assistant that is a Claude Code session, reached over its MCP channel and hooks"
+license = "MIT"
+license-files = ["LICENSE"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Programming Language :: Python :: 3.14",
+    "Typing :: Typed",
+]
+requires-python = ">=3.14"
+dependencies = [
+    "aican-assistant>=0.1,<1",
+    "aican-claude-code>=0.1,<1",
+    "aican-kernel>=0.1,<1",
+    "anyio>=4.15.1",
+    "mcp>=2.3.0",
+    "pydantic>=2.14.2",
+]
+
+[project.entry-points."aican.assistants"]
+claude_code = "aican_assistant_claude_code.adapter:ClaudeCodeAssistantAdapter"
+
+[project.urls]
+Repository = "https://github.com/tin-can-agents/aican"
+Issues = "https://github.com/tin-can-agents/aican/issues"
+
+[tool.uv.sources]
+aican-assistant = { workspace = true }
+aican-claude-code = { workspace = true }
+aican-kernel = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14"]
+build-backend = "uv_build"

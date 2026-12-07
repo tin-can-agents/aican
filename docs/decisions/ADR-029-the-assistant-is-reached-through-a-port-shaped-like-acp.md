@@ -11,7 +11,7 @@ ACP's specification, checked on 2026-11-16, has a client prompt an agent with `s
 
 ## Decision
 
-The conversation reaches the assistant through the `Assistant` port in `hold_conversation/domain/ports.py`, whose messages live in `hold_conversation/domain/assistant.py`:
+The conversation reaches the assistant through the `Assistant` port in `hold_conversation/domain/ports.py`, whose messages live in `hold_conversation/domain/assistant.py`. An adapter is a package that fills the same messages in the contract `aican-assistant`, which the entry point translates into the domain's:
 
 - **`prompt(Prompt)`**, after `session/prompt`: the words heard, whether they cut the assistant off, and the acknowledgement the speaker hears. The interruption is told with the next prompt rather than as a `session/cancel`, because the speaker cuts the assistant's voice, not its work.
 - **`close()`**, after `session/close`, once a goodbye has been said.
@@ -20,13 +20,13 @@ The conversation reaches the assistant through the `Assistant` port in `hold_con
   - `TurnStarted` and `TurnEnded`, for a prompt turn and its end. `TurnEnded` says whether work is left in the background and lists the agents still running, when the assistant knows them; it carries no stop reason, since nothing in the bridge acts on one yet.
   - `ToolCall`, `ToolCallUpdate` and `ToolCallCompleted`, after `tool_call` and `tool_call_update`: an agent at work is a tool call, titled with its type, updated with its latest action, and completed with its last message.
 
-The **Claude Code adapter** keeps everything Claude Code's: the MCP channel and its experimental `claude/channel` capability, turning a prompt into a channel notification and the channel's tools into message chunks; the activity hook, whose wire format between hook and bridge is unchanged and whose events become session updates as the bridge hears them, keeping the rule that only a `subagent` task is an agent; the tool hook's answer, with Claude Code's tool names and its `PreToolUse` denial, asking *understanding* only whether a tool is refused after a stop; and the process, ended with `SIGTERM` on close. The channel's entry point listens to the hooks beside the conversation, so the voice wiring no longer knows the activity socket.
+The **Claude Code adapter**, `aican-assistant-claude-code`, and what the core's hook commands share with it in `aican-claude-code`, keep everything Claude Code's: the MCP channel and its experimental `claude/channel` capability, turning a prompt into a channel notification and the channel's tools into message chunks; the activity hook, whose wire format between hook and bridge is unchanged and whose events become session updates as the bridge hears them, keeping the rule that only a `subagent` task is an agent; the tool hook's answer, with Claude Code's tool names and its `PreToolUse` denial, asking *understanding* only whether a tool is refused after a stop; and the process, ended with `SIGTERM` on close. The adapter listens to the hooks beside the conversation, so neither the channel's entry point nor the voice wiring knows the activity socket.
 
 Turn taking's events are named after the assistant, `AssistantBusy` and `AssistantIdle`, and its scenarios speak of the assistant.
 
 ## Consequences
 
-- Another assistant plugs in as one more adapter in `hold_conversation/implementation`, built by an entry point, with no change to turn taking, the board or the voice wiring.
+- Another assistant plugs in as one more package, registered in `aican.assistants`, with no change to turn taking, the board or the voice wiring.
 - An **ACP adapter** would map almost one to one: `prompt` to `session/prompt`, its response to `TurnEnded`, `close` to `session/close`, `agent_message_chunk`, `tool_call` and `tool_call_update` to the updates of the same names. It would also invert the processes, the bridge spawning the agent; and it needs answers ACP does not give yet: how an agent pushes a message outside a turn, ends the session, or tells its subagents.
 - `TurnEnded` and the tool calls carry the list of running agents because Claude Code tells it at each stop; an assistant that does not leaves it out, and the board keeps what it knows.
 - The voice instructions, the tool descriptions in the language files, the `claude` settings section and the `claude` span of the traces still name Claude Code. The settings move by port in their own unit, as ADR-027 orders; the span name stays, so as not to break what reads the traces.

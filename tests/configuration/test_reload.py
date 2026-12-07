@@ -276,6 +276,19 @@ def test_the_wait_for_an_assistant_never_heard_from_is_applied() -> None:
     assert reload.applied == ("assistant.claude_code.unanswered_after",)
 
 
+def test_a_new_activity_socket_needs_a_restart_while_the_wait_is_applied() -> None:
+    reload = changed("", '[assistant.claude_code]\nunanswered_after = 20.0\nactivity_socket = "/run/a.sock"')
+    assert (reload.applied, reload.restart) == (
+        ("assistant.claude_code.unanswered_after",),
+        ("assistant.claude_code.activity_socket",),
+    )
+
+
+def test_a_wait_removed_from_the_file_goes_back_to_its_default() -> None:
+    reload = changed("[assistant.claude_code]\nunanswered_after = 20.0", "")
+    assert reload.settings.assistant.tables() == {"claude_code": {}}
+
+
 def test_the_threshold_of_the_understanding_is_applied() -> None:
     assert changed("", "[understanding]\nthreshold = 0.65").applied == ("understanding.threshold",)
 
@@ -554,3 +567,14 @@ def test_a_kept_section_leaves_the_other_settings_as_they_are() -> None:
 def test_a_kept_logging_keeps_the_running_logging() -> None:
     kept = kept_logging(settings_of('log_retention = 3\n[logging.root]\nlevel = "DEBUG"'), running=settings_of())
     assert not logging_changed(kept, settings_of())
+
+
+def assisted_by(adapter: str) -> Settings:
+    return Settings.model_validate(
+        {"transport": {"adapter": "mumble"}, "assistant": {"adapter": adapter, adapter: {"unanswered_after": 20.0}}}
+    )
+
+
+def test_another_assistant_waits_for_a_restart() -> None:
+    running = assisted_by("claude_code")
+    assert tuned(running, assisted_by("another")).assistant == running.assistant

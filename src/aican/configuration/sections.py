@@ -2,6 +2,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, ClassVar, cast
 
 from aican_acknowledgement.discovery import acknowledgement_adapter, acknowledgement_names
+from aican_assistant.discovery import assistant_adapter, assistant_names
 from aican_audio_source.discovery import audio_source_adapter, audio_source_names
 from aican_echo_filter.discovery import echo_filter_adapter, echo_filter_names
 from aican_grammar.discovery import grammar_adapter, grammar_names
@@ -26,6 +27,7 @@ from aican.configuration.settings import (
     REMOVED_ROOT_KEYS,
     AcknowledgementSettings,
     AdaptedSection,
+    AssistantSettings,
     ClipsSourceSettings,
     EchoFilterSettings,
     EndOfTurnSettings,
@@ -200,6 +202,7 @@ ADAPTED: dict[str, tuple[Adapted, ...]] = {
             names=acknowledgement_names,
         ),
     ),
+    "assistant": (Adapted(name="assistant", model=AssistantSettings, find=assistant_adapter, names=assistant_names),),
     "grammar": (Adapted(name="grammar", model=GrammarSettings, find=grammar_adapter, names=grammar_names),),
     "local_control": (
         Adapted(

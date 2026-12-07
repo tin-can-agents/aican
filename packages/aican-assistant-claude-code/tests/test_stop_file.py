@@ -1,11 +1,11 @@
 from pathlib import Path
 
-from aican.features.understanding.abilities.understand.domain.ports import Flag
-from aican.features.understanding.abilities.understand.implementation.stop_file import StopFile
+from aican_assistant.ports import ToolRefusal
+from aican_assistant_claude_code.stop_file import StopFile
 
 
 def hoisted(path: Path) -> Path:
-    flag: Flag = StopFile(path)
+    flag: ToolRefusal = StopFile(path)
     flag.hoist()
     return path
 

@@ -16,7 +16,7 @@ The [hooks reference](https://code.claude.com/docs/en/hooks.md), read on 2026-11
 ## Decision
 
 - Turn taking counts Claude as working from the moment the speaker's words are forwarded, and on a `ClaudeBusy` event, until a `ClaudeIdle` event; Claude's replies no longer change it. When the music starts and stops around these events are scenarios of `tests/features/conversation/domain/turn_taking.feature`.
-- `aican-activity-hook`, registered by `claude-voice.sh` as an async command hook on `UserPromptSubmit`, `Stop`, `StopFailure` and `SessionEnd`, turns each of them into `busy` or `idle`, as the tests of `claude_activity` set out; scheduled wakeups do not count as work, or a `/loop` would play music for its whole interval.
+- `aican-activity-hook`, registered by `claude-voice.sh` as an async command hook on `UserPromptSubmit`, `Stop`, `StopFailure` and `SessionEnd`, turns each of them into `busy` or `idle`, as the tests of `aican_claude_code.activity` set out; scheduled wakeups do not count as work, or a `/loop` would play music for its whole interval.
 - The hook tells the bridge over a Unix socket at `activity_socket`, in the user's runtime directory: the standard local channel between two processes, readable by the user only, and instant, where a file would need polling. A hook that finds no bridge does nothing and prints nothing.
 - The `working` flag leaves the `reply` tool, its description and the sentences about it in the instructions of every language. A flag sent by a session still on former instructions is ignored.
 

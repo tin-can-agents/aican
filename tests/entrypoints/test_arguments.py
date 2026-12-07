@@ -1,11 +1,10 @@
 from pathlib import Path
 
 import pytest
+from aican_claude_code.settings import default_activity_socket, default_stop_flag
 
 from aican.configuration.settings import (
-    DEFAULT_ACTIVITY_SOCKET,
     DEFAULT_LOG_FILE,
-    DEFAULT_STOP_FLAG,
     default_config_file,
 )
 from aican.entrypoints.arguments import (
@@ -27,7 +26,7 @@ def test_the_config_file_can_be_given_on_the_command_line() -> None:
 
 
 def test_the_activity_hook_tells_the_default_socket_and_logs_to_the_default_file() -> None:
-    assert vars(activity_hook_options([])) == {"socket": DEFAULT_ACTIVITY_SOCKET, "log_file": DEFAULT_LOG_FILE}
+    assert vars(activity_hook_options([])) == {"socket": default_activity_socket(), "log_file": DEFAULT_LOG_FILE}
 
 
 def test_the_activity_hook_takes_its_socket_and_log_file_on_the_command_line() -> None:
@@ -37,7 +36,7 @@ def test_the_activity_hook_takes_its_socket_and_log_file_on_the_command_line() -
 
 def test_the_tool_hook_reads_the_default_stop_flag_in_english_by_default() -> None:
     assert vars(tool_hook_options([])) == {
-        "stop_flag": DEFAULT_STOP_FLAG,
+        "stop_flag": default_stop_flag(),
         "language": "en",
         "log_file": DEFAULT_LOG_FILE,
         "servers": [],

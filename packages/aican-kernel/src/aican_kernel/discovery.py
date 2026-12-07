@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from importlib.metadata import version
 from pkgutil import resolve_name
 from typing import TYPE_CHECKING, cast
 
@@ -16,6 +17,10 @@ class Unknown:
 class Unfit:
     name: str
     value: str
+
+
+def version_of(distribution: str, /) -> str:
+    return version(distribution)
 
 
 def found[P](entries: EntryPoints, name: str, port: type[P], /) -> P | Unknown | Unfit:

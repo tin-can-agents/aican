@@ -6,6 +6,8 @@ from typing import TYPE_CHECKING, Annotated, ClassVar, Literal, Self, cast, over
 from aican_acknowledgement.settings import DEFAULT_ADAPTER as ACKNOWLEDGEMENT_DEFAULT_ADAPTER
 from aican_acknowledgement.settings import DEFAULT_FALLBACK as ACKNOWLEDGEMENT_DEFAULT_FALLBACK
 from aican_acknowledgement.settings import SCHEMA as ACKNOWLEDGEMENT_SCHEMA
+from aican_assistant.settings import DEFAULT_ADAPTER as ASSISTANT_DEFAULT_ADAPTER
+from aican_assistant.settings import SCHEMA as ASSISTANT_SCHEMA
 from aican_echo_filter.settings import DEFAULT_ADAPTER as ECHO_FILTER_DEFAULT_ADAPTER
 from aican_echo_filter.settings import SCHEMA as ECHO_FILTER_SCHEMA
 from aican_grammar.settings import DEFAULT_ADAPTER as GRAMMAR_DEFAULT_ADAPTER
@@ -44,7 +46,6 @@ from platformdirs import (
     user_config_path,
     user_data_path,
     user_log_path,
-    user_runtime_path,
     user_state_path,
 )
 from pydantic import (
@@ -71,13 +72,9 @@ type Language = Literal["ar", "de", "en", "es", "fr", "hi", "it", "nl", "pt"]
 
 LANGUAGES: tuple[Language, ...] = ("ar", "de", "en", "es", "fr", "hi", "it", "nl", "pt")
 DEFAULT_LANGUAGE: Language = "en"
-DEFAULT_STOP_FLAG = user_runtime_path(APP_NAME) / "stop"
 DEFAULT_LOG_FILE = user_log_path(APP_NAME) / f"{APP_NAME}.log"
-DEFAULT_ACTIVITY_SOCKET = user_runtime_path(APP_NAME) / "activity.sock"
 
 type Retention = PositiveInt | Literal["forever"]
-
-type ClaudeModel = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9.-]*(\[1m\])?$")]
 
 
 def _keys_of(data: object) -> set[str]:
@@ -106,6 +103,7 @@ class Section(BaseModel):
     reloads_tables: ClassVar[bool] = False
     replaced: ClassVar[bool] = False
     kept: ClassVar[frozenset[str]] = frozenset()
+    adapter_names_what_reloads: ClassVar[bool] = False
 
 
 class AdaptedSection(Section):
@@ -501,70 +499,10 @@ class ClipsSettings(Section):
         return _refused_if_removed(data, REMOVED_CLIP_KEYS)
 
 
-class ClaudeCodeSettings(Section):
-    reloadable: ClassVar[frozenset[str]] = frozenset({"unanswered_after"})
-    model: ClaudeModel | None = Field(
-        default=None,
-        description=(
-            "The model of the Claude Code session that talks to you, an alias such as `sonnet` or a full "
-            "name, passed as the `model` key of the settings `aican-claude-settings` writes; "
-            "unset, Claude Code picks it from its own settings. `/model` still changes it during the "
-            "session (ADR-025)."
-        ),
-    )
-    subagent_model: ClaudeModel | None = Field(
-        default=None,
-        description=(
-            "The model of the background agents that get none another way, passed as "
-            "`CLAUDE_CODE_SUBAGENT_MODEL`; unset, they run on the session's model. A model Claude passes "
-            "when it starts an agent, or an agent's own `model` field, wins over it."
-        ),
-    )
-    unanswered_after: PositiveFloat = Field(
-        default=10.0,
-        description=(
-            "Seconds after words reach a Claude Code none of whose hooks has been heard yet, before the "
-            "bridge says that it does not answer and stops the hold music."
-        ),
-    )
-    claude_pid: int | None = Field(
-        default=None,
-        description=(
-            "The Claude Code process the bridge ends after a goodbye; `claude-voice.sh` sets it through "
-            "`AICAN_ASSISTANT__CLAUDE_CODE__CLAUDE_PID`. Without it, `end_session` says goodbye "
-            "and leaves the session open."
-        ),
-    )
-    activity_socket: Path = Field(
-        default=DEFAULT_ACTIVITY_SOCKET,
-        description=(
-            "The Unix socket where `aican-activity-hook` tells the bridge whether Claude works and"
-            " which agents start, act or finish; a Unix socket path holds at most 107 bytes."
-        ),
-        json_schema_extra={"default": "$XDG_RUNTIME_DIR/aican/activity.sock"},
-    )
-    instructions_file: Path = Field(
-        default=user_config_path(APP_NAME) / "instructions.md",
-        description=("What Claude is told about the channel; when the file is missing, the language's defaults apply."),
-        json_schema_extra={"default": "~/.config/aican/instructions.md"},
-    )
-    stop_flag: Path = Field(
-        default=DEFAULT_STOP_FLAG,
-        description="The file whose presence makes `aican-tool-hook` refuse Claude's tools after a stop.",
-        json_schema_extra={"default": "$XDG_RUNTIME_DIR/aican/stop"},
-    )
-
-
-class AssistantSettings(Section):
-    reloadable: ClassVar[frozenset[str]] = frozenset({"claude_code"})
-    adapter: Literal["claude_code"] = Field(
-        default="claude_code",
-        description="The assistant the bridge talks to; Claude Code is the only adapter.",
-    )
-    claude_code: ClaudeCodeSettings = Field(
-        default=ClaudeCodeSettings(),
-        description="The Claude Code adapter's settings.",
-        json_schema_extra=_without_default,
+class AssistantSettings(AdaptedSection):
+    adapter_names_what_reloads: ClassVar[bool] = True
+    adapter: Annotated[str, Field(min_length=1)] = Field(
+        default=ASSISTANT_DEFAULT_ADAPTER, description=_shared(ASSISTANT_SCHEMA, "adapter")
     )
 
 

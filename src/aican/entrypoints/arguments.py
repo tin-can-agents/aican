@@ -1,11 +1,11 @@
 from argparse import ArgumentParser, Namespace
 from pathlib import Path
 
+from aican_claude_code.settings import default_activity_socket, default_stop_flag
+
 from aican.configuration.settings import (
-    DEFAULT_ACTIVITY_SOCKET,
     DEFAULT_LANGUAGE,
     DEFAULT_LOG_FILE,
-    DEFAULT_STOP_FLAG,
     LANGUAGES,
     Language,
     default_config_file,
@@ -21,14 +21,14 @@ class Options(Namespace):
 class ActivityHookOptions(Namespace):
     def __init__(self) -> None:
         super().__init__()
-        self.socket: Path = DEFAULT_ACTIVITY_SOCKET
+        self.socket: Path = default_activity_socket()
         self.log_file: Path = DEFAULT_LOG_FILE
 
 
 class ToolHookOptions(Namespace):
     def __init__(self) -> None:
         super().__init__()
-        self.stop_flag: Path = DEFAULT_STOP_FLAG
+        self.stop_flag: Path = default_stop_flag()
         self.language: Language = DEFAULT_LANGUAGE
         self.log_file: Path = DEFAULT_LOG_FILE
         self.servers: list[str] = []
