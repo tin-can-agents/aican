@@ -1,4 +1,5 @@
 import asyncio
+import re
 from collections import deque
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
@@ -13,6 +14,7 @@ from aican_transport.audio import BLOCK, RATE, WIDTH
 from aican_transport.capabilities import Capabilities
 
 from aican_transport_pipewire.client_configuration import SHIPPED, private_configuration
+from aican_transport_pipewire.defaults import changed_defaults
 from aican_transport_pipewire.library import LIBRARY
 from aican_transport_pipewire.streams import SAMPLE, Capture, Inbox, Playback, Position, to_floats, to_pcm
 
@@ -31,6 +33,8 @@ _LATENCY: Final = """
 typedef struct { uint32_t min; uint32_t max; } latency_range;
 void jack_port_get_latency_range(void *port, int mode, latency_range *range);
 """
+_DEFAULT: Final = "system"
+_SPECIAL: Final = re.compile(r"([.\[\]()*+?{}|^$\\])")
 _CAPTURE_MODE: Final = 0
 _PLAYBACK_MODE: Final = 1
 
@@ -116,6 +120,8 @@ class Device:
         self._client.activate()
         await self._connect()
         _ = self._tasks.start_soon(self._watch)
+        if self._settings.capture is None or self._settings.playback is None:
+            _ = self._tasks.start_soon(self._follow)
 
     def _process(self, frames: int) -> None:
         session = self._session
@@ -159,10 +165,22 @@ class Device:
         await self._context.publish(Failed(brick=self._context.brick, problem=problem))
 
     def _ports_of(self, node: str | None, *, source: bool) -> list[jack.Port]:
-        ports = self._client.get_ports(is_audio=True, is_output=source, is_input=not source, is_physical=node is None)
-        others = [port for port in ports if not port.name.startswith(f"{self._client.name}:")]
-        name = node if node is not None else next((port.name.partition(":")[0] for port in others), "")
-        return [port for port in others if port.name.partition(":")[0] == name]
+        name = _DEFAULT if node is None else _SPECIAL.sub(r"\\\1", node)
+        ports = self._client.get_ports(name_pattern=f"^{name}:", is_audio=True, is_output=source, is_input=not source)
+        if node is not None:
+            return ports
+        kind = "capture" if source else "playback"
+        return [port for port in ports if port.name.startswith(f"{_DEFAULT}:{kind}_")]
+
+    async def _follow(self) -> None:
+        unnamed = {"capture": self._settings.capture, "playback": self._settings.playback}
+        ports = {"capture": self._input, "playback": self._output}
+        async for direction in changed_defaults():
+            if unnamed[direction] is None:
+                with suppress(jack.JackError):
+                    ports[direction].disconnect()
+                await self._connect()
+        await self._fail(Category.RECOVERING, "the default devices are no longer followed", "pw-metadata ended")
 
     def _link(self, source: str, destination: str) -> None:
         with suppress(jack.JackError):
@@ -185,7 +203,7 @@ class Device:
             await self._fail(
                 Category.RECOVERING,
                 f"the {direction} device is missing",
-                "no physical device" if node is None else f"no node named {node}",
+                "no default device" if node is None else f"no node named {node}",
             )
         elif found and not before and all(self._found.values()):
             await self._context.publish(Ready(brick=self._context.brick))

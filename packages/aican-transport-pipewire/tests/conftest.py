@@ -70,6 +70,7 @@ def configuration(directory: Path, rate: int) -> Path:
                 f"context.modules = [ {modules} {echo_canceller()} ]",
                 "context.objects = [ { factory = spa-node-factory args = { factory.name = support.node.driver",
                 "node.name = aican-test-driver node.group = pipewire.dummy priority.driver = 20000 } }",
+                "{ factory = metadata args = { metadata.name = default } }",
                 f"{sink('aican-test-sink')} ]",
             )
         ),
@@ -132,3 +133,21 @@ def create() -> Callable[[str], Awaitable[None]]:
         _ = await anyio.run_process(["pw-cli", "create-node", "adapter", properties])
 
     return created
+
+
+@pytest.fixture
+def choose() -> Callable[[str, str], Awaitable[None]]:
+    async def chosen(kind: str, name: str) -> None:
+        value = f'{{ "name": "{name}" }}'
+        command = ["pw-metadata", "-n", "default", "0", f"default.audio.{kind}", value, "Spa:String:JSON"]
+        _ = await anyio.run_process(command)
+
+    return chosen
+
+
+@pytest.fixture
+def forget() -> Callable[[str], Awaitable[None]]:
+    async def forgotten(kind: str) -> None:
+        _ = await anyio.run_process(["pw-metadata", "-n", "default", "-d", "0", f"default.audio.{kind}"])
+
+    return forgotten

@@ -11,13 +11,19 @@ SHIPPED: Final = Path("/usr/share/pipewire/jack.conf")
 VARIABLE: Final = "PIPEWIRE_CONFIG_NAME"
 _SECTION: Final = "context.properties = {"
 _PROPERTY: Final = "loop.cancel = false"
+_JACK_SECTION: Final = "jack.properties = {"
+_JACK_PROPERTY: Final = "jack.default-as-system = true"
 
 
-def with_the_thread_never_cancelled(shipped: str) -> str:
-    if _SECTION not in shipped:
-        message = f"PipeWire's JACK configuration holds no `{_SECTION}`"
+def _added(configuration: str, section: str, line: str) -> str:
+    if section not in configuration:
+        message = f"PipeWire's JACK configuration holds no `{section}`"
         raise OSError(message)
-    return shipped.replace(_SECTION, f"{_SECTION}\n    {_PROPERTY}", 1)
+    return configuration.replace(section, f"{section}\n    {line}", 1)
+
+
+def adapted(shipped: str) -> str:
+    return _added(_added(shipped, _SECTION, _PROPERTY), _JACK_SECTION, _JACK_PROPERTY)
 
 
 def _restore(before: str | None) -> None:
@@ -29,7 +35,7 @@ def _restore(before: str | None) -> None:
 
 @contextmanager
 def private_configuration(shipped: Path) -> Generator[None]:
-    text = with_the_thread_never_cancelled(shipped.read_text(encoding="utf-8"))
+    text = adapted(shipped.read_text(encoding="utf-8"))
     with tempfile.TemporaryDirectory(prefix="aican-jack-") as directory:
         private = Path(directory) / "jack.conf"
         _ = private.write_text(text, encoding="utf-8")

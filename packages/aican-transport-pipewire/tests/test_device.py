@@ -1,6 +1,9 @@
+import shutil
 import time
 from collections.abc import Awaitable, Callable
 from contextlib import AbstractContextManager, aclosing
+from functools import partial
+from pathlib import Path
 from typing import Final
 
 import anyio
@@ -143,13 +146,13 @@ async def test_a_device_that_is_lost_is_told(create: Callable[[str], Awaitable[N
 
 
 @served
-async def test_without_a_name_and_without_a_physical_device_the_transport_says_none_is_there() -> None:
+async def test_without_a_name_and_without_a_default_device_the_transport_says_none_is_there() -> None:
     told = Told()
     async with PipeWireTransportAdapter().opened({}, told.context()):
         pass
     assert [event.problem.detail for event in told.events if isinstance(event, Failed)] == [
-        "no physical device",
-        "no physical device",
+        "no default device",
+        "no default device",
     ]
 
 
@@ -208,3 +211,58 @@ async def test_pipewire_stopping_while_nothing_is_carried_is_told(pipewire: Call
         pipewire()
         await settled(told, 1)
     assert told.said()[-1] == Category.STOPPED_WHILE_RUNNING
+
+
+async def silent_then_heard(transport: Transport, change: Callable[[], Awaitable[None]]) -> bool:
+    with anyio.fail_after(10):
+        async with aclosing(transport.carry(loud)) as received:
+            before = [await anext(received) for _ in range(8)]
+            await change()
+            while not is_sound(await anext(received)):
+                pass
+    return any(is_sound(item) for item in before)
+
+
+@served
+async def test_a_playback_left_unnamed_follows_the_default_sink(
+    create: Callable[[str], Awaitable[None]], choose: Callable[[str, str], Awaitable[None]]
+) -> None:
+    await create("aican-test-late")
+    await choose("sink", "aican-test-sink")
+    async with PipeWireTransportAdapter().opened({"capture": "aican-test-late"}, context()) as transport:
+        await choose("source", "aican-test-aec-source")
+        assert not await silent_then_heard(transport, partial(choose, "sink", "aican-test-late"))
+
+
+@served
+async def test_a_capture_left_unnamed_follows_the_default_source(
+    choose: Callable[[str, str], Awaitable[None]], forget: Callable[[str], Awaitable[None]]
+) -> None:
+    told = Told()
+    async with PipeWireTransportAdapter().opened({"playback": "aican-test-sink"}, told.context()):
+        await choose("source", "aican-test-aec-source")
+        await settled(told, 2)
+        await forget("source")
+        await settled(told, 3)
+    assert told.said() == [Category.RECOVERING, "Ready", Category.RECOVERING]
+
+
+@served
+async def test_a_named_device_is_found_while_it_is_the_default_one(
+    choose: Callable[[str, str], Awaitable[None]],
+) -> None:
+    await choose("sink", "aican-test-sink")
+    async with PipeWireTransportAdapter().opened(SECTION, context()) as transport:
+        assert is_sound(await heard_until(transport, is_sound))
+
+
+@served
+async def test_defaults_that_cannot_be_followed_are_told(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    (tmp_path / "setpriv").symlink_to(shutil.which("setpriv") or "")
+    monkeypatch.setenv("PATH", str(tmp_path))
+    told = Told()
+    async with PipeWireTransportAdapter().opened({}, told.context()):
+        await settled(told, 3)
+    assert [event.problem.message for event in told.events if isinstance(event, Failed)][-1] == (
+        "the default devices are no longer followed"
+    )

@@ -11,7 +11,7 @@ class PipeWireSettings(BaseModel):
         min_length=1,
         description=(
             "Name of the PipeWire node heard, as JACK shows it before the colon of its ports, such as the "
-            "source of module-echo-cancel. Unset, the first physical source."
+            "source of module-echo-cancel. Unset, the system's default source, followed as it changes."
         ),
     )
     playback: str | None = Field(
@@ -19,7 +19,7 @@ class PipeWireSettings(BaseModel):
         min_length=1,
         description=(
             "Name of the PipeWire node played to, as JACK shows it before the colon of its ports, such as "
-            "the sink of module-echo-cancel. Unset, the first physical sink."
+            "the sink of module-echo-cancel. Unset, the system's default sink, followed as it changes."
         ),
     )
     buffer: int = Field(
