@@ -1,0 +1,39 @@
+[project]
+name = "aican-transport-pipewire"
+version = "0.1.0"
+description = "A transport of Aican on this machine's microphone and speakers, through PipeWire's JACK interface"
+license = "MIT"
+license-files = ["LICENSE"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3.14",
+    "Typing :: Typed",
+]
+requires-python = ">=3.14"
+dependencies = [
+    "JACK-Client>=0.5.7; sys_platform == 'linux'",
+    "aican-kernel>=0.1,<1",
+    "aican-transport>=0.1,<1",
+    "anyio>=4.15.1",
+    "cffi>=2.1.1; sys_platform == 'linux'",
+    "pydantic>=2.14.2",
+]
+
+[project.entry-points."aican.transports"]
+pipewire = "aican_transport_pipewire.adapter:PipeWireTransportAdapter"
+
+[project.urls]
+Repository = "https://github.com/tin-can-agents/aican"
+Issues = "https://github.com/tin-can-agents/aican/issues"
+
+[tool.uv.sources]
+aican-kernel = { workspace = true }
+aican-transport = { workspace = true }
+
+[tool.deptry.package_module_name_map]
+JACK-Client = ["jack"]
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14"]
+build-backend = "uv_build"

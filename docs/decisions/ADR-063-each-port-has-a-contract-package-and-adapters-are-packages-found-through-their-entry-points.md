@@ -63,6 +63,20 @@ The owner's direction: in the end, the user picks their adapters, with a default
 - **What it says.** It declares `several_speakers`, since each person has a stream of their own, and not `overlaps`, since the server drops a second session of the same certificate. A speaker is identified by the hash of their certificate, or by their session when they have none; the frames of every user reach the bridge, which keeps those of the people in `listened`. Its input queue holds 256 frames and drops the oldest with an `Overrun`; `discard()` does nothing, as #262 decided.
 - **Time.** `at` is the time the frame arrived on the bridge's clock and `due` the time of the pull, both approximate, so it declares no exact timing and the bridge follows the echo's delay itself. `position` counts the samples received, with those of the frames the server numbers as skipped.
 
+### The PipeWire transport (#262)
+
+- **Package.** `aican-transport-pipewire`, registered as `pipewire` in `aican.transports`: the machine's microphone and speakers through the JACK API, with [JACK-Client](https://jackclient-python.readthedocs.io) (MIT, on cffi) over PipeWire's `pipewire-jack`. The engine is loaded when the adapter opens.
+- **The library.** `libjack.so.0` may be JACK's own, so the adapter reads its version string and could not start unless it names PipeWire. Which library the system loads is the system's configuration (`pw-jack`, or the loader configuration `pipewire-jack` ships), and the adapter never starts a JACK server.
+- **Threads.** The device's callback only copies bytes: what it plays from a queue of its own, what it captured to the event loop through `call_soon_threadsafe`. The player is pulled in the event loop, one period of the device and `buffer` ahead of it, since it keeps state that two threads cannot share. A pause of the event loop longer than that is an `Underrun`.
+- **Stopping the device's thread.** PipeWire 1.0 stops that thread with `pthread_cancel`, which can kill it while it takes Python's lock and then hangs the process when the client is closed. PipeWire's own property `loop.cancel = false`, in a `jack.conf.d` file of the system's configuration, has it stopped by an event instead.
+- **Time.** `at` is the start of the device's cycle less the latency range of the input port, `due` that start plus what is queued and the latency range of the output port. The ranges are what the graph reports, not a measurement, so it declares no exact timing.
+- **What it says.** `overlaps` only, since two clients may use one device; it cancels no echo itself, even connected to the nodes of `module-echo-cancel`. Its one speaker is `microphone`.
+- **Devices.** `capture` and `playback` name the nodes to link to, such as the source and sink of `module-echo-cancel`; unset, the first physical ones. A node that leaves publishes a problem in trouble but recovering, its return links it again and publishes `Ready`. A server that stops ends the carry.
+- **Quantum.** The adapter asks for none until the round trip is measured on real hardware (#262).
+- **Rate.** The graph must run at 48 kHz, the rate of the port; the adapter resamples nothing.
+- **Settings.** `[transport.pipewire]`: `capture`, `playback`, `buffer` and `queue`.
+- **Tests** run a PipeWire server of their own, with null nodes in a runtime directory of their own, so no test reaches the machine's sound.
+
 ### The speech synthesis (#325)
 
 - **Packages.** `aican-speech` is the contract of the port, `aican_speech`, with its adapters in the group `aican.speeches`; `aican-speech-openai` is the adapter for servers with the OpenAI speech API, such as Voxtral on vLLM, registered as `openai`. The test of the architecture reads a group's plural with an `es` after a word ending in `ch`.
@@ -164,6 +178,8 @@ Provisional: the future mixing console (#253) may move where the music is played
 
 ## Alternatives considered
 
+- **Pulling the player from the device's callback:** no queue and one period less of delay, but the player would be shared between the real-time thread and the event loop.
+- **Setting PipeWire's configuration from the adapter,** through its environment variables: they are the whole process's, and are inherited by the programs the bridge starts.
 - **The state of the watched tools inside the tool watch adapter:** the pure functions that rank the tools, with their property and mutation tests, would leave the domain of the control feature.
 - **A section choosing the error reporter:** a setting nobody changes, and a bridge that refuses to start without the package of its default.
 - **One contract package for every port:** one version for unrelated ports, so a change to one port would be a new version of all.

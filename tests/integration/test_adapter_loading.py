@@ -16,6 +16,7 @@ ENGINES: Final = (
     "faster_whisper",
     "hassil",
     "home_assistant_intents",
+    "jack",
     "livekit",
     "onnxruntime",
     "tokenizers",
