@@ -12,20 +12,23 @@ from aican_kernel.adapter import Context, Schema, Section
 from aican_kernel.events import Event, Ready, Starting, Stopped
 from aican_kernel.problems import Problem
 from aican_local_control.ports import LocalControl, LocalControlAdapter, Orders
+from aican_tool_call import ports
 from aican_tool_watch.ports import ToolWatch as ToolWatchPort
 from aican_tool_watch.ports import ToolWatchAdapter, Watching
 from anyio.abc import TaskStatus
 
-from aican.configuration.settings import GrammarSettings, LocalControlSettings, ToolWatchSettings
+from aican.configuration.settings import GrammarSettings, LocalControlSettings, ToolCallsSettings, ToolWatchSettings
 from aican.entrypoints.lifecycle import switched
 from aican.entrypoints.orders import (
     AskedOfTheConversation,
+    Calling,
     Players,
     Recognizing,
     controlled,
     no_grammar,
     opened_grammar,
     opened_local_control,
+    opened_tool_calls,
     opened_tool_watch,
     recognizing,
     switched_to,
@@ -36,12 +39,15 @@ from aican.entrypoints.orders import (
 from aican.features.control.abilities.recognize_orders.domain.direct_orders import Command, Intent, ToolCommands
 from aican.features.control.abilities.take_orders.domain.orders import Notification
 from aican.features.control.abilities.watch_tools.implementation.tool_watch import ToolWatch
-from aican.features.control.domain.action import DbusMethod
+from aican.features.control.domain.action import DbusMethod, DbusProperty
+from aican.features.control.domain.calls import MethodCall, PropertyRead, PropertyWrite
+from aican.features.control.domain.ports import Done, Failed
 from aican.features.control.domain.running import Running
 from aican.features.conversation.domain.turn_taking import CutAsked, NotificationAsked
 from aican.features.conversation.domain.turn_taking import Event as TurnEvent
 
 pytestmark = pytest.mark.anyio
+
 
 PLAYER = "org.mpris.MediaPlayer2.Player"
 PAUSE = DbusMethod(
@@ -52,7 +58,11 @@ PAUSE = DbusMethod(
     signature="",
     returns="",
 )
+
+
 TOOLS = (ToolCommands(alias="Player", commands=(Command(name=f"{PLAYER}.Pause", title="Pause", action=PAUSE),)),)
+
+
 BARE = (ToolCommands(alias="Notes", commands=()),)
 
 
@@ -244,3 +254,62 @@ async def test_a_tool_watch_that_is_not_installed_cannot_be_opened() -> None:
 async def test_a_grammar_that_is_not_installed_cannot_be_opened() -> None:
     with pytest.raises(LookupError, match="rasa"):
         _ = opened_grammar(GrammarSettings(adapter="rasa"), vocabulary(), Published())
+
+
+SEEK = DbusMethod(destination="org.vlc", path="/player", interface="Player", member="Seek", signature="x", returns="")
+
+
+VOLUME = DbusProperty(
+    destination="org.vlc", path="/player", interface="Player", property="Volume", signature="d", operation="get"
+)
+
+
+CARRIED = ports.Property(destination="org.vlc", path="/player", interface="Player", name="Volume", signature="d")
+
+
+@dataclass(slots=True)
+class Calls:
+    outcome: ports.Outcome
+    asked: list[object] = field(default_factory=list[object])
+
+    async def call(self, method: ports.Method, values: tuple[object, ...], /) -> ports.Outcome:
+        self.asked.append((method, values))
+        return self.outcome
+
+    async def read(self, read: ports.Property, /) -> ports.Outcome:
+        self.asked.append(read)
+        return self.outcome
+
+    async def write(self, written: ports.Property, value: object, /) -> ports.Outcome:
+        self.asked.append((written, value))
+        return self.outcome
+
+
+async def test_a_method_of_the_bridge_is_carried_with_its_values() -> None:
+    calls = Calls(ports.Done(value=None))
+    outcome = await Calling(lambda: calls).call(MethodCall(action=SEEK, values=(5,)))
+    method = ports.Method(
+        destination="org.vlc", path="/player", interface="Player", member="Seek", signature="x", returns=""
+    )
+    assert (outcome, calls.asked) == (Done(value=None), [(method, (5,))])
+
+
+async def test_a_property_read_comes_back_with_its_value() -> None:
+    calls = Calls(ports.Done(value=0.5))
+    outcome = await Calling(lambda: calls).read(PropertyRead(action=VOLUME))
+    assert (outcome, calls.asked) == (Done(value=0.5), [CARRIED])
+
+
+async def test_a_write_that_fails_says_why() -> None:
+    calls = Calls(ports.Failed(reason="not running"))
+    outcome = await Calling(lambda: calls).write(PropertyWrite(action=VOLUME, value=1.0))
+    assert (outcome, calls.asked) == (Failed(reason="not running"), [(CARRIED, 1.0)])
+
+
+async def unheard(_event: Event, /) -> None:
+    return None
+
+
+async def test_the_adapter_the_settings_name_is_opened() -> None:
+    async with opened_tool_calls(ToolCallsSettings(), 5.0, unheard) as calls:
+        assert isinstance(calls, ports.ToolCalls)

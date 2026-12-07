@@ -1,11 +1,12 @@
 import sys
-from functools import partial
+from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING
 
 import anyio
 
 from aican.configuration.sections import load_settings
 from aican.entrypoints.arguments import serve_tool_options
+from aican.entrypoints.orders import Calling, opened_tool_calls
 from aican.entrypoints.tool_sound import sound_output
 from aican.entrypoints.tools import accepted_commands, chosen_tools
 from aican.features.control.abilities.serve_tools.implementation.bus_names import BusNames
@@ -18,13 +19,20 @@ from aican.features.control.abilities.serve_tools.implementation.tool_server imp
     tool_server,
 )
 from aican.features.control.domain.calls import environment_for
-from aican.features.control.implementation.session_bus import SessionBus
 
 if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator
+
+    from aican_kernel.events import Event
     from mcp.server.lowlevel.server import Server
 
 
-def server_for(arguments: list[str] | None) -> Server[object]:
+async def _unheard(_event: Event, /) -> None:
+    return None
+
+
+@asynccontextmanager
+async def server_for(arguments: list[str] | None) -> AsyncGenerator[Server[object]]:
     options = serve_tool_options(arguments)
     settings = load_settings(options.config)
     (tool,) = chosen_tools(settings, [options.alias])
@@ -33,24 +41,32 @@ def server_for(arguments: list[str] | None) -> Server[object]:
     timeout = settings.command_sheets.dbus.timeout
     environment = environment_for(sound_output(settings.tool_sound))
     commands = accepted_commands(settings.command_sheets, tool)
-    bus = SessionBus(timeout=timeout)
-    return tool_server(
-        name=tool.alias,
-        alias=tool.alias,
-        commands=commands,
-        runners=Runners(
-            bus=bus,
-            launcher=GioLaunch(timeout=timeout, environment=environment),
-            starter=ProgramStart(timeout=timeout, environment=environment),
-            instance=OneInstance(
-                alias=tool.alias,
-                name=tool.dbus,
-                actions=tuple(command.action for command in commands),
-                names=BusNames(timeout=timeout),
+    async with opened_tool_calls(settings.tool_calls, timeout, _unheard) as calls:
+        bus = Calling(lambda: calls)
+        yield tool_server(
+            name=tool.alias,
+            alias=tool.alias,
+            commands=commands,
+            runners=Runners(
                 bus=bus,
+                launcher=GioLaunch(timeout=timeout, environment=environment),
+                starter=ProgramStart(timeout=timeout, environment=environment),
+                instance=OneInstance(
+                    alias=tool.alias,
+                    name=tool.dbus,
+                    actions=tuple(command.action for command in commands),
+                    names=BusNames(timeout=timeout),
+                    bus=bus,
+                ),
             ),
-        ),
-    )
+        )
+
+
+async def _serve(
+    arguments: list[str] | None, stdin: anyio.AsyncFile[str] | None, stdout: anyio.AsyncFile[str] | None
+) -> None:
+    async with server_for(arguments) as server:
+        await serve_over_stdio(server, stdin=stdin, stdout=stdout)
 
 
 def main(
@@ -59,4 +75,4 @@ def main(
     stdin: anyio.AsyncFile[str] | None = None,
     stdout: anyio.AsyncFile[str] | None = None,
 ) -> None:
-    anyio.run(partial(serve_over_stdio, server_for(arguments), stdin=stdin, stdout=stdout))
+    anyio.run(_serve, arguments, stdin, stdout)

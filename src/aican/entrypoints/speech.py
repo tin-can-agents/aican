@@ -1,4 +1,5 @@
 import logging
+from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING, Final, cast
 
 import anyio
@@ -6,12 +7,13 @@ from aican_kernel.adapter import Context
 from aican_kernel.discovery import Unfit, Unknown
 from aican_speech.discovery import speech_adapter
 from aican_speech.ports import SynthesisFailed
-from aican_speech.settings import CACHE_DIRECTORY, GAIN, LANGUAGE_VOICE, POST_PROCESSING
+from aican_speech.settings import CACHE_DIRECTORY, GAIN, LANGUAGE_VOICE, POST_PROCESSING, PROBE_SENTENCE
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable, Mapping
+    from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
     from contextlib import AbstractAsyncContextManager
 
+    from aican_acknowledgement.ports import Prepare
     from aican_kernel.adapter import Publish
     from aican_speech.ports import SpeechAdapter, Synthesis
 
@@ -19,7 +21,6 @@ if TYPE_CHECKING:
     from aican.configuration.settings import Settings
 
 logger = logging.getLogger(__name__)
-
 SPEECH_SYNTHESIS: Final = "speech_synthesis"
 
 
@@ -41,6 +42,7 @@ def section_of(settings: Settings, language: LanguagePack) -> Mapping[str, objec
         GAIN: synthesis.gain,
         CACHE_DIRECTORY: str(synthesis.cache_directory),
         LANGUAGE_VOICE: language.voice,
+        PROBE_SENTENCE: language.voice_lost,
         POST_PROCESSING: settings.post_processing.model_dump(mode="json"),
     }
 
@@ -71,3 +73,43 @@ async def voice_streamed(synthesis: Synthesis, sentence: str, hear: Callable[[by
         _no_voice(failed)
         return False
     return True
+
+
+class Voices:
+    def __init__(self, engine: Synthesis) -> None:
+        self.engine: Synthesis = engine
+        self.target: Synthesis = engine
+        self.ready: bool = False
+        self._followers: list[Prepare] = []
+        self._lock: anyio.Lock = anyio.Lock()
+
+    async def whole(self, sentence: str, /) -> bytes | None:
+        return await voice_of(self.engine, sentence)
+
+    async def _told(self, prepare: Prepare, voice: Synthesis) -> None:
+        await prepare(voice, live=self.engine.fingerprint)
+
+    async def prepare(self, voice: Synthesis, /) -> None:
+        async with self._lock:
+            for follower in tuple(self._followers):
+                await self._told(follower, voice)
+
+    async def refresh(self) -> None:
+        if self.ready:
+            await self.prepare(self.target)
+
+    async def _caught_up(self, prepare: Prepare) -> None:
+        async with self._lock:
+            await self._told(prepare, self.engine)
+            if self.target is not self.engine:
+                await self._told(prepare, self.target)
+
+    @asynccontextmanager
+    async def following(self, prepare: Prepare, /) -> AsyncGenerator[None]:
+        self._followers.append(prepare)
+        try:
+            if self.ready:
+                await self._caught_up(prepare)
+            yield
+        finally:
+            self._followers.remove(prepare)

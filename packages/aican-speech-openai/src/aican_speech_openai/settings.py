@@ -123,4 +123,5 @@ class Handed(BaseModel):
     gain: float
     cache_directory: Path = Field(strict=False)
     language_voice: str
+    probe_sentence: str
     post_processing: PostProcessing

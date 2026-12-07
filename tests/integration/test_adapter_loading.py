@@ -18,6 +18,7 @@ ENGINES: Final = (
     "home_assistant_intents",
     "livekit",
     "onnxruntime",
+    "tokenizers",
     "opentelemetry",
     "sentry_sdk",
     "pyroomacoustics",

@@ -1,16 +1,19 @@
 import time
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, ClassVar, Final, cast
+from typing import TYPE_CHECKING, ClassVar, Final, cast, override
 
+import anyio
 import pytest
 from aican_kernel.adapter import Context, Section
-from aican_kernel.events import Event, Starting, Stopped
-from aican_speech.ports import Cache, Synthesis
+from aican_kernel.events import Event, Failed, Ready, Starting, Stopped
+from aican_speech.ports import Cache, Synthesis, SynthesisFailed
 
 if TYPE_CHECKING:
     from aican_speech.ports import SpeechAdapter
 
 BRICK: Final = "speech"
+SENTENCE: Final = "Can you hear me?"
+PATIENCE: Final = 10.0
 
 
 class Told:
@@ -19,6 +22,35 @@ class Told:
 
     async def __call__(self, event: Event, /) -> None:
         self.events.append(event)
+
+
+class Verdict(Told):
+    def __init__(self) -> None:
+        super().__init__()
+        self.given: anyio.Event = anyio.Event()
+
+    @override
+    async def __call__(self, event: Event, /) -> None:
+        await super().__call__(event)
+        if isinstance(event, Ready | Failed):
+            self.given.set()
+
+
+async def unfounded(speech: Synthesis, events: list[Event]) -> list[str]:
+    if not any(isinstance(event, Ready) for event in events):
+        return []
+    match await speech.whole(SENTENCE):
+        case SynthesisFailed(reason=reason):
+            return [f"the adapter said it was ready and cannot speak: {reason}"]
+        case _:
+            return []
+
+
+async def verdict(told: Verdict, patience: float) -> list[str]:
+    with anyio.move_on_after(patience):
+        await told.given.wait()
+        return []
+    return ["the adapter said neither that it is ready nor that it failed"]
 
 
 def context(told: Told) -> Context:
@@ -91,6 +123,14 @@ class SpeechConformance:
         async with speech_adapter.opened(speech_section, context(told)):
             pass
         nothing_wrong(untold(told.events))
+
+    async def test_the_adapter_is_ready_only_once_it_can_speak(
+        self, speech_adapter: SpeechAdapter, speech_section: Section
+    ) -> None:
+        told = Verdict()
+        async with speech_adapter.opened(speech_section, context(told)) as speech:
+            nothing_wrong(await verdict(told, PATIENCE))
+            nothing_wrong(await unfounded(speech, told.events))
 
     async def test_the_voice_and_its_cache_have_the_shape_of_the_port(
         self, speech_adapter: SpeechAdapter, speech_section: Section

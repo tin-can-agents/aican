@@ -1,14 +1,8 @@
 from collections.abc import Sequence
 
 import numpy as np
-
-from aican.configuration.settings import OnnxEncoderSettings
-from aican.features.understanding.abilities.understand.implementation.embeddings import (
-    Encoder,
-    Vectors,
-    load_encoder,
-    router,
-)
+from aican_encoder_onnx.engine import Encoder, Vectors, loaded, router
+from aican_encoder_onnx.settings import OnnxSettings
 
 AXES = {"stop": (1.0, 0.0), "yes": (0.0, 1.0), "meh": (0.6, 0.8)}
 
@@ -18,8 +12,8 @@ def along_axes(texts: Sequence[str]) -> Vectors:
 
 
 def default_encoder() -> Encoder:
-    settings = OnnxEncoderSettings()
-    return load_encoder(settings.model, settings.file, settings.tokenizer, settings.revision)
+    settings = OnnxSettings()
+    return loaded(settings.model, settings.file, settings.tokenizer, settings.revision)
 
 
 def test_each_route_scores_its_closest_example() -> None:
@@ -36,5 +30,5 @@ def test_the_encoder_gives_unit_vectors() -> None:
 
 
 def test_the_encoder_puts_a_stop_closer_to_a_stop_than_to_thanks() -> None:
-    scores = router(default_encoder(), [["Stop everything."], ["Thank you very much."]])("Stop, can you stop?")
+    scores = default_encoder().scorer([["Stop everything."], ["Thank you very much."]])("Stop, can you stop?")
     assert scores[0] > scores[1]

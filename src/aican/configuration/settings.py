@@ -10,6 +10,8 @@ from aican_assistant.settings import DEFAULT_ADAPTER as ASSISTANT_DEFAULT_ADAPTE
 from aican_assistant.settings import SCHEMA as ASSISTANT_SCHEMA
 from aican_echo_filter.settings import DEFAULT_ADAPTER as ECHO_FILTER_DEFAULT_ADAPTER
 from aican_echo_filter.settings import SCHEMA as ECHO_FILTER_SCHEMA
+from aican_encoder.settings import DEFAULT_ADAPTER as ENCODER_DEFAULT_ADAPTER
+from aican_encoder.settings import SCHEMA as ENCODER_SCHEMA
 from aican_grammar.settings import DEFAULT_ADAPTER as GRAMMAR_DEFAULT_ADAPTER
 from aican_grammar.settings import SCHEMA as GRAMMAR_SCHEMA
 from aican_input_processor.settings import DEFAULT_ADAPTER as INPUT_PROCESSOR_DEFAULT_ADAPTER
@@ -29,6 +31,8 @@ from aican_speech.settings import DEFAULT_ADAPTER as SPEECH_DEFAULT_ADAPTER
 from aican_speech.settings import SCHEMA as SPEECH_SCHEMA
 from aican_telemetry_sink.settings import DEFAULT_ADAPTER as TELEMETRY_DEFAULT_ADAPTER
 from aican_telemetry_sink.settings import SCHEMA as TELEMETRY_SCHEMA
+from aican_tool_call.settings import DEFAULT_ADAPTER as TOOL_CALL_DEFAULT_ADAPTER
+from aican_tool_call.settings import SCHEMA as TOOL_CALL_SCHEMA
 from aican_tool_sound.settings import DEFAULT_ADAPTER as TOOL_SOUND_DEFAULT_ADAPTER
 from aican_tool_sound.settings import HELD as TOOL_SOUND_HELD
 from aican_tool_sound.settings import SCHEMA as TOOL_SOUND_SCHEMA
@@ -115,9 +119,6 @@ class AdaptedSection(Section):
 
     def beside(self) -> tuple[str, ...]:
         return ()
-
-    def keeps_adapter_of(self, other: AdaptedSection) -> bool:
-        return self.adapter == other.adapter
 
     @override
     def __repr_args__(self) -> Iterable[tuple[str | None, object]]:
@@ -506,30 +507,10 @@ class AssistantSettings(AdaptedSection):
     )
 
 
-class OnnxEncoderSettings(Section):
-    model: str = Field(
-        default="Qdrant/paraphrase-multilingual-MiniLM-L12-v2-onnx-Q",
-        description="The Hugging Face repository of the encoder.",
-    )
-    file: str = Field(default="model_optimized.onnx", description="The ONNX model in that repository.")
-    tokenizer: str = Field(default="tokenizer.json", description="The tokenizer in that repository.")
-    revision: str = Field(
-        default="faf4aa4225822f3bc6376869cb1164e8e3feedd0",
-        description=(
-            "The commit, branch or tag of the repository to download. Another encoder changes the cosine "
-            "similarities, so the thresholds may need calibrating again."
-        ),
-    )
-
-
-class UnderstandingSettings(Section):
-    reloadable: ClassVar[frozenset[str]] = frozenset({"threshold"})
-    adapter: Literal["onnx"] = Field(
-        default="onnx",
-        description=(
-            "The encoder that routes the acknowledgements: an ONNX model and its tokenizer downloaded "
-            "from Hugging Face, 220 MB on first start, the only adapter."
-        ),
+class UnderstandingSettings(AdaptedSection):
+    replaced: ClassVar[bool] = True
+    adapter: Annotated[str, Field(min_length=1)] = Field(
+        default=ENCODER_DEFAULT_ADAPTER, description=_shared(ENCODER_SCHEMA, "adapter")
     )
     threshold: float = Field(
         default=0.6,
@@ -539,10 +520,12 @@ class UnderstandingSettings(Section):
             "above the 0.5 to 0.65 that MiniLM gives two unrelated sentences."
         ),
     )
-    onnx: OnnxEncoderSettings = Field(
-        default=OnnxEncoderSettings(),
-        description="The ONNX encoder adapter's settings.",
-        json_schema_extra=_without_default,
+
+
+class ToolCallsSettings(AdaptedSection):
+    replaced: ClassVar[bool] = True
+    adapter: Annotated[str, Field(min_length=1)] = Field(
+        default=TOOL_CALL_DEFAULT_ADAPTER, description=_shared(TOOL_CALL_SCHEMA, "adapter")
     )
 
 
@@ -564,7 +547,7 @@ class AcknowledgementSettings(AdaptedSection):
 
     @override
     def beside(self) -> tuple[str, ...]:
-        return () if self.fallback == self.adapter else (self.fallback,)
+        return (self.fallback,)
 
     @model_validator(mode="before")
     @classmethod
@@ -839,6 +822,7 @@ class Settings(BaseSettings):
             "tool_sound",
             "local_control",
             "tool_watch",
+            "tool_calls",
             "grammar",
             "ducking",
             "understanding",
@@ -931,6 +915,11 @@ class Settings(BaseSettings):
     tool_watch: ToolWatchSettings = Field(
         default=ToolWatchSettings(),
         description="What tells which of your tools run, for the orders that name none.",
+        json_schema_extra=_without_default,
+    )
+    tool_calls: ToolCallsSettings = Field(
+        default=ToolCallsSettings(),
+        description="What carries your direct orders to your tools.",
         json_schema_extra=_without_default,
     )
     grammar: GrammarSettings = Field(

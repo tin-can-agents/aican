@@ -1,31 +1,38 @@
+import time
 from collections.abc import Callable
 from functools import cache
 
+import anyio
 import pytest
+from aican_encoder.discovery import encoder_adapter
+from aican_encoder.ports import Encoder, EncoderAdapter, Scores
+from aican_kernel.adapter import Context
+from aican_kernel.bus import Bus
 
 from aican.configuration.language import language_pack
-from aican.configuration.settings import Language, OnnxEncoderSettings, UnderstandingSettings
+from aican.configuration.settings import Language, UnderstandingSettings
 from aican.features.speaking.abilities.acknowledge.domain.kinds import fallback
-from aican.features.understanding.abilities.understand.implementation.embeddings import (
-    Encoder,
-    Router,
-    load_encoder,
-    router,
-)
 from aican.features.understanding.abilities.understand.implementation.understand import Understanding
 from aican.features.understanding.domain.meaning import Route
 
 
+async def _opened() -> Encoder:
+    adapter = encoder_adapter("onnx")
+    assert isinstance(adapter, EncoderAdapter)
+    context = Context(brick="understanding", clock=time.monotonic, publish=Bus(buffer=1).publish)
+    async with adapter.opened({}, context) as encoder:
+        return encoder
+
+
 @pytest.fixture(scope="session")
 def encoder() -> Encoder:
-    settings = OnnxEncoderSettings()
-    return load_encoder(settings.model, settings.file, settings.tokenizer, settings.revision)
+    return anyio.run(_opened)
 
 
 @pytest.fixture(scope="session")
 def route_of(encoder: Encoder) -> Callable[[Language, str], str]:
     @cache
-    def routing(language: Language) -> tuple[Router, tuple[Route, ...]]:
+    def routing(language: Language) -> tuple[Scores, tuple[Route, ...]]:
         pack = language_pack(language)
         routes = tuple(
             Route(
@@ -36,7 +43,7 @@ def route_of(encoder: Encoder) -> Callable[[Language, str], str]:
             )
             for each in pack.acknowledgements
         )
-        scores = router(encoder, [each.examples for each in pack.acknowledgements])
+        scores = encoder.scorer([each.examples for each in pack.acknowledgements])
         return scores, routes
 
     def route(language: Language, words: str) -> str:

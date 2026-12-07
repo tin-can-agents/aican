@@ -8,7 +8,8 @@ GAIN: Final = "gain"
 CACHE_DIRECTORY: Final = "cache_directory"
 LANGUAGE_VOICE: Final = "language_voice"
 POST_PROCESSING: Final = "post_processing"
-HANDED: Final = frozenset({GAIN, CACHE_DIRECTORY, LANGUAGE_VOICE, POST_PROCESSING})
+PROBE_SENTENCE: Final = "probe_sentence"
+HANDED: Final = frozenset({GAIN, CACHE_DIRECTORY, LANGUAGE_VOICE, POST_PROCESSING, PROBE_SENTENCE})
 
 SCHEMA: Final[Schema] = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",

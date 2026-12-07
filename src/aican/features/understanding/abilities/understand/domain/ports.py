@@ -5,7 +5,7 @@ if TYPE_CHECKING:
 
 
 class Scores(Protocol):
-    def __call__(self, text: str) -> Sequence[float]: ...
+    def __call__(self, text: str, /) -> Sequence[float]: ...
 
 
 class Flag(Protocol):

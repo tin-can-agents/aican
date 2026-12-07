@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, cast
 
 import anyio
@@ -6,11 +7,12 @@ from aican_kernel.events import Failed, Ready, Starting, Stopped
 from aican_kernel.problems import Category, Problem
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, AsyncIterable
+    from collections.abc import AsyncGenerator, AsyncIterable, Callable
     from contextlib import AbstractAsyncContextManager
 
     from aican_kernel.adapter import Publish
     from aican_kernel.bus import Bus
+    from aican_kernel.events import Event
     from anyio.abc import TaskGroup, TaskStatus
 
 LAST_WORD: Final = 1.0
@@ -154,3 +156,65 @@ async def watching(bus: Bus, brick: str) -> AsyncGenerator[Watch]:
             yield watch
         finally:
             tasks.cancel_scope.cancel()
+
+
+class Trial:
+    def __init__(self, publish: Publish) -> None:
+        self.watch: Watch = Watch()
+        self._publish: Publish = publish
+        self._last: Ready | Failed | None = None
+        self._live: bool = False
+
+    @property
+    def refusal(self) -> str:
+        match self._last:
+            case Failed(problem=problem):
+                return f"{problem.message}: {problem.detail}"
+            case _:
+                return ""
+
+    async def __call__(self, event: Event, /) -> None:
+        if isinstance(event, Ready | Failed):
+            self._last = event
+            self.watch.record(ready=isinstance(event, Ready))
+            if not self._live:
+                return
+        await self._publish(event)
+
+    async def adopted(self) -> None:
+        self._live = True
+        if self._last is not None:
+            await self._publish(self._last)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Tried[P]:
+    standby: Standby[P]
+    trial: Trial
+
+    @property
+    def port(self) -> P:
+        return self.standby.port
+
+    async def adopt(self) -> None:
+        self.standby.adopt()
+        await self.trial.adopted()
+
+    def drop(self) -> None:
+        self.standby.drop()
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Refusal:
+    reason: str
+
+
+async def tried[P](
+    switch: Switched[P], opening: Callable[[Publish], AbstractAsyncContextManager[P]], publish: Publish
+) -> Tried[P] | Refusal:
+    trial = Trial(publish)
+    standby = await switch.standby(opening(trial))
+    if await trial.watch.settled():
+        return Tried(standby=standby, trial=trial)
+    standby.drop()
+    return Refusal(reason=trial.refusal)

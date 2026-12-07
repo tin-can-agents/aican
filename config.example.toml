@@ -104,6 +104,9 @@ fade = 5.0
 quiet = 0.5
 rise = 1.5
 
+[tool_calls]
+adapter = "dbus"
+
 [local_control]
 adapter = "dbus"
 

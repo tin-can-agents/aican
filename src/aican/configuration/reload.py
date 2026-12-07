@@ -85,11 +85,15 @@ def _reloadable(model: BaseModel) -> frozenset[str]:
     return cast("frozenset[str]", getattr(model, "reloadable", frozenset[str]()))
 
 
+def _keeps_adapter(running: AdaptedSection, loaded: AdaptedSection) -> bool:
+    return "adapter" not in changed(dict(running), dict(loaded))
+
+
 def _tables(running: BaseModel, loaded: BaseModel) -> frozenset[str]:
     reloads = cast("bool", getattr(running, "reloads_tables", False))
     if not (reloads and isinstance(running, AdaptedSection) and isinstance(loaded, AdaptedSection)):
         return frozenset()
-    return frozenset(running.tables()) | frozenset(loaded.tables()) if running.keeps_adapter_of(loaded) else frozenset()
+    return frozenset(running.tables()) | frozenset(loaded.tables()) if _keeps_adapter(running, loaded) else frozenset()
 
 
 def _valid(model: BaseModel) -> bool:
@@ -136,7 +140,7 @@ def _table(section: AssistantSettings) -> dict[str, object]:
 
 
 def _assistant(running: AssistantSettings, loaded: AssistantSettings) -> AssistantSettings:
-    if not running.keeps_adapter_of(loaded):
+    if not _keeps_adapter(running, loaded):
         return running
     live = cast("frozenset[str]", getattr(assistant_adapter(running.adapter), "reloadable", frozenset[str]()))
     kept = {key: value for key, value in _table(running).items() if key not in live}

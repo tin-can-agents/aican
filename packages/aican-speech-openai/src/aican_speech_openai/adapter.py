@@ -116,7 +116,7 @@ class OpenAISpeechAdapter:
                     readiness=readiness,
                     cache_directory=handed.cache_directory,
                 )
-                _ = tasks.start_soon(speech.announce, own.health)
+                _ = tasks.start_soon(speech.announce, own.health, handed.probe_sentence)
                 if own.launches:
                     answering = partial(health_answers, http, own.health) if own.health else _unasked
                     _ = tasks.start_soon(_launch, self.local, answering, context)

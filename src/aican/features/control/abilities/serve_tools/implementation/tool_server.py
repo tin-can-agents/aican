@@ -1,9 +1,9 @@
 import json
 from dataclasses import dataclass
 from functools import partial
-from importlib.metadata import version
 from typing import TYPE_CHECKING, assert_never
 
+from aican_kernel.discovery import version_of
 from mcp import types
 from mcp.server.lowlevel.server import Server
 from mcp.server.stdio import stdio_server
@@ -90,7 +90,7 @@ def tool_server(*, name: str, alias: str, commands: tuple[ServedCommand, ...], r
 
     return Server(
         name,
-        version=version("aican"),
+        version=version_of("aican"),
         title=alias,
         instructions=(
             f"The commands of {alias} the user accepted in the terminal before this session, drawn up from the "

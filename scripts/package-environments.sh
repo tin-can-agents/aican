@@ -11,7 +11,7 @@ else
   sync=(uv sync --locked)
 fi
 uv export --frozen --only-group dev --no-emit-workspace --no-hashes --no-header --no-annotate > "$work/development.txt"
-grep -E '^(deptry|pytest|pytest-cov|pytest-timeout)==' "$work/development.txt" > "$work/tools.txt"
+grep -E '^(deptry|hypothesis|pytest|pytest-cov|pytest-timeout)==' "$work/development.txt" > "$work/tools.txt"
 in_environment() {
   UV_PROJECT_ENVIRONMENT="$environment" "$@"
 }

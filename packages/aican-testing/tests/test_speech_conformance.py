@@ -1,21 +1,25 @@
 from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
+from typing import override
 
 import pytest
 from aican_kernel.adapter import Context, Schema, Section
-from aican_kernel.events import Event, Starting, Stopped
+from aican_kernel.events import Event, Ready, Starting, Stopped
 from aican_kernel.problems import Category, Problem
 from aican_speech.ports import Cache, Synthesis, SynthesisFailed
 from aican_testing.speech_conformance import (
     SpeechConformance,
     Told,
+    Verdict,
     not_text,
     nothing_wrong,
     problems,
     shapeless,
     undescribed,
+    unfounded,
     unnamed,
     untold,
+    verdict,
 )
 
 pytestmark = pytest.mark.anyio
@@ -72,6 +76,7 @@ class ScriptedAdapter:
     @asynccontextmanager
     async def opened(self, _section: Section, context: Context, /) -> AsyncGenerator[Synthesis]:
         await context.publish(Starting(brick=context.brick))
+        await context.publish(Ready(brick=context.brick))
         try:
             yield Scripted()
         finally:
@@ -141,3 +146,23 @@ def test_an_attribute_that_is_not_text_is_found() -> None:
     assert not_text({"aican.speech.speed": 1.2, "aican.speech.model": "x"}) == [
         "the attribute aican.speech.speed is not text"
     ]
+
+
+class Mute(Scripted):
+    @override
+    async def whole(self, sentence: str, /) -> bytes | SynthesisFailed:
+        return SynthesisFailed(sentence=sentence, reason="no model")
+
+
+async def test_a_voice_that_says_it_is_ready_and_cannot_speak_is_found() -> None:
+    assert await unfounded(Mute(), [Ready(brick="speech")]) == [
+        "the adapter said it was ready and cannot speak: no model"
+    ]
+
+
+async def test_a_voice_that_cannot_speak_and_does_not_say_it_is_ready_is_not_found_wanting() -> None:
+    assert await unfounded(Mute(), [Starting(brick="speech")]) == []
+
+
+async def test_a_voice_that_says_nothing_of_itself_is_found() -> None:
+    assert await verdict(Verdict(), 0.0) == ["the adapter said neither that it is ready nor that it failed"]

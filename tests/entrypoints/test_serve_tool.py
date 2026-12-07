@@ -61,12 +61,17 @@ def chosen(arguments: list[str], answer: str) -> list[str]:
 
 
 async def _listed(arguments: list[str]) -> list[str]:
-    async with Client(server_for(arguments)) as client:
+    async with server_for(arguments) as server, Client(server) as client:
         return [tool.name for tool in (await client.list_tools()).tools]
 
 
 def served(arguments: list[str]) -> list[str]:
     return anyio.run(_listed, arguments)
+
+
+async def _opened(arguments: list[str]) -> None:
+    async with server_for(arguments):
+        pass
 
 
 def test_an_accepted_tool_serves_its_sheet(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -97,14 +102,14 @@ def test_an_accepted_tool_whose_sheet_is_gone_serves_nothing(tmp_path: Path, mon
 
 def test_a_tool_that_is_not_declared_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(SystemExit, match=r"not declared in \[\[tools\]\]: ghost"):
-        _ = server_for([*configured(tmp_path, monkeypatch), "--alias", "ghost"])
+        anyio.run(_opened, [*configured(tmp_path, monkeypatch), "--alias", "ghost"])
 
 
 def test_a_tool_without_a_dbus_name_is_not_served(tmp_path: Path) -> None:
     config = tmp_path / "config.toml"
     _ = config.write_text(f'{TRANSPORT}\n[[tools]]\nalias = "grep"\ncommand = "grep"\n', encoding="utf-8")
     with pytest.raises(SystemExit, match="grep has no dbus name"):
-        _ = server_for(["--config", str(config), "--alias", "grep"])
+        anyio.run(_opened, ["--config", str(config), "--alias", "grep"])
 
 
 def named_over_stdio(arguments: list[str]) -> str:
@@ -145,7 +150,7 @@ def launched(home: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
 
 
 async def _launch(arguments: list[str]) -> str:
-    async with Client(server_for(arguments)) as client:
+    async with server_for(arguments) as server, Client(server) as client:
         result = await client.call_tool("launch", {"targets": ["https://example.org/radio.ogg"]})
     content = result.content[0]
     return content.text if isinstance(content, types.TextContent) else ""
