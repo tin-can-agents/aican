@@ -116,9 +116,6 @@ class AdaptedSection(Section):
     def beside(self) -> tuple[str, ...]:
         return ()
 
-    def keeps_adapter_of(self, other: AdaptedSection) -> bool:
-        return self.adapter == other.adapter
-
     @override
     def __repr_args__(self) -> Iterable[tuple[str | None, object]]:
         pairs = cast("Iterable[tuple[str | None, object]]", super().__repr_args__())
@@ -564,7 +561,7 @@ class AcknowledgementSettings(AdaptedSection):
 
     @override
     def beside(self) -> tuple[str, ...]:
-        return () if self.fallback == self.adapter else (self.fallback,)
+        return (self.fallback,)
 
     @model_validator(mode="before")
     @classmethod

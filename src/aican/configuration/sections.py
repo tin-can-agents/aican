@@ -155,7 +155,7 @@ class Adapted:
     def problems(self, values: Mapping[str, object]) -> tuple[Problem, ...]:
         chosen = self.chosen(values)
         tables = chosen.tables()
-        used = {chosen.adapter: "adapter", **dict.fromkeys(chosen.beside(), "fallback")}
+        used = dict.fromkeys((chosen.adapter, *chosen.beside()), "fallback") | {chosen.adapter: "adapter"}
         own = tuple(problem for adapter, key in used.items() for problem in self._of(key, adapter, tables))
         if isinstance(self.find(chosen.adapter), Unknown | Unfit):
             return own

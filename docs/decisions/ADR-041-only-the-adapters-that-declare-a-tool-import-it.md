@@ -48,7 +48,7 @@ Two tools could hold the allow lists. [Tach](https://github.com/tach-org/tach), 
 - A new outside package used only by an adapter needs no contract; one used by a shell fails the allow list until a port takes it.
 - The README no longer holds the table of settings; the generated documentation does, from the descriptions next to each field.
 - alint is at 0.23.0, whose `file_graph` rule checks that each test of a package has its source.
-- The current code of the core breaks the two rules on the choice of an adapter in its configuration and entry points, and two adapters read their own version with `importlib.metadata`: each file is a temporary exception, which the migration tickets of #242 remove as they move its adapter, the check failing as soon as one is no longer needed.
+- The migration tickets of #242 removed, as they moved each adapter, the temporary exceptions the core needed when these rules arrived. One is left, `configuration/settings.py` for the rule on adapter names: `[understanding]` and `[post_processing]` have no port yet, and their one `adapter` is a `Literal` of the core.
 - A new member is refused by the import contracts, the graph and the matrix until it is classified and given its contract; a new dependency under a licence outside the list fails until the list or its exceptions say so.
 
 ## Alternatives considered
