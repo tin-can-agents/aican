@@ -508,6 +508,7 @@ To the systemd journal, through the `/dev/log` socket it listens on, with `httpx
 
 ```toml
 [logging.formatters.journal]
+class = "aican.configuration.log_config.WholeTracebacks"
 format = "%(levelname)s %(name)s %(message)s"
 
 [logging.handlers.journal]
@@ -654,7 +655,7 @@ OTEL_LOGS_EXPORTER=none
 
 ### Report errors to Sentry
 
-An error nobody expected stops the bridge, and is first written to the log with its traceback, as `stopped on an unexpected error`, so it reaches every handler of `[logging]`. With `aican-error-reporter-sentry` installed and `SENTRY_DSN` set, the [Sentry SDK](https://docs.sentry.io/platforms/python/) also sends every line logged at `ERROR` or above, with its traceback, as a Sentry event; `SENTRY_ENVIRONMENT` and `SENTRY_RELEASE` are read as usual.
+An error nobody expected stops the bridge, and is first written to the log with its traceback, as `stopped on an unexpected error`, so it reaches every handler of `[logging]`. The default formatter writes every level of nested exception groups, where Python's stops at ten, so the error at the bottom of the bridge's task groups is never cut off; a formatter of `[logging]` keeps that with `class = "aican.configuration.log_config.WholeTracebacks"`, as in the example above. With `aican-error-reporter-sentry` installed and `SENTRY_DSN` set, the [Sentry SDK](https://docs.sentry.io/platforms/python/) also sends every line logged at `ERROR` or above, with its traceback, as a Sentry event; `SENTRY_ENVIRONMENT` and `SENTRY_RELEASE` are read as usual.
 
 A crash outside Python, in Whisper's CTranslate2, ONNX Runtime or the CUDA driver, raises no exception: [`faulthandler`](https://docs.python.org/3/library/faulthandler.html) writes the stack of every thread to `aican.crash`, next to the log, and the next start logs it at `ERROR` as `the previous run crashed outside Python`, so it reaches the log's handlers and Sentry too.
 

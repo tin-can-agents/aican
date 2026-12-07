@@ -30,7 +30,7 @@ from aican.entrypoints.hearing import (
 )
 from aican.entrypoints.hold_music import music_opened
 from aican.entrypoints.input_processing import Processing, opened_input_processor
-from aican.entrypoints.lifecycle import Refusal, Switched, Tried, Watch, published, switched, tried, watching
+from aican.entrypoints.lifecycle import Refusal, Retirements, Switched, Watch, published, switched, watching
 from aican.entrypoints.orders import (
     AskedOfTheConversation,
     Calling,
@@ -48,7 +48,7 @@ from aican.entrypoints.orders import (
     Recognizing as RecognizingOrders,
 )
 from aican.entrypoints.recording import RECORDING, opened_recording
-from aican.entrypoints.speech import SPEECH_SYNTHESIS, Voices, opened_speech, voice_of, voice_streamed
+from aican.entrypoints.speech import SPEECH_SYNTHESIS, Revoicing, Voices, opened_speech, voice_of, voice_streamed
 from aican.entrypoints.telemetry import opened_telemetry, told
 from aican.entrypoints.tool_sound import entered as tool_sound_entered
 from aican.entrypoints.tools import accepted_commands, declared_tools
@@ -469,9 +469,7 @@ class _BeforeTheAgent:
 @dataclass(slots=True, kw_only=True)
 class _AfterTheAgent:
     voices: Voices
-    voice: Switched[Synthesis]
-    standing: Tried[Synthesis] | None
-    revoicing: anyio.CancelScope
+    revoicing: Revoicing
     announcements: Announcements
     recordings: ClipStream
 
@@ -492,6 +490,7 @@ class _Pipeline:
     agent: AssistantSide
     after_the_agent: _AfterTheAgent
     audio_out: _AudioOut
+    superseded: Retirements
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -527,6 +526,7 @@ def _mouth_of(base: Mouth, pipeline: _Pipeline) -> Mouth:
         voice_starting=spoken.voice_starting,
         hold_music=pipeline.audio_out.hold_music.current,
         notification_voice=partial(voice_of, engine),
+        retiring=pipeline.superseded.due(),
     )
 
 
@@ -590,7 +590,9 @@ async def _rebuild_hold_music(tunable: _Tunable, running: Settings, settings: Se
         return
     audio_out = tunable.kit.pipeline.audio_out
     speaker = audio_out.player.channel(Layer.MUSIC)
-    await audio_out.hold_music.switch(_hold_music_opening(settings, speaker, tunable.kit.sides.bus))
+    tunable.kit.pipeline.superseded.keep(
+        await audio_out.hold_music.handed_over(_hold_music_opening(settings, speaker, tunable.kit.sides.bus))
+    )
     logger.info("hold music rebuilt: %s", settings.hold_music.adapter)
 
 
@@ -633,44 +635,17 @@ def _rebuild_recordings(tunable: _Tunable, running: Settings, settings: Settings
     after.recordings = replace(after.recordings, volume=settings.clips.volume)
 
 
-async def _voice_taken(tunable: _Tunable) -> None:
-    after = tunable.kit.pipeline.after_the_agent
-    voices = after.voices
-    engine, standing = voices.target, after.standing
-    with anyio.CancelScope() as scope:
-        after.revoicing.cancel()
-        after.revoicing = scope
-        logger.info("voicing the clips for %s; the clips already voiced play until then", engine.fingerprint)
-        await voices.prepare(engine)
-        voices.engine = engine
-        if standing is not None:
-            after.standing = None
-            await standing.adopt()
-        await _send_rebuilt(tunable, VOICE)
-
-
 async def _rebuild_voice(tunable: _Tunable, running: Settings, settings: Settings) -> tuple[Settings, bool]:
     if not voice_changed(running, settings):
         return settings, False
-    after = tunable.kit.pipeline.after_the_agent
-    voices = after.voices
-    language = tunable.kit.language
-    opening = partial(opened_speech, settings, language)
-    match await tried(after.voice, opening, tunable.kit.sides.bus.publish):
+    revoicing = tunable.kit.pipeline.after_the_agent.revoicing
+    opening = partial(opened_speech, settings, tunable.kit.language)
+    match await revoicing.tried(opening, tunable.kit.sides.bus.publish, tunable.tasks):
         case Refusal(reason=reason):
             logger.warning("the voice is kept, the new one cannot speak: %s", reason)
             return kept_voice(settings, running=running), False
-        case standby:
-            engine = standby.port
-    if after.standing is None and engine.fingerprint == voices.engine.fingerprint:
-        voices.engine = voices.target = engine
-        await standby.adopt()
-        return settings, True
-    previous, after.standing, voices.target = after.standing, standby, engine
-    if previous is not None:
-        previous.drop()
-    _ = tunable.tasks.start_soon(_voice_taken, tunable)
-    return settings, False
+        case swapped:
+            return settings, swapped
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -877,7 +852,7 @@ async def _greet(tunable: _Tunable, greeting: str) -> None:
     logger.info("the speech server is ready: what is heard is taken from now on")
     await tunable.events.send(VoiceReady(sentences=sentences_of(tunable.kit.language.voice_ready)))
     await tunable.events.send(Asked(sentences=sentences_of(greeting), ending=False))
-    await _voice_taken(tunable)
+    await tunable.kit.pipeline.after_the_agent.revoicing.taken()
 
 
 type Retune = Callable[[Settings], Awaitable[Settings]]
@@ -1077,6 +1052,7 @@ def _base_mouth(settings: Settings, kit: _Kit) -> Mouth:
         voice_ready=False,
         voice_starting=spoken.voice_starting,
         startup_music=audio_out.startup_music,
+        retiring=pipeline.superseded.due(),
     )
 
 
@@ -1238,12 +1214,13 @@ def _before_the_agent(language: LanguagePack, entered: _Entered) -> _BeforeTheAg
     )
 
 
-def _after_the_agent(settings: Settings, entered: _Entered, clips: AudioSource) -> _AfterTheAgent:
+def _after_the_agent(
+    settings: Settings, entered: _Entered, clips: AudioSource, superseded: Retirements, bus: Bus
+) -> _AfterTheAgent:
+    voices = entered.spoken.voices
     return _AfterTheAgent(
-        voices=entered.spoken.voices,
-        voice=entered.voice,
-        standing=None,
-        revoicing=anyio.CancelScope(),
+        voices=voices,
+        revoicing=Revoicing(voices, entered.voice, superseded, partial(bus.publish, Ready(brick=VOICE))),
         announcements=entered.spoken.announcements,
         recordings=ClipStream(source=clips, volume=settings.clips.volume, rate=RATE),
     )
@@ -1328,13 +1305,15 @@ async def converse(
             pauses=_told_pauses(flows.events_in),
             mix=_mix(settings, RATE),
         )
+        superseded = Retirements()
         pipeline = _Pipeline(
             transport=wiring.transport,
             audio_in=entered.input_processing,
             before_the_agent=_before_the_agent(language, entered),
             agent=side,
-            after_the_agent=_after_the_agent(settings, entered, wiring.clips),
+            after_the_agent=_after_the_agent(settings, entered, wiring.clips, superseded, bus),
             audio_out=await _entered_audio_out(adapters, settings, player, entered.tool_sound, bus),
+            superseded=superseded,
         )
         sides = _SideChannels(
             bus=bus,

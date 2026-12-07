@@ -9,6 +9,8 @@ from aican_speech.discovery import speech_adapter
 from aican_speech.ports import SynthesisFailed
 from aican_speech.settings import CACHE_DIRECTORY, GAIN, LANGUAGE_VOICE, POST_PROCESSING, PROBE_SENTENCE
 
+from aican.entrypoints.lifecycle import Refusal, tried
+
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
     from contextlib import AbstractAsyncContextManager
@@ -16,9 +18,11 @@ if TYPE_CHECKING:
     from aican_acknowledgement.ports import Prepare
     from aican_kernel.adapter import Publish
     from aican_speech.ports import SpeechAdapter, Synthesis
+    from anyio.abc import TaskGroup
 
     from aican.configuration.language import LanguagePack
     from aican.configuration.settings import Settings
+    from aican.entrypoints.lifecycle import Retirements, Switched, Tried
 
 logger = logging.getLogger(__name__)
 SPEECH_SYNTHESIS: Final = "speech_synthesis"
@@ -113,3 +117,52 @@ class Voices:
             yield
         finally:
             self._followers.remove(prepare)
+
+
+class Revoicing:
+    def __init__(
+        self,
+        voices: Voices,
+        voice: Switched[Synthesis],
+        superseded: Retirements,
+        rebuilt: Callable[[], Awaitable[None]],
+    ) -> None:
+        self.voices: Voices = voices
+        self.voice: Switched[Synthesis] = voice
+        self._superseded: Retirements = superseded
+        self._rebuilt: Callable[[], Awaitable[None]] = rebuilt
+        self._standing: Tried[Synthesis] | None = None
+        self._voicing: anyio.CancelScope = anyio.CancelScope()
+
+    async def taken(self) -> None:
+        voices = self.voices
+        engine, standing = voices.target, self._standing
+        with anyio.CancelScope() as scope:
+            self._voicing.cancel()
+            self._voicing = scope
+            logger.info("voicing the clips for %s; the clips already voiced play until then", engine.fingerprint)
+            await voices.prepare(engine)
+            voices.engine = engine
+            if standing is not None:
+                self._standing = None
+                self._superseded.keep(await standing.hand_over())
+            await self._rebuilt()
+
+    async def tried(
+        self, opening: Callable[[Publish], AbstractAsyncContextManager[Synthesis]], publish: Publish, tasks: TaskGroup
+    ) -> Refusal | bool:
+        voices = self.voices
+        match await tried(self.voice, opening, publish):
+            case Refusal() as refusal:
+                return refusal
+            case standby:
+                engine = standby.port
+        if self._standing is None and engine.fingerprint == voices.engine.fingerprint:
+            voices.engine = voices.target = engine
+            self._superseded.keep(await standby.hand_over())
+            return True
+        previous, self._standing, voices.target = self._standing, standby, engine
+        if previous is not None:
+            previous.drop()
+        _ = tasks.start_soon(self.taken)
+        return False

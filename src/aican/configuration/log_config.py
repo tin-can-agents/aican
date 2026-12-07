@@ -1,15 +1,31 @@
 import logging
 import logging.config
+import sys
+import traceback
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, override
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
+    from types import TracebackType
 
     from aican.configuration.settings import Retention
 
 LOG_FORMAT: Final = "%(asctime)s %(levelname)s %(name)s %(message)s"
+
+
+class WholeTracebacks(logging.Formatter):
+    @override
+    def formatException(
+        self, ei: tuple[type[BaseException], BaseException, TracebackType | None] | tuple[None, None, None]
+    ) -> str:
+        match ei:
+            case (_, BaseException() as error, _):
+                whole = traceback.TracebackException.from_exception(error, max_group_depth=sys.maxsize)
+                return "".join(whole.format()).removesuffix("\n")
+            case _:
+                return super().formatException(ei)
 
 
 def kept_days(retention: Retention) -> int:
@@ -18,7 +34,7 @@ def kept_days(retention: Retention) -> int:
 
 def default_logging(log_file: Path, kept: int) -> dict[str, object]:
     return {
-        "formatters": {"plain": {"format": LOG_FORMAT}},
+        "formatters": {"plain": {"class": f"{__name__}.{WholeTracebacks.__name__}", "format": LOG_FORMAT}},
         "handlers": {
             "stderr": {"class": "logging.StreamHandler", "formatter": "plain", "stream": "ext://sys.stderr"},
             "file": {
