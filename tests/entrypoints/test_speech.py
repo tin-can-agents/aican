@@ -1,21 +1,25 @@
 from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
-from contextlib import asynccontextmanager
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Final
 
+import anyio
 import pytest
 from aican_acknowledgement.ports import Voice
-from aican_kernel.adapter import Context, Schema, Section
+from aican_kernel.adapter import Context, Publish, Schema, Section
 from aican_kernel.discovery import Unfit, Unknown
-from aican_kernel.events import Event, Starting, Stopped
-from aican_kernel.problems import Problem
+from aican_kernel.events import Event, Failed, Ready, Starting, Stopped
+from aican_kernel.problems import Category, Problem
 from aican_speech.ports import Cache, SpeechAdapter, Synthesis, SynthesisFailed
 
 from aican.configuration.language import language_pack
 from aican.configuration.settings import Settings, SpeechSynthesisSettings
 from aican.entrypoints import speech
+from aican.entrypoints.lifecycle import Refusal, Retirements, switched
 from aican.entrypoints.speech import (
     SPEECH_SYNTHESIS,
+    Revoicing,
     Voices,
     adapter_of,
     opened_speech,
@@ -321,3 +325,126 @@ async def test_nothing_is_prepared_when_a_voice_is_said_ready_before_the_greetin
     async with voices.following(follower):
         await voices.refresh()
     assert follower.prepared == []
+
+
+@dataclass(slots=True)
+class Engines:
+    closed: list[str] = field(default_factory=list)
+
+    def opened(self, fingerprint: str) -> Callable[[Publish], AbstractAsyncContextManager[Synthesis]]:
+        return partial(self._opened, fingerprint)
+
+    @asynccontextmanager
+    async def _opened(self, fingerprint: str, publish: Publish) -> AsyncGenerator[Synthesis]:
+        await publish(Ready(brick=SPEECH_SYNTHESIS))
+        try:
+            yield Engine(fingerprint)
+        finally:
+            self.closed.append(fingerprint)
+
+
+@asynccontextmanager
+async def mute(_publish: Publish) -> AsyncGenerator[Synthesis]:
+    await _publish(
+        Failed(brick=SPEECH_SYNTHESIS, problem=Problem(category=Category.RECOVERING, message="no voice", detail="x"))
+    )
+    yield Engine("mute")
+
+
+@dataclass(slots=True)
+class Rebuilds:
+    told: anyio.Event = field(default_factory=anyio.Event)
+
+    async def __call__(self) -> None:
+        self.told.set()
+
+
+@dataclass(frozen=True, slots=True)
+class StuckOn:
+    fingerprint: str
+
+    async def __call__(self, voice: Voice, /, *, live: str) -> None:
+        if voice.fingerprint == self.fingerprint != live:
+            await anyio.sleep_forever()
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Revoiced:
+    engines: Engines
+    superseded: Retirements
+    rebuilds: Rebuilds
+    revoicing: Revoicing
+    published: Told
+
+
+@asynccontextmanager
+async def revoicing_from(first: str) -> AsyncGenerator[tuple[Revoiced, anyio.abc.TaskGroup]]:
+    engines, superseded, rebuilds, published = Engines(), Retirements(), Rebuilds(), Told()
+    async with switched(engines.opened(first)(published)) as voice, anyio.create_task_group() as tasks:
+        revoicing = Revoicing(ready(Engine(first)), voice, superseded, rebuilds)
+        yield (
+            Revoiced(
+                engines=engines, superseded=superseded, rebuilds=rebuilds, revoicing=revoicing, published=published
+            ),
+            tasks,
+        )
+        tasks.cancel_scope.cancel()
+
+
+async def reloaded_with_another_voice() -> list[str]:
+    async with revoicing_from("first") as (revoiced, tasks):
+        _ = await revoiced.revoicing.tried(revoiced.engines.opened("second"), revoiced.published, tasks)
+        await revoiced.rebuilds.told.wait()
+        await anyio.wait_all_tasks_blocked()
+        return list(revoiced.engines.closed)
+
+
+async def test_a_voice_replaced_by_a_reload_stays_open_until_the_conversation_takes_the_new_one() -> None:
+    assert await reloaded_with_another_voice() == []
+
+
+async def test_a_voice_replaced_by_a_reload_leaves_once_the_conversation_takes_the_new_one() -> None:
+    async with revoicing_from("first") as (revoiced, tasks):
+        _ = await revoiced.revoicing.tried(revoiced.engines.opened("second"), revoiced.published, tasks)
+        await revoiced.rebuilds.told.wait()
+        revoiced.superseded.due()()
+        await anyio.wait_all_tasks_blocked()
+        assert (revoiced.engines.closed, revoiced.revoicing.voices.engine.fingerprint) == (["first"], "second")
+
+
+async def test_a_voice_with_the_running_fingerprint_takes_over_at_once_and_keeps_the_old_one_open() -> None:
+    async with revoicing_from("first") as (revoiced, tasks):
+        swapped = await revoiced.revoicing.tried(revoiced.engines.opened("first"), revoiced.published, tasks)
+        await anyio.wait_all_tasks_blocked()
+        assert (swapped, revoiced.engines.closed, revoiced.revoicing.voice.current) == (True, [], Engine("first"))
+
+
+async def test_a_voice_with_the_running_fingerprint_leaves_the_old_one_once_taken() -> None:
+    async with revoicing_from("first") as (revoiced, tasks):
+        _ = await revoiced.revoicing.tried(revoiced.engines.opened("first"), revoiced.published, tasks)
+        revoiced.superseded.due()()
+        await anyio.wait_all_tasks_blocked()
+        assert revoiced.engines.closed == ["first"]
+
+
+async def test_a_voice_that_cannot_speak_is_refused_and_the_running_one_stays() -> None:
+    async with revoicing_from("first") as (revoiced, tasks):
+        outcome = await revoiced.revoicing.tried(mute, revoiced.published, tasks)
+        assert (outcome, revoiced.revoicing.voice.current) == (Refusal(reason="no voice: x"), Engine("first"))
+
+
+async def test_a_newer_reload_drops_the_voice_still_voicing_its_clips() -> None:
+    async with revoicing_from("first") as (revoiced, tasks):
+        async with revoiced.revoicing.voices.following(StuckOn("second")):
+            _ = await revoiced.revoicing.tried(revoiced.engines.opened("second"), revoiced.published, tasks)
+            await anyio.wait_all_tasks_blocked()
+            _ = await revoiced.revoicing.tried(revoiced.engines.opened("third"), revoiced.published, tasks)
+            await revoiced.rebuilds.told.wait()
+        await anyio.wait_all_tasks_blocked()
+        assert (revoiced.engines.closed, revoiced.revoicing.voices.engine.fingerprint) == (["second"], "third")
+
+
+async def test_the_voice_taken_at_the_greeting_tells_it_is_rebuilt() -> None:
+    async with revoicing_from("first") as (revoiced, _tasks):
+        await revoiced.revoicing.taken()
+        assert revoiced.rebuilds.told.is_set()

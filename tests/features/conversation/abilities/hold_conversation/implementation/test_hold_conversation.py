@@ -1,6 +1,6 @@
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 import anyio
 import pytest
@@ -12,6 +12,7 @@ from aican.features.conversation.abilities.hold_conversation.domain.assistant im
 from aican.features.conversation.abilities.hold_conversation.domain.news import NewsWording
 from aican.features.conversation.abilities.hold_conversation.domain.ports import (
     Acknowledgement,
+    NotificationVoice,
     Voice,
     VoiceLostWarning,
     VoiceStartingNotice,
@@ -108,6 +109,27 @@ NOTIFICATION_CLIP = b"\x09\x00" * 480
 
 async def notification_voiced(sentence: str) -> bytes | None:
     return None if sentence.startswith("Silent") else NOTIFICATION_CLIP
+
+
+def nothing_retired() -> None:
+    pass
+
+
+@dataclass(slots=True)
+class Retired:
+    told: anyio.Event = field(default_factory=anyio.Event)
+
+    def __call__(self) -> None:
+        self.told.set()
+
+
+@dataclass(slots=True)
+class HeldNotification:
+    release: anyio.Event = field(default_factory=anyio.Event)
+
+    async def __call__(self, _sentence: str, /) -> bytes | None:
+        await self.release.wait()
+        return NOTIFICATION_CLIP
 
 
 @dataclass(frozen=True)
@@ -222,6 +244,7 @@ class Voices:
     warning: VoiceLostWarning = no_warning_ready
     ready: bool = True
     starting: VoiceStartingNotice = starting_noticed
+    notification: NotificationVoice = notification_voiced
 
 
 SPOKEN = Voices()
@@ -319,11 +342,12 @@ async def talking(
         said_aloud=Diary(said_in),
         refuse_tools=Refusals(refused_in),
         news=NEWS,
-        notification_voice=notification_voiced,
+        notification_voice=voices.notification,
         orders=FakeOrders(ran),
         voice_ready=voices.ready,
         voice_starting=voices.starting,
         startup_music=FakeMusic(played=played_in, sound=STARTUP_MUSIC, fading=STARTUP_FADE) if music else None,
+        retiring=nothing_retired,
     )
     emit = say.clone()
     async with (
@@ -933,6 +957,56 @@ async def test_taking_a_rebuilt_voice_is_logged(caplog: pytest.LogCaptureFixture
     caplog.set_level("INFO")
     _ = await played_after_rebuilding(REBUILT_SOUND)
     assert "the rebuilt voice, clips and hold music are taken between turns" in caplog.text
+
+
+async def retired_after_rebuilding(*, taken: bool) -> bool:
+    retired = Retired()
+    async with talking() as talk:
+        await talk.rebuild.send(replace(talk.mouth, voice=voiced_with(REBUILT_SOUND), retiring=retired))
+        if taken:
+            await talk.say.send(Rebuilt())
+        await wait_all_tasks_blocked()
+        return retired.told.is_set()
+
+
+async def test_a_rebuilt_mouth_once_taken_retires_what_it_replaced() -> None:
+    assert await retired_after_rebuilding(taken=True)
+
+
+async def test_a_rebuilt_mouth_not_taken_yet_retires_nothing() -> None:
+    assert not await retired_after_rebuilding(taken=False)
+
+
+async def test_a_rebuilt_mouth_passed_over_for_a_later_one_retires_what_it_replaced() -> None:
+    passed_over, latest = Retired(), Retired()
+    async with talking() as talk:
+        await talk.rebuild.send(replace(talk.mouth, retiring=passed_over))
+        await talk.rebuild.send(replace(talk.mouth, retiring=latest))
+        await talk.say.send(Rebuilt())
+        await wait_all_tasks_blocked()
+        assert (passed_over.told.is_set(), latest.told.is_set()) == (True, True)
+
+
+async def retired_while_the_old_mouth_voices_a_notification(*, voiced: bool) -> bool:
+    held, retired = HeldNotification(), Retired()
+    async with talking(voices=Voices(notification=held)) as talk:
+        await talk.say.send(NotificationAsked(sentence="Your tea is ready.", kind="timer", expires_after=LATER))
+        await wait_all_tasks_blocked()
+        await talk.rebuild.send(replace(talk.mouth, retiring=retired))
+        await talk.say.send(Rebuilt())
+        await wait_all_tasks_blocked()
+        if voiced:
+            held.release.set()
+            await wait_all_tasks_blocked()
+        return retired.told.is_set()
+
+
+async def test_what_a_rebuilt_mouth_replaced_stays_while_the_old_one_voices_a_notification() -> None:
+    assert not await retired_while_the_old_mouth_voices_a_notification(voiced=False)
+
+
+async def test_what_a_rebuilt_mouth_replaced_retires_once_the_old_one_voiced_its_notification() -> None:
+    assert await retired_while_the_old_mouth_voices_a_notification(voiced=True)
 
 
 async def played_after_the_rebuilds_end() -> bytes:

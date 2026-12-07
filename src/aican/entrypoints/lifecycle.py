@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING, Final, cast
 
 import anyio
@@ -56,14 +57,34 @@ async def _held[P](
         await retired.wait()
 
 
+type Retirement = Callable[[], None]
+
+
+def _retire_all(retirements: tuple[Retirement, ...]) -> None:
+    for retirement in retirements:
+        retirement()
+
+
+class Retirements:
+    def __init__(self) -> None:
+        self._kept: list[Retirement] = []
+
+    def keep(self, retirement: Retirement) -> None:
+        self._kept.append(retirement)
+
+    def due(self) -> Retirement:
+        due, self._kept = tuple(self._kept), []
+        return partial(_retire_all, due)
+
+
 class Standby[P]:
     def __init__(self, port: P, switched: Switched[P], retired: anyio.Event) -> None:
         self.port: P = port
         self._switched: Switched[P] = switched
         self._retired: anyio.Event = retired
 
-    def adopt(self) -> None:
-        self._switched.adopt(self.port, self._retired)
+    def hand_over(self) -> Retirement:
+        return self._switched.hand_over(self.port, self._retired)
 
     def drop(self) -> None:
         self._switched.drop(self._retired)
@@ -82,17 +103,22 @@ class Switched[P]:
         self._waiting.append(retired)
         return Standby(port, self, retired)
 
-    def adopt(self, port: P, retired: anyio.Event) -> None:
+    def hand_over(self, port: P, retired: anyio.Event) -> Retirement:
         self._waiting.remove(retired)
         retiring, self.current, self._retired = self._retired, port, retired
-        retiring.set()
+        self._waiting.append(retiring)
+        return partial(self.drop, retiring)
 
     def drop(self, retired: anyio.Event) -> None:
-        self._waiting.remove(retired)
+        if retired in self._waiting:
+            self._waiting.remove(retired)
         retired.set()
 
+    async def handed_over(self, opening: AbstractAsyncContextManager[P]) -> Retirement:
+        return (await self.standby(opening)).hand_over()
+
     async def switch(self, opening: AbstractAsyncContextManager[P]) -> None:
-        (await self.standby(opening)).adopt()
+        (await self.handed_over(opening))()
 
     def retire(self) -> None:
         for waiting in self._waiting:
@@ -196,9 +222,10 @@ class Tried[P]:
     def port(self) -> P:
         return self.standby.port
 
-    async def adopt(self) -> None:
-        self.standby.adopt()
+    async def hand_over(self) -> Retirement:
+        retirement = self.standby.hand_over()
         await self.trial.adopted()
+        return retirement
 
     def drop(self) -> None:
         self.standby.drop()

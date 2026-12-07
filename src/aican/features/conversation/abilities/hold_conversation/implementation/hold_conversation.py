@@ -1,4 +1,5 @@
 import logging
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, assert_never
 
@@ -63,7 +64,7 @@ from aican.features.conversation.domain.turn_trace import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterable, Awaitable, Callable
+    from collections.abc import AsyncIterable, Awaitable, Callable, Generator
 
     from anyio.abc import ObjectSendStream, TaskGroup, TaskStatus
     from anyio.streams.memory import MemoryObjectReceiveStream
@@ -78,6 +79,7 @@ if TYPE_CHECKING:
         NotificationVoice,
         Orders,
         Recordings,
+        Retiring,
         SaidAloud,
         Speaker,
         Telemetry,
@@ -118,11 +120,33 @@ class Mouth:
     voice_ready: bool
     voice_starting: VoiceStartingNotice
     startup_music: HoldMusic | None
+    retiring: Retiring
+
+
+@dataclass(slots=True)
+class _Voicings:
+    running: int = 0
+    ended: anyio.Event = field(default_factory=anyio.Event)
+
+    @contextmanager
+    def held(self) -> Generator[None]:
+        self.running += 1
+        try:
+            yield
+        finally:
+            self.running -= 1
+            ended, self.ended = self.ended, anyio.Event()
+            ended.set()
+
+    async def all_ended(self) -> None:
+        while self.running:
+            await self.ended.wait()
 
 
 @dataclass(slots=True)
 class _Shell:
     rebuilds: MemoryObjectReceiveStream[Mouth]
+    voicings: _Voicings = field(default_factory=_Voicings)
     scopes: list[anyio.CancelScope] = field(default_factory=list)
     startup_scopes: list[anyio.CancelScope] = field(default_factory=list)
     syntheses: dict[int, anyio.CancelScope] = field(default_factory=dict)
@@ -166,7 +190,7 @@ async def _synthesize_within(
     mouth: Mouth, emit: ObjectSendStream[Event], shell: _Shell, order: Synthesize, scope: anyio.CancelScope
 ) -> None:
     try:
-        with scope:
+        with shell.voicings.held(), scope:
             await _synthesize(mouth, emit, order)
     finally:
         _ = shell.syntheses.pop(order.ticket, None)
@@ -274,8 +298,11 @@ async def _await_expiry(emit: ObjectSendStream[Event], order: AwaitExpiry) -> No
     await emit.send(NotificationExpired(ticket=order.ticket))
 
 
-async def _voice_notification(mouth: Mouth, emit: ObjectSendStream[Event], order: VoiceNotification) -> None:
-    pcm = await mouth.notification_voice(order.sentence)
+async def _voice_notification(
+    mouth: Mouth, emit: ObjectSendStream[Event], voicings: _Voicings, order: VoiceNotification
+) -> None:
+    with voicings.held():
+        pcm = await mouth.notification_voice(order.sentence)
     if pcm is None:
         logger.warning("the notification %r could not be voiced", order.sentence)
         await emit.send(NotificationUnvoiced(ticket=order.ticket))
@@ -334,7 +361,7 @@ async def _music(
 async def _later(
     mouth: Mouth,
     emit: ObjectSendStream[Event],
-    command: AwaitSilence | AwaitHold | AwaitAnswer | AwaitExpiry | Leave | VoiceNotification,
+    command: AwaitSilence | AwaitHold | AwaitAnswer | AwaitExpiry | Leave,
 ) -> None:
     match command:
         case AwaitSilence():
@@ -345,8 +372,6 @@ async def _later(
             await _await_answer(emit, command)
         case AwaitExpiry():
             await _await_expiry(emit, command)
-        case VoiceNotification():
-            await _voice_notification(mouth, emit, command)
         case Leave():
             await _leave(mouth, command)
         case _:
@@ -432,18 +457,26 @@ async def _local(mouth: Mouth, command: CutOff | RefuseTools | Tell | Dropped) -
             assert_never(command)
 
 
-def _latest(mouth: Mouth, rebuilds: MemoryObjectReceiveStream[Mouth]) -> Mouth:
+def _rebuilt(rebuilds: MemoryObjectReceiveStream[Mouth]) -> tuple[Mouth, ...]:
     try:
-        return _latest(rebuilds.receive_nowait(), rebuilds)
+        return (rebuilds.receive_nowait(), *_rebuilt(rebuilds))
     except anyio.WouldBlock, anyio.EndOfStream:
+        return ()
+
+
+async def _retire(voicings: _Voicings, retiring: Retiring) -> None:
+    await voicings.all_ended()
+    retiring()
+
+
+def _take_rebuilt(mouth: Mouth, shell: _Shell, tasks: TaskGroup) -> Mouth:
+    rebuilt = _rebuilt(shell.rebuilds)
+    if not rebuilt:
         return mouth
-
-
-def _take_rebuilt(mouth: Mouth, rebuilds: MemoryObjectReceiveStream[Mouth]) -> Mouth:
-    rebuilt = _latest(mouth, rebuilds)
-    if rebuilt is not mouth:
-        logger.info("the rebuilt voice, clips and hold music are taken between turns")
-    return rebuilt
+    for each in rebuilt:
+        _ = tasks.start_soon(_retire, shell.voicings, each.retiring)
+    logger.info("the rebuilt voice, clips and hold music are taken between turns")
+    return rebuilt[-1]
 
 
 async def _execute(
@@ -452,8 +485,10 @@ async def _execute(
     match command:
         case Synthesize() | CancelSynthesis() | Play() | Spoken() | StopPlaying():
             _voice(mouth, emit, tasks, shell, command)
-        case AwaitSilence() | AwaitHold() | AwaitAnswer() | AwaitExpiry() | Leave() | VoiceNotification():
+        case AwaitSilence() | AwaitHold() | AwaitAnswer() | AwaitExpiry() | Leave():
             _ = tasks.start_soon(_later, mouth, emit, command)
+        case VoiceNotification():
+            _ = tasks.start_soon(_voice_notification, mouth, emit, shell.voicings, command)
         case Acknowledge() | Announce() | WarnVoiceLost() | SayNotification() | SayVoiceStarting():
             return _clip(mouth, shell, command)
         case StartHoldMusic() | StopHoldMusic() | StartStartupMusic() | StopStartupMusic():
@@ -465,7 +500,7 @@ async def _execute(
         case CutOff() | RefuseTools() | Tell() | Dropped():
             await _local(mouth, command)
         case TakeRebuilt():
-            return _take_rebuilt(mouth, shell.rebuilds)
+            return _take_rebuilt(mouth, shell, tasks)
         case _:
             assert_never(command)
     return None

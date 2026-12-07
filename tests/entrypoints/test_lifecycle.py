@@ -9,7 +9,7 @@ from aican_kernel.bus import Bus
 from aican_kernel.events import Event, Failed, Ready, Starting, Stopped
 from aican_kernel.problems import Category, Problem
 
-from aican.entrypoints.lifecycle import Refusal, Trial, Tried, published, switched, tried, watching
+from aican.entrypoints.lifecycle import Refusal, Retirements, Trial, Tried, published, switched, tried, watching
 
 pytestmark = pytest.mark.anyio
 
@@ -138,13 +138,57 @@ async def test_a_standby_is_entered_without_taking_the_place_of_the_running_adap
         assert (standby.port, switch.current) == ("second", "first")
 
 
-async def test_a_standby_that_is_adopted_takes_the_place_and_the_old_adapter_leaves() -> None:
+async def test_a_standby_handed_over_takes_the_place_and_the_old_adapter_stays_until_retired() -> None:
     adapters = Adapters()
     async with switched(adapters.opened("first")) as switch:
-        standby = await switch.standby(adapters.opened("second"))
-        standby.adopt()
+        _ = (await switch.standby(adapters.opened("second"))).hand_over()
         await anyio.wait_all_tasks_blocked()
-        assert (switch.current, adapters.log) == ("second", ["enter first", "enter second", "exit first"])
+        assert (switch.current, adapters.log) == ("second", ["enter first", "enter second"])
+
+
+async def test_an_adapter_handed_over_leaves_once_retired() -> None:
+    adapters = Adapters()
+    async with switched(adapters.opened("first")) as switch:
+        retire = await switch.handed_over(adapters.opened("second"))
+        retire()
+        await anyio.wait_all_tasks_blocked()
+        assert adapters.log == ["enter first", "enter second", "exit first"]
+
+
+async def test_an_adapter_retired_twice_leaves_once() -> None:
+    adapters = Adapters()
+    async with switched(adapters.opened("first")) as switch:
+        retire = await switch.handed_over(adapters.opened("second"))
+        retire()
+        retire()
+        await anyio.wait_all_tasks_blocked()
+        assert adapters.log == ["enter first", "enter second", "exit first"]
+
+
+async def test_leaving_a_switch_leaves_an_adapter_handed_over_and_never_retired() -> None:
+    adapters = Adapters()
+    async with switched(adapters.opened("first")) as switch:
+        _ = await switch.handed_over(adapters.opened("second"))
+    assert sorted(adapters.log) == ["enter first", "enter second", "exit first", "exit second"]
+
+
+async def test_the_retirements_due_retire_every_adapter_kept_until_then() -> None:
+    adapters, retirements = Adapters(), Retirements()
+    async with switched(adapters.opened("first")) as switch:
+        retirements.keep(await switch.handed_over(adapters.opened("second")))
+        retirements.keep(await switch.handed_over(adapters.opened("third")))
+        due = retirements.due()
+        retirements.keep(await switch.handed_over(adapters.opened("fourth")))
+        due()
+        await anyio.wait_all_tasks_blocked()
+        assert sorted(adapters.log) == [
+            "enter first",
+            "enter fourth",
+            "enter second",
+            "enter third",
+            "exit first",
+            "exit second",
+        ]
 
 
 async def test_a_standby_that_is_dropped_leaves_and_the_running_adapter_stays() -> None:
@@ -281,7 +325,7 @@ async def test_a_new_voice_that_is_ready_says_so_only_once_it_takes_over() -> No
         outcome = await tried(switch, voice.opened, events)
         assert isinstance(outcome, Tried)
         assert (outcome.port, switch.current, list(events)) == ("new", "old", [STARTING])
-        await outcome.adopt()
+        _ = await outcome.hand_over()
         assert (switch.current, list(events)) == ("new", [STARTING, READY])
 
 
@@ -290,7 +334,7 @@ async def test_a_voice_that_took_over_says_its_troubles_at_once() -> None:
     async with switched(adapters.opened("old")) as switch:
         outcome = await tried(switch, voice.opened, events)
         assert isinstance(outcome, Tried)
-        await outcome.adopt()
+        _ = await outcome.hand_over()
         assert voice.publish is not None
         await voice.publish(MUTE)
         assert list(events) == [READY, MUTE]
