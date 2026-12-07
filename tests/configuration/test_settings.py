@@ -20,7 +20,6 @@ from aican.configuration.settings import (
     InputProcessingSettings,
     LocalControlSettings,
     McpServerSettings,
-    OnnxEncoderSettings,
     PostProcessingSettings,
     RecordingSettings,
     Settings,
@@ -670,31 +669,21 @@ def test_an_onnx_encoder_routes_the_acknowledgements_by_default(config_file: Pat
     assert load_settings(config_file).understanding.adapter == "onnx"
 
 
-def test_the_routing_model_defaults_to_multilingual_minilm_at_a_pinned_revision(config_file: Path) -> None:
-    assert load_settings(config_file).understanding.onnx == OnnxEncoderSettings(
-        model="Qdrant/paraphrase-multilingual-MiniLM-L12-v2-onnx-Q",
-        revision="faf4aa4225822f3bc6376869cb1164e8e3feedd0",
-    )
-
-
-def test_the_routing_model_defaults_to_minilms_optimized_model_and_its_tokenizer() -> None:
-    assert (OnnxEncoderSettings().file, OnnxEncoderSettings().tokenizer) == ("model_optimized.onnx", "tokenizer.json")
-
-
-def test_the_routing_models_files_come_from_its_adapters_section(tmp_path: Path) -> None:
-    path = tmp_path / "config.toml"
-    _ = path.write_text(
-        MINIMAL + '[understanding.onnx]\nfile = "model.onnx"\ntokenizer = "vocabulary.json"\n', encoding="utf-8"
-    )
-    assert load_settings(path).understanding.onnx == OnnxEncoderSettings(file="model.onnx", tokenizer="vocabulary.json")
-
-
 def test_the_routing_model_comes_from_its_adapters_section(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
-    _ = path.write_text(
-        MINIMAL + '[understanding.onnx]\nmodel = "example/encoder-onnx"\nrevision = "main"\n', encoding="utf-8"
-    )
-    assert load_settings(path).understanding.onnx == OnnxEncoderSettings(model="example/encoder-onnx", revision="main")
+    _ = path.write_text(MINIMAL + '[understanding.onnx]\nmodel = "example/encoder-onnx"\n', encoding="utf-8")
+    assert load_settings(path).understanding.tables() == {"onnx": {"model": "example/encoder-onnx"}}
+
+
+def test_a_key_the_encoder_does_not_know_stops_the_start(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    _ = path.write_text(MINIMAL + '[understanding.onnx]\ncolour = "red"\n', encoding="utf-8")
+    with pytest.raises(SystemExit, match=r"onnx\.colour"):
+        _ = load_settings(path)
+
+
+def test_the_direct_orders_are_carried_on_the_session_bus_by_default(config_file: Path) -> None:
+    assert load_settings(config_file).tool_calls.adapter == "dbus"
 
 
 def test_the_routing_threshold_stays_in_the_understanding_section(tmp_path: Path) -> None:

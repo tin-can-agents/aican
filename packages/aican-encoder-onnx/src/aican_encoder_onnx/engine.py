@@ -50,8 +50,11 @@ class Encoder:
         counts = np.maximum(_row_sums(weights), np.float32(1.0))
         return _normalized((summed / counts[:, np.newaxis]).astype(np.float32))
 
+    def scorer(self, examples: Sequence[Sequence[str]], /) -> Router:
+        return router(self, examples)
 
-def load_encoder(repository: str, file: str, tokenizer_file: str, revision: str) -> Encoder:
+
+def loaded(repository: str, file: str, tokenizer_file: str, revision: str) -> Encoder:
     options = ort.SessionOptions()
     options.inter_op_num_threads = 1
     options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL

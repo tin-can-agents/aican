@@ -578,3 +578,13 @@ def assisted_by(adapter: str) -> Settings:
 def test_another_assistant_waits_for_a_restart() -> None:
     running = assisted_by("claude_code")
     assert tuned(running, assisted_by("another")).assistant == running.assistant
+
+
+def test_another_encoder_model_is_taken_at_the_reload() -> None:
+    reload = changed("", '[understanding.onnx]\nrevision = "main"')
+    assert (reload.applied, reload.restart) == (("understanding.onnx.revision",), ())
+
+
+def test_another_adapter_of_the_tool_calls_is_taken_at_the_reload() -> None:
+    reload = changed("", '[tool_calls]\nadapter = "other"')
+    assert reload.restart == ()

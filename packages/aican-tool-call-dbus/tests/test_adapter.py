@@ -1,0 +1,42 @@
+from collections.abc import AsyncIterator
+from pathlib import Path
+
+import pytest
+from aican_kernel.adapter import Section
+from aican_testing.session_bus import running_bus
+from aican_testing.tool_call_conformance import ToolCallConformance
+from aican_tool_call.discovery import tool_call_adapter
+from aican_tool_call_dbus.adapter import DbusToolCallAdapter
+
+
+@pytest.fixture
+def anyio_backend() -> str:
+    return "asyncio"
+
+
+@pytest.fixture
+async def bus(tmp_path: Path) -> AsyncIterator[str]:
+    async with running_bus(tmp_path) as (address, _):
+        yield address
+
+
+class TestConforms(ToolCallConformance):
+    @pytest.fixture
+    def tool_call_adapter(self, bus: str) -> DbusToolCallAdapter:
+        return DbusToolCallAdapter(bus)
+
+    @pytest.fixture
+    def tool_call_section(self) -> Section:
+        return {"timeout": 5.0}
+
+
+def test_the_adapter_is_found_by_the_name_dbus() -> None:
+    assert isinstance(tool_call_adapter("dbus"), DbusToolCallAdapter)
+
+
+def test_it_is_available_everywhere() -> None:
+    assert DbusToolCallAdapter().available()
+
+
+def test_a_setting_that_does_not_exist_is_told_with_its_key() -> None:
+    assert [each.detail for each in DbusToolCallAdapter().problems({"timeout": 1.0, "volume": 1})] == ["volume"]

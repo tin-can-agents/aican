@@ -27,6 +27,7 @@ HANDED: Final[Section] = {
     "gain": 1.0,
     "cache_directory": "/nonexistent/cache",
     "language_voice": "fr_female",
+    "probe_sentence": "I have lost my voice.",
     "post_processing": POST_PROCESSING,
 }
 UNREACHABLE: Final[Section] = {

@@ -77,6 +77,10 @@ def client(url: str, *, timeout: float, connect_timeout: float) -> httpx.AsyncCl
     return httpx.AsyncClient(base_url=url, timeout=httpx.Timeout(timeout, connect=connect_timeout))
 
 
+async def _unheard(_pcm: bytes) -> None:
+    return None
+
+
 async def _hear_some(hear: Callable[[bytes], Awaitable[None]], pcm: bytes) -> None:
     if pcm:
         await hear(pcm)
@@ -168,15 +172,16 @@ class OpenAICompatibleSpeech:
     def cache(self, name: str, /) -> Cache:
         return CachedVoice(voice=self._voiced, directory=self.cache_directory / name, key=self.fingerprint)
 
-    async def announce(self, health: str) -> None:
-        if await health_answers(self.client, health):
-            await self.readiness.succeeded()
-            return
-        await self.readiness.failed(NOT_ANSWERING_YET, health)
+    async def _speaks(self, health: str, probe: str) -> bool:
+        if not await health_answers(self.client, health):
+            await self.readiness.failed(NOT_ANSWERING_YET, health)
+            return False
+        return await self.stream(probe, _unheard) is None
+
+    async def announce(self, health: str, probe: str) -> None:
         async for attempt in stamina.retry_context(
             on=_NotReadyError, attempts=None, timeout=None, wait_max=LONGEST_WAIT_FOR_READINESS
         ):
             with attempt:
-                if not await health_answers(self.client, health):
+                if not await self._speaks(health, probe):
                     raise _NotReadyError
-        await self.readiness.succeeded()

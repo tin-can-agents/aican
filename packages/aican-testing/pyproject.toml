@@ -16,11 +16,13 @@ dependencies = [
     "aican-assistant>=0.1,<1",
     "aican-audio-source>=0.1,<1",
     "aican-echo-filter>=0.1,<1",
+    "aican-encoder>=0.1,<1",
     "aican-error-reporter>=0.1,<1",
     "aican-input-processor>=0.1,<1",
     "aican-grammar>=0.1,<1",
     "aican-local-control>=0.1,<1",
     "aican-tool-watch>=0.1,<1",
+    "aican-tool-call>=0.1,<1",
     "aican-kernel>=0.1,<1",
     "aican-recording>=0.1,<1",
     "aican-speech>=0.1,<1",
@@ -52,6 +54,8 @@ aican-error-reporter = { workspace = true }
 aican-grammar = { workspace = true }
 aican-local-control = { workspace = true }
 aican-tool-watch = { workspace = true }
+aican-encoder = { workspace = true }
+aican-tool-call = { workspace = true }
 aican-kernel = { workspace = true }
 aican-recording = { workspace = true }
 aican-speech = { workspace = true }

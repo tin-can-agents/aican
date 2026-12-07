@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, cast
 
 import anyio
+from aican_tool_call.ports import Done, Failed
 from dbus_fast import (
     ArgDirection,
     DBusError,
@@ -16,17 +17,9 @@ from dbus_fast import (
 )
 from dbus_fast.aio import MessageBus
 
-from aican.features.control.domain.ports import Done, Failed, Outcome
-
 if TYPE_CHECKING:
+    from aican_tool_call.ports import Method, Outcome, Property
     from dbus_fast.signature import SignatureType
-
-    from aican.features.control.domain.action import DbusMethod, DbusProperty
-    from aican.features.control.domain.calls import (
-        MethodCall,
-        PropertyRead,
-        PropertyWrite,
-    )
 
 WORD_START: Final = re.compile(r"(.)([A-Z][a-z]+)")
 CAMEL: Final = re.compile(r"([a-z0-9])([A-Z])")
@@ -187,19 +180,18 @@ def _arguments(signature: str, direction: ArgDirection) -> list[introspection.Ar
     return [introspection.Arg(each, direction) for each in SignatureTree(signature).types]
 
 
-def _method_node(action: DbusMethod) -> introspection.Node:
-    method = introspection.Method(
-        action.member,
-        in_args=_arguments(action.signature, ArgDirection.IN),
-        out_args=_arguments(action.returns, ArgDirection.OUT),
+def _method_node(method: Method) -> introspection.Node:
+    described = introspection.Method(
+        method.member,
+        in_args=_arguments(method.signature, ArgDirection.IN),
+        out_args=_arguments(method.returns, ArgDirection.OUT),
     )
-    return introspection.Node(interfaces=[introspection.Interface(action.interface, methods=[method])])
+    return introspection.Node(interfaces=[introspection.Interface(method.interface, methods=[described])])
 
 
-def _property_node(action: DbusProperty) -> introspection.Node:
-    access = PropertyAccess.READ if action.operation == "get" else PropertyAccess.WRITE
-    prop = introspection.Property(action.property, action.signature, access)
-    return introspection.Node(interfaces=[introspection.Interface(action.interface, properties=[prop])])
+def _property_node(asked: Property, access: PropertyAccess) -> introspection.Node:
+    described = introspection.Property(asked.name, asked.signature, access)
+    return introspection.Node(interfaces=[introspection.Interface(asked.interface, properties=[described])])
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -207,12 +199,12 @@ class SessionBus:
     timeout: float
     address: str | None = None
 
-    async def _run(self, action: DbusMethod | DbusProperty, node: introspection.Node, member: str, run: Run) -> Outcome:
+    async def _run(self, target: Method | Property, node: introspection.Node, member: str, run: Run) -> Outcome:
         try:
             with anyio.fail_after(self.timeout):
                 bus = await MessageBus(bus_address=self.address).connect()
                 try:
-                    interface = bus.get_proxy_object(action.destination, action.path, node).get_interface(
+                    interface = bus.get_proxy_object(target.destination, target.path, node).get_interface(
                         node.interfaces[0].name
                     )
                     value = await run(cast("Proxied", getattr(interface, member)))
@@ -228,38 +220,34 @@ class SessionBus:
             return Failed(reason=f"session bus unreachable: {error!r}")
         return Done(value=json_value(value))
 
-    async def call(self, call: MethodCall, /) -> Outcome:
-        action = call.action
-        kinds = SignatureTree(action.signature).types
+    async def call(self, method: Method, values: tuple[object, ...], /) -> Outcome:
+        kinds = SignatureTree(method.signature).types
         try:
-            values = [dbus_value(kind, value) for kind, value in zip(kinds, call.values, strict=True)]
+            carried = [dbus_value(kind, value) for kind, value in zip(kinds, values, strict=True)]
         except ValueError as error:
             return Failed(reason=str(error))
-        member = f"call_{snake_case(action.member)}"
+        member = f"call_{snake_case(method.member)}"
 
-        async def run(method: Proxied) -> object:
-            return await method(*values, flags=MessageFlag.NO_AUTOSTART, unpack_variants=True)
+        async def run(proxied: Proxied) -> object:
+            return await proxied(*carried, flags=MessageFlag.NO_AUTOSTART, unpack_variants=True)
 
-        return await self._run(action, _method_node(action), member, run)
+        return await self._run(method, _method_node(method), member, run)
 
-    async def read(self, read: PropertyRead, /) -> Outcome:
-        action = read.action
-
+    async def read(self, read: Property, /) -> Outcome:
         async def run(getter: Proxied) -> object:
             return await getter(flags=MessageFlag.NO_AUTOSTART, unpack_variants=True)
 
-        member = f"get_{snake_case(action.property)}"
-        return await self._run(action, _property_node(action), member, run)
+        member = f"get_{snake_case(read.name)}"
+        return await self._run(read, _property_node(read, PropertyAccess.READ), member, run)
 
-    async def write(self, write: PropertyWrite, /) -> Outcome:
-        action = write.action
+    async def write(self, written: Property, value: object, /) -> Outcome:
         try:
-            value = dbus_value(SignatureTree(action.signature).types[0], write.value)
+            carried = dbus_value(SignatureTree(written.signature).types[0], value)
         except ValueError as error:
             return Failed(reason=str(error))
 
         async def run(setter: Proxied) -> object:
-            return await setter(value)
+            return await setter(carried)
 
-        member = f"set_{snake_case(action.property)}"
-        return await self._run(action, _property_node(action), member, run)
+        member = f"set_{snake_case(written.name)}"
+        return await self._run(written, _property_node(written, PropertyAccess.WRITE), member, run)

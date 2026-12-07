@@ -424,7 +424,7 @@ async def test_the_health_route_can_be_set_for_another_engine() -> None:
 
 def healthy_after(*statuses: int) -> httpx.MockTransport:
     answers = iter(statuses)
-    return httpx.MockTransport(lambda _request: httpx.Response(next(answers)))
+    return httpx.MockTransport(lambda _request: httpx.Response(next(answers), content=SAMPLES))
 
 
 def told_by(published: Published) -> list[str]:
@@ -433,30 +433,37 @@ def told_by(published: Published) -> list[str]:
 
 async def test_an_engine_that_answers_at_start_says_ready_once() -> None:
     published = Published()
-    await engine(healthy_after(200), published=published).announce("/health")
+    await engine(healthy_after(200, 200), published=published).announce("/health", "Hello.")
     assert published.events == [Ready(brick="speech")]
 
 
 async def test_an_engine_without_a_health_route_says_ready_at_once() -> None:
     published = Published()
-    await engine(httpx.MockTransport(refusing), published=published).announce("")
+    await engine(healthy_after(200), published=published).announce("", "Hello.")
     assert told_by(published) == ["Ready"]
 
 
 async def test_an_engine_that_does_not_answer_at_start_says_it_is_in_trouble_then_ready() -> None:
     published = Published()
     with stamina.set_testing(True, attempts=2):
-        await engine(healthy_after(503, 503, 200), published=published).announce("/health")
+        await engine(healthy_after(503, 200, 200), published=published).announce("/health", "Hello.")
     assert told_by(published) == ["Failed", "Ready"]
 
 
 async def test_an_engine_not_answering_yet_is_in_trouble_but_recovering() -> None:
     published = Published()
     with stamina.set_testing(True, attempts=2):
-        await engine(healthy_after(503, 200), published=published).announce("/health")
+        await engine(healthy_after(503, 200, 200), published=published).announce("/health", "Hello.")
     failed = published.events[0]
     assert isinstance(failed, Failed)
     assert (failed.brick, failed.problem.category) == ("speech", Category.RECOVERING)
+
+
+async def test_an_engine_whose_server_answers_but_cannot_speak_is_not_ready_until_it_speaks() -> None:
+    published = Published()
+    with stamina.set_testing(True, attempts=2):
+        await engine(healthy_after(200, 500, 200, 200), published=published).announce("/health", "Hello.")
+    assert told_by(published) == ["Failed", "Ready"]
 
 
 async def test_a_request_that_fails_says_the_engine_failed_and_the_next_that_succeeds_says_ready() -> None:

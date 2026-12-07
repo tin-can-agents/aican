@@ -5,6 +5,7 @@ from aican_acknowledgement.discovery import acknowledgement_adapter, acknowledge
 from aican_assistant.discovery import assistant_adapter, assistant_names
 from aican_audio_source.discovery import audio_source_adapter, audio_source_names
 from aican_echo_filter.discovery import echo_filter_adapter, echo_filter_names
+from aican_encoder.discovery import encoder_adapter, encoder_names
 from aican_grammar.discovery import grammar_adapter, grammar_names
 from aican_input_processor.discovery import input_processor_adapter, input_processor_names
 from aican_kernel.discovery import Unfit, Unknown
@@ -13,6 +14,7 @@ from aican_local_control.discovery import local_control_adapter, local_control_n
 from aican_recording.discovery import recording_adapter, recording_names
 from aican_speech.discovery import speech_adapter, speech_names
 from aican_telemetry_sink.discovery import telemetry_sink_adapter, telemetry_sink_names
+from aican_tool_call.discovery import tool_call_adapter, tool_call_names
 from aican_tool_sound.discovery import tool_sound_adapter, tool_sound_names
 from aican_tool_watch.discovery import tool_watch_adapter, tool_watch_names
 from aican_transcriber.discovery import transcriber_adapter, transcriber_names
@@ -41,9 +43,11 @@ from aican.configuration.settings import (
     SpeechSynthesisSettings,
     StartupMusicSettings,
     TelemetrySettings,
+    ToolCallsSettings,
     ToolSoundSettings,
     ToolWatchSettings,
     TransportSettings,
+    UnderstandingSettings,
     VoiceActivitySettings,
     read_config,
 )
@@ -212,6 +216,10 @@ ADAPTED: dict[str, tuple[Adapted, ...]] = {
     "tool_watch": (
         Adapted(name="tool_watch", model=ToolWatchSettings, find=tool_watch_adapter, names=tool_watch_names),
     ),
+    "understanding": (
+        Adapted(name="understanding", model=UnderstandingSettings, find=encoder_adapter, names=encoder_names),
+    ),
+    "tool_calls": (Adapted(name="tool_calls", model=ToolCallsSettings, find=tool_call_adapter, names=tool_call_names),),
     "echo_filter": (
         Adapted(name="echo_filter", model=EchoFilterSettings, find=echo_filter_adapter, names=echo_filter_names),
     ),

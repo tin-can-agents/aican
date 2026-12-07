@@ -4,11 +4,12 @@ from dataclasses import dataclass, field
 
 import anyio
 import pytest
+from aican_kernel.adapter import Publish
 from aican_kernel.bus import Bus
 from aican_kernel.events import Event, Failed, Ready, Starting, Stopped
 from aican_kernel.problems import Category, Problem
 
-from aican.entrypoints.lifecycle import published, switched, watching
+from aican.entrypoints.lifecycle import Refusal, Trial, Tried, published, switched, tried, watching
 
 pytestmark = pytest.mark.anyio
 
@@ -238,3 +239,78 @@ async def test_leaving_a_switch_leaves_a_standby_nobody_adopted() -> None:
     async with switched(adapters.opened("first")) as switch:
         _ = await switch.standby(adapters.opened("second"))
     assert sorted(adapters.log) == ["enter first", "enter second", "exit first", "exit second"]
+
+
+@dataclass(slots=True)
+class Voice:
+    says: tuple[Event, ...]
+    log: list[str] = field(default_factory=list)
+    publish: Publish | None = None
+
+    def opened(self, publish: Publish) -> AbstractAsyncContextManager[str]:
+        self.publish = publish
+        return self._opened(publish)
+
+    @asynccontextmanager
+    async def _opened(self, publish: Publish) -> AsyncGenerator[str]:
+        for event in self.says:
+            await publish(event)
+        try:
+            yield "new"
+        finally:
+            self.log.append("exit new")
+
+
+STARTING = Starting(brick=BRICK)
+READY = Ready(brick=BRICK)
+MUTE = Failed(brick=BRICK, problem=Problem(category=Category.RECOVERING, message="no voice", detail="refused"))
+
+
+async def test_a_new_voice_that_cannot_speak_leaves_and_the_running_one_stays() -> None:
+    adapters, voice, events = Adapters(), Voice((STARTING, MUTE)), Published()
+    async with switched(adapters.opened("old")) as switch:
+        outcome = await tried(switch, voice.opened, events)
+        await anyio.wait_all_tasks_blocked()
+        assert (outcome, switch.current, voice.log) == (Refusal(reason="no voice: refused"), "old", ["exit new"])
+    assert events == [STARTING]
+
+
+async def test_a_new_voice_that_is_ready_says_so_only_once_it_takes_over() -> None:
+    adapters, voice, events = Adapters(), Voice((STARTING, READY)), Published()
+    async with switched(adapters.opened("old")) as switch:
+        outcome = await tried(switch, voice.opened, events)
+        assert isinstance(outcome, Tried)
+        assert (outcome.port, switch.current, list(events)) == ("new", "old", [STARTING])
+        await outcome.adopt()
+        assert (switch.current, list(events)) == ("new", [STARTING, READY])
+
+
+async def test_a_voice_that_took_over_says_its_troubles_at_once() -> None:
+    adapters, voice, events = Adapters(), Voice((READY,)), Published()
+    async with switched(adapters.opened("old")) as switch:
+        outcome = await tried(switch, voice.opened, events)
+        assert isinstance(outcome, Tried)
+        await outcome.adopt()
+        assert voice.publish is not None
+        await voice.publish(MUTE)
+        assert list(events) == [READY, MUTE]
+
+
+async def test_a_new_voice_that_is_dropped_never_says_it_was_ready() -> None:
+    adapters, voice, events = Adapters(), Voice((READY,)), Published()
+    async with switched(adapters.opened("old")) as switch:
+        outcome = await tried(switch, voice.opened, events)
+        assert isinstance(outcome, Tried)
+        outcome.drop()
+        await anyio.wait_all_tasks_blocked()
+        assert (switch.current, voice.log, list(events)) == ("old", ["exit new"], [])
+
+
+def test_a_trial_that_heard_nothing_has_no_reason_to_refuse() -> None:
+    assert Trial(Published()).refusal == ""
+
+
+async def test_a_voice_adopted_before_saying_anything_says_nothing() -> None:
+    events = Published()
+    await Trial(events).adopted()
+    assert events == []

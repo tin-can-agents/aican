@@ -1,41 +1,42 @@
 import secrets
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Final, cast
 
 import pytest
+from aican_testing.session_bus import running_bus
+from aican_tool_call.ports import Done, Failed, Method, Property
+from aican_tool_call_dbus.engine import NotCarriedError, SessionBus, dbus_value, json_value, snake_case
 from dbus_fast import Message, MessageType, SignatureTree, Variant
 from dbus_fast.aio import MessageBus
 
-from aican.features.control.domain.action import DbusMethod, DbusProperty
-from aican.features.control.domain.calls import MethodCall, PropertyRead, PropertyWrite
-from aican.features.control.domain.ports import Done, Failed
-from aican.features.control.implementation.session_bus import (
-    NotCarriedError,
-    SessionBus,
-    dbus_value,
-    json_value,
-    snake_case,
-)
-
 pytestmark = pytest.mark.anyio
+
+
+@pytest.fixture
+def anyio_backend() -> str:
+    return "asyncio"
+
+
+@pytest.fixture
+async def bus(tmp_path: Path) -> AsyncIterator[str]:
+    async with running_bus(tmp_path) as (address, _):
+        yield address
+
 
 VLC: Final = "org.mpris.MediaPlayer2.vlc"
 PATH: Final = "/org/mpris/MediaPlayer2"
 PLAYER: Final = "org.mpris.MediaPlayer2.Player"
 PROPERTIES: Final = "org.freedesktop.DBus.Properties"
-SEEK: Final = DbusMethod(destination=VLC, path=PATH, interface=PLAYER, member="Seek", signature="x", returns="")
-METADATA: Final = DbusMethod(
+SEEK: Final = Method(destination=VLC, path=PATH, interface=PLAYER, member="Seek", signature="x", returns="")
+METADATA: Final = Method(
     destination=VLC, path=PATH, interface=PLAYER, member="GetMetadata", signature="a{sv}", returns="a{sv}"
 )
-BROKEN: Final = DbusMethod(destination=VLC, path=PATH, interface=PLAYER, member="Break", signature="", returns="")
-LIAR: Final = DbusMethod(destination=VLC, path=PATH, interface=PLAYER, member="Lie", signature="", returns="s")
-VOLUME: Final = DbusProperty(
-    destination=VLC, path=PATH, interface=PLAYER, property="Volume", signature="d", operation="get"
-)
-SET_VOLUME: Final = DbusProperty(
-    destination=VLC, path=PATH, interface=PLAYER, property="Volume", signature="d", operation="set"
-)
+BROKEN: Final = Method(destination=VLC, path=PATH, interface=PLAYER, member="Break", signature="", returns="")
+LIAR: Final = Method(destination=VLC, path=PATH, interface=PLAYER, member="Lie", signature="", returns="s")
+VOLUME: Final = Property(destination=VLC, path=PATH, interface=PLAYER, name="Volume", signature="d")
+SET_VOLUME: Final = Property(destination=VLC, path=PATH, interface=PLAYER, name="Volume", signature="d")
 
 
 @dataclass(slots=True)
@@ -68,22 +69,22 @@ async def served(address: str, player: Player) -> MessageBus:
 async def test_a_method_is_called_with_its_arguments(bus: str) -> None:
     player = Player()
     service = await served(bus, player)
-    outcome = await SessionBus(timeout=5.0, address=bus).call(MethodCall(action=SEEK, values=(5,)))
+    outcome = await SessionBus(timeout=5.0, address=bus).call(SEEK, (5,))
     service.disconnect()
     assert (outcome, player.received) == (Done(value=None), [("Seek", [5])])
 
 
 async def test_what_a_method_returns_comes_back_as_json(bus: str) -> None:
     service = await served(bus, Player())
-    call = MethodCall(action=METADATA, values=({"xesam:title": "Song", "xesam:trackNumber": 3},))
-    outcome = await SessionBus(timeout=5.0, address=bus).call(call)
+    values: tuple[object, ...] = ({"xesam:title": "Song", "xesam:trackNumber": 3},)
+    outcome = await SessionBus(timeout=5.0, address=bus).call(METADATA, values)
     service.disconnect()
     assert outcome == Done(value={"xesam:title": "Song", "xesam:trackNumber": 3})
 
 
 async def test_a_property_is_read(bus: str) -> None:
     service = await served(bus, Player())
-    outcome = await SessionBus(timeout=5.0, address=bus).read(PropertyRead(action=VOLUME))
+    outcome = await SessionBus(timeout=5.0, address=bus).read(VOLUME)
     service.disconnect()
     assert outcome == Done(value=0.5)
 
@@ -91,26 +92,26 @@ async def test_a_property_is_read(bus: str) -> None:
 async def test_a_property_is_set_to_its_value(bus: str) -> None:
     player = Player()
     service = await served(bus, player)
-    outcome = await SessionBus(timeout=5.0, address=bus).write(PropertyWrite(action=SET_VOLUME, value=1))
+    outcome = await SessionBus(timeout=5.0, address=bus).write(SET_VOLUME, 1)
     service.disconnect()
     assert (outcome, player.received) == (Done(value=None), [("Set", [PLAYER, "Volume", Variant("d", 1.0)])])
 
 
 async def test_an_application_not_on_the_bus_is_not_running(bus: str) -> None:
-    outcome = await SessionBus(timeout=5.0, address=bus).call(MethodCall(action=SEEK, values=(5,)))
+    outcome = await SessionBus(timeout=5.0, address=bus).call(SEEK, (5,))
     assert outcome == Failed(reason="the application is not running: launch it first")
 
 
 async def test_an_error_of_the_application_is_said(bus: str) -> None:
     service = await served(bus, Player())
-    outcome = await SessionBus(timeout=5.0, address=bus).call(MethodCall(action=BROKEN, values=()))
+    outcome = await SessionBus(timeout=5.0, address=bus).call(BROKEN, ())
     service.disconnect()
     assert outcome == Failed(reason="org.example.Error.Broken: broken")
 
 
 async def test_an_answer_of_another_type_than_described_is_refused(bus: str) -> None:
     service = await served(bus, Player())
-    outcome = await SessionBus(timeout=5.0, address=bus).call(MethodCall(action=LIAR, values=()))
+    outcome = await SessionBus(timeout=5.0, address=bus).call(LIAR, ())
     service.disconnect()
     assert outcome == Failed(
         reason='com.dubstepdish.dbus.next.ClientError: method call returned unexpected signature: "i"'
@@ -125,7 +126,7 @@ async def test_an_application_that_never_answers_fails_in_time(bus: str) -> None
     service = await MessageBus(bus_address=bus).connect()
     service.add_message_handler(silent)
     _ = await service.request_name(VLC)
-    outcome = await SessionBus(timeout=0.2, address=bus).read(PropertyRead(action=VOLUME))
+    outcome = await SessionBus(timeout=0.2, address=bus).read(VOLUME)
     service.disconnect()
     assert outcome == Failed(reason="no answer in time")
 
@@ -136,21 +137,17 @@ def reason_start(outcome: Done | Failed) -> str:
 
 async def test_an_unreachable_bus_says_so() -> None:
     address = f"unix:abstract=aican-test-absent-{secrets.token_hex(8)}"
-    outcome = await SessionBus(timeout=5.0, address=address).read(PropertyRead(action=VOLUME))
+    outcome = await SessionBus(timeout=5.0, address=address).read(VOLUME)
     assert reason_start(outcome) == "session bus unreachable: "
 
 
 async def test_an_argument_of_the_wrong_type_is_refused_before_the_bus() -> None:
-    outcome = await SessionBus(timeout=5.0, address="unix:abstract=nowhere").call(
-        MethodCall(action=SEEK, values=("5",))
-    )
+    outcome = await SessionBus(timeout=5.0, address="unix:abstract=nowhere").call(SEEK, ("5",))
     assert outcome == Failed(reason="'5' cannot be passed as the D-Bus type x")
 
 
 async def test_a_value_of_the_wrong_type_is_refused_before_the_bus() -> None:
-    outcome = await SessionBus(timeout=5.0, address="unix:abstract=nowhere").write(
-        PropertyWrite(action=SET_VOLUME, value="loud")
-    )
+    outcome = await SessionBus(timeout=5.0, address="unix:abstract=nowhere").write(SET_VOLUME, "loud")
     assert outcome == Failed(reason="'loud' cannot be passed as the D-Bus type d")
 
 

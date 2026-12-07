@@ -1,12 +1,15 @@
 import logging
 from contextlib import asynccontextmanager, nullcontext
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, assert_never
 
 import anyio
 from aican_grammar.discovery import grammar_adapter
 from aican_grammar.vocabulary import Named, Vocabulary
 from aican_local_control.discovery import local_control_adapter
+from aican_tool_call import ports
+from aican_tool_call.discovery import tool_call_adapter
+from aican_tool_call.settings import TIMEOUT
 from aican_tool_watch.discovery import tool_watch_adapter
 
 from aican.entrypoints.adapters import adapter_of, context_of, section_of
@@ -18,10 +21,11 @@ from aican.features.control.abilities.recognize_orders.domain.direct_orders impo
 )
 from aican.features.control.abilities.watch_tools.domain.watch import watched_of
 from aican.features.control.abilities.watch_tools.implementation.tool_watch import ToolWatch
+from aican.features.control.domain.ports import Done, Failed
 from aican.features.conversation.domain.turn_taking import CutAsked, NotificationAsked
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Mapping
+    from collections.abc import AsyncGenerator, Callable, Mapping
     from contextlib import AbstractAsyncContextManager
 
     from aican_grammar.ports import GrammarAdapter, Recognizer
@@ -30,17 +34,19 @@ if TYPE_CHECKING:
     from aican_tool_watch.ports import ToolWatchAdapter
     from anyio.streams.memory import MemoryObjectSendStream
 
-    from aican.configuration.settings import AdaptedSection
+    from aican.configuration.settings import AdaptedSection, ToolCallsSettings
     from aican.entrypoints.lifecycle import Switched
     from aican.features.control.abilities.recognize_orders.domain.direct_orders import ToolCommands
     from aican.features.control.abilities.take_orders.domain.orders import Notification
+    from aican.features.control.domain.action import DbusProperty
+    from aican.features.control.domain.calls import MethodCall, PropertyRead, PropertyWrite
+    from aican.features.control.domain.ports import Outcome
     from aican.features.control.domain.running import Running
     from aican.features.conversation.domain.turn_taking import Event
 
 LOCAL_CONTROL: Final = "local_control"
 TOOL_WATCH: Final = "tool_watch"
 GRAMMAR: Final = "grammar"
-
 logger = logging.getLogger(__name__)
 
 
@@ -166,3 +172,57 @@ def opened_grammar(
     settings: AdaptedSection, vocabulary: Vocabulary, publish: Publish
 ) -> AbstractAsyncContextManager[Recognizer]:
     return recognizing(adapter_of(grammar_adapter, settings, "grammar"), section_of(settings), vocabulary, publish)
+
+
+TOOL_CALLS: Final = "tool_calls"
+
+
+def opened_tool_calls(
+    settings: ToolCallsSettings, timeout: float, publish: Publish
+) -> AbstractAsyncContextManager[ports.ToolCalls]:
+    adapter = adapter_of(tool_call_adapter, settings, "tool calls")
+    section = {**section_of(settings), TIMEOUT: timeout}
+    return published(TOOL_CALLS, adapter.opened(section, context_of(TOOL_CALLS, publish)), publish)
+
+
+def _property(action: DbusProperty) -> ports.Property:
+    return ports.Property(
+        destination=action.destination,
+        path=action.path,
+        interface=action.interface,
+        name=action.property,
+        signature=action.signature,
+    )
+
+
+def _outcome(outcome: ports.Outcome) -> Outcome:
+    match outcome:
+        case ports.Done(value=value):
+            return Done(value=value)
+        case ports.Failed(reason=reason):
+            return Failed(reason=reason)
+        case _:
+            assert_never(outcome)
+
+
+@dataclass(frozen=True, slots=True)
+class Calling:
+    calls: Callable[[], ports.ToolCalls]
+
+    async def call(self, call: MethodCall, /) -> Outcome:
+        action = call.action
+        method = ports.Method(
+            destination=action.destination,
+            path=action.path,
+            interface=action.interface,
+            member=action.member,
+            signature=action.signature,
+            returns=action.returns,
+        )
+        return _outcome(await self.calls().call(method, call.values))
+
+    async def read(self, read: PropertyRead, /) -> Outcome:
+        return _outcome(await self.calls().read(_property(read.action)))
+
+    async def write(self, write: PropertyWrite, /) -> Outcome:
+        return _outcome(await self.calls().write(_property(write.action), write.value))
