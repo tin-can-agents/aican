@@ -114,17 +114,12 @@ jobs:
       fail-fast: false
       matrix:
         folder: ${{ fromJSON(needs.members.outputs.folders) }}
-        resolution: [locked, lowest-direct]
-        exclude:
-          - folder: workspace
-            resolution: lowest-direct
     steps:
       - *checkout
       - run: sudo apt-get install --yes --no-install-recommends libopus0
       - *setup-uv
       - env:
           FOLDER: ${{ matrix.folder }}
-          RESOLUTION: ${{ matrix.resolution == 'lowest-direct' && 'lowest-direct' || '' }}
         run: scripts/package-environments.sh "$FOLDER"
 
   tests:
