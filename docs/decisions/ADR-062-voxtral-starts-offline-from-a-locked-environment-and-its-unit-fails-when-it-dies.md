@@ -1,7 +1,7 @@
 # ADR-062 — Voxtral starts offline from a locked environment, and its unit fails when it dies
 
 **Date**: 2026-12-06
-**Status**: proposed; amended on 2026-12-07 (#332): the script and its lock moved into the folder of the Voxtral adapter; amends [ADR-033](ADR-033-the-launcher-waits-for-the-voice-before-starting-the-bridge.md) and [ADR-060](ADR-060-claude-code-starts-at-once-and-the-bridge-takes-nothing-heard-until-the-voice-is-ready.md): the unit's wait for the health stops as soon as vLLM's process ends, and Voxtral starts from a locked environment without the network
+**Status**: proposed; amended on 2026-12-07 (#332): the script and its lock moved into the folder of the Voxtral adapter, which starts and stops the server itself; amends [ADR-033](ADR-033-the-launcher-waits-for-the-voice-before-starting-the-bridge.md) and [ADR-060](ADR-060-claude-code-starts-at-once-and-the-bridge-takes-nothing-heard-until-the-voice-is-ready.md): the unit's wait for the health stops as soon as vLLM's process ends, and Voxtral starts from a locked environment without the network
 
 ## Context
 
@@ -15,7 +15,15 @@ An analysis of the same morning found that uv offline starts the same command fr
 
 Marc decided on 2026-12-06 that the start of Voxtral must not depend on the network, in two steps.
 
-**The start and its lock belong to the Voxtral adapter** (#332), since the core knows only the port of speech synthesis ([ADR-027](ADR-027-every-brick-of-the-voice-chain-is-swappable-behind-a-port.md)): they are in `packages/aican-speech-openai/server/`, in the folder of `aican-speech-openai`, the client of Voxtral. The server is a locked project of its own, outside the workspace: installing the bridge or the client never installs vLLM, which only `voxtral.sh install` fetches. The launcher of the core still calls this script.
+**The start and its lock belong to the Voxtral adapter** (#332), since the core knows only the port of speech synthesis ([ADR-027](ADR-027-every-brick-of-the-voice-chain-is-swappable-behind-a-port.md)): they are in `packages/aican-speech-openai/server/`, in the folder of `aican-speech-openai`, the client of Voxtral. The server is a locked project of its own, outside the workspace: installing the bridge or the client never installs vLLM, which only `voxtral.sh install` fetches.
+
+**The adapter starts and stops its server** (#332), decided by Marc on 2026-12-07, so that the launcher knows no engine:
+
+- **A setting of the adapter's table, `launch`,** says whether the server is to be started here or runs apart. Unset, it follows the `url`: true for the address the script serves on this machine, false for any other, which starts nothing.
+- **Opening the adapter does not wait.** When `launch` holds and the health does not answer at that moment, the script queues the transient user unit of [ADR-033](ADR-033-the-launcher-waits-for-the-voice-before-starting-the-bridge.md) without waiting for it; the readiness the adapter publishes says when the voice answers. A script that fails is published as a problem.
+- **The unit says who started it.** The adapter has the unit described as started by Aican, and releases it only when it carries that description: a server started by hand or by anything else is used and never stopped. The mark stays with the unit, so a server a killed bridge left behind is taken back by the next bridge that launches one, and released at its end.
+- **The server is released by the last instance that uses it.** The adapter counts the instances open on that address in the process, whatever their `launch`: a rebuilt instance on the same server keeps it, and a reload to another server releases it only once the old instance leaves, after the switch.
+- **A termination closes the adapters.** Claude Code ends an MCP server with SIGINT, then SIGTERM within a fraction of a second, which killed the bridge before it closed anything. The bridge now takes SIGTERM as the end of what it serves, and goes on closing. Measured on 2026-12-07 with Claude Code 2.1.337 and `uv run`: the release ran 3 times out of 3 with it, never without it.
 
 **How it starts:**
 
@@ -29,6 +37,10 @@ Marc decided on 2026-12-06 that the start of Voxtral must not depend on the netw
 
 ## Consequences
 
+- The script is found beside the sources of the adapter's package, so only a clone can launch the server: an installed package without it says that the server could not be started, and `launch = false` suits it.
+- A reload that points the adapter at a local server that does not answer yet is refused, as before, since the new voice is tried at once; the server it started is released.
+- Two bridges on one machine each count their own instances, so the end of one still stops the server the other uses.
+- A bridge that takes a SIGTERM while Claude Code keeps its standard input open closes its adapters and stays until that input closes.
 - A start no longer depends on PyPI, the DNS or a VPN, once `install` has run: a VPN that takes the DNS, a network that is down or slow, or a PyPI incident no longer stop the voice.
 - A vLLM that cannot start fails its unit within seconds, and `voxtral.sh logs` says why, instead of a silence as long as the start's timeout. The bridge still says nothing of it: it keeps playing its startup music, as ADR-060 says.
 - The versions of the voice change only through a commit, reviewed and checked, instead of at the first launch after an upstream release.
@@ -39,6 +51,10 @@ Marc decided on 2026-12-06 that the start of Voxtral must not depend on the netw
 
 ## Alternatives considered
 
+- **The launcher starting and stopping the server**, as first built: a script of the core would name an engine and read a setting of its adapter.
+- **A process the adapter runs and supervises itself.** The user unit of systemd already starts, stops, logs and collects it.
+- **A watcher that stops the unit when the bridge dies**, even by SIGKILL: one more process to keep, where the next start takes the server back.
+- **A `launch` that is false unless set.** Every existing local configuration would lose its voice until edited.
 - **The script and its lock left in the `scripts` of the core**, as first built: the core would hold what only one adapter needs.
 - **vLLM as a dependency or an extra of the adapter's package.** The server needs another Python and packages that do not fit the bridge's, and the client would no longer be installed without it.
 - **`UV_OFFLINE=1` on the same `--with` command.** It starts from the cache, but without a lock: the versions are those the cache happens to hold, uv's cache can be cleaned, and a new machine resolves whatever PyPI serves that day.

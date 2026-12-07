@@ -1,5 +1,7 @@
 import logging
 import math
+import os
+import signal
 from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
 from typing import Final
@@ -11,7 +13,7 @@ from anyio.streams.memory import MemoryObjectSendStream
 
 from aican.configuration.reload import Configuration, Loaded, read_settings
 from aican.configuration.settings import Settings
-from aican.entrypoints.hangup import reload_on
+from aican.entrypoints.hangup import ending_on_termination, reload_on
 
 MUMBLE: Final = """
 [transport]
@@ -228,3 +230,45 @@ async def test_a_reload_that_applies_nothing_publishes_nothing(tmp_path: Path) -
 async def test_the_configuration_read_holds_the_settings_taken(tmp_path: Path) -> None:
     configuration = await configured_after_refusing(tmp_path / "config.toml", SETTLE)
     assert configuration.loaded.settings.end_of_turn.settle != 2.0
+
+
+@pytest.mark.anyio
+async def test_a_termination_ends_what_is_served_and_lets_it_close() -> None:
+    closed: list[str] = []
+
+    with anyio.fail_after(5.0):
+        async with ending_on_termination():
+            try:
+                os.kill(os.getpid(), signal.SIGTERM)
+                await anyio.sleep_forever()
+            finally:
+                with anyio.CancelScope(shield=True):
+                    await anyio.lowlevel.checkpoint()
+                    closed.append("closed")
+
+    assert closed == ["closed"]
+
+
+@pytest.mark.anyio
+async def test_a_second_termination_does_not_cut_the_closing_short() -> None:
+    closed: list[str] = []
+
+    with anyio.fail_after(5.0):
+        async with ending_on_termination():
+            try:
+                os.kill(os.getpid(), signal.SIGTERM)
+                await anyio.sleep_forever()
+            finally:
+                with anyio.CancelScope(shield=True):
+                    os.kill(os.getpid(), signal.SIGTERM)
+                    await anyio.wait_all_tasks_blocked()
+                    closed.append("closed")
+
+    assert closed == ["closed"]
+
+
+@pytest.mark.anyio
+async def test_what_ends_by_itself_leaves_nothing_waiting() -> None:
+    with anyio.fail_after(5.0):
+        async with ending_on_termination():
+            await anyio.lowlevel.checkpoint()

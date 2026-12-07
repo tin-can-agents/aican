@@ -3,6 +3,8 @@ from typing import Annotated, ClassVar, Self
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, HttpUrl, PositiveFloat, TypeAdapter, model_validator
 
+from aican_speech_openai.local_server import PORT, served_here
+
 
 def _http_url(value: str) -> str:
     return str(TypeAdapter(HttpUrl).validate_python(value))
@@ -59,6 +61,28 @@ class OpenAISettings(BaseModel):
             "without one, which is then taken as ready."
         ),
     )
+
+    launch: bool | None = Field(
+        default=None,
+        strict=False,
+        description=(
+            "Whether the bridge starts Voxtral on this machine with the speech synthesis and stops it with it, "
+            f"only for a `url` on this machine at port {PORT}; `false` for a server run apart, which the bridge "
+            "neither starts nor stops; unset, true for such a `url` and false for any other. A server that "
+            "already runs is used as it is and never stopped."
+        ),
+    )
+
+    @property
+    def launches(self) -> bool:
+        return served_here(self.url) if self.launch is None else self.launch
+
+    @model_validator(mode="after")
+    def _only_a_server_here_is_launched(self) -> Self:
+        if self.launch and not served_here(self.url):
+            message = f"launch needs a url on this machine at port {PORT}"
+            raise ValueError(message)
+        return self
 
     @model_validator(mode="after")
     def _the_connection_is_bounded_by_the_timeout(self) -> Self:

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 unit=aican-voxtral
+owned="Voxtral, started by Aican"
 host=127.0.0.1
 port=8123
 model=mistralai/Voxtral-4B-TTS-2603
@@ -16,10 +17,16 @@ case "${1:-}" in
     uv run --project "$environment" --frozen hf download "$model"
     ;;
   start)
+    shift
     no_block=()
-    if [[ "${2:-}" == --no-block ]]; then
-      no_block=(--no-block)
-    fi
+    description=()
+    for option in "$@"; do
+      case "$option" in
+        --no-block) no_block=(--no-block) ;;
+        --owned) description=(--description="$owned") ;;
+        *) echo "unknown option: $option" >&2; exit 2 ;;
+      esac
+    done
     case "$state" in
       active) exit 0 ;;
       activating) exec systemctl --user start "${no_block[@]}" "$unit" ;;
@@ -28,7 +35,7 @@ case "${1:-}" in
       echo "$model or its environment is not installed: run $0 install" >&2
       exit 1
     fi
-    systemd-run --user --unit="$unit" --collect "${no_block[@]}" \
+    systemd-run --user --unit="$unit" --collect "${no_block[@]}" "${description[@]}" \
       --property=Type=exec \
       --property=TimeoutStartSec="$ready_within" \
       --property=ExecStartPost="sh -c '$health'" \
@@ -43,7 +50,12 @@ case "${1:-}" in
       systemctl --user stop "$unit"
     fi
     ;;
+  release)
+    if [[ "$(systemctl --user show --property=Description --value "$unit")" == "$owned" ]]; then
+      systemctl --user stop --no-block "$unit"
+    fi
+    ;;
   status) systemctl --user --no-pager status "$unit" ;;
   logs) journalctl --user -u "$unit" -n 40 --no-pager ;;
-  *) echo "usage: $0 install|start [--no-block]|stop|status|logs" >&2; exit 2 ;;
+  *) echo "usage: $0 install|start [--no-block] [--owned]|stop|release|status|logs" >&2; exit 2 ;;
 esac

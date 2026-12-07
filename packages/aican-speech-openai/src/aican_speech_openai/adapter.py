@@ -1,26 +1,32 @@
-from contextlib import asynccontextmanager
-from dataclasses import dataclass
+import logging
+from contextlib import asynccontextmanager, nullcontext
+from dataclasses import dataclass, field
+from functools import partial
 from typing import TYPE_CHECKING
 
 import anyio
-from aican_kernel.events import Starting, Stopped
+from aican_kernel.events import Failed, Starting, Stopped
 from aican_kernel.problems import Category, Problem
 from aican_speech.audio import RATE
 from aican_speech.settings import HANDED
 from pydantic import ValidationError
 
 from aican_speech_openai.effects import Compression, FfmpegEffects
+from aican_speech_openai.local_server import LOCAL, LocalServer, served_here
 from aican_speech_openai.readiness import Readiness
 from aican_speech_openai.settings import Handed, OpenAISettings, PostProcessing
-from aican_speech_openai.speech import OpenAICompatibleSpeech, client
+from aican_speech_openai.speech import OpenAICompatibleSpeech, client, health_answers
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator
+    from collections.abc import AsyncGenerator, Awaitable, Callable
 
     from aican_kernel.adapter import Context, Schema, Section
     from aican_speech.ports import Synthesis
 
+logger = logging.getLogger(__name__)
+
 LAST_WORD = 1.0
+NOT_STARTED = "the local speech server could not be started"
 
 
 def _own(section: Section) -> dict[str, object]:
@@ -51,8 +57,25 @@ def _problems(error: ValidationError) -> list[Problem]:
     ]
 
 
+async def _unasked() -> bool:
+    return False
+
+
+async def _launch(local: LocalServer, answering: Callable[[], Awaitable[bool]], context: Context) -> None:
+    if await answering():
+        return
+    reason = await local.start()
+    if reason is None:
+        return
+    logger.warning("%s: %s", NOT_STARTED, reason)
+    problem = Problem(category=Category.COULD_NOT_START, message=NOT_STARTED, detail=reason)
+    await context.publish(Failed(brick=context.brick, problem=problem))
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class OpenAISpeechAdapter:
+    local: LocalServer = field(default_factory=lambda: LOCAL)
+
     @property
     def schema(self) -> Schema:
         return OpenAISettings.model_json_schema()
@@ -73,8 +96,10 @@ class OpenAISpeechAdapter:
         handed = Handed.model_validate({key: value for key, value in section.items() if key in HANDED})
         readiness = Readiness(context.brick, context.publish)
         await context.publish(Starting(brick=context.brick))
+        held = self.local.held(launch=own.launches) if served_here(own.url) else nullcontext()
         try:
             async with (
+                held,
                 client(own.url, timeout=own.timeout, connect_timeout=own.connect_timeout) as http,
                 anyio.create_task_group() as tasks,
             ):
@@ -92,6 +117,9 @@ class OpenAISpeechAdapter:
                     cache_directory=handed.cache_directory,
                 )
                 _ = tasks.start_soon(speech.announce, own.health)
+                if own.launches:
+                    answering = partial(health_answers, http, own.health) if own.health else _unasked
+                    _ = tasks.start_soon(_launch, self.local, answering, context)
                 try:
                     yield speech
                 finally:

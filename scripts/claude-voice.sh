@@ -2,15 +2,6 @@
 set -euo pipefail
 project="$(cd "$(dirname "$0")/.." && pwd)"
 uv run --project "$project" --frozen --quiet aican-authorize
-voxtral="${AICAN_SPEECH_SYNTHESIS__OPENAI__URL:-http://127.0.0.1:8123}"
-this_machine='^https?://(127\.0\.0\.1|localhost|\[::1\])(:[0-9]+)?(/.*)?$'
-if [[ "$voxtral" =~ $this_machine ]]; then
-  trap '"$project/packages/aican-speech-openai/server/voxtral.sh" stop' EXIT
-  if ! curl --silent --fail --max-time 2 "$voxtral/health" >/dev/null; then
-    echo "Voxtral is starting in the background, it takes about two minutes; the bridge says when the voice is ready." >&2
-    "$project/packages/aican-speech-openai/server/voxtral.sh" start --no-block
-  fi
-fi
 environment_file="${XDG_CONFIG_HOME:-$HOME/.config}/aican/environment"
 environment='{}'
 if [[ -f "$environment_file" ]]; then

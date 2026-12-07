@@ -8,6 +8,8 @@ from aican_kernel.events import Event, Failed, Starting, Stopped
 from aican_kernel.problems import Category
 from aican_speech.discovery import speech_adapter
 from aican_speech_openai.adapter import OpenAISpeechAdapter
+from aican_speech_openai.local_server import LocalServer
+from aican_speech_openai.settings import OpenAISettings
 from aican_testing.speech_conformance import SpeechConformance, Told, context
 
 pytestmark = pytest.mark.anyio
@@ -59,6 +61,7 @@ def test_the_schema_is_the_one_of_its_own_settings() -> None:
         "connect_timeout",
         "first_audio_timeout",
         "health",
+        "launch",
         "model",
         "timeout",
         "url",
@@ -157,3 +160,81 @@ async def test_an_adapter_whose_server_does_not_answer_says_it_is_in_trouble_whi
             await told.failed.wait()
     assert told.events[0] == Starting(brick="speech")
     assert told.events[-1] == Stopped(brick="speech")
+
+
+LOCAL_AND_UNANSWERED: Final[Section] = {**UNREACHABLE, "url": "http://127.0.0.1:8123", "health": ""}
+
+
+class Recorded(LocalServer):
+    def __init__(self, reason: str | None = None) -> None:
+        super().__init__(Path("/nonexistent/server.sh"))
+        self.reason: str | None = reason
+        self.asked: list[str] = []
+        self.started: anyio.Event = anyio.Event()
+
+    @override
+    async def start(self) -> str | None:
+        self.asked.append("start")
+        self.started.set()
+        return self.reason
+
+    @override
+    async def _run(self, *arguments: str) -> str | None:
+        self.asked.append(arguments[0])
+        return None
+
+
+@pytest.mark.parametrize(
+    ("table", "launches"),
+    [
+        ({}, True),
+        ({"launch": False}, False),
+        ({"launch": "false"}, False),
+        ({"url": "http://speech:8123"}, False),
+        ({"url": "http://127.0.0.1:9"}, False),
+    ],
+)
+def test_only_a_server_at_the_address_here_is_launched(table: dict[str, object], *, launches: bool) -> None:
+    assert OpenAISettings.model_validate(table).launches is launches
+
+
+def test_asking_to_launch_a_server_elsewhere_is_a_problem() -> None:
+    problems = OpenAISpeechAdapter().problems({"url": "http://speech:8123", "launch": True})
+    assert [each.message for each in problems] == ["Value error, launch needs a url on this machine at port 8123"]
+
+
+async def test_a_local_server_is_started_on_opening_and_released_on_leaving() -> None:
+    local = Recorded()
+    async with OpenAISpeechAdapter(local=local).opened(LOCAL_AND_UNANSWERED, context(Told())):
+        with anyio.fail_after(5.0):
+            await local.started.wait()
+    assert local.asked == ["start", "release"]
+
+
+async def test_a_server_run_apart_is_neither_started_nor_released() -> None:
+    local = Recorded()
+    section = {**LOCAL_AND_UNANSWERED, "launch": False}
+    async with OpenAISpeechAdapter(local=local).opened(section, context(Told())):
+        await anyio.wait_all_tasks_blocked()
+    assert local.asked == []
+
+
+async def test_a_server_that_cannot_start_is_said_on_the_bus() -> None:
+    told = UntilFailed()
+    async with OpenAISpeechAdapter(local=Recorded("not installed")).opened(LOCAL_AND_UNANSWERED, context(told)):
+        with anyio.fail_after(5.0):
+            await told.failed.wait()
+    failures = [event.problem for event in told.events if isinstance(event, Failed)]
+    assert (failures[0].category, failures[0].detail) == (Category.COULD_NOT_START, "not installed")
+
+
+async def test_a_server_that_already_answers_is_not_started(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def answers(*_asked: object) -> bool:
+        return True
+
+    monkeypatch.setattr("aican_speech_openai.adapter.health_answers", answers)
+    local = Recorded()
+    section = {**LOCAL_AND_UNANSWERED, "health": "/health"}
+    async with OpenAISpeechAdapter(local=local).opened(section, context(Told())):
+        await anyio.wait_all_tasks_blocked()
+    assert local.asked == ["release"]
