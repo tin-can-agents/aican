@@ -5,12 +5,12 @@ from argparse import ArgumentParser, Namespace
 from typing import TYPE_CHECKING, Final
 
 from aican_assistant.launch import Launch
-from aican_claude_code.hooks import hook_settings
-from aican_claude_code.models import model_settings
-from aican_claude_code.permissions import allow_rules, mcp_servers, permission_settings, server_names
-from aican_claude_code.settings import ClaudeCodeSettings
 from pydantic import TypeAdapter
 
+from aican_assistant_claude_code.hooks import hook_settings
+from aican_assistant_claude_code.models import model_settings
+from aican_assistant_claude_code.permissions import allow_rules, mcp_servers, permission_settings, server_names
+from aican_assistant_claude_code.settings import ClaudeCodeSettings
 from aican_assistant_claude_code.words import tools_left_after_a_stop
 
 if TYPE_CHECKING:

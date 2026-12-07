@@ -12,10 +12,10 @@ classifiers = [
 requires-python = ">=3.14"
 dependencies = [
     "aican-assistant>=0.1,<1",
-    "aican-claude-code>=0.1,<1",
     "aican-kernel>=0.1,<1",
     "anyio>=4.15.1",
     "mcp>=2.3.0",
+    "platformdirs>=4.11.0",
     "pydantic>=2.14.2",
 ]
 
@@ -33,7 +33,6 @@ Issues = "https://github.com/tin-can-agents/aican/issues"
 
 [tool.uv.sources]
 aican-assistant = { workspace = true }
-aican-claude-code = { workspace = true }
 aican-kernel = { workspace = true }
 
 [build-system]

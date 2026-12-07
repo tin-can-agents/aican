@@ -10,9 +10,10 @@ from aican_assistant.ports import (
     TurnEnded,
     TurnStarted,
 )
-from aican_claude_code import activity
 from anyio.streams.buffered import BufferedByteReceiveStream
 from pydantic import ValidationError
+
+from aican_assistant_claude_code import activity
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable

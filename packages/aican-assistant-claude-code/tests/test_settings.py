@@ -1,7 +1,7 @@
 from pathlib import Path
 
 import pytest
-from aican_claude_code.settings import ClaudeCodeSettings
+from aican_assistant_claude_code.settings import ClaudeCodeSettings
 from pydantic import ValidationError
 
 

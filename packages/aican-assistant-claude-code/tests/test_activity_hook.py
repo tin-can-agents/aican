@@ -9,7 +9,7 @@ from typing import Final, cast
 import anyio
 import pytest
 from aican_assistant_claude_code.activity_hook import activity_hook_options, main
-from aican_claude_code.settings import default_activity_socket
+from aican_assistant_claude_code.settings import default_activity_socket
 
 PROMPT: Final = json.dumps({"hook_event_name": "UserPromptSubmit", "prompt": "Hello"})
 AGENT_COMMAND: Final = json.dumps(

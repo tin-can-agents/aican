@@ -4,11 +4,10 @@ from argparse import ArgumentParser, Namespace
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
-from aican_claude_code.hooks import denial, tool_call
-from aican_claude_code.permissions import served_by
-from aican_claude_code.settings import default_stop_flag
-
 from aican_assistant_claude_code.hook_log import log_hook_to
+from aican_assistant_claude_code.hooks import denial, tool_call
+from aican_assistant_claude_code.permissions import served_by
+from aican_assistant_claude_code.settings import default_stop_flag
 
 if TYPE_CHECKING:
     from typing import TextIO

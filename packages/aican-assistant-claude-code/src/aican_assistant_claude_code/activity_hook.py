@@ -5,10 +5,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from aican_claude_code.activity import news_of, tell_bridge
-from aican_claude_code.settings import default_activity_socket
-
+from aican_assistant_claude_code.activity import news_of, tell_bridge
 from aican_assistant_claude_code.hook_log import log_hook_to
+from aican_assistant_claude_code.settings import default_activity_socket
 
 if TYPE_CHECKING:
     from typing import TextIO

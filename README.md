@@ -920,9 +920,8 @@ The bridge is moving to adapters that live in packages of their own, found by na
 packages/
   aican-kernel/      the lifecycle of an adapter, its problems, and the bus of the lifecycle and settings events (anyio)
   aican-audio/       the PCM and WAV computations and the decoding of audio with PyAV, which the core and the adapters share (numpy, soxr)
-  aican-claude-code/           what the commands and the assistant share of Claude Code: the input and the refusal of its PreToolUse hook, what the activity hook tells the bridge, the settings that register the hooks, choose the models and allow the accepted tools, the MCP configuration of their servers, and the keys of [assistant.claude_code]
   aican-assistant/             the contract of the assistant port: its protocols and messages, what the bridge hands an assistant at launch, the key of [assistant], and the discovery of its adapters
-  aican-assistant-claude-code/ a Claude Code session, registered as `claude_code`: its MCP channel, the activity socket of its hooks, the stop flag, the commands aican-claude-settings, aican-tool-hook and aican-activity-hook, the tools Claude Code keeps after a stop or for its main agent, and their words in each language
+  aican-assistant-claude-code/ a Claude Code session, registered as `claude_code`: its MCP channel, the activity socket of its hooks, the stop flag, the commands aican-claude-settings, aican-tool-hook and aican-activity-hook with the input, the refusal and the settings of its hooks, the models, the permissions and MCP configuration of the accepted tools, the keys of [assistant.claude_code], the tools Claude Code keeps after a stop or for its main agent, and their words in each language
   aican-transport/   the contract of the transport port: its protocols, frames, capabilities, the keys of [transport], and the discovery of its adapters
   aican-testing/     the fake loopback transport and the conformance suites every adapter runs (pytest, pydantic)
   aican-tool-sound/            the contract of the tools' sound port: its protocols, the keys of [tool_sound], and the discovery of its adapters

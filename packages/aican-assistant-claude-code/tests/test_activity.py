@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
-from aican_claude_code.activity import (
+from aican_assistant_claude_code.activity import (
     AgentActed,
     AgentFinished,
     AgentStarted,
