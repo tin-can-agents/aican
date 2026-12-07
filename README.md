@@ -853,6 +853,48 @@ flowchart LR
     recording -.->|"WAV"| wavs
 ```
 
+### The pipeline
+
+Whatever its adapters, the bridge keeps one structure, its pipeline ([ADR-064](docs/decisions/ADR-064-the-pipeline-is-the-structure-of-the-bridge.md)): the transport, the audio in, the stages before the agent, the agent, the stages after it and the audio out, which feeds the audio in back as the reference of the echo. Turn taking conducts it; side producers feed its output, and side channels cross it. `converse`, in [`voice.py`](src/aican/entrypoints/voice.py), enters the adapters the settings choose through the factory of each port, composes these pieces in this order, then attaches the rest; it looks no adapter up by its name.
+
+```mermaid
+flowchart LR
+    subgraph pipeline["Pipeline"]
+        transport["Transport"]
+        audio_in["Audio in<br/>input processing"]
+        before["Before the agent<br/>voice detection, end of turn, recognition,<br/>text stages: hallucinations, own words, direct orders"]
+        agent["Agent<br/>assistant port shaped like ACP"]
+        after["After the agent<br/>sentences, speech synthesis and its post-processing"]
+        audio_out["Audio out<br/>the player and its mix"]
+    end
+    turns["Turn taking<br/>the conductor"]
+    beside["Beside the agent<br/>understanding, acknowledgement, stop"]
+    producers["Side producers<br/>hold and startup music, tools' sound,<br/>acknowledgements, announcements, notifications"]
+    sides["Side channels<br/>telemetry, recording, local orders,<br/>tool watch, lifecycle of the voice"]
+
+    transport -->|"frames heard"| audio_in -->|"frames"| before -->|"words, an order or noise"| turns
+    turns -->|"prompt"| agent -->|"replies, activity"| turns
+    turns -->|"sentences"| after -->|"voice"| audio_out -->|"each frame sent"| transport
+    audio_out -->|"reference loop: what was played"| audio_in
+    before -->|"words"| beside -->|"route, stop, acknowledgement"| turns
+    producers -->|"layers of the mix"| audio_out
+    sides -.->|"ports and events of the bus"| pipeline
+```
+
+The code is organised by ability, not by piece of the pipeline, since conversation touches every piece and control and recording cross it. Each piece maps to the features that hold it:
+
+| Piece | Feature | Abilities and ports |
+|---|---|---|
+| Transport | none, a port of its own | the transport contract and its adapters |
+| Audio in | hearing | `listen`: the input processing and the follow of the echo's delay |
+| Before the agent | hearing, understanding, control | `listen`, `transcribe`, the text stages of understanding, `recognize_orders` |
+| Beside the agent | understanding, speaking | `understand`, `acknowledge` |
+| Agent | conversation | `hold_conversation` and the assistant port |
+| After the agent | speaking | the sentences for the ear, the speech synthesis port, `announce`, `play_clip` |
+| Audio out | speaking | `mix`, `hold_music`, `relay_tools` |
+| Turn taking | conversation | the domain of turn taking |
+| Side channels | conversation, recording, control | the telemetry port, `record`, `take_orders`, `watch_tools` |
+
 The code is split into features, on top of shared libraries; entry points only wire them together. The conversation reaches Claude Code through an assistant port shaped like the [Agent Client Protocol](https://agentclientprotocol.com) ([ADR-029](docs/decisions/ADR-029-the-assistant-is-reached-through-a-port-shaped-like-acp.md)). Everything the bridge sends goes through one player, which mixes its layers as the transport pulls each frame and keeps that frame, timed, as the reference for echo cancellation ([ADR-030](docs/decisions/ADR-030-the-transport-pulls-what-it-sends-from-one-player.md)).
 
 ```

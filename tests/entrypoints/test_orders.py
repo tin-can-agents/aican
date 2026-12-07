@@ -16,6 +16,7 @@ from aican_tool_watch.ports import ToolWatch as ToolWatchPort
 from aican_tool_watch.ports import ToolWatchAdapter, Watching
 from anyio.abc import TaskStatus
 
+from aican.configuration.settings import GrammarSettings, LocalControlSettings, ToolWatchSettings
 from aican.entrypoints.lifecycle import switched
 from aican.entrypoints.orders import (
     AskedOfTheConversation,
@@ -23,6 +24,9 @@ from aican.entrypoints.orders import (
     Recognizing,
     controlled,
     no_grammar,
+    opened_grammar,
+    opened_local_control,
+    opened_tool_watch,
     recognizing,
     switched_to,
     vocabulary_of,
@@ -223,3 +227,20 @@ async def test_orders_are_heard_once_a_grammar_is_in_place() -> None:
         Intent(name="HassMediaPause", tool="Player", slots=()),
         None,
     ]
+
+
+async def test_the_local_control_the_settings_name_is_opened_with_its_lifecycle_told() -> None:
+    published = Published()
+    async with opened_local_control(LocalControlSettings(adapter="none"), NoOrder(), published):
+        pass
+    assert [type(event) for event in published.events] == [Starting, Ready, Stopped]
+
+
+async def test_a_tool_watch_that_is_not_installed_cannot_be_opened() -> None:
+    with pytest.raises(LookupError, match="inotify"):
+        _ = opened_tool_watch(ToolWatchSettings(adapter="inotify"), watch(), Published())
+
+
+async def test_a_grammar_that_is_not_installed_cannot_be_opened() -> None:
+    with pytest.raises(LookupError, match="rasa"):
+        _ = opened_grammar(GrammarSettings(adapter="rasa"), vocabulary(), Published())
