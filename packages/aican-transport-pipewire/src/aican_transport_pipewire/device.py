@@ -12,6 +12,7 @@ from aican_kernel.problems import Category, Problem
 from aican_transport.audio import BLOCK, RATE, WIDTH
 from aican_transport.capabilities import Capabilities
 
+from aican_transport_pipewire.client_configuration import SHIPPED, private_configuration
 from aican_transport_pipewire.library import LIBRARY
 from aican_transport_pipewire.streams import SAMPLE, Capture, Inbox, Playback, Position, to_floats, to_pcm
 
@@ -255,8 +256,9 @@ class Device:
 @asynccontextmanager
 async def opened_device(settings: PipeWireSettings, context: Context) -> AsyncGenerator[Transport]:
     try:
-        client = jack.Client(CLIENT, no_start_server=True)
-    except jack.JackOpenError as error:
+        with private_configuration(SHIPPED):
+            client = jack.Client(CLIENT, no_start_server=True)
+    except (jack.JackOpenError, OSError) as error:
         problem = Problem(category=Category.COULD_NOT_START, message="PipeWire cannot be reached", detail=str(error))
         await context.publish(Failed(brick=context.brick, problem=problem))
         raise DeviceError(problem.message) from error

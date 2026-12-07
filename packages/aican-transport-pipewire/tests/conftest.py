@@ -110,10 +110,6 @@ def runtime(monkeypatch: pytest.MonkeyPatch) -> Generator[Path]:
     with tempfile.TemporaryDirectory(prefix="aican-pw-") as directory:
         monkeypatch.setenv("PIPEWIRE_RUNTIME_DIR", directory)
         monkeypatch.setenv("XDG_RUNTIME_DIR", directory)
-        monkeypatch.setenv("XDG_CONFIG_HOME", directory)
-        dropped = Path(directory) / "pipewire" / "jack.conf.d"
-        dropped.mkdir(parents=True)
-        _ = (dropped / "aican.conf").write_text("context.properties = { loop.cancel = false }\n", encoding="utf-8")
         yield Path(directory)
 
 
