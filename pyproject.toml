@@ -14,7 +14,6 @@ requires-python = ">=3.14,<3.15"
 dependencies = [
     "aican-acknowledgement>=0.1,<1",
     "aican-assistant>=0.1,<1",
-    "aican-claude-code>=0.1,<1",
     "aican-audio>=0.1,<1",
     "aican-audio>=0.1,<1",
     "aican-audio-source>=0.1,<1",
@@ -48,9 +47,7 @@ dependencies = [
 
 [project.scripts]
 aican-channel = "aican.entrypoints.channel:main"
-aican-tool-hook = "aican.entrypoints.tool_hook:main"
-aican-activity-hook = "aican.entrypoints.activity_hook:main"
-aican-claude-settings = "aican.entrypoints.claude_settings:main"
+aican-assistant-launch = "aican.entrypoints.assistant_launch:main"
 aican-sheets = "aican.entrypoints.sheets:main"
 aican-authorize = "aican.entrypoints.authorize:main"
 aican-serve-tool = "aican.entrypoints.serve_tool:main"
@@ -152,7 +149,6 @@ aican-acknowledgement-claude-code = { workspace = true }
 aican-acknowledgement-router = { workspace = true }
 aican-assistant = { workspace = true }
 aican-assistant-claude-code = { workspace = true }
-aican-claude-code = { workspace = true }
 aican-audio = { workspace = true }
 aican-audio-source = { workspace = true }
 aican-audio-source-file = { workspace = true }
@@ -248,7 +244,6 @@ extraPaths = [
     "packages/aican-acknowledgement/src",
     "packages/aican-assistant/src",
     "packages/aican-assistant-claude-code/src",
-    "packages/aican-claude-code/src",
     "packages/aican-audio-source-file/src",
     "packages/aican-audio-source-folder/src",
     "packages/aican-audio-source-none/src",
@@ -300,7 +295,6 @@ source = [
     "aican",
     "aican_assistant",
     "aican_assistant_claude_code",
-    "aican_claude_code",
     "aican_echo_filter",
     "aican_echo_filter_none",
     "aican_echo_filter_rapidfuzz",
@@ -354,11 +348,8 @@ source = [
     "aican_telemetry_sink_opentelemetry",
 ]
 omit = [
-    "*/aican/entrypoints/activity_hook.py",
     "*/aican/entrypoints/channel.py",
-    "*/aican/entrypoints/claude_settings.py",
     "*/aican/entrypoints/logs.py",
-    "*/aican/entrypoints/tool_hook.py",
     "*/aican/entrypoints/voice.py",
     "*/aican_transport_mumble/connection.py",
 ]
@@ -372,7 +363,6 @@ root_packages = [
     "aican",
     "aican_assistant",
     "aican_assistant_claude_code",
-    "aican_claude_code",
     "aican_acknowledgement",
     "aican_acknowledgement_claude_code",
     "aican_acknowledgement_router",
@@ -483,7 +473,6 @@ forbidden_modules = [
     "aican_audio_source_none",
     "aican_audio_source_stream",
     "aican_audio_source_subsonic",
-    "aican_claude_code",
     "aican_echo_filter",
     "aican_echo_filter_none",
     "aican_echo_filter_rapidfuzz",
@@ -543,7 +532,6 @@ forbidden_modules = [
     "aican_audio_source_none",
     "aican_audio_source_stream",
     "aican_audio_source_subsonic",
-    "aican_claude_code",
     "aican_echo_filter",
     "aican_echo_filter_none",
     "aican_echo_filter_rapidfuzz",
@@ -604,7 +592,6 @@ forbidden_modules = [
     "aican_audio_source_none",
     "aican_audio_source_stream",
     "aican_audio_source_subsonic",
-    "aican_claude_code",
     "aican_echo_filter",
     "aican_echo_filter_none",
     "aican_echo_filter_rapidfuzz",
@@ -704,67 +691,6 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "The Claude Code package imports no other package of the workspace"
-type = "forbidden"
-source_modules = ["aican_claude_code"]
-forbidden_modules = [
-    "aican",
-    "aican_acknowledgement",
-    "aican_acknowledgement_claude_code",
-    "aican_acknowledgement_router",
-    "aican_assistant",
-    "aican_assistant_claude_code",
-    "aican_audio",
-    "aican_audio_source",
-    "aican_audio_source_file",
-    "aican_audio_source_folder",
-    "aican_audio_source_none",
-    "aican_audio_source_stream",
-    "aican_audio_source_subsonic",
-    "aican_echo_filter",
-    "aican_echo_filter_none",
-    "aican_echo_filter_rapidfuzz",
-    "aican_error_reporter",
-    "aican_error_reporter_sentry",
-    "aican_grammar",
-    "aican_grammar_hassil",
-    "aican_input_processor",
-    "aican_input_processor_livekit",
-    "aican_input_processor_none",
-    "aican_kernel",
-    "aican_local_control",
-    "aican_local_control_dbus",
-    "aican_local_control_none",
-    "aican_recording",
-    "aican_recording_files",
-    "aican_recording_none",
-    "aican_rotation",
-    "aican_speech",
-    "aican_speech_openai",
-    "aican_telemetry_sink",
-    "aican_telemetry_sink_opentelemetry",
-    "aican_testing",
-    "aican_tool_sound",
-    "aican_tool_sound_none",
-    "aican_tool_sound_pipewire",
-    "aican_tool_watch",
-    "aican_tool_watch_dbus",
-    "aican_transcriber",
-    "aican_transcriber_faster_whisper",
-    "aican_transport",
-    "aican_transport_mumble",
-    "aican_turn_detector",
-    "aican_turn_detector_silence",
-    "aican_turn_detector_smart_turn",
-    "aican_voice_detector",
-    "aican_voice_detector_silero",
-    "aican_encoder",
-    "aican_encoder_onnx",
-    "aican_tool_call",
-    "aican_tool_call_dbus",
-]
-
-[[tool.importlinter.contracts]]
 name = "The testing package imports only the kernel and the contracts"
 type = "forbidden"
 source_modules = ["aican_testing"]
@@ -779,7 +705,6 @@ forbidden_modules = [
     "aican_audio_source_none",
     "aican_audio_source_stream",
     "aican_audio_source_subsonic",
-    "aican_claude_code",
     "aican_echo_filter_none",
     "aican_echo_filter_rapidfuzz",
     "aican_error_reporter_sentry",
@@ -823,7 +748,6 @@ forbidden_modules = [
     "aican_audio_source_none",
     "aican_audio_source_stream",
     "aican_audio_source_subsonic",
-    "aican_claude_code",
     "aican_echo_filter",
     "aican_echo_filter_none",
     "aican_echo_filter_rapidfuzz",
@@ -883,7 +807,6 @@ forbidden_modules = [
     "aican_audio_source_none",
     "aican_audio_source_stream",
     "aican_audio_source_subsonic",
-    "aican_claude_code",
     "aican_echo_filter",
     "aican_echo_filter_none",
     "aican_echo_filter_rapidfuzz",
@@ -943,7 +866,6 @@ forbidden_modules = [
     "aican_audio_source_none",
     "aican_audio_source_stream",
     "aican_audio_source_subsonic",
-    "aican_claude_code",
     "aican_echo_filter",
     "aican_echo_filter_none",
     "aican_echo_filter_rapidfuzz",
@@ -1002,7 +924,6 @@ forbidden_modules = [
     "aican_audio_source_none",
     "aican_audio_source_stream",
     "aican_audio_source_subsonic",
-    "aican_claude_code",
     "aican_echo_filter",
     "aican_echo_filter_none",
     "aican_echo_filter_rapidfuzz",
@@ -1567,7 +1488,6 @@ forbidden_modules = [
     "aican_audio_source_none",
     "aican_audio_source_stream",
     "aican_audio_source_subsonic",
-    "aican_claude_code",
     "aican_echo_filter",
     "aican_echo_filter_none",
     "aican_echo_filter_rapidfuzz",
@@ -1627,7 +1547,6 @@ forbidden_modules = [
     "aican_audio_source_none",
     "aican_audio_source_stream",
     "aican_audio_source_subsonic",
-    "aican_claude_code",
     "aican_echo_filter",
     "aican_echo_filter_none",
     "aican_echo_filter_rapidfuzz",
@@ -1687,7 +1606,6 @@ forbidden_modules = [
     "aican_audio_source_none",
     "aican_audio_source_stream",
     "aican_audio_source_subsonic",
-    "aican_claude_code",
     "aican_echo_filter",
     "aican_echo_filter_none",
     "aican_echo_filter_rapidfuzz",
@@ -1971,7 +1889,6 @@ forbidden_modules = [
     "aican_audio_source_none",
     "aican_audio_source_stream",
     "aican_audio_source_subsonic",
-    "aican_claude_code",
     "aican_echo_filter",
     "aican_echo_filter_none",
     "aican_echo_filter_rapidfuzz",
@@ -2031,7 +1948,6 @@ forbidden_modules = [
     "aican_audio_source_none",
     "aican_audio_source_stream",
     "aican_audio_source_subsonic",
-    "aican_claude_code",
     "aican_echo_filter",
     "aican_echo_filter_none",
     "aican_echo_filter_rapidfuzz",
@@ -2091,7 +2007,6 @@ forbidden_modules = [
     "aican_audio_source_none",
     "aican_audio_source_stream",
     "aican_audio_source_subsonic",
-    "aican_claude_code",
     "aican_echo_filter",
     "aican_echo_filter_none",
     "aican_echo_filter_rapidfuzz",
@@ -2374,7 +2289,6 @@ forbidden_modules = [
     "aican_audio_source_none",
     "aican_audio_source_stream",
     "aican_audio_source_subsonic",
-    "aican_claude_code",
     "aican_echo_filter",
     "aican_echo_filter_none",
     "aican_echo_filter_rapidfuzz",
@@ -2547,7 +2461,6 @@ forbidden_modules = [
     "aican_audio_source_none",
     "aican_audio_source_stream",
     "aican_audio_source_subsonic",
-    "aican_claude_code",
     "aican_echo_filter_none",
     "aican_echo_filter_rapidfuzz",
     "aican_error_reporter",
@@ -2719,7 +2632,6 @@ forbidden_modules = [
     "aican_audio_source_none",
     "aican_audio_source_stream",
     "aican_audio_source_subsonic",
-    "aican_claude_code",
     "aican_echo_filter",
     "aican_echo_filter_none",
     "aican_echo_filter_rapidfuzz",
@@ -2891,7 +2803,6 @@ forbidden_modules = [
     "aican_audio_source_none",
     "aican_audio_source_stream",
     "aican_audio_source_subsonic",
-    "aican_claude_code",
     "aican_echo_filter",
     "aican_echo_filter_none",
     "aican_echo_filter_rapidfuzz",
@@ -2951,7 +2862,6 @@ forbidden_modules = [
     "aican_audio_source_none",
     "aican_audio_source_stream",
     "aican_audio_source_subsonic",
-    "aican_claude_code",
     "aican_echo_filter",
     "aican_echo_filter_none",
     "aican_echo_filter_rapidfuzz",
@@ -3011,7 +2921,6 @@ forbidden_modules = [
     "aican_audio_source_none",
     "aican_audio_source_stream",
     "aican_audio_source_subsonic",
-    "aican_claude_code",
     "aican_echo_filter",
     "aican_echo_filter_none",
     "aican_echo_filter_rapidfuzz",
@@ -3071,7 +2980,6 @@ forbidden_modules = [
     "aican_audio_source_none",
     "aican_audio_source_stream",
     "aican_audio_source_subsonic",
-    "aican_claude_code",
     "aican_echo_filter",
     "aican_echo_filter_none",
     "aican_echo_filter_rapidfuzz",
@@ -3356,7 +3264,6 @@ forbidden_modules = [
     "aican_audio_source_none",
     "aican_audio_source_stream",
     "aican_audio_source_subsonic",
-    "aican_claude_code",
     "aican_echo_filter",
     "aican_echo_filter_none",
     "aican_echo_filter_rapidfuzz",
@@ -3416,7 +3323,6 @@ forbidden_modules = [
     "aican_audio_source_none",
     "aican_audio_source_stream",
     "aican_audio_source_subsonic",
-    "aican_claude_code",
     "aican_echo_filter",
     "aican_echo_filter_none",
     "aican_echo_filter_rapidfuzz",
@@ -3733,20 +3639,6 @@ allowed_importers = [
     "aican_speech_openai.effects",
     "aican.features.*.implementation",
     "aican.features.*.abilities.*.implementation",
-]
-
-[[tool.importlinter.contracts]]
-name = "Only the Claude Code adapters of the core and the Claude Code assistant import the Claude Code package"
-type = "protected"
-protected_modules = ["aican_claude_code"]
-allowed_importers = [
-    "aican.features.conversation.abilities.hold_conversation.implementation.claude_tools",
-    "aican_assistant_claude_code",
-]
-ignore_imports = [
-    "aican.entrypoints.activity_hook -> aican_claude_code.activity",
-    "aican.entrypoints.arguments -> aican_claude_code.settings",
-    "aican.entrypoints.claude_settings -> aican_claude_code.*",
 ]
 
 [tool.deptry]

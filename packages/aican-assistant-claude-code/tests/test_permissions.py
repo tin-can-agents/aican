@@ -1,5 +1,5 @@
 import pytest
-from aican_claude_code.permissions import (
+from aican_assistant_claude_code.permissions import (
     allow_rules,
     mcp_servers,
     permission_settings,

@@ -11,7 +11,7 @@ from aican_assistant.ports import Assistant, AssistantPeer, Bridge, Converse, Pr
 from aican_assistant_claude_code.adapter import ClaudeCodeAssistantAdapter, ClaudeCodePeer
 from aican_assistant_claude_code.engine import instructions_of, tools_of
 from aican_assistant_claude_code.engine import served as serving
-from aican_claude_code.settings import ClaudeCodeSettings
+from aican_assistant_claude_code.settings import ClaudeCodeSettings
 from aican_kernel.adapter import Section
 from aican_testing.assistant_conformance import AssistantConformance
 from aican_testing.conformance import context

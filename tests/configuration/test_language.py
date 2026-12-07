@@ -56,8 +56,8 @@ def test_every_language_names_the_tools_left_after_a_stop_in_its_instructions(la
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
-def test_every_language_names_the_tools_left_after_a_stop_when_it_refuses_one(language: Language) -> None:
-    assert tools_named(language_pack(language).stop_refusal) == TOOLS_AFTER_A_STOP
+def test_no_language_names_a_tool_when_it_refuses_one_after_a_stop(language: Language) -> None:
+    assert tools_named(language_pack(language).stop_refusal) == frozenset()
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
@@ -76,8 +76,8 @@ def test_every_language_tells_claude_the_users_tools_stay_usable_after_a_stop(la
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
-def test_every_language_names_the_users_tools_when_it_refuses_one_after_a_stop(language: Language) -> None:
-    assert "mcp__tool-" in language_pack(language).stop_refusal
+def test_no_language_names_the_users_tools_when_it_refuses_one_after_a_stop(language: Language) -> None:
+    assert "mcp__tool-" not in language_pack(language).stop_refusal
 
 
 @pytest.mark.parametrize("language", LANGUAGES)

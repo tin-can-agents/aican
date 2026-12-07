@@ -14,7 +14,7 @@ PACKAGES: Final = ROOT / "packages"
 CORE: Final = "aican"
 KERNEL: Final = "aican-kernel"
 TESTING: Final = "aican-testing"
-SHARED: Final = frozenset({"aican-audio", "aican-claude-code", "aican-rotation"})
+SHARED: Final = frozenset({"aican-audio", "aican-rotation"})
 LICENCE: Final = "MIT"
 GROUP_PREFIX: Final = "aican."
 

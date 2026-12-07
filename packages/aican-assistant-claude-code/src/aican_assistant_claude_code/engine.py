@@ -17,7 +17,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from aican_assistant.ports import Assistant, Bridge, Converse
-    from aican_claude_code.settings import ClaudeCodeSettings
+
+    from aican_assistant_claude_code.settings import ClaudeCodeSettings
 
 
 def instructions_of(path: Path, default: str) -> str:

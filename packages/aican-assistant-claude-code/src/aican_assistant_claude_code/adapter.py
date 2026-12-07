@@ -3,11 +3,11 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, Protocol, cast
 
 import anyio
-from aican_claude_code.settings import ClaudeCodeSettings
 from aican_kernel.discovery import deferred
 from aican_kernel.problems import Category, Problem
 from pydantic import ValidationError
 
+from aican_assistant_claude_code.settings import ClaudeCodeSettings
 from aican_assistant_claude_code.stop_file import StopFile
 
 if TYPE_CHECKING:

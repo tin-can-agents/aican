@@ -1,6 +1,6 @@
 import json
 
-from aican_claude_code.hooks import ToolCall, denial, hook_settings, tool_call
+from aican_assistant_claude_code.hooks import ToolCall, denial, hook_settings, tool_call
 
 TURN_EVENTS = ("UserPromptSubmit", "Stop", "StopFailure", "SessionEnd")
 ASYNC_ACTIVITY = [{"hooks": [{"type": "command", "command": "activity", "async": True}]}]

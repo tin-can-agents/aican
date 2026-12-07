@@ -21,7 +21,6 @@ members = [
     "aican-audio-source-none",
     "aican-audio-source-stream",
     "aican-audio-source-subsonic",
-    "aican-claude-code",
     "aican-echo-filter",
     "aican-echo-filter-none",
     "aican-echo-filter-rapidfuzz",
@@ -74,7 +73,6 @@ dependencies = [
     { name = "aican-assistant" },
     { name = "aican-audio" },
     { name = "aican-audio-source" },
-    { name = "aican-claude-code" },
     { name = "aican-echo-filter" },
     { name = "aican-encoder" },
     { name = "aican-error-reporter" },
@@ -184,7 +182,6 @@ requires-dist = [
     { name = "aican-assistant", editable = "packages/aican-assistant" },
     { name = "aican-audio", editable = "packages/aican-audio" },
     { name = "aican-audio-source", editable = "packages/aican-audio-source" },
-    { name = "aican-claude-code", editable = "packages/aican-claude-code" },
     { name = "aican-echo-filter", editable = "packages/aican-echo-filter" },
     { name = "aican-encoder", editable = "packages/aican-encoder" },
     { name = "aican-error-reporter", editable = "packages/aican-error-reporter" },
@@ -347,20 +344,20 @@ version = "0.1.0"
 source = { editable = "packages/aican-assistant-claude-code" }
 dependencies = [
     { name = "aican-assistant" },
-    { name = "aican-claude-code" },
     { name = "aican-kernel" },
     { name = "anyio" },
     { name = "mcp" },
+    { name = "platformdirs" },
     { name = "pydantic" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "aican-assistant", editable = "packages/aican-assistant" },
-    { name = "aican-claude-code", editable = "packages/aican-claude-code" },
     { name = "aican-kernel", editable = "packages/aican-kernel" },
     { name = "anyio", specifier = ">=4.15.1" },
     { name = "mcp", specifier = ">=2.3.0" },
+    { name = "platformdirs", specifier = ">=4.11.0" },
     { name = "pydantic", specifier = ">=2.14.2" },
 ]
 
@@ -484,21 +481,6 @@ requires-dist = [
     { name = "aican-kernel", editable = "packages/aican-kernel" },
     { name = "anyio", specifier = ">=4.15.1" },
     { name = "httpx", specifier = ">=0.28.1" },
-    { name = "pydantic", specifier = ">=2.14.2" },
-]
-
-[[package]]
-name = "aican-claude-code"
-version = "0.1.0"
-source = { editable = "packages/aican-claude-code" }
-dependencies = [
-    { name = "platformdirs" },
-    { name = "pydantic" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "platformdirs", specifier = ">=4.11.0" },
     { name = "pydantic", specifier = ">=2.14.2" },
 ]
 

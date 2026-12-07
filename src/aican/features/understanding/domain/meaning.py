@@ -42,7 +42,3 @@ def meaning_of(scores: Sequence[float], routes: Sequence[Route]) -> Meaning:
     score, index = max(passing)
     route = routes[index]
     return Meaning(route=index, score=score, stops=route.stops, answers=route.answers, ranking=ranking)
-
-
-def refused(tool: str, *, stopped: bool, allowed: frozenset[str]) -> bool:
-    return stopped and tool not in allowed

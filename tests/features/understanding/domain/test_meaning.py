@@ -1,6 +1,6 @@
 import pytest
 
-from aican.features.understanding.domain.meaning import RANKED, Meaning, Route, meaning_of, refused
+from aican.features.understanding.domain.meaning import RANKED, Meaning, Route, meaning_of
 
 ROUTES = (
     Route(name="stop", threshold=0.75, stops=True, answers=False),
@@ -62,18 +62,6 @@ def test_the_ranking_leaves_out_the_farthest_route() -> None:
 
 def test_routes_as_close_keep_their_order_in_the_ranking() -> None:
     assert [name for name, _ in meaning_of((0.5, 0.5, 0.5), ROUTES).ranking] == ["stop", "yes", "question"]
-
-
-def test_a_tool_is_refused_after_a_stop() -> None:
-    assert refused("Bash", stopped=True, allowed=frozenset({"mcp__voice__reply"}))
-
-
-def test_an_allowed_tool_runs_after_a_stop() -> None:
-    assert not refused("mcp__voice__reply", stopped=True, allowed=frozenset({"mcp__voice__reply"}))
-
-
-def test_every_tool_runs_without_a_stop() -> None:
-    assert not refused("Bash", stopped=False, allowed=frozenset({"mcp__voice__reply"}))
 
 
 def test_scores_that_do_not_match_the_routes_are_refused() -> None:

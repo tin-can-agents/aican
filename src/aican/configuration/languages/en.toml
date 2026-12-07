@@ -1,6 +1,6 @@
 code = "en"
 voice = "neutral_female"
-stop_refusal = "The speaker asked to stop: until their next message, no tool runs but reply, TaskStop, ToolSearch to load it, SubagentHandback and the tools of the user's applications, whose names start with mcp__tool-. Do not retry; say in one sentence what was stopped and what was already done."
+stop_refusal = "The speaker asked to stop: until their next message, no tool runs but those that answer them or stop the work. Do not retry; say in one sentence what was stopped and what was already done."
 delegation_refusal = "In a voice session you do not work yourself: hand this task to a background agent, end your turn at once and stay available to talk."
 unanswered = "Claude is not answering: the session is probably waiting for a confirmation on the computer's screen."
 voice_lost = "I have lost my voice: the speech server is not answering."

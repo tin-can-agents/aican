@@ -16,7 +16,6 @@ GAPS: Final = frozenset(
         "configuration/test_language_it.py",
         "configuration/test_language_nl.py",
         "configuration/test_language_pt.py",
-        "entrypoints/test_hooks.py",
     }
 )
 

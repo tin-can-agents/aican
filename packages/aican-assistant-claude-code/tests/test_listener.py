@@ -15,8 +15,17 @@ from aican_assistant.ports import (
     TurnStarted,
 )
 from aican_assistant.ports import Task as Agent
+from aican_assistant_claude_code.activity import (
+    AgentActed,
+    AgentFinished,
+    AgentStarted,
+    Busy,
+    Idle,
+    News,
+    Task,
+    tell_bridge,
+)
 from aican_assistant_claude_code.listener import activity_of, listen_to_claude
-from aican_claude_code.activity import AgentActed, AgentFinished, AgentStarted, Busy, Idle, News, Task, tell_bridge
 from anyio.streams.memory import MemoryObjectReceiveStream
 
 SEARCH_TASK = Task(id="a1", type="subagent", description="Search the notes", agent_type="x")
