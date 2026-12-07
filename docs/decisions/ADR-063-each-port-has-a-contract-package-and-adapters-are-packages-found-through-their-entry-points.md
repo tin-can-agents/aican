@@ -1,6 +1,6 @@
 # ADR-063 — Each port has a contract package, and adapters are packages found through their entry points
 
-**Date**: 2026-12-06
+**Date**: 2026-12-06, revised 2026-12-07
 **Status**: accepted
 
 ## Context
@@ -20,7 +20,7 @@
 5. **Allowed graph.** An adapter depends on its contract and its own third-party packages. The core depends on the contracts. The core never imports an adapter: it loads one through its entry point at run time. An adapter never imports the core or another adapter.
 6. **Shared code.** Code used by one adapter lives in it; code used by the core only lives in the core; code used by at least two packages becomes a small package of its own, `aican-<name>` with its module `aican_<name>`, which imports no other member and may be depended on by the core and by every adapter, never by a contract, the kernel or the testing package. The first is `aican-audio`, the PCM and WAV computations that the core, the recording, the Mumble transport and the speech synthesis adapter share; it declares numpy and soxr, which it alone imports for them. `aican-rotation`, the daily file that the core's log and the OpenTelemetry adapter write, is another. `aican-claude-code` is one more, as the assistant's section says.
 7. **Versions.** Semantic versioning for every package, each with its own version, in 0.1.x as long as nothing is published.
-8. **Bounds between members.** A compatible range, `>=x.y,<x+1`, with the workspace link in development; CI also tests against the lowest supported contract version, with the `lowest-direct` resolution.
+8. **Bounds between members.** A compatible range, `>=x.y,<x+1`, with the workspace link in development; CI also tests against the lowest supported contract version, with the `lowest-direct` resolution, each week and on demand, without blocking a merge; this test becomes required again before the first release on PyPI (#17).
 9. **Public surface.** Public means the names without a leading underscore. `griffe check` compares each contract with its last tag, to catch a breaking change before it is released. Griffe is the de facto tool, not a standard; its maintenance was checked on 2026-12-06: version 2.4.1 of 2026-10-22, six releases since August 2026, the last commit on 2026-11-28, ISC licence, about 27 million downloads a month according to pypistats, 58 contributors, but one maintainer wrote nearly all of it, who is funded by sponsors. That one maintainer is the risk to watch.
 10. **Environment per package.** A CI matrix runs `uv sync --package X --exact`, then the tests and deptry of that package alone, so a package that only works thanks to a neighbour's dependency fails.
 11. **Incompatible environments.** The Voxtral client is a member of the workspace; the vLLM server stays a locked project of its own, outside the workspace, since its dependencies do not fit the bridge's. It is in `server/`, in the folder of the client's package ([ADR-062](ADR-062-voxtral-starts-offline-from-a-locked-environment-and-its-unit-fails-when-it-dies.md)).

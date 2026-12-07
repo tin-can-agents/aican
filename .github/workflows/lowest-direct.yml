@@ -1,0 +1,42 @@
+name: Lowest direct versions
+
+on:
+  schedule:
+    - cron: "0 7 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  members:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      folders: ${{ steps.list.outputs.folders }}
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: list
+        run: echo "folders=$(printf '%s\n' packages/*/ | jq --raw-input --slurp --compact-output 'split("\n") | map(select(. != ""))')" >> "$GITHUB_OUTPUT"
+
+  packages:
+    needs: members
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        folder: ${{ fromJSON(needs.members.outputs.folders) }}
+    steps:
+      - *checkout
+      - run: sudo apt-get install --yes --no-install-recommends libopus0
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+      - env:
+          FOLDER: ${{ matrix.folder }}
+          RESOLUTION: lowest-direct
+        run: scripts/package-environments.sh "$FOLDER"
