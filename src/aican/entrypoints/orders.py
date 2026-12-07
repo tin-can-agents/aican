@@ -4,9 +4,12 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
 import anyio
+from aican_grammar.discovery import grammar_adapter
 from aican_grammar.vocabulary import Named, Vocabulary
+from aican_local_control.discovery import local_control_adapter
+from aican_tool_watch.discovery import tool_watch_adapter
 
-from aican.entrypoints.adapters import context_of
+from aican.entrypoints.adapters import adapter_of, context_of, section_of
 from aican.entrypoints.lifecycle import published
 from aican.features.control.abilities.recognize_orders.domain.direct_orders import (
     Intent,
@@ -27,6 +30,7 @@ if TYPE_CHECKING:
     from aican_tool_watch.ports import ToolWatchAdapter
     from anyio.streams.memory import MemoryObjectSendStream
 
+    from aican.configuration.settings import AdaptedSection
     from aican.entrypoints.lifecycle import Switched
     from aican.features.control.abilities.recognize_orders.domain.direct_orders import ToolCommands
     from aican.features.control.abilities.take_orders.domain.orders import Notification
@@ -142,3 +146,23 @@ async def switched_to[P](switch: Switched[P], opening: AbstractAsyncContextManag
         logger.warning("%s: %s", off, error)
         return False
     return True
+
+
+def opened_local_control(
+    settings: AdaptedSection, orders: Orders, publish: Publish
+) -> AbstractAsyncContextManager[None]:
+    return controlled(
+        adapter_of(local_control_adapter, settings, "local control"), section_of(settings), orders, publish
+    )
+
+
+def opened_tool_watch(
+    settings: AdaptedSection, watch: ToolWatch, publish: Publish
+) -> AbstractAsyncContextManager[ToolWatch]:
+    return watched(adapter_of(tool_watch_adapter, settings, "tool watch"), section_of(settings), watch, publish)
+
+
+def opened_grammar(
+    settings: AdaptedSection, vocabulary: Vocabulary, publish: Publish
+) -> AbstractAsyncContextManager[Recognizer]:
+    return recognizing(adapter_of(grammar_adapter, settings, "grammar"), section_of(settings), vocabulary, publish)
