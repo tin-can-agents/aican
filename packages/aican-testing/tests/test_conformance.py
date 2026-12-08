@@ -1,13 +1,32 @@
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING
 
+import anyio
 import pytest
 from aican_kernel.adapter import Context, Schema, Section
+from aican_kernel.events import Event, Failed, Ready, Starting, Stopped
 from aican_kernel.problems import Category, Problem
-from aican_testing.conformance import context, not_a_probability, nothing_wrong, problems, undescribed
+from aican_testing.conformance import (
+    DRAIN_AFTER,
+    AdapterConformance,
+    Recorded,
+    context,
+    left_behind,
+    lifecycle_published,
+    not_a_probability,
+    nothing_wrong,
+    problems,
+    ready_again,
+    recording,
+    shared,
+    slow,
+    undescribed,
+)
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
+
+    from anyio.abc import TaskGroup
 
 
 class Scripted:
@@ -59,3 +78,81 @@ def test_a_value_outside_zero_and_one_is_not_a_probability() -> None:
 
 def test_the_context_names_its_brick() -> None:
     assert context("end_of_turn").brick == "end_of_turn"
+
+
+class TestAQuietAdapterConforms(AdapterConformance):
+    @pytest.fixture
+    def adapter(self) -> Scripted:
+        return Scripted({})
+
+    @pytest.fixture
+    def section(self) -> Section:
+        return {}
+
+
+TROUBLE = Problem(category=Category.RECOVERING, message="not yet", detail="/health")
+
+
+def test_an_adapter_that_publishes_starting_or_stopped_is_found() -> None:
+    events: list[Event] = [Starting(brick="voice"), Ready(brick="voice"), Stopped(brick="voice")]
+    assert lifecycle_published(events) == [
+        "the adapter published Starting, which only the core publishes",
+        "the adapter published Stopped, which only the core publishes",
+    ]
+
+
+def test_an_adapter_ready_twice_in_a_row_is_found() -> None:
+    events: list[Event] = [Ready(brick="voice"), Starting(brick="voice"), Ready(brick="voice")]
+    assert ready_again(events) == ["the adapter said it was ready again without failing in between"]
+
+
+def test_an_adapter_ready_again_after_a_failure_is_not_found_wanting() -> None:
+    events: list[Event] = [Ready(brick="voice"), Failed(brick="voice", problem=TROUBLE), Ready(brick="voice")]
+    assert ready_again(events) == []
+
+
+def test_two_openings_that_give_the_same_port_are_found() -> None:
+    port = object()
+    assert shared(port, port) == ["two openings at once gave the same port"]
+
+
+def test_two_openings_that_give_two_ports_are_not_found_wanting() -> None:
+    assert shared(object(), object()) == []
+
+
+@pytest.mark.anyio
+async def test_events_recorded_are_kept_in_order() -> None:
+    told = Recorded()
+    await recording(told).publish(Ready(brick="voice"))
+    await told(Stopped(brick="voice"))
+    assert told.events == [Ready(brick="voice"), Stopped(brick="voice")]
+
+
+def test_a_leaving_longer_than_the_drain_delay_is_found() -> None:
+    assert slow(DRAIN_AFTER + 1.0) == [
+        f"leaving the adapter took {DRAIN_AFTER + 1.0:.1f} s, longer than the drain delay of {DRAIN_AFTER} s"
+    ]
+
+
+def test_a_leaving_within_the_drain_delay_is_not_found_wanting() -> None:
+    assert slow(DRAIN_AFTER) == []
+
+
+@asynccontextmanager
+async def leaving_a_task(tasks: TaskGroup) -> AsyncGenerator[object]:
+    _ = tasks.start_soon(anyio.sleep_forever)
+    yield object()
+
+
+@pytest.mark.anyio
+async def test_a_task_an_adapter_leaves_running_is_found() -> None:
+    wrongs: list[str] = []
+    async with anyio.create_task_group() as tasks:
+        wrongs = await left_behind(leaving_a_task(tasks))
+        tasks.cancel_scope.cancel()
+    assert wrongs == ["the adapter left 1 tasks behind"]
+
+
+@pytest.mark.anyio
+async def test_an_adapter_that_leaves_in_time_and_cleanly_is_not_found_wanting() -> None:
+    assert await left_behind(Scripted({}).opened({}, recording(Recorded()))) == []

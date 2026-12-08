@@ -1,16 +1,20 @@
 import time
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, cast
+from itertools import pairwise
+from typing import TYPE_CHECKING, ClassVar, Final, cast
 
 import anyio
-from aican_kernel.adapter import Context
+import pytest
+from aican_kernel.adapter import Adapter, Context, Section
 from aican_kernel.bus import Bus
+from aican_kernel.events import Event, Failed, Ready, Starting, Stopped
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
     from contextlib import AbstractAsyncContextManager
 
-    from aican_kernel.adapter import Adapter, Section
+BRICK: Final = "conformance"
+DRAIN_AFTER: Final = 30.0
 
 
 def context(brick: str) -> Context:
@@ -44,3 +48,92 @@ async def cut_short[P](opening: AbstractAsyncContextManager[P], operation: Calla
 
 def not_a_probability(values: list[float]) -> list[str]:
     return [f"{value} is not a probability" for value in values if not 0.0 <= value <= 1.0]
+
+
+class Recorded:
+    def __init__(self) -> None:
+        self.events: list[Event] = []
+
+    async def __call__(self, event: Event, /) -> None:
+        self.events.append(event)
+
+
+def recording(told: Recorded) -> Context:
+    return Context(brick=BRICK, clock=time.monotonic, publish=told)
+
+
+def lifecycle_published(events: list[Event]) -> list[str]:
+    return [
+        f"the adapter published {type(event).__name__}, which only the core publishes"
+        for event in events
+        if isinstance(event, Starting | Stopped)
+    ]
+
+
+def ready_again(events: list[Event]) -> list[str]:
+    verdicts = [event for event in events if isinstance(event, Ready | Failed)]
+    return [
+        "the adapter said it was ready again without failing in between"
+        for before, after in pairwise(verdicts)
+        if isinstance(before, Ready) and isinstance(after, Ready)
+    ]
+
+
+def shared(first: object, second: object) -> list[str]:
+    return ["two openings at once gave the same port"] if first is second else []
+
+
+def running() -> frozenset[int]:
+    return frozenset(task.id for task in anyio.get_running_tasks())
+
+
+def slow(took: float) -> list[str]:
+    return [f"leaving the adapter took {took:.1f} s, longer than the drain delay of {DRAIN_AFTER} s"] * (
+        took > DRAIN_AFTER
+    )
+
+
+def lingering(left: frozenset[int]) -> list[str]:
+    return [f"the adapter left {len(left)} tasks behind"] * bool(left)
+
+
+async def left_behind(opening: AbstractAsyncContextManager[object]) -> list[str]:
+    before = running()
+    async with opening:
+        await anyio.wait_all_tasks_blocked()
+        leaving = anyio.current_time()
+    took = anyio.current_time() - leaving
+    await anyio.wait_all_tasks_blocked()
+    return slow(took) + lingering(running() - before)
+
+
+class AdapterConformance:
+    pytestmark: ClassVar[list[pytest.MarkDecorator]] = [pytest.mark.anyio]
+
+    async def test_the_adapter_publishes_neither_starting_nor_stopped(
+        self, adapter: Adapter[object], section: Section
+    ) -> None:
+        told = Recorded()
+        async with adapter.opened(section, recording(told)):
+            await anyio.wait_all_tasks_blocked()
+        nothing_wrong(lifecycle_published(told.events))
+
+    async def test_the_adapter_says_it_is_ready_once_per_return_from_a_failure(
+        self, adapter: Adapter[object], section: Section
+    ) -> None:
+        told = Recorded()
+        async with adapter.opened(section, recording(told)):
+            await anyio.wait_all_tasks_blocked()
+        nothing_wrong(ready_again(told.events))
+
+    async def test_two_openings_at_once_share_nothing(self, adapter: Adapter[object], section: Section) -> None:
+        async with (
+            adapter.opened(section, recording(Recorded())) as first,
+            adapter.opened(section, recording(Recorded())) as second,
+        ):
+            nothing_wrong(shared(first, second))
+
+    async def test_leaving_ends_within_the_drain_delay_and_leaves_no_task_behind(
+        self, adapter: Adapter[object], section: Section
+    ) -> None:
+        nothing_wrong(await left_behind(adapter.opened(section, recording(Recorded()))))

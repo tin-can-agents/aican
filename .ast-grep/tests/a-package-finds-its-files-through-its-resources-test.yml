@@ -1,0 +1,11 @@
+id: a-package-finds-its-files-through-its-resources
+valid:
+  - |
+    SCRIPT = files("aican_speech_openai").joinpath("resources", "voxtral.sh")
+  - |
+    name = __name__
+invalid:
+  - |
+    SCRIPT = Path(__file__).parents[2] / "server" / "voxtral.sh"
+  - |
+    here = os.path.dirname(__file__)

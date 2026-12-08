@@ -8,8 +8,9 @@ from aican_kernel.events import Event, Failed, Starting, Stopped
 from aican_kernel.problems import Category
 from aican_speech.discovery import speech_adapter
 from aican_speech_openai.adapter import OpenAISpeechAdapter
-from aican_speech_openai.local_server import LocalServer
+from aican_speech_openai.implementation.process.local_server import LocalServer
 from aican_speech_openai.settings import OpenAISettings
+from aican_testing.conformance import AdapterConformance
 from aican_testing.speech_conformance import SpeechConformance, Told, context
 
 pytestmark = pytest.mark.anyio
@@ -39,7 +40,7 @@ UNREACHABLE: Final[Section] = {
 }
 
 
-class TestTheOpenAISpeechConforms(SpeechConformance):
+class TestTheOpenAISpeechConforms(SpeechConformance, AdapterConformance):
     @pytest.fixture
     def speech_adapter(self) -> OpenAISpeechAdapter:
         return OpenAISpeechAdapter()
@@ -47,6 +48,14 @@ class TestTheOpenAISpeechConforms(SpeechConformance):
     @pytest.fixture
     def speech_section(self) -> Section:
         return UNREACHABLE
+
+    @pytest.fixture
+    def adapter(self, speech_adapter: OpenAISpeechAdapter) -> OpenAISpeechAdapter:
+        return speech_adapter
+
+    @pytest.fixture
+    def section(self, speech_section: Section) -> Section:
+        return speech_section
 
 
 def test_the_adapter_is_found_by_the_name_openai_in_its_group() -> None:
@@ -159,8 +168,7 @@ async def test_an_adapter_whose_server_does_not_answer_says_it_is_in_trouble_whi
     async with OpenAISpeechAdapter().opened(UNREACHABLE, context(told)):
         with anyio.fail_after(5.0):
             await told.failed.wait()
-    assert told.events[0] == Starting(brick="speech")
-    assert told.events[-1] == Stopped(brick="speech")
+    assert not any(isinstance(event, Starting | Stopped) for event in told.events)
 
 
 LOCAL_AND_UNANSWERED: Final[Section] = {**UNREACHABLE, "url": "http://127.0.0.1:8123", "health": ""}

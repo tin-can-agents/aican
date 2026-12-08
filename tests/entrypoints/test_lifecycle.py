@@ -18,6 +18,7 @@ from aican.entrypoints.lifecycle import (
     Switched,
     Trial,
     Tried,
+    announced,
     published,
     switched,
     tried,
@@ -111,6 +112,21 @@ async def test_an_adapter_that_fails_while_running_says_so() -> None:
 
 async def test_an_adapter_that_fails_still_publishes_that_it_stopped() -> None:
     assert (await published_around_a_failure())[-1] == Stopped(brick="transport")
+
+
+async def test_an_adapter_that_says_its_own_readiness_is_only_announced_starting_and_stopping() -> None:
+    events = Published()
+    async with announced("speech_synthesis", Adapters().opened("voice"), events):
+        pass
+    assert events == [Starting(brick="speech_synthesis"), Stopped(brick="speech_synthesis")]
+
+
+async def test_an_adapter_announced_that_cannot_start_still_says_it_stopped() -> None:
+    events = Published()
+    with pytest.raises(BrokenError):
+        async with announced("speech_synthesis", Refusing(), events):
+            pass
+    assert events == [Starting(brick="speech_synthesis"), Stopped(brick="speech_synthesis")]
 
 
 PORT = "speech_recognition"

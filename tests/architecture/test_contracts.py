@@ -14,6 +14,7 @@ KERNEL: Final = "aican_kernel"
 CONTRACTS: Final = tuple(member.module for member in contract_members())
 PURE: Final = (KERNEL, *CONTRACTS)
 CORE_DOMAINS: Final = "src/aican/features/**/domain/**"
+PACKAGE_DOMAINS: Final = "packages/*/src/*/domain/**"
 DISCOVERY: Final = "packages/*/src/*/discovery.py"
 RULES: Final = tuple(
     path for path in sorted((ROOT / ".ast-grep" / "rules").glob("domain-*.yml")) if "-test-" not in path.name
@@ -71,15 +72,15 @@ def test_there_are_purity_rules_to_check() -> None:
 
 
 @pytest.mark.parametrize("path", RULES, ids=[path.stem for path in RULES])
-def test_a_purity_rule_covers_every_contract_but_its_discovery(path: Path) -> None:
+def test_a_purity_rule_covers_every_contract_but_its_discovery_and_every_domain_of_a_package(path: Path) -> None:
     rule = cast("dict[str, object]", yaml.safe_load(path.read_text(encoding="utf-8")))
 
-    assert rule["files"] == [f"{CORE_DOMAINS}/*.py", _scope_of_the_contracts()]
+    assert rule["files"] == [f"{CORE_DOMAINS}/*.py", _scope_of_the_contracts(), f"{PACKAGE_DOMAINS}/*.py"]
     assert rule["ignores"] == [DISCOVERY]
 
 
-def test_ruff_bans_the_impure_calls_in_every_contract_but_its_discovery() -> None:
-    sources = ",".join([CORE_DOMAINS, *(f"{folder}/src/**" for folder in _folders())])
+def test_ruff_bans_the_impure_calls_in_every_contract_but_its_discovery_and_every_domain_of_a_package() -> None:
+    sources = ",".join([CORE_DOMAINS, PACKAGE_DOMAINS, *(f"{folder}/src/**" for folder in _folders())])
     ignores = _per_file_ignores()
 
     assert [pattern for pattern, codes in ignores.items() if "TID251" in codes] == [f"!{{{sources}}}", DISCOVERY]

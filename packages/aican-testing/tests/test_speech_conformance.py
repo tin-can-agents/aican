@@ -4,7 +4,7 @@ from typing import override
 
 import pytest
 from aican_kernel.adapter import Context, Schema, Section
-from aican_kernel.events import Event, Ready, Starting, Stopped
+from aican_kernel.events import Failed, Ready, Reloaded
 from aican_kernel.problems import Category, Problem
 from aican_speech.ports import Cache, Synthesis, SynthesisFailed
 from aican_testing.speech_conformance import (
@@ -18,7 +18,6 @@ from aican_testing.speech_conformance import (
     undescribed,
     unfounded,
     unnamed,
-    untold,
     verdict,
 )
 
@@ -26,6 +25,8 @@ pytestmark = pytest.mark.anyio
 
 SCHEMA: Schema = {"properties": {"url": {"description": "The server."}}}
 UNDESCRIBED: Schema = {"properties": {"url": {"description": "The server."}, "model": {}}}
+
+TROUBLE = Problem(category=Category.RECOVERING, message="not yet", detail="/health")
 
 
 class Kept:
@@ -75,12 +76,8 @@ class ScriptedAdapter:
 
     @asynccontextmanager
     async def opened(self, _section: Section, context: Context, /) -> AsyncGenerator[Synthesis]:
-        await context.publish(Starting(brick=context.brick))
         await context.publish(Ready(brick=context.brick))
-        try:
-            yield Scripted()
-        finally:
-            await context.publish(Stopped(brick=context.brick))
+        yield Scripted()
 
 
 class TestASpeechConforms(SpeechConformance):
@@ -111,22 +108,10 @@ def test_a_problem_of_the_section_is_told_with_its_category_and_its_key() -> Non
     assert problems(ScriptedAdapter(troubles=(trouble,)), {}) == ["could not start: must be positive (timeout)"]
 
 
-def test_an_adapter_that_says_nothing_is_found() -> None:
-    assert untold([]) == [
-        "the adapter did not say it was starting first",
-        "the adapter did not say it stopped last",
-    ]
-
-
-def test_an_adapter_that_starts_and_stops_is_not_found_wanting() -> None:
-    events: list[Event] = [Starting(brick="speech"), Stopped(brick="speech")]
-    assert untold(events) == []
-
-
 async def test_the_events_told_are_kept() -> None:
     told = Told()
-    await told(Starting(brick="speech"))
-    assert told.events == [Starting(brick="speech")]
+    await told(Ready(brick="speech"))
+    assert told.events == [Ready(brick="speech")]
 
 
 def test_a_voice_and_a_cache_of_the_shape_of_the_port_are_not_found_wanting() -> None:
@@ -161,8 +146,14 @@ async def test_a_voice_that_says_it_is_ready_and_cannot_speak_is_found() -> None
 
 
 async def test_a_voice_that_cannot_speak_and_does_not_say_it_is_ready_is_not_found_wanting() -> None:
-    assert await unfounded(Mute(), [Starting(brick="speech")]) == []
+    assert await unfounded(Mute(), [Failed(brick="speech", problem=TROUBLE)]) == []
 
 
 async def test_a_voice_that_says_nothing_of_itself_is_found() -> None:
     assert await verdict(Verdict(), 0.0) == ["the adapter said neither that it is ready nor that it failed"]
+
+
+async def test_an_event_that_is_no_verdict_gives_none() -> None:
+    told = Verdict()
+    await told(Reloaded(changed=frozenset({"speech_synthesis"})))
+    assert not told.given.is_set()

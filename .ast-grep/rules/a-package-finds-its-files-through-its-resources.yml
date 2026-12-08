@@ -1,0 +1,8 @@
+id: a-package-finds-its-files-through-its-resources
+language: python
+severity: error
+message: A package reads the files it ships through importlib.resources, which finds them in an installed wheel, never from __file__ (ADR-066).
+files: ["packages/*/src/**/*.py"]
+rule:
+  kind: identifier
+  regex: ^__file__$

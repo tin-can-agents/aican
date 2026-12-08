@@ -9,7 +9,7 @@ from aican_speech.discovery import speech_adapter
 from aican_speech.ports import SynthesisFailed
 from aican_speech.settings import CACHE_DIRECTORY, GAIN, LANGUAGE_VOICE, POST_PROCESSING, PROBE_SENTENCE
 
-from aican.entrypoints.lifecycle import Refusal, tried
+from aican.entrypoints.lifecycle import Refusal, announced, tried
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
@@ -55,7 +55,7 @@ def opened_speech(
     settings: Settings, language: LanguagePack, publish: Publish
 ) -> AbstractAsyncContextManager[Synthesis]:
     context = Context(brick=SPEECH_SYNTHESIS, clock=anyio.current_time, publish=publish)
-    return adapter_of(settings).opened(section_of(settings, language), context)
+    return announced(SPEECH_SYNTHESIS, adapter_of(settings).opened(section_of(settings, language), context), publish)
 
 
 def _no_voice(failed: SynthesisFailed) -> None:

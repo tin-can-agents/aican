@@ -1,8 +1,9 @@
+from importlib.resources import files
 from pathlib import Path
 from typing import Final
 
 import pytest
-from aican_speech_openai.local_server import SCRIPT, LocalServer, served_here
+from aican_speech_openai.implementation.process.local_server import SCRIPT, LocalServer
 
 pytestmark = pytest.mark.anyio
 
@@ -21,18 +22,14 @@ def asked(folder: Path) -> list[str]:
     return log.read_text(encoding="utf-8").splitlines() if log.exists() else []
 
 
-@pytest.mark.parametrize("url", ["http://127.0.0.1:8123/", "http://localhost:8123", "http://[::1]:8123/"])
-def test_the_address_the_script_serves_is_here(url: str) -> None:
-    assert served_here(url)
+def test_the_script_is_read_from_the_resources_of_the_installed_package() -> None:
+    assert files("aican_speech_openai").joinpath("resources", "voxtral.sh").read_text(encoding="utf-8") == (
+        SCRIPT.read_text(encoding="utf-8")
+    )
 
 
-@pytest.mark.parametrize("url", ["http://speech:8123/", "http://127.0.0.1:9/", "https://127.0.0.1/"])
-def test_another_address_is_not_the_scripts(url: str) -> None:
-    assert not served_here(url)
-
-
-def test_the_script_is_shipped_beside_the_package() -> None:
-    assert SCRIPT.is_file()
+def test_the_locked_project_of_the_server_ships_with_its_script() -> None:
+    assert (SCRIPT.with_name("pyproject.toml").is_file(), SCRIPT.with_name("uv.lock").is_file()) == (True, True)
 
 
 async def test_a_start_asks_for_a_server_the_bridge_owns_without_waiting_for_it(tmp_path: Path) -> None:

@@ -164,11 +164,7 @@ class Opened:
     async def opened(self, section: Section, context: Context, /) -> AsyncGenerator[Synthesis]:
         self.sections.append(section)
         self.bricks.append(context.brick)
-        await context.publish(Starting(brick=context.brick))
-        try:
-            yield Voiced()
-        finally:
-            await context.publish(Stopped(brick=context.brick))
+        yield Voiced()
 
 
 def installed(monkeypatch: pytest.MonkeyPatch, adapter: SpeechAdapter | Unfit | Unknown) -> None:
@@ -224,7 +220,9 @@ def test_the_table_of_another_adapter_is_not_handed_over() -> None:
 
 
 @pytest.mark.anyio
-async def test_the_adapter_is_opened_with_its_brick_and_its_section(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_the_adapter_is_opened_with_its_brick_and_its_section_and_the_core_says_it_starts_and_stops(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     adapter = Opened()
     installed(monkeypatch, adapter)
     told = Told()

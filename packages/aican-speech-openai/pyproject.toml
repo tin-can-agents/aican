@@ -34,6 +34,12 @@ aican-audio = { workspace = true }
 aican-kernel = { workspace = true }
 aican-speech = { workspace = true }
 
+[tool.mutmut]
+source_paths = ["src/aican_speech_openai"]
+only_mutate = ["src/aican_speech_openai/domain/*"]
+pytest_add_cli_args = ["--no-cov"]
+pytest_add_cli_args_test_selection = ["tests"]
+
 [build-system]
 requires = ["uv_build>=0.13.7,<0.14"]
 build-backend = "uv_build"

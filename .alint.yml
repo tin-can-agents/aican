@@ -112,19 +112,106 @@ rules:
   - id: a-package-has-no-other-folder
     kind: dir_absent
     level: error
-    message: "A package holds only src, tests and, when its engine is served apart, server (ADR-062)."
+    message: "A package holds only src and tests (ADR-063)."
     paths:
       - "packages/*/*"
       - "!packages/*/src"
       - "!packages/*/tests"
-      - "!packages/*/server"
 
-  - id: a-server-holds-its-locked-project-and-its-launch
-    kind: dir_only_contains
+  - id: a-package-module-holds-only-the-folders-of-its-shape
+    kind: dir_absent
     level: error
-    message: "server holds a project locked apart from the workspace, its pyproject.toml and uv.lock, and the scripts that launch it (ADR-062)."
-    select: "packages/*/server"
-    allow: ["pyproject.toml", "uv.lock", "*.sh"]
+    message: "The module of a package holds only domain, implementation, commands and resources besides its files (ADR-066)."
+    paths:
+      - "packages/*/src/*/*"
+      - "!packages/*/src/*/domain"
+      - "!packages/*/src/*/implementation"
+      - "!packages/*/src/*/commands"
+      - "!packages/*/src/*/resources"
+      - "!packages/aican-audio-source-file/src/aican_audio_source_file/music"
+      - "!**/__pycache__"
+
+  - id: a-domain-holds-python-only
+    kind: file_absent
+    level: error
+    message: "The domain of a package holds Python files only, no folder and no data (ADR-066)."
+    paths:
+      - "packages/*/src/*/domain/**"
+      - "!packages/*/src/*/domain/*.py"
+      - "!**/__pycache__/**"
+
+  - id: a-domain-holds-no-folder
+    kind: dir_absent
+    level: error
+    message: "The domain of a package holds Python files only, no folder and no data (ADR-066)."
+    paths:
+      - "packages/*/src/*/domain/*"
+      - "!**/__pycache__"
+
+  - id: an-implementation-holds-techniques-only
+    kind: file_absent
+    level: error
+    message: "The implementation of a package holds one folder per technique and its empty __init__.py, no other file (ADR-066)."
+    paths:
+      - "packages/*/src/*/implementation/*"
+      - "!packages/*/src/*/implementation/__init__.py"
+
+  - id: a-technique-holds-python-only
+    kind: file_absent
+    level: error
+    message: "A technique of a package holds Python files only (ADR-066)."
+    paths:
+      - "packages/*/src/*/implementation/*/**"
+      - "!packages/*/src/*/implementation/*/*.py"
+      - "!**/__pycache__/**"
+
+  - id: a-technique-holds-no-folder
+    kind: dir_absent
+    level: error
+    message: "A technique of a package holds Python files only (ADR-066)."
+    paths:
+      - "packages/*/src/*/implementation/*/*"
+      - "!**/__pycache__"
+
+  - id: a-folder-of-a-package-holds-code
+    kind: for_each_dir
+    level: error
+    message: "A domain, a technique or the commands of a package hold at least one module besides their __init__.py: a folder with nothing in it is removed (ADR-066)."
+    select:
+      - "packages/*/src/*/domain"
+      - "packages/*/src/*/implementation/*"
+      - "packages/*/src/*/commands"
+      - "!**/__pycache__"
+    require:
+      - kind: file_exists
+        paths: "{path}/[a-z]*.py"
+
+  - id: an-implementation-holds-a-technique
+    kind: for_each_dir
+    level: error
+    message: "The implementation of a package holds at least one technique: a folder with nothing in it is removed (ADR-066)."
+    select: ["packages/*/src/*/implementation"]
+    require:
+      - kind: dir_exists
+        paths: "{path}/[a-z]*"
+
+  - id: resources-hold-data
+    kind: file_absent
+    level: error
+    message: "The resources of a package hold the data it ships, read through importlib.resources, never code (ADR-066)."
+    paths: ["packages/*/src/*/resources/**/*.py"]
+
+  - id: the-tests-of-a-package-mirror-its-folders
+    kind: dir_absent
+    level: error
+    message: "The tests of a package mirror its folders: domain, one folder per technique under implementation, and commands (ADR-066)."
+    paths:
+      - "packages/*/tests/**"
+      - "!packages/*/tests/domain"
+      - "!packages/*/tests/implementation"
+      - "!packages/*/tests/implementation/*"
+      - "!packages/*/tests/commands"
+      - "!**/__pycache__"
 
   - id: the-src-of-a-package-holds-its-module
     kind: file_absent
@@ -175,7 +262,7 @@ rules:
   - id: every-package-has-its-init
     kind: for_each_dir
     level: error
-    message: "Every folder of the code is a package with its __init__.py; only the languages and the music hold data."
+    message: "Every folder of the code is a package with its __init__.py; only the languages, the resources of a package and the music hold data."
     select:
       - "src/aican"
       - "src/aican/**"
@@ -183,6 +270,8 @@ rules:
       - "packages/*/src/*/**"
       - "!src/aican/configuration/languages"
       - "!packages/aican-audio-source-file/src/aican_audio_source_file/music"
+      - "!packages/*/src/*/resources"
+      - "!packages/*/src/*/resources/**"
       - "!**/__pycache__"
     require:
       - kind: file_exists
@@ -220,14 +309,15 @@ rules:
     select: "src/aican/{configuration,entrypoints,features/*/domain,features/*/implementation,features/*/abilities/*/domain,features/*/abilities/*/implementation,libraries/*}"
     allow: ["*.py"]
 
-  - id: a-package-source-holds-python-its-marker-and-the-default-music
+  - id: a-package-source-holds-python-its-marker-its-resources-and-the-default-music
     kind: file_absent
     level: error
-    message: "The source of a package holds Python and its py.typed marker only, and the file audio source the music of its default track."
+    message: "The source of a package holds Python and its py.typed marker only, its data in its resources, and the file audio source the music of its default track."
     paths:
       - "packages/*/src/**"
       - "!**/*.py"
       - "!packages/*/src/*/py.typed"
+      - "!packages/*/src/*/resources/**"
       - "!packages/aican-audio-source-file/src/aican_audio_source_file/music/*"
       - "!**/__pycache__/**"
 

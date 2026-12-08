@@ -1,0 +1,17 @@
+id: only-the-core-says-a-brick-starts-or-stops
+valid:
+  - |
+    await context.publish(Ready(brick=context.brick))
+  - |
+    await context.publish(Failed(brick=context.brick, problem=problem))
+  - |
+    await emitted(service, "PlaybackStatus", "Stopped")
+  - |
+    starting = isinstance(event, Starting)
+invalid:
+  - |
+    await context.publish(Starting(brick=context.brick))
+  - |
+    await context.publish(Stopped(brick=context.brick))
+  - |
+    await context.publish(events.Stopped(brick="speech"))

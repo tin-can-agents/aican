@@ -96,6 +96,18 @@ def contract_members() -> tuple[Member, ...]:
     return tuple(members[name] for name in sorted(_contracts(_roles(members))))
 
 
+def adapter_members() -> tuple[tuple[Member, Member], ...]:
+    members = _members()
+    roles = _roles(members)
+    return tuple(
+        (members[name], members[_contract_of(name, roles)]) for name in sorted(members) if roles[name] is Role.ADAPTER
+    )
+
+
+def all_members() -> tuple[Member, ...]:
+    return tuple(_members().values())
+
+
 def _contract_of(adapter: str, roles: dict[str, Role]) -> str:
     return max(
         (name for name, role in roles.items() if role is Role.CONTRACT and adapter.startswith(f"{name}-")), key=len
@@ -232,7 +244,7 @@ def _locked_packages(lock: Path) -> frozenset[str]:
 
 
 def _server_projects() -> list[Path]:
-    return sorted(PACKAGES.glob("*/server/pyproject.toml"))
+    return sorted(PACKAGES.glob("*/src/*/resources/pyproject.toml"))
 
 
 def _group(contract: str) -> str:
@@ -328,4 +340,6 @@ def test_the_server_of_an_adapter_is_locked_apart_from_the_workspace() -> None:
 
 def test_the_workspace_installs_no_speech_server() -> None:
     assert "vllm" not in _locked_packages(ROOT / "uv.lock")
-    assert "vllm" in _locked_packages(PACKAGES / "aican-speech-openai" / "server" / "uv.lock")
+    assert "vllm" in _locked_packages(
+        PACKAGES / "aican-speech-openai" / "src" / "aican_speech_openai" / "resources" / "uv.lock"
+    )

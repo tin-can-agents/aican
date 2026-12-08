@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, ClassVar, Final, cast, override
 import anyio
 import pytest
 from aican_kernel.adapter import Context, Section
-from aican_kernel.events import Event, Failed, Ready, Starting, Stopped
+from aican_kernel.events import Event, Failed, Ready
 from aican_speech.ports import Cache, Synthesis, SynthesisFailed
 
 from aican_testing.conformance import cut_short
@@ -78,15 +78,6 @@ def problems(adapter: SpeechAdapter, section: Section) -> list[str]:
     return [f"{problem.category.value}: {problem.message} ({problem.detail})" for problem in adapter.problems(section)]
 
 
-def untold(events: list[Event]) -> list[str]:
-    wrongs: list[str] = []
-    if not events or events[0] != Starting(brick=BRICK):
-        wrongs.append("the adapter did not say it was starting first")
-    if not events or events[-1] != Stopped(brick=BRICK):
-        wrongs.append("the adapter did not say it stopped last")
-    return wrongs
-
-
 def shapeless(speech: object, cache: object) -> list[str]:
     wrongs: list[str] = []
     if not isinstance(speech, Synthesis):
@@ -117,14 +108,6 @@ class SpeechConformance:
 
     def test_the_settings_given_raise_no_problem(self, speech_adapter: SpeechAdapter, speech_section: Section) -> None:
         nothing_wrong(problems(speech_adapter, speech_section))
-
-    async def test_the_adapter_says_it_starts_and_that_it_stops(
-        self, speech_adapter: SpeechAdapter, speech_section: Section
-    ) -> None:
-        told = Told()
-        async with speech_adapter.opened(speech_section, context(told)):
-            pass
-        nothing_wrong(untold(told.events))
 
     async def test_the_adapter_is_ready_only_once_it_can_speak(
         self, speech_adapter: SpeechAdapter, speech_section: Section

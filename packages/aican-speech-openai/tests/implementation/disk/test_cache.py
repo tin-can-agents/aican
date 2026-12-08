@@ -2,7 +2,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
-from aican_speech_openai.cache import CachedVoice
+from aican_speech_openai.implementation.disk.cache import CachedVoice, Clips
 
 pytestmark = pytest.mark.anyio
 
@@ -91,3 +91,16 @@ async def test_a_clip_stored_is_read_without_voicing_it(tmp_path: Path) -> None:
     voice = Voice()
     assert await CachedVoice(voice=voice, directory=tmp_path, key="fr_female").stored("All right.") == SOUND
     assert voice.asked == []
+
+
+async def test_the_clips_of_a_cache_are_kept_in_a_folder_named_after_it(tmp_path: Path) -> None:
+    cache = Clips(directory=tmp_path)(Voice(), "acknowledgements", "fr_female")
+    _ = await cache("All right.")
+    assert len(list((tmp_path / "acknowledgements").glob("*.pcm"))) == 1
+
+
+async def test_a_clip_stored_is_read_without_asking_the_voice_again(tmp_path: Path) -> None:
+    voice = Voice()
+    _ = await Clips(directory=tmp_path)(voice, "announcements", "fr_female")("All right.")
+    stored = await Clips(directory=tmp_path)(voice, "announcements", "fr_female").stored("All right.")
+    assert (stored, voice.asked) == (SOUND, ["All right."])
