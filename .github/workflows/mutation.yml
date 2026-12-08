@@ -16,13 +16,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: |
-          sudo apt-get install --yes --no-install-recommends libopus0 dbus-daemon pipewire-bin pipewire-jack libspa-0.2-modules
-          sudo cp /usr/share/doc/pipewire/examples/ld.so.conf.d/pipewire-jack-*.conf /etc/ld.so.conf.d/
-          sudo ldconfig
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: true
+      - run: scripts/system-packages.sh --install .
       - run: uv sync --locked
       - run: scripts/mutation.sh > "$RUNNER_TEMP/mutants.txt"
       - if: always()

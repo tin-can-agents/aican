@@ -202,6 +202,9 @@ aican-turn-detector-smart-turn = { workspace = true }
 aican-voice-detector = { workspace = true }
 aican-voice-detector-silero = { workspace = true }
 
+[tool.aican.tests]
+system-packages = ["dbus-daemon"]
+
 [tool.ruff]
 line-length = 120
 
