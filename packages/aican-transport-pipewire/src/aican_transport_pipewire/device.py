@@ -3,7 +3,7 @@ import logging
 import re
 from collections import deque
 from contextlib import asynccontextmanager, suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 from typing import TYPE_CHECKING, Final, Protocol, cast, override
 
@@ -13,7 +13,7 @@ import jack
 from aican_kernel.events import Failed, Ready
 from aican_kernel.problems import Category, Problem
 from aican_transport.audio import BLOCK, RATE, WIDTH
-from aican_transport.capabilities import Capabilities
+from aican_transport.capabilities import NO_CAPABILITIES, Capabilities
 
 from aican_transport_pipewire.client_configuration import SHIPPED, private_configuration
 from aican_transport_pipewire.defaults import changed_defaults
@@ -122,7 +122,7 @@ class Device:
 
     @property
     def capabilities(self) -> Capabilities:
-        return Capabilities(cancels_echo=False, exact_timing=False, several_speakers=False, overlaps=True)
+        return replace(NO_CAPABILITIES, overlaps=True)
 
     def discard(self) -> None:
         self._playback.discard()

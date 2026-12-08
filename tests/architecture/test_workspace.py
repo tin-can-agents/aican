@@ -67,10 +67,14 @@ def _member(folder: Path) -> Member:
     return Member(name=cast("str", cast("Table", document["project"])["name"]), folder=folder, document=document)
 
 
-@pytest.fixture(scope="module")
-def members() -> dict[str, Member]:
+def _members() -> dict[str, Member]:
     found = [_member(ROOT), *(_member(folder) for folder in sorted(PACKAGES.iterdir()))]
     return {member.name: member for member in found}
+
+
+@pytest.fixture(scope="module")
+def members() -> dict[str, Member]:
+    return _members()
 
 
 def _role(name: str, names: frozenset[str]) -> Role:
@@ -85,6 +89,11 @@ def _role(name: str, names: frozenset[str]) -> Role:
 def _roles(members: dict[str, Member]) -> dict[str, Role]:
     names = frozenset(members)
     return {name: _role(name, names) for name in names}
+
+
+def contract_members() -> tuple[Member, ...]:
+    members = _members()
+    return tuple(members[name] for name in sorted(_contracts(_roles(members))))
 
 
 def _contract_of(adapter: str, roles: dict[str, Role]) -> str:

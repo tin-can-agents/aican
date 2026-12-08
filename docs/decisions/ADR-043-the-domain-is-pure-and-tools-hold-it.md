@@ -1,6 +1,6 @@
 # ADR-043 — The domain is pure, and tools hold it
 
-**Date**: 2026-11-30
+**Date**: 2026-11-30, revised 2026-12-08
 **Status**: accepted
 
 ## Context
@@ -13,11 +13,11 @@ The principle is Gary Bernhardt's [functional core, imperative shell](https://ww
 
 - **Outcomes are values.** A domain function that can refuse returns `T | Refusal`, the refusal a frozen dataclass naming the reason with the offending data, and its caller `match`es it; basedpyright in `all` mode reports a case left unhandled. A port does the same: `AudioSource.find` returns `Audio | AudioRefused`, `Synthesis.whole` returns `bytes | SynthesisFailed`, and the decoder ends its frames with `AudioUnreadable`. A shell or adapter turns a refusal into a log line, a message or an exception at the edge. Only a bug stays an exception, and in Python any computation can still raise one, an index or `json.loads`, which property tests and review catch.
 - **No defaults in a domain.** The settings, read with pydantic-settings at the edge, are the single source of default values. An initial state is a named value or a function of the domain: `NOTHING_HEARD`, `EMPTY_BOARD`, `NOTHING_TRACED`, `NO_SOUND`, `NO_HINTS`, `empty_mix`, `unducked`, `new_conversation`. Every caller passes every argument.
-- **The rules, scoped to `src/aican/features/**/domain/**`**, each checked by a tool:
+- **The rules, scoped to `src/aican/features/**/domain/**`**, each checked by a tool. The contract packages follow them too, in every module but their `discovery.py`, except the reviewed modules of the standard library:
 
   | Rule | Tool |
   |---|---|
-  | No clock nor randomness (`time`, `datetime.now`, `today`, `utcnow`, `date.today`, `random`, `secrets`, `uuid1`, `uuid4`), nor `pathlib.Path` | Ruff [`banned-api`](https://docs.astral.sh/ruff/rules/banned-api/) (TID251), turned off outside domains |
+  | No clock nor randomness (`time`, `datetime.now`, `today`, `utcnow`, `date.today`, `random`, `secrets`, `uuid1`, `uuid4`), nor `pathlib.Path` | Ruff [`banned-api`](https://docs.astral.sh/ruff/rules/banned-api/) (TID251), turned off outside domains and contracts |
   | Only reviewed modules of the standard library, `datetime` and `pathlib` kept for their types | `DOMAIN_STANDARD_LIBRARY` in `tests/architecture`, on grimp's graph; a listed module no domain imports fails |
   | No `raise`, no `try`, no exception class | ast-grep |
   | No default value, in parameters nor in dataclass fields, Enum members aside | ast-grep |

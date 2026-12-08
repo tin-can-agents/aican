@@ -1,6 +1,5 @@
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-import anyio
 from aican_kernel.adapter import Adapter
 
 if TYPE_CHECKING:
@@ -20,7 +19,7 @@ class Orders(Protocol):
 
 
 class LocalControl(Protocol):
-    async def serve(self, orders: Orders, /, *, task_status: TaskStatus[None] = anyio.TASK_STATUS_IGNORED) -> None: ...
+    async def serve(self, orders: Orders, /, *, task_status: TaskStatus[None]) -> None: ...
 
 
 @runtime_checkable
