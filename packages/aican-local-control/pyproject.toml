@@ -12,7 +12,6 @@ classifiers = [
 requires-python = ">=3.14"
 dependencies = [
     "aican-kernel>=0.1,<1",
-    "anyio>=4.15.1",
 ]
 
 [project.urls]

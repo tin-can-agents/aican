@@ -706,14 +706,10 @@ version = "0.1.0"
 source = { editable = "packages/aican-local-control" }
 dependencies = [
     { name = "aican-kernel" },
-    { name = "anyio" },
 ]
 
 [package.metadata]
-requires-dist = [
-    { name = "aican-kernel", editable = "packages/aican-kernel" },
-    { name = "anyio", specifier = ">=4.15.1" },
-]
+requires-dist = [{ name = "aican-kernel", editable = "packages/aican-kernel" }]
 
 [[package]]
 name = "aican-local-control-dbus"
@@ -1023,14 +1019,10 @@ version = "0.1.0"
 source = { editable = "packages/aican-tool-watch" }
 dependencies = [
     { name = "aican-kernel" },
-    { name = "anyio" },
 ]
 
 [package.metadata]
-requires-dist = [
-    { name = "aican-kernel", editable = "packages/aican-kernel" },
-    { name = "anyio", specifier = ">=4.15.1" },
-]
+requires-dist = [{ name = "aican-kernel", editable = "packages/aican-kernel" }]
 
 [[package]]
 name = "aican-tool-watch-dbus"
