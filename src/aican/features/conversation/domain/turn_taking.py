@@ -112,6 +112,22 @@ class AssistantIdle:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class TurnOver:
+    pass
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ClipBackDue:
+    ticket: int
+    at: float
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ClipStopAsked:
+    at: float
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class AgentsChanged:
     at_work: int
 
@@ -196,6 +212,9 @@ type Event = (
     | AnswerLasted
     | AssistantBusy
     | AssistantIdle
+    | TurnOver
+    | ClipBackDue
+    | ClipStopAsked
     | AgentsChanged
     | Interjected
     | CutAsked
@@ -378,6 +397,22 @@ class StopStartupMusic:
     pass
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SetClipAside:
+    aside: bool
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class StopClip:
+    pass
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class AwaitClipBack:
+    ticket: int
+    until: float
+
+
 type Command = (
     Synthesize
     | CancelSynthesis
@@ -406,6 +441,9 @@ type Command = (
     | SayVoiceStarting
     | StartStartupMusic
     | StopStartupMusic
+    | SetClipAside
+    | StopClip
+    | AwaitClipBack
 )
 
 
@@ -438,6 +476,23 @@ class VoicedNotification:
     sentence: str
     kind: str
     pcm: bytes
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Streaming:
+    ticket: int
+    sentence: Said
+    ends_at: float
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Aside:
+    since: float
+    playing: tuple[Scheduled, ...]
+    streaming: Streaming | None
+    waiting: tuple[Said, ...]
+    answering: bool
+    coming_back: int | None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -477,6 +532,7 @@ class Conversation:
     held_since: float | None
     voice_ready: bool
     loading: bool
+    aside: Aside | None
 
 
 def new_conversation(
@@ -523,6 +579,7 @@ def new_conversation(
         held_since=None,
         voice_ready=voice_ready,
         loading=False,
+        aside=None,
     )
 
 
@@ -613,7 +670,7 @@ def _unanswered(state: Conversation, ticket: int) -> Step:
     if state.awaiting_answer != ticket or state.heard_from_claude_code:
         return state, ()
     told = replace(state, working=False, awaiting_hold=None, waiting=(*state.waiting, *state.unanswered))
-    return _synthesize_next(told, commands=())
+    return _synthesize_next(_answering(told, answering=False), commands=())
 
 
 def _is_quiet(state: Conversation) -> bool:
@@ -732,7 +789,52 @@ def _fail(state: Conversation, ticket: int) -> Step:
     return lost, (WarnVoiceLost(), *commands)
 
 
+def _clip_index(state: Conversation, at: float) -> int:
+    until = _played_until(state, at)
+    return next(
+        (
+            index
+            for index, each in enumerate(state.playing)
+            if isinstance(each.sentence, Recording) and each.plays_at(until)
+        ),
+        len(state.playing),
+    )
+
+
+def _streaming(synthesis: Synthesis | None) -> Streaming | None:
+    if synthesis is None or synthesis.ends_at is None:
+        return None
+    return Streaming(ticket=synthesis.ticket, sentence=synthesis.sentence, ends_at=synthesis.ends_at)
+
+
+def _set_aside(state: Conversation, at: float) -> Step:
+    index = _clip_index(state, at)
+    synthesis = state.synthesizing
+    restarted = (synthesis.sentence,) if synthesis is not None and synthesis.ends_at is None else ()
+    aside = Aside(
+        since=at if state.held_since is None else state.held_since,
+        playing=state.playing[index:],
+        streaming=_streaming(synthesis),
+        waiting=(*restarted, *state.waiting),
+        answering=False,
+        coming_back=None,
+    )
+    set_aside = replace(
+        state,
+        playing=state.playing[:index],
+        synthesizing=None,
+        waiting=(),
+        held_since=None,
+        aside=aside,
+        hearing=True,
+        awaiting_hold=None,
+    )
+    return set_aside, (*(_cancelled(state) if restarted else ()), SetClipAside(aside=True))
+
+
 def _interrupt(state: Conversation, at: float) -> Step:
+    if state.aside is None and _clip_sounds(state, at):
+        return _set_aside(state, at)
     if not _cuts_reply(state, at):
         return replace(state, hearing=True, awaiting_hold=None), ()
     unfinished = tuple(scheduled.sentence for scheduled in state.playing if scheduled.plays_at(at))
@@ -787,16 +889,30 @@ def _cuts(state: Conversation, event: Transcribed) -> bool:
     if _ordered(event):
         return False
     if event.stops:
-        return is_talking(state, event.at)
+        return is_talking(state, event.at) or state.aside is not None
     return not event.approving and _cuts_reply(state, event.at)
+
+
+def _aside_dropped(state: Conversation) -> tuple[Command, ...]:
+    aside = state.aside
+    if aside is None:
+        return ()
+    streaming = () if aside.streaming is None else (CancelSynthesis(ticket=aside.streaming.ticket),)
+    return (*streaming, StopClip())
 
 
 def _cut(state: Conversation, event: Transcribed) -> Step:
     if _cuts(state, event):
         silenced = replace(
-            state, waiting=(), synthesizing=None, playing=(), interrupted=True, interjected_until=event.at
+            state,
+            waiting=(),
+            synthesizing=None,
+            playing=(),
+            interrupted=True,
+            interjected_until=event.at,
+            aside=None,
         )
-        return silenced, (*_cancelled(state), StopPlaying(heard_at=event.at))
+        return silenced, (*_cancelled(state), *_aside_dropped(state), StopPlaying(heard_at=event.at))
     if event.approving or _ordered(event) or _clip_sounds(state, event.at) or state.interjected_until <= event.at:
         return state, ()
     return replace(state, interjected_until=event.at), (StopPlaying(heard_at=event.at),)
@@ -840,6 +956,12 @@ def _order_failed(state: Conversation, event: OrderFailed) -> Step:
     return _await_answer(*_await_hold_after_voice(*told, event.at))
 
 
+def _answering(state: Conversation, *, answering: bool) -> Conversation:
+    if state.aside is None:
+        return state
+    return replace(state, aside=replace(state.aside, answering=answering))
+
+
 def _forward(state: Conversation, ticket: int, at: float) -> Step:
     if state.settling != ticket:
         return state, ()
@@ -866,10 +988,45 @@ def _forward(state: Conversation, ticket: int, at: float) -> Step:
         working=state.working or not answered,
     )
     commands = (forward, Acknowledge(words=text)) if acknowledging else (forward,)
-    return _await_answer(*_await_hold_after_voice(*_synthesize_next(forwarded, commands), at))
+    answering = _answering(forwarded, answering=not answered)
+    return _await_answer(*_await_hold_after_voice(*_synthesize_next(answering, commands), at))
+
+
+def _aside_stream(state: Conversation, event: Voiced | Synthesized | SynthesisFailed) -> tuple[Aside, Streaming] | None:
+    aside = state.aside
+    if aside is None or aside.streaming is None or aside.streaming.ticket != event.ticket:
+        return None
+    return aside, aside.streaming
+
+
+def _aside_voiced(
+    aside: Aside, streaming: Streaming, event: Voiced | Synthesized | SynthesisFailed
+) -> tuple[Aside, tuple[Command, ...]]:
+    match event:
+        case Voiced(pcm=pcm, duration=duration):
+            longer = replace(streaming, ends_at=streaming.ends_at + duration)
+            return replace(aside, streaming=longer), (Play(pcm=pcm, clip=isinstance(streaming.sentence, Recording)),)
+        case Synthesized():
+            ended = Scheduled(sentence=streaming.sentence, ends_at=streaming.ends_at)
+            return replace(aside, streaming=None, playing=(*aside.playing, ended)), ()
+        case SynthesisFailed():
+            return replace(aside, streaming=None), ()
+        case _:
+            assert_never(event)
+
+
+def _on_aside(state: Conversation, event: Voiced | Synthesized | SynthesisFailed) -> Step | None:
+    streamed = _aside_stream(state, event)
+    if streamed is None:
+        return None
+    moved, commands = _aside_voiced(*streamed, event)
+    return replace(state, aside=moved), commands
 
 
 def _on_claude(state: Conversation, event: Asked | Voiced | Synthesized | SynthesisFailed) -> Step:
+    aside = None if isinstance(event, Asked) else _on_aside(state, event)
+    if aside is not None:
+        return aside
     match event:
         case Asked(sentences=sentences, ending=ending):
             return _synthesize_next(
@@ -940,6 +1097,8 @@ def _resume_playback(state: Conversation, at: float) -> Step:
 
 
 def _on_playback(state: Conversation, event: PlaybackPaused | PlaybackResumed) -> Step:
+    if state.aside is not None:
+        return state, ()
     match event:
         case PlaybackPaused(at=at):
             return replace(state, held_since=at if state.held_since is None else state.held_since), ()
@@ -963,15 +1122,18 @@ def _on_wait(state: Conversation, event: SilenceLasted | HoldLasted | AnswerLast
             assert_never(event)
 
 
-def _on_activity(state: Conversation, event: AssistantBusy | AssistantIdle) -> Step:
+def _on_activity(
+    state: Conversation, event: AssistantBusy | AssistantIdle | TurnOver | ClipBackDue | ClipStopAsked
+) -> Step:
     match event:
         case AssistantBusy(at=at):
             busy = replace(state, working=True, heard_from_claude_code=True)
             return (busy, ()) if busy.hearing else _await_hold_after_voice(busy, (), at)
         case AssistantIdle():
-            return _stop_holding(
-                replace(state, working=False, awaiting_hold=None, heard_from_claude_code=True), commands=()
-            )
+            idle = replace(state, working=False, awaiting_hold=None, heard_from_claude_code=True)
+            return _stop_holding(_answering(idle, answering=False), commands=())
+        case TurnOver() | ClipBackDue() | ClipStopAsked():
+            return _on_clip(state, event)
         case _:
             assert_never(event)
 
@@ -1029,6 +1191,7 @@ def _on_bridge(
 def _cut_off(state: Conversation, at: float) -> Step:
     silenced = replace(
         state,
+        aside=None,
         waiting=(),
         synthesizing=None,
         playing=(),
@@ -1038,8 +1201,8 @@ def _cut_off(state: Conversation, at: float) -> Step:
         interjected_until=at,
         ending=False,
     )
-    told = Tell(news=BridgeCut(talking=is_talking(state, at)))
-    return _stop_holding(silenced, (*_cancelled(state), CutOff(at=at), RefuseTools(), told))
+    told = Tell(news=BridgeCut(talking=is_talking(state, at) or state.aside is not None))
+    return _stop_holding(silenced, (*_cancelled(state), *_aside_dropped(state), CutOff(at=at), RefuseTools(), told))
 
 
 def _ask(state: Conversation, event: NotificationAsked) -> Step:
@@ -1140,7 +1303,7 @@ def _step(state: Conversation, event: Event) -> Step:
             return _from_speaker(state, event)
         case SilenceLasted() | HoldLasted() | AnswerLasted() | OrderFailed():
             return _on_wait(state, event)
-        case AssistantBusy() | AssistantIdle():
+        case AssistantBusy() | AssistantIdle() | TurnOver() | ClipBackDue() | ClipStopAsked():
             return _on_activity(state, event)
         case (
             AgentsChanged()
@@ -1159,6 +1322,112 @@ def _step(state: Conversation, event: Event) -> Step:
             assert_never(event)
 
 
+def _ready_to_come_back(state: Conversation, aside: Aside) -> bool:
+    heard = state.hearing or state.utterances or state.settling is not None or state.heard
+    return not (aside.answering or heard or unspoken(state))
+
+
+def _await_clip_back(state: Conversation, commands: tuple[Command, ...]) -> Step:
+    aside = state.aside
+    if aside is None or aside.coming_back is not None or not _ready_to_come_back(state, aside):
+        return state, commands
+    ticket = state.next_silence
+    until = max((aside.since, state.interjected_until, *(each.ends_at for each in state.playing)))
+    return replace(state, next_silence=ticket + 1, aside=replace(aside, coming_back=ticket)), (
+        *commands,
+        AwaitClipBack(ticket=ticket, until=until),
+    )
+
+
+def _brought_back(state: Conversation, aside: Aside, at: float) -> Step:
+    by = at - aside.since
+    streaming = aside.streaming
+    back = replace(
+        state,
+        aside=None,
+        playing=(
+            *(each for each in state.playing if each.plays_at(at)),
+            *(replace(each, ends_at=each.ends_at + by) for each in aside.playing),
+        ),
+        synthesizing=None
+        if streaming is None
+        else Synthesis(ticket=streaming.ticket, sentence=streaming.sentence, ends_at=streaming.ends_at + by),
+        waiting=(*aside.waiting, *state.waiting),
+        held_since=at,
+    )
+    return _synthesize_next(back, (SetClipAside(aside=False),))
+
+
+def _come_back(state: Conversation, event: ClipBackDue) -> Step:
+    aside = state.aside
+    if aside is None or aside.coming_back != event.ticket:
+        return state, ()
+    waiting = replace(aside, coming_back=None)
+    if not _ready_to_come_back(state, waiting) or _heard_until(state, event.at) > event.at:
+        return replace(state, aside=waiting), ()
+    return _brought_back(state, waiting, event.at)
+
+
+def _without_clip(entries: tuple[Scheduled, ...], clip: Scheduled | None, at: float) -> tuple[Scheduled, ...]:
+    if clip is None:
+        return entries
+    left = clip.ends_at - at
+    return tuple(
+        replace(each, ends_at=each.ends_at - left) if each.ends_at > clip.ends_at else each
+        for each in entries
+        if each is not clip
+    )
+
+
+def _clip_of(entries: tuple[Scheduled, ...], at: float) -> Scheduled | None:
+    return next((each for each in entries if isinstance(each.sentence, Recording) and each.plays_at(at)), None)
+
+
+def _streams_clip(streaming: Streaming | None) -> bool:
+    return streaming is not None and isinstance(streaming.sentence, Recording)
+
+
+def _stop_aside_clip(state: Conversation, aside: Aside) -> Step:
+    streaming = aside.streaming
+    clip_streaming = _streams_clip(streaming)
+    stopped = replace(
+        aside,
+        playing=_without_clip(aside.playing, _clip_of(aside.playing, aside.since), aside.since),
+        streaming=None if clip_streaming else streaming,
+    )
+    cancel = (CancelSynthesis(ticket=streaming.ticket),) if streaming is not None and clip_streaming else ()
+    return replace(state, aside=stopped), (*cancel, StopClip())
+
+
+def _stop_clip(state: Conversation, at: float) -> Step:
+    if state.aside is not None:
+        return _stop_aside_clip(state, state.aside)
+    if _streams_clip(_streaming(state.synthesizing)):
+        return _synthesize_next(replace(state, synthesizing=None), (*_cancelled(state), StopClip()))
+    until = _played_until(state, at)
+    clip = _clip_of(state.playing, until)
+    if clip is None:
+        return state, ()
+    stopped = replace(
+        state,
+        playing=_without_clip(state.playing, clip, until),
+        synthesizing=_synthesis_moved(state.synthesizing, clip.ends_at, until - clip.ends_at),
+    )
+    return _synthesize_next(stopped, (StopClip(),))
+
+
+def _on_clip(state: Conversation, event: TurnOver | ClipBackDue | ClipStopAsked) -> Step:
+    match event:
+        case TurnOver():
+            return _answering(state, answering=False), ()
+        case ClipBackDue():
+            return _come_back(state, event)
+        case ClipStopAsked(at=at):
+            return _stop_clip(state, at)
+        case _:
+            assert_never(event)
+
+
 def _take_rebuilt(state: Conversation, commands: tuple[Command, ...]) -> Step:
     if not state.rebuilt or state.holding or not _is_quiet(state):
         return state, commands
@@ -1166,4 +1435,4 @@ def _take_rebuilt(state: Conversation, commands: tuple[Command, ...]) -> Step:
 
 
 def step(state: Conversation, event: Event) -> Step:
-    return _take_rebuilt(*_step(state, event))
+    return _take_rebuilt(*_await_clip_back(*_step(state, event)))

@@ -6,7 +6,7 @@ from pathlib import PurePath
 from typing import TYPE_CHECKING, Final, Protocol
 
 import anyio
-from aican_assistant.ports import AgentMessageChunk, Prompt, Recording
+from aican_assistant.ports import AgentMessageChunk, ClipStopRequested, Prompt, Recording
 from mcp import types
 from mcp.server.lowlevel.server import Server
 from mcp.server.runner import serve_loop
@@ -26,6 +26,7 @@ TOOL_NAME: Final = "reply"
 END_TOOL_NAME: Final = "end_session"
 BOARD_TOOL_NAME: Final = "board"
 PLAY_TOOL_NAME: Final = "play"
+STOP_CLIP_TOOL_NAME: Final = "stop_clip"
 ALWAYS_LOAD: Final = {"anthropic/alwaysLoad": True}
 CHANNEL_CAPABILITY: Final = "claude/channel"
 CHANNEL_NOTIFICATION: Final = "notifications/claude/channel"
@@ -69,11 +70,17 @@ class PlayTool:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class StopClipTool:
+    description: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class ChannelTools:
     reply: ReplyTool
     end_session: EndSessionTool
     board: BoardTool
     play: PlayTool
+    stop_clip: StopClipTool
 
 
 class ReplyArguments(BaseModel):
@@ -112,6 +119,17 @@ def _board_tool(tool: BoardTool) -> types.Tool:
     return types.Tool.model_validate(
         {
             "name": BOARD_TOOL_NAME,
+            "description": tool.description,
+            "inputSchema": {"type": "object", "properties": {}},
+            "_meta": ALWAYS_LOAD,
+        }
+    )
+
+
+def _stop_clip_tool(tool: StopClipTool) -> types.Tool:
+    return types.Tool.model_validate(
+        {
+            "name": STOP_CLIP_TOOL_NAME,
             "description": tool.description,
             "inputSchema": {"type": "object", "properties": {}},
             "_meta": ALWAYS_LOAD,
@@ -207,7 +225,13 @@ def channel_server(
             "_meta": ALWAYS_LOAD,
         }
     )
-    listed = [reply, _end_session_tool(tools.end_session), _board_tool(tools.board), _play_tool(tools.play)]
+    listed = [
+        reply,
+        _end_session_tool(tools.end_session),
+        _board_tool(tools.board),
+        _play_tool(tools.play),
+        _stop_clip_tool(tools.stop_clip),
+    ]
 
     async def list_tools(
         _context: ServerRequestContext[object], _params: types.PaginatedRequestParams | None
@@ -219,6 +243,10 @@ def channel_server(
     ) -> types.CallToolResult:
         if params.name == BOARD_TOOL_NAME:
             return _board(tools.board)
+        if params.name == STOP_CLIP_TOOL_NAME:
+            logger.info("clip stop asked by Claude")
+            await heard(ClipStopRequested())
+            return types.CallToolResult(content=[types.TextContent(type="text", text="stopping the clip")])
         received = await _received(tools, params)
         if isinstance(received, types.CallToolResult):
             return received

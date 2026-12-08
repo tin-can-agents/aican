@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 
 import anyio
 import pytest
-from aican_assistant.ports import AgentMessageChunk, Assistant, Prompt, Recording
+from aican_assistant.ports import AgentMessageChunk, Assistant, ClipStopRequested, Prompt, Recording
 from aican_assistant.ports import Update as SessionUpdate
 from aican_assistant_claude_code.channel import (
     VOICE_UNAVAILABLE,
@@ -17,6 +17,7 @@ from aican_assistant_claude_code.channel import (
     EndSessionTool,
     PlayTool,
     ReplyTool,
+    StopClipTool,
     channel_server,
     forward,
     initialization_options,
@@ -63,9 +64,14 @@ PLAY_TOOL = PlayTool(
     label_description="A few words said before it",
     check=check_clip,
 )
-TOOLS = ChannelTools(reply=TOOL, end_session=END_TOOL, board=BOARD_TOOL, play=PLAY_TOOL)
+STOP_CLIP_TOOL = StopClipTool(description="Stop the clip that plays")
+TOOLS = ChannelTools(reply=TOOL, end_session=END_TOOL, board=BOARD_TOOL, play=PLAY_TOOL, stop_clip=STOP_CLIP_TOOL)
 VOICELESS = ChannelTools(
-    reply=replace(TOOL, voice_ready=voice_unavailable), end_session=END_TOOL, board=BOARD_TOOL, play=PLAY_TOOL
+    reply=replace(TOOL, voice_ready=voice_unavailable),
+    end_session=END_TOOL,
+    board=BOARD_TOOL,
+    play=PLAY_TOOL,
+    stop_clip=STOP_CLIP_TOOL,
 )
 
 
@@ -159,10 +165,33 @@ async def test_the_board_tool_is_listed_after_end_session() -> None:
     assert [tool.name for tool in tools.tools][:3] == ["reply", "end_session", "board"]
 
 
-async def test_the_play_tool_is_listed_last() -> None:
+async def test_the_stop_clip_tool_is_listed_last_after_play() -> None:
     async with connected() as connection:
         tools = await connection.session.list_tools()
-    assert tools.tools[-1].name == "play"
+    assert [tool.name for tool in tools.tools][-2:] == ["play", "stop_clip"]
+
+
+async def test_the_stop_clip_tool_takes_nothing_and_is_always_loaded() -> None:
+    async with connected() as connection:
+        tools = await connection.session.list_tools()
+    assert (tools.tools[-1].description, tools.tools[-1].input_schema, tools.tools[-1].meta) == (
+        "Stop the clip that plays",
+        {"type": "object", "properties": {}},
+        {"anthropic/alwaysLoad": True},
+    )
+
+
+async def test_stopping_the_clip_hands_the_request_to_the_conversation() -> None:
+    async with connected() as connection:
+        _ = await connection.session.call_tool("stop_clip", {})
+        reply = await connection.replies.receive()
+    assert reply == ClipStopRequested()
+
+
+async def test_stopping_the_clip_tells_claude_it_is_being_stopped() -> None:
+    async with connected() as connection:
+        result = await connection.session.call_tool("stop_clip", {})
+    assert result.content == [types.TextContent(type="text", text="stopping the clip")]
 
 
 async def test_the_play_tool_requires_a_path_and_takes_a_label_and_is_always_loaded() -> None:

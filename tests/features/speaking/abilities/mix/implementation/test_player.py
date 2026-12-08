@@ -291,3 +291,31 @@ def test_a_retuned_player_plays_at_the_new_gains() -> None:
     player.retune(channels=louder, ducking=PAUSING, held=FRAME)
     player.play(Kind.VOICE, samples(1, 2))
     assert player(FRAME, DUE) == samples(2, 4)
+
+
+def test_an_output_set_aside_lets_the_voice_play_first() -> None:
+    player = Player(clock=lambda: 0.0)
+    player.play(Kind.CLIP, samples(1, 2))
+    player.output(Kind.CLIP).set_aside(aside=True)
+    player.play(Kind.VOICE, samples(3, 4))
+    assert player(FRAME, DUE) == samples(3, 4)
+
+
+def test_an_output_brought_back_plays_on() -> None:
+    player = Player(clock=lambda: 0.0)
+    player.play(Kind.CLIP, samples(1, 2))
+    player.output(Kind.CLIP).set_aside(aside=True)
+    player.output(Kind.CLIP).set_aside(aside=False)
+    assert player(FRAME, DUE) == samples(1, 2)
+
+
+def test_a_clip_set_aside_is_logged(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO")
+    Player(clock=lambda: 0.0).set_aside(Kind.CLIP, aside=True)
+    assert "clip set aside" in caplog.text
+
+
+def test_a_clip_brought_back_is_logged(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO")
+    Player(clock=lambda: 0.0).set_aside(Kind.CLIP, aside=False)
+    assert "clip brought back" in caplog.text

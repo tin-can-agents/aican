@@ -318,6 +318,7 @@ board_tool_description = "Board"
 play_tool_description = "Play"
 play_path_description = "Path in {directory}"
 play_label_description = "Label"
+stop_clip_tool_description = "Stop"
 hallucinations = ["", "you"]
 hallucination_prefixes = ["subtitles by"]
 approvals = ["yes", "mm-hmm"]

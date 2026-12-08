@@ -13,6 +13,7 @@ from aican.features.speaking.abilities.mix.domain.mixing import (
     pull,
     queue,
     retuned,
+    set_aside,
     stop,
     turn_paused,
 )
@@ -55,6 +56,10 @@ class Player:
     def queued(self, kind: Kind) -> int:
         return left(self.mix, kind)
 
+    def set_aside(self, kind: Kind, *, aside: bool) -> None:
+        logger.info("%s %s", kind.name.lower(), "set aside" if aside else "brought back")
+        self.mix = set_aside(self.mix, kind, aside=aside)
+
     def hear(self, *, talking: bool) -> None:
         self.mix = hear(self.mix, talking=talking)
 
@@ -96,3 +101,6 @@ class Outlet:
 
     def queued(self) -> int:
         return self.player.queued(self.kind)
+
+    def set_aside(self, *, aside: bool) -> None:
+        self.player.set_aside(self.kind, aside=aside)

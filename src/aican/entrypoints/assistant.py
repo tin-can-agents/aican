@@ -10,6 +10,7 @@ from aican.entrypoints.tools import declared_tools, ledger, own_tool_servers
 from aican.features.control.abilities.authorize_tools.domain.authorization import reachable
 from aican.features.conversation.abilities.hold_conversation.domain.assistant import (
     AgentMessageChunk,
+    ClipStopRequested,
     ToolCall,
     ToolCallCompleted,
     ToolCallUpdate,
@@ -82,6 +83,7 @@ def bridge_of(
         play=language.play_tool_description,
         play_path=language.play_path_description.format(directories=location),
         play_label=language.play_label_description,
+        stop_clip=language.stop_clip_tool_description,
         refused_tool=language.refused_tool,
         new_session=language.new_session,
     )
@@ -103,11 +105,8 @@ def _tasks(tasks: tuple[ports.Task, ...] | None) -> tuple[Task, ...] | None:
     return tuple(Task(id=each.id, description=each.description, kind=each.kind) for each in tasks)
 
 
-def update_of(update: ports.Update) -> SessionUpdate:
+def _activity_of(update: ports.Activity) -> SessionUpdate:
     match update:
-        case ports.AgentMessageChunk(text=text, recording=recording, closing=closing):
-            clip = None if recording is None else Recording(name=recording.name, path=recording.path)
-            return AgentMessageChunk(text=text, recording=clip, closing=closing)
         case ports.TurnStarted():
             return TurnStarted()
         case ports.TurnEnded(working=working, agents=agents):
@@ -120,6 +119,17 @@ def update_of(update: ports.Update) -> SessionUpdate:
             return ToolCallCompleted(tool_call_id=tool_call_id, content=content, agents=_tasks(agents))
         case _:
             assert_never(update)
+
+
+def update_of(update: ports.Update) -> SessionUpdate:
+    match update:
+        case ports.ClipStopRequested():
+            return ClipStopRequested()
+        case ports.AgentMessageChunk(text=text, recording=recording, closing=closing):
+            clip = None if recording is None else Recording(name=recording.name, path=recording.path)
+            return AgentMessageChunk(text=text, recording=clip, closing=closing)
+        case _:
+            return _activity_of(update)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

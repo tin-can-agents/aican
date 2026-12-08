@@ -103,7 +103,13 @@ def test_after_a_stop_only_speaking_loading_tools_stopping_tasks_and_handing_bac
 
 
 def test_the_main_agent_keeps_the_channels_tools() -> None:
-    assert {"mcp__voice__reply", "mcp__voice__end_session", "mcp__voice__board", "mcp__voice__play"} <= MAIN_AGENT
+    assert {
+        "mcp__voice__reply",
+        "mcp__voice__end_session",
+        "mcp__voice__board",
+        "mcp__voice__play",
+        "mcp__voice__stop_clip",
+    } <= MAIN_AGENT
 
 
 def test_the_main_agent_may_not_run_commands_or_edit_files() -> None:

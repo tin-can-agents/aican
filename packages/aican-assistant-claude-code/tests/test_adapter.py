@@ -34,6 +34,7 @@ WORDS: Final = Words(
     play="Play a file",
     play_path="The path",
     play_label="The label",
+    stop_clip="Stop the clip",
     refused_tool="{tool} is refused",
     new_session="A new conversation starts.",
 )
@@ -200,3 +201,7 @@ async def listening_while_conversing(tmp_path: Path) -> bool:
 
 async def test_serving_listens_to_the_hooks_while_the_conversation_runs(tmp_path: Path) -> None:
     assert await listening_while_conversing(tmp_path)
+
+
+def test_the_stop_clip_tool_takes_its_description_from_the_bridge() -> None:
+    assert tools_of(BRIDGE).stop_clip.description == "Stop the clip"

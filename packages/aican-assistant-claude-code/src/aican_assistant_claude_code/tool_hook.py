@@ -21,6 +21,7 @@ MAIN_AGENT: Final = frozenset(
         "mcp__voice__end_session",
         "mcp__voice__board",
         "mcp__voice__play",
+        "mcp__voice__stop_clip",
         "Agent",
         "SendMessage",
         "TaskStop",

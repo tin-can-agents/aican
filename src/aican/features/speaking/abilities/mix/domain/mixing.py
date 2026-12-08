@@ -38,6 +38,7 @@ class Mix:
     levels: Mapping[Kind, Ducking]
     held: int | None
     listening_paused: bool
+    aside: frozenset[Kind]
 
 
 NO_SOUND: Final = Sound(pcm=b"", position=0, start=0)
@@ -61,7 +62,14 @@ def _levels(channels: Mapping[Kind, Channel], rules: DuckingRules | None) -> Map
 
 
 def empty_mix(*, channels: Mapping[Kind, Channel], ducking: DuckingRules | None, held: int | None) -> Mix:
-    return Mix(channels=channels, sounds={}, levels=_levels(channels, ducking), held=held, listening_paused=False)
+    return Mix(
+        channels=channels,
+        sounds={},
+        levels=_levels(channels, ducking),
+        held=held,
+        listening_paused=False,
+        aside=frozenset(),
+    )
 
 
 def queued(mix: Mix) -> int:
@@ -73,7 +81,10 @@ def left(mix: Mix, kind: Kind) -> int:
 
 
 def ahead(mix: Mix) -> int:
-    return max((sound.end for kind, sound in mix.sounds.items() if _flows(mix, kind, Flow.IN_TURN)), default=0)
+    return max(
+        (sound.end for kind, sound in mix.sounds.items() if _flows(mix, kind, Flow.IN_TURN) and kind not in mix.aside),
+        default=0,
+    )
 
 
 def _latest(pcm: bytes, held: int | None) -> bytes:
@@ -96,12 +107,38 @@ def queue(mix: Mix, kind: Kind, pcm: bytes) -> Mix:
     return replace(mix, sounds={**mix.sounds, kind: following})
 
 
+def _below_in_turn(mix: Mix, stopped: Kind, kind: Kind) -> bool:
+    in_turn = _flows(mix, stopped, Flow.IN_TURN) and _flows(mix, kind, Flow.IN_TURN)
+    lower = mix.channels[kind].priority < mix.channels[stopped].priority
+    return in_turn and lower and kind not in mix.aside
+
+
 def _dropped(mix: Mix, stopped: Kind, kind: Kind) -> bool:
-    return kind is stopped or (_flows(mix, stopped, Flow.IN_TURN) and _flows(mix, kind, Flow.IN_TURN))
+    return kind is stopped or _below_in_turn(mix, stopped, kind)
+
+
+def _closed_up(mix: Mix, kept: Mapping[Kind, Sound], kind: Kind, sound: Sound) -> Sound:
+    if not _flows(mix, kind, Flow.IN_TURN):
+        return sound
+    before = (
+        other.end
+        for each, other in kept.items()
+        if each is not kind and _flows(mix, each, Flow.IN_TURN) and other.end <= sound.start
+    )
+    return replace(sound, start=max(before, default=0))
 
 
 def stop(mix: Mix, kind: Kind) -> Mix:
-    return replace(mix, sounds={each: sound for each, sound in mix.sounds.items() if not _dropped(mix, kind, each)})
+    kept = {each: sound for each, sound in mix.sounds.items() if not _dropped(mix, kind, each)}
+    return replace(
+        mix,
+        sounds={each: _closed_up(mix, kept, each, sound) for each, sound in kept.items()},
+        aside=mix.aside - {kind},
+    )
+
+
+def set_aside(mix: Mix, kind: Kind, *, aside: bool) -> Mix:
+    return replace(mix, aside=mix.aside | {kind} if aside else mix.aside - {kind})
 
 
 def hear(mix: Mix, *, talking: bool) -> Mix:
@@ -155,7 +192,8 @@ def _sounding(sounds: Mapping[Kind, Sound], size: int) -> tuple[Kind, ...]:
 
 def _ducks(mix: Mix, above: Kind, below: Kind) -> bool:
     in_turn = _flows(mix, above, Flow.IN_TURN) and _flows(mix, below, Flow.IN_TURN)
-    return mix.channels[above].priority > mix.channels[below].priority and not in_turn
+    higher = mix.channels[above].priority > mix.channels[below].priority
+    return higher and (not in_turn or below in mix.aside)
 
 
 def _moved(mix: Mix, sounding: tuple[Kind, ...], size: int) -> Mapping[Kind, Ducking]:
@@ -186,10 +224,16 @@ def _waiting(mix: Mix) -> set[Kind]:
     return {kind for kind in mix.sounds if _pausing(mix, kind) is Pausing.WAITS}
 
 
-def _held_back(mix: Mix, paused: set[Kind]) -> set[Kind]:
+def _behind(mix: Mix, size: int) -> set[Kind]:
+    if not mix.aside:
+        return set()
+    return {kind for kind, sound in mix.sounds.items() if _flows(mix, kind, Flow.IN_TURN) and not _due(sound, size)}
+
+
+def _held_back(mix: Mix, paused: set[Kind], size: int) -> set[Kind]:
     if any(_flows(mix, kind, Flow.IN_TURN) for kind in paused):
         return paused | {kind for kind in mix.sounds if _flows(mix, kind, Flow.IN_TURN)}
-    return paused
+    return paused | _behind(mix, size)
 
 
 def _audible(mix: Mix, sounds: Mapping[Kind, Sound]) -> Mapping[Kind, Sound]:
@@ -199,13 +243,15 @@ def _audible(mix: Mix, sounds: Mapping[Kind, Sound]) -> Mapping[Kind, Sound]:
 def pull(mix: Mix, size: int) -> tuple[bytes, Mix]:
     waiting = _waiting(mix)
     playing = {
-        kind: sound for kind, sound in mix.sounds.items() if not _waits(mix, kind, sound, size) and kind not in waiting
+        kind: sound
+        for kind, sound in mix.sounds.items()
+        if not _waits(mix, kind, sound, size) and kind not in waiting and kind not in mix.aside
     }
     levels = _moved(mix, _sounding(_audible(mix, playing), size), size)
     moved = replace(mix, levels=levels)
     if queued(mix) < size:
         return b"", moved
-    paused = _held_back(mix, _paused(mix, playing, size, levels) | waiting)
+    paused = _held_back(mix, _paused(mix, playing, size, levels) | waiting, size)
     heard = {kind: sound for kind, sound in playing.items() if kind not in paused}
     if not heard:
         return b"", moved
@@ -228,7 +274,8 @@ def retuned(mix: Mix, *, channels: Mapping[Kind, Channel], ducking: DuckingRules
 
 
 def _turn_waits(mix: Mix, kind: Kind, sound: Sound) -> bool:
-    return _pausing(mix, kind) is Pausing.WAITS or (not sound.start and not _level(mix.levels, kind))
+    waits = _pausing(mix, kind) is Pausing.WAITS or kind in mix.aside
+    return waits or (not sound.start and not _level(mix.levels, kind))
 
 
 def turn_paused(mix: Mix) -> bool:

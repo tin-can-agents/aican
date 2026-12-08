@@ -54,5 +54,10 @@ class ToolCallCompleted:
     agents: tuple[Task, ...] | None
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ClipStopRequested:
+    pass
+
+
 type Activity = TurnStarted | TurnEnded | ToolCall | ToolCallUpdate | ToolCallCompleted
-type SessionUpdate = AgentMessageChunk | Activity
+type SessionUpdate = AgentMessageChunk | ClipStopRequested | Activity

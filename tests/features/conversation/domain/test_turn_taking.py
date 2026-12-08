@@ -9,6 +9,8 @@ from aican.features.conversation.domain.turn_taking import (
     AwaitHold,
     AwaitSilence,
     CancelSynthesis,
+    ClipBackDue,
+    ClipStopAsked,
     Command,
     Conversation,
     CutAsked,
@@ -19,13 +21,18 @@ from aican.features.conversation.domain.turn_taking import (
     Leave,
     NotificationAsked,
     Play,
+    PlaybackPaused,
+    Recording,
+    Scheduled,
     SilenceLasted,
     SoundDismissed,
     SpeechEnded,
     SpeechStarted,
     Spoken,
+    StopClip,
     StopHoldMusic,
     StopPlaying,
+    Streaming,
     SynthesisFailed,
     Synthesize,
     Synthesized,
@@ -804,6 +811,7 @@ def test_a_conversation_starts_silent_idle_and_with_the_rules_it_is_given() -> N
         held_since=None,
         voice_ready=True,
         loading=False,
+        aside=None,
     )
 
 
@@ -833,3 +841,69 @@ def test_notifications_asked_one_after_the_other_get_tickets_that_follow() -> No
 
 def test_a_cut_during_a_goodbye_leaves_the_conversation_no_longer_ending() -> None:
     assert state_after(Asked(sentences=(FIRST,), ending=True), CutAsked(at=1.0)).ending is False
+
+
+CLIP = Recording(name="a.wav", path="/clips/a.wav")
+ARRIVING = (Asked(sentences=(CLIP,), ending=False), piece(0, at=0.0, duration=5.0), VoiceDetected(at=1.0))
+
+
+def test_a_piece_of_a_clip_set_aside_still_arriving_plays_as_a_clip() -> None:
+    assert last_commands(*ARRIVING, piece(0, at=2.0)) == (Play(pcm=SOUND, clip=True),)
+
+
+def test_a_piece_of_a_clip_set_aside_lengthens_it() -> None:
+    aside = state_after(*ARRIVING, piece(0, at=2.0, duration=2.0)).aside
+    assert aside is not None
+    assert aside.streaming == Streaming(ticket=0, sentence=CLIP, ends_at=7.0)
+
+
+def test_a_clip_set_aside_that_has_arrived_waits_with_what_follows_it() -> None:
+    aside = state_after(*ARRIVING, Synthesized(ticket=0, at=2.0)).aside
+    assert aside is not None
+    assert (aside.streaming, aside.playing) == (None, (Scheduled(sentence=CLIP, ends_at=5.0),))
+
+
+def test_a_clip_set_aside_that_fails_to_arrive_is_dropped_from_it() -> None:
+    aside = state_after(*ARRIVING, SynthesisFailed(ticket=0)).aside
+    assert aside is not None
+    assert aside.streaming is None
+
+
+def test_a_pause_of_the_mix_while_a_clip_is_set_aside_moves_nothing() -> None:
+    assert state_after(*ARRIVING, PlaybackPaused(at=1.5)).held_since is None
+
+
+def test_a_wait_for_the_clip_that_is_no_longer_awaited_does_nothing() -> None:
+    noise = Transcribed(ordered=None, text="", at=1.5, noise=True, stops=False, answered=False, approving=False)
+    assert last_commands(*ARRIVING, noise, ClipBackDue(ticket=99, at=2.0)) == ()
+
+
+def test_a_wait_for_the_clip_without_any_clip_set_aside_does_nothing() -> None:
+    assert last_commands(Asked(sentences=(FIRST,), ending=False), ClipBackDue(ticket=0, at=2.0)) == ()
+
+
+def test_stopping_a_clip_set_aside_still_arriving_abandons_its_reading() -> None:
+    assert last_commands(*ARRIVING, ClipStopAsked(at=2.0)) == (CancelSynthesis(ticket=0), StopClip())
+
+
+def test_words_heard_over_a_clip_without_a_voice_detected_first_do_not_stop_it() -> None:
+    commands = last_commands(
+        Asked(sentences=(CLIP,), ending=False),
+        *voice(ticket=0, pcm=SOUND, duration=10.0, at=0.0),
+        plain_words("Hi.", at=1.0),
+    )
+    assert not any(isinstance(command, StopPlaying) for command in commands)
+
+
+def test_a_sentence_already_arriving_after_a_clip_set_aside_goes_on_arriving_in_the_aside() -> None:
+    aside = state_after(
+        Asked(sentences=(CLIP, FIRST), ending=False),
+        *voice(ticket=0, pcm=SOUND, duration=10.0, at=0.0),
+        piece(1, at=0.5),
+        VoiceDetected(at=1.0),
+    ).aside
+    assert aside is not None
+    assert (aside.playing, aside.streaming) == (
+        (Scheduled(sentence=CLIP, ends_at=10.0),),
+        Streaming(ticket=1, sentence=FIRST, ends_at=11.0),
+    )

@@ -13,10 +13,12 @@ from aican.features.conversation.domain.turn_taking import (
     Announce,
     AnswerLasted,
     AwaitAnswer,
+    AwaitClipBack,
     AwaitExpiry,
     AwaitHold,
     AwaitSilence,
     CancelSynthesis,
+    ClipBackDue,
     Command,
     CutOff,
     Dropped,
@@ -36,10 +38,12 @@ from aican.features.conversation.domain.turn_taking import (
     Said,
     SayNotification,
     SayVoiceStarting,
+    SetClipAside,
     SilenceLasted,
     Spoken,
     StartHoldMusic,
     StartStartupMusic,
+    StopClip,
     StopHoldMusic,
     StopPlaying,
     StopStartupMusic,
@@ -74,6 +78,7 @@ if TYPE_CHECKING:
         Acknowledgement,
         Announcement,
         Assistant,
+        ClipSpeaker,
         HoldMusic,
         Interpreter,
         NotificationVoice,
@@ -98,7 +103,7 @@ class Mouth:
     voice: Voice
     recordings: Recordings
     speaker: Speaker
-    clip_speaker: Speaker
+    clip_speaker: ClipSpeaker
     assistant: Assistant
     rate: int
     clock: Callable[[], float]
@@ -311,6 +316,22 @@ async def _voice_notification(
     await emit.send(NotificationVoiced(ticket=order.ticket, pcm=pcm))
 
 
+async def _await_clip_back(mouth: Mouth, emit: ObjectSendStream[Event], order: AwaitClipBack) -> None:
+    await anyio.sleep(max(0.0, order.until - mouth.clock()))
+    await emit.send(ClipBackDue(ticket=order.ticket, at=mouth.clock()))
+
+
+def _set_clip_aside(mouth: Mouth, command: SetClipAside | StopClip) -> None:
+    match command:
+        case SetClipAside(aside=aside):
+            mouth.clip_speaker.set_aside(aside=aside)
+        case StopClip():
+            mouth.clip_speaker.stop()
+            logger.info("clip stopped")
+        case _:
+            assert_never(command)
+
+
 async def _leave(mouth: Mouth, order: Leave) -> None:
     await anyio.sleep(max(0.0, order.until - mouth.clock()))
     logger.info("leaving: the goodbye has been said")
@@ -361,9 +382,11 @@ async def _music(
 async def _later(
     mouth: Mouth,
     emit: ObjectSendStream[Event],
-    command: AwaitSilence | AwaitHold | AwaitAnswer | AwaitExpiry | Leave,
+    command: AwaitSilence | AwaitHold | AwaitAnswer | AwaitExpiry | AwaitClipBack | Leave,
 ) -> None:
     match command:
+        case AwaitClipBack():
+            await _await_clip_back(mouth, emit, command)
         case AwaitSilence():
             await _await_silence(mouth, emit, command)
         case AwaitHold():
@@ -383,9 +406,11 @@ def _voice(
     emit: ObjectSendStream[Event],
     tasks: TaskGroup,
     shell: _Shell,
-    command: Synthesize | CancelSynthesis | Play | Spoken | StopPlaying,
+    command: Synthesize | CancelSynthesis | Play | Spoken | StopPlaying | SetClipAside | StopClip,
 ) -> None:
     match command:
+        case SetClipAside() | StopClip():
+            _set_clip_aside(mouth, command)
         case Synthesize():
             _start_synthesis(mouth, emit, tasks, shell, command)
         case CancelSynthesis():
@@ -483,9 +508,9 @@ async def _execute(
     mouth: Mouth, emit: ObjectSendStream[Event], tasks: TaskGroup, shell: _Shell, command: Command
 ) -> Interjected | Mouth | None:
     match command:
-        case Synthesize() | CancelSynthesis() | Play() | Spoken() | StopPlaying():
+        case Synthesize() | CancelSynthesis() | Play() | Spoken() | StopPlaying() | SetClipAside() | StopClip():
             _voice(mouth, emit, tasks, shell, command)
-        case AwaitSilence() | AwaitHold() | AwaitAnswer() | AwaitExpiry() | Leave():
+        case AwaitSilence() | AwaitHold() | AwaitAnswer() | AwaitExpiry() | AwaitClipBack() | Leave():
             _ = tasks.start_soon(_later, mouth, emit, command)
         case VoiceNotification():
             _ = tasks.start_soon(_voice_notification, mouth, emit, shell.voicings, command)

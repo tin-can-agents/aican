@@ -12,11 +12,14 @@ from aican.features.conversation.domain.turn_taking import (
     AssistantBusy,
     AssistantIdle,
     AwaitAnswer,
+    AwaitClipBack,
     AwaitExpiry,
     AwaitHold,
     AwaitSilence,
     BridgeCut,
     CancelSynthesis,
+    ClipBackDue,
+    ClipStopAsked,
     Command,
     Conversation,
     CutAsked,
@@ -46,12 +49,14 @@ from aican.features.conversation.domain.turn_taking import (
     Said,
     SayNotification,
     SayVoiceStarting,
+    SetClipAside,
     SilenceLasted,
     SoundDismissed,
     SpeechStarted,
     Spoken,
     StartHoldMusic,
     StartStartupMusic,
+    StopClip,
     StopHoldMusic,
     StopPlaying,
     StopStartupMusic,
@@ -61,6 +66,7 @@ from aican.features.conversation.domain.turn_taking import (
     TakeRebuilt,
     Tell,
     Transcribed,
+    TurnOver,
     Voiced,
     VoiceDetected,
     VoiceLoading,
@@ -1254,3 +1260,99 @@ def the_startup_music_starts_after_the_notice(turn: Turn) -> None:
 @then("the startup music stops")
 def the_startup_music_stops(turn: Turn) -> None:
     assert StopStartupMusic() in turn.commands
+
+
+@given(
+    parsers.parse('the assistant is playing the recording "{name}" for {seconds:g} s, then "{sentence}"'),
+    target_fixture="turn",
+)
+def claude_is_playing_the_recording_then(name: str, seconds: float, sentence: str) -> Turn:
+    asked = after(
+        Turn(
+            state=new_conversation(
+                voice_ready=True, settle=0.0, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0
+            )
+        ),
+        Asked(sentences=(recording(name), sentence), ending=False),
+    )
+    return whole_voice(asked, ticket=synthesizing_ticket(asked), pcm=RECORDED, duration=seconds, at=0.0)
+
+
+def clip_backs(turn: Turn) -> tuple[AwaitClipBack, ...]:
+    return tuple(command for command in turn.commands if isinstance(command, AwaitClipBack))
+
+
+def latest_clip_back(turn: Turn) -> int:
+    assert turn.state.aside is not None
+    assert turn.state.aside.coming_back is not None
+    return turn.state.aside.coming_back
+
+
+@then("the clip is set aside")
+def the_clip_is_set_aside(turn: Turn) -> None:
+    assert SetClipAside(aside=True) in turn.commands
+
+
+@then("no clip is set aside")
+def no_clip_is_set_aside(turn: Turn) -> None:
+    assert not any(isinstance(command, SetClipAside) for command in turn.commands)
+
+
+@then("the clip does not come back yet")
+def the_clip_does_not_come_back_yet(turn: Turn) -> None:
+    assert clip_backs(turn) == ()
+
+
+@then(parsers.parse("the clip comes back at {at:g} s"))
+def the_clip_comes_back_at(turn: Turn, at: float) -> None:
+    assert [command.until for command in clip_backs(turn)] == [at]
+
+
+@when("the assistant's turn is over", target_fixture="turn")
+def the_assistants_turn_is_over(turn: Turn) -> Turn:
+    return after(turn, TurnOver())
+
+
+@given("the assistant's turn was over", target_fixture="turn")
+def the_assistants_turn_was_over(turn: Turn) -> Turn:
+    return the_assistants_turn_is_over(turn)
+
+
+@when(parsers.parse("the wait for the clip ends at {at:g} s"), target_fixture="turn")
+def the_wait_for_the_clip_ends(turn: Turn, at: float) -> Turn:
+    return after(turn, ClipBackDue(ticket=latest_clip_back(turn), at=at))
+
+
+@given(parsers.parse("the clip came back at {at:g} s"), target_fixture="turn")
+def the_clip_came_back(turn: Turn, at: float) -> Turn:
+    return the_wait_for_the_clip_ends(turn, at)
+
+
+@then("the clip is brought back")
+def the_clip_is_brought_back(turn: Turn) -> None:
+    assert SetClipAside(aside=False) in turn.commands
+
+
+@then("the clip is not brought back")
+def the_clip_is_not_brought_back(turn: Turn) -> None:
+    assert SetClipAside(aside=False) not in turn.commands
+
+
+@then("the clip stays set aside")
+def the_clip_stays_set_aside(turn: Turn) -> None:
+    assert (turn.state.aside is not None, StopClip() in turn.commands) == (True, False)
+
+
+@then("the clip stops")
+def the_clip_stops(turn: Turn) -> None:
+    assert StopClip() in turn.commands
+
+
+@when("the assistant stops the clip", target_fixture="turn")
+def the_assistant_stops_the_clip(turn: Turn) -> Turn:
+    return after(turn, ClipStopAsked(at=CUT_AT))
+
+
+@given("the assistant stopped the clip", target_fixture="turn")
+def the_assistant_stopped_the_clip(turn: Turn) -> Turn:
+    return the_assistant_stops_the_clip(turn)

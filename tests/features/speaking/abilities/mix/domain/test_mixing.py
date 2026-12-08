@@ -12,6 +12,7 @@ from aican.features.speaking.abilities.mix.domain.mixing import (
     queue,
     queued,
     retuned,
+    set_aside,
     stop,
 )
 
@@ -391,3 +392,42 @@ def test_a_retuned_mix_takes_the_new_channels() -> None:
 def test_a_retuned_mix_keeps_the_pause_of_listening() -> None:
     mix = replace(heard_mix(), listening_paused=True)
     assert retuned(mix, channels=CHANNELS, ducking=GENTLER, held=8).listening_paused
+
+
+def test_a_mix_starts_with_nothing_set_aside() -> None:
+    assert empty_mix(channels=CHANNELS, ducking=None, held=None).aside == frozenset()
+
+
+def test_a_clip_brought_back_is_no_longer_set_aside() -> None:
+    mix = set_aside(set_aside(mix_of((Kind.CLIP, samples(1))), Kind.CLIP, aside=True), Kind.CLIP, aside=False)
+    assert mix.aside == frozenset()
+
+
+def test_stopping_a_clip_set_aside_brings_nothing_back() -> None:
+    mix = set_aside(mix_of((Kind.CLIP, samples(1))), Kind.CLIP, aside=True)
+    assert stop(mix, Kind.CLIP).aside == frozenset()
+
+
+def test_stopping_a_clip_set_aside_drops_it() -> None:
+    mix = set_aside(mix_of((Kind.CLIP, samples(1))), Kind.CLIP, aside=True)
+    assert queued(stop(mix, Kind.CLIP)) == 0
+
+
+def test_a_voice_queued_while_a_clip_is_set_aside_starts_at_once() -> None:
+    mix = set_aside(mix_of((Kind.CLIP, samples(1, 2, 3))), Kind.CLIP, aside=True)
+    assert queue(mix, Kind.VOICE, samples(9)).sounds[Kind.VOICE].start == 0
+
+
+def test_a_voice_queued_after_a_clip_plays_once_the_clip_is_stopped() -> None:
+    mix = mix_of((Kind.CLIP, samples(1, 2)), (Kind.VOICE, samples(9)))
+    assert pull(stop(mix, Kind.CLIP), len(samples(1)))[0] == samples(9)
+
+
+def test_stopping_the_voice_keeps_the_hold_music_waiting_in_no_turn() -> None:
+    mix = mix_of((Kind.HOLD_MUSIC, samples(5)), (Kind.VOICE, samples(1)))
+    assert stop(mix, Kind.VOICE).sounds[Kind.HOLD_MUSIC].start == 0
+
+
+def test_the_bridge_s_voice_ducks_a_clip_set_aside() -> None:
+    mix = set_aside(ducked_mix((Kind.CLIP, samples(*([100] * 20)))), Kind.CLIP, aside=True)
+    assert pull(queue(mix, Kind.VOICE, samples(0, 0)), len(samples(1, 2)))[1].levels[Kind.CLIP].level < 1.0
