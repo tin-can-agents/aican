@@ -294,6 +294,7 @@ REMOVED_HOLD_MUSIC_KEYS: dict[str, str] = {
         "hold_music.startup_source is gone: its adapter is hold_music.startup.adapter and its settings "
         "are in [hold_music.startup.<adapter>]"
     ),
+    "volume": "hold_music.volume moved to channels.hold_music.gain, the gain of the hold music's channel",
 }
 
 
@@ -305,7 +306,8 @@ class StartupMusicSettings(AdaptedSection):
             "`aican.audio_sources`, of the music played while the speech server is still loading; `none`, "
             "the default, plays nothing after the recorded notice. Its settings sit in the table named after it, "
             "such as `[hold_music.startup.folder]`. Pick a sound unlike the hold music, so that a slow start is "
-            "not mistaken for the assistant at work. It plays at the volume and fades of the hold music, after "
+            "not mistaken for the assistant at work. It plays on the hold music's channel, with the fades of the hold "
+            "music, after "
             "the recorded notice that the voice is starting, and stops once the voice is ready. A change needs "
             "a restart."
         ),
@@ -334,7 +336,6 @@ class HoldMusicSettings(AdaptedSection):
             "How long after Claude starts working, or after the end of its voice, the music starts, in seconds."
         ),
     )
-    volume: float = Field(default=0.3, description="The music's loudness, below the voice's.")
     fade_in: NonNegativeFloat = Field(default=1.0, description="Seconds the music takes to rise.")
     fade_out: NonNegativeFloat = Field(
         default=0.3,
@@ -376,6 +377,91 @@ class DuckingSettings(Section):
     )
     quiet: NonNegativeFloat = Field(default=0.5, description="The seconds of quiet before it comes back.")
     rise: PositiveFloat = Field(default=1.5, description="The seconds it takes to rise from nothing to its full level.")
+
+
+Pausing = Literal["passes", "waits", "goes_on_unheard"]
+
+
+class ChannelSettings(Section):
+    reloadable: ClassVar[frozenset[str]] = frozenset({"gain", "during_pause"})
+    gain: NonNegativeFloat = Field(
+        description=(
+            "The linear gain applied to everything on the channel, after its own loudness and before the mix: 1 "
+            "leaves it as it is, 0.5 halves it, 0 silences it."
+        ),
+    )
+    during_pause: Pausing = Field(
+        description=(
+            "What the channel does while listening is paused: `passes` plays on, `waits` stops where it is and "
+            "plays on from there once listening resumes, `goes_on_unheard` moves on without being heard."
+        ),
+    )
+
+
+CHANNEL_DEFAULTS: dict[str, dict[str, object]] = {
+    "voice": {"gain": 1.0, "during_pause": "waits"},
+    "alarm": {"gain": 1.0, "during_pause": "passes"},
+    "notification": {"gain": 1.0, "during_pause": "waits"},
+    "clip": {"gain": 1.0, "during_pause": "waits"},
+    "programs": {"gain": 1.0, "during_pause": "goes_on_unheard"},
+    "hold_music": {"gain": 0.3, "during_pause": "waits"},
+}
+
+
+def _with_channel_defaults(data: object) -> object:
+    if not isinstance(data, dict):
+        return data
+    given = cast("dict[str, object]", data)
+    filled = {
+        name: {**defaults, **cast("dict[str, object]", given[name])}
+        for name, defaults in CHANNEL_DEFAULTS.items()
+        if isinstance(given.get(name), dict)
+    }
+    return {**given, **filled}
+
+
+def _default_channel(name: str) -> ChannelSettings:
+    return ChannelSettings.model_validate(CHANNEL_DEFAULTS[name])
+
+
+class ChannelsSettings(Section):
+    reloadable: ClassVar[frozenset[str]] = frozenset(CHANNEL_DEFAULTS)
+    voice: ChannelSettings = Field(
+        default=_default_channel("voice"),
+        description=(
+            "The voice: the speaker's and the assistant's, the acknowledgements, the announcements and the "
+            "notifications said; it waits during a pause by default."
+        ),
+    )
+    alarm: ChannelSettings = Field(
+        default=_default_channel("alarm"),
+        description="An alarm, such as a timer that rings, below the voice only; it passes a pause by default.",
+    )
+    notification: ChannelSettings = Field(
+        default=_default_channel("notification"),
+        description="A notification's sound, below the voice and an alarm; it waits during a pause by default.",
+    )
+    clip: ChannelSettings = Field(
+        default=_default_channel("clip"),
+        description="What Claude's `play` tool plays, below the notifications; it waits during a pause by default.",
+    )
+    programs: ChannelSettings = Field(
+        default=_default_channel("programs"),
+        description=(
+            "The sound of your own programs, below the clips; being live, it goes on unheard during a pause by default."
+        ),
+    )
+    hold_music: ChannelSettings = Field(
+        default=_default_channel("hold_music"),
+        description=(
+            "The hold and startup music, below everything else, at 0.3 by default; it waits during a pause by default."
+        ),
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _each_channel_keeps_its_defaults(cls, data: object) -> object:
+        return _with_channel_defaults(data)
 
 
 class ToolSoundSettings(AdaptedSection):
@@ -450,6 +536,7 @@ class GrammarSettings(AdaptedSection):
 
 
 REMOVED_CLIP_KEYS: dict[str, str] = {
+    "volume": "clips.volume moved to channels.clip.gain, the gain of the clips' channel",
     "directory": (
         'clips.directory became directories in [clips.source.folder], a list: directories = ["/path/to/clips"]'
     ),
@@ -476,13 +563,6 @@ class ClipsSourceSettings(AdaptedSection):
 
 
 class ClipsSettings(Section):
-    reloadable: ClassVar[frozenset[str]] = frozenset({"volume"})
-    volume: NonNegativeFloat = Field(
-        default=1.0,
-        description=(
-            "Loudness of the clips, as the file has it by default; the speech's `gain` does not apply to them."
-        ),
-    )
     source: ClipsSourceSettings = Field(
         default_factory=lambda: ClipsSourceSettings.model_validate(CLIPS_SOURCE),
         description=(
@@ -825,6 +905,7 @@ class Settings(BaseSettings):
             "tool_calls",
             "grammar",
             "ducking",
+            "channels",
             "understanding",
             "assistant",
             "speech_synthesis",
@@ -904,6 +985,16 @@ class Settings(BaseSettings):
         description=(
             "How every sound below the voice goes down while a sound of a higher priority plays or you "
             "speak, and comes back up: a clip asked, the sound of your programs and the hold music."
+        ),
+        json_schema_extra=_without_default,
+    )
+    channels: ChannelsSettings = Field(
+        default=ChannelsSettings(),
+        description=(
+            "The channels of the mix, each with its own section: `voice`, the speaker's and the assistant's, the "
+            "acknowledgements, the announcements and the notifications said; `alarm`; `notification`; `clip`, "
+            "what Claude's `play` tool plays; `programs`, the sound of your own programs; `hold_music`, the hold "
+            "and startup music. Their priorities are the bridge's, in that order."
         ),
         json_schema_extra=_without_default,
     )

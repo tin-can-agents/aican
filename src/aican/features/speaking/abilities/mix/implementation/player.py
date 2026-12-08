@@ -2,15 +2,14 @@ import logging
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from aican.features.speaking.abilities.mix.domain.channels import UNTREATED, Flow, Kind, channels
 from aican.features.speaking.abilities.mix.domain.mixing import (
-    BUSES,
-    Flow,
-    Layer,
     Mix,
     ahead,
     empty_mix,
     hear,
     left,
+    pause_listening,
     pull,
     queue,
     retuned,
@@ -20,8 +19,9 @@ from aican.features.speaking.abilities.mix.domain.mixing import (
 from aican.features.speaking.abilities.mix.domain.played import Pause, Played
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
+    from aican.features.speaking.abilities.mix.domain.channels import Channel
     from aican.features.speaking.abilities.mix.domain.ducking import DuckingRules
     from aican.features.speaking.abilities.mix.domain.ports import Pauses, Reference
 
@@ -41,25 +41,29 @@ class Player:
     clock: Callable[[], float]
     reference: Reference = field(default=_unheard)
     pauses: Pauses = field(default=_untold)
-    mix: Mix = field(default_factory=lambda: empty_mix(ducking=None, held=None))
+    mix: Mix = field(default_factory=lambda: empty_mix(channels=channels(UNTREATED), ducking=None, held=None))
     paused: bool = False
 
-    def play(self, layer: Layer, pcm: bytes) -> None:
-        if BUSES[layer].flow is Flow.IN_TURN and not ahead(self.mix):
+    def play(self, kind: Kind, pcm: bytes) -> None:
+        if self.mix.channels[kind].flow is Flow.IN_TURN and not ahead(self.mix):
             logger.info("playback starts")
-        self.mix = queue(self.mix, layer, pcm)
+        self.mix = queue(self.mix, kind, pcm)
 
-    def stop(self, layer: Layer) -> None:
-        self.mix = stop(self.mix, layer)
+    def stop(self, kind: Kind) -> None:
+        self.mix = stop(self.mix, kind)
 
-    def queued(self, layer: Layer) -> int:
-        return left(self.mix, layer)
+    def queued(self, kind: Kind) -> int:
+        return left(self.mix, kind)
 
     def hear(self, *, talking: bool) -> None:
         self.mix = hear(self.mix, talking=talking)
 
-    def retune(self, *, ducking: DuckingRules, held: int) -> None:
-        self.mix = retuned(self.mix, ducking=ducking, held=held)
+    def pause_listening(self, *, paused: bool) -> None:
+        logger.info("listening %s", "paused" if paused else "resumed")
+        self.mix = pause_listening(self.mix, paused=paused)
+
+    def retune(self, *, channels: Mapping[Kind, Channel], ducking: DuckingRules, held: int) -> None:
+        self.mix = retuned(self.mix, channels=channels, ducking=ducking, held=held)
 
     def __call__(self, size: int, due: float, /) -> bytes:
         pcm, self.mix = pull(self.mix, size)
@@ -75,20 +79,20 @@ class Player:
             logger.info("playback %s", "paused" if paused else "resumed")
             self.pauses(Pause(paused=paused, at=self.clock()))
 
-    def channel(self, layer: Layer) -> Channel:
-        return Channel(player=self, layer=layer)
+    def output(self, kind: Kind) -> Outlet:
+        return Outlet(player=self, kind=kind)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class Channel:
+class Outlet:
     player: Player
-    layer: Layer
+    kind: Kind
 
     def play(self, pcm: bytes) -> None:
-        self.player.play(self.layer, pcm)
+        self.player.play(self.kind, pcm)
 
     def stop(self) -> None:
-        self.player.stop(self.layer)
+        self.player.stop(self.kind)
 
     def queued(self) -> int:
-        return self.player.queued(self.layer)
+        return self.player.queued(self.kind)

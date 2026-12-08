@@ -1,0 +1,53 @@
+from aican.features.speaking.abilities.mix.domain.channels import (
+    RANKS,
+    UNTREATED,
+    Channel,
+    Flow,
+    Kind,
+    Pausing,
+    Treatment,
+    channels,
+)
+
+MUTED = Treatment(gain=0.0, pausing=Pausing.WAITS)
+
+
+def priorities() -> list[Kind]:
+    return sorted(RANKS, key=lambda kind: RANKS[kind].priority, reverse=True)
+
+
+def test_the_channels_rank_from_the_voice_down_to_the_hold_music() -> None:
+    assert priorities() == [
+        Kind.VOICE,
+        Kind.ALARM,
+        Kind.NOTIFICATION,
+        Kind.CLIP,
+        Kind.PROGRAMS,
+        Kind.HOLD_MUSIC,
+    ]
+
+
+def test_every_kind_has_a_rank() -> None:
+    assert set(RANKS) == set(Kind)
+
+
+def test_the_voice_and_the_clip_play_in_turn() -> None:
+    assert {kind for kind, rank in RANKS.items() if rank.flow is Flow.IN_TURN} == {Kind.VOICE, Kind.CLIP}
+
+
+def test_only_the_programs_are_live() -> None:
+    assert {kind for kind, rank in RANKS.items() if rank.flow is Flow.LIVE} == {Kind.PROGRAMS}
+
+
+def test_a_channel_takes_its_rank_and_its_treatment() -> None:
+    assert channels({**UNTREATED, Kind.ALARM: MUTED})[Kind.ALARM] == Channel(
+        priority=5, flow=Flow.AT_ONCE, gain=0.0, pausing=Pausing.WAITS
+    )
+
+
+def test_untreated_channels_play_at_unity_through_a_pause() -> None:
+    assert set(UNTREATED.values()) == {Treatment(gain=1.0, pausing=Pausing.PASSES)}
+
+
+def test_every_kind_has_a_channel() -> None:
+    assert set(channels(UNTREATED)) == set(Kind)

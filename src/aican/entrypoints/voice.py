@@ -112,9 +112,10 @@ from aican.features.hearing.domain.utterance import Dismissed, UtteranceRules
 from aican.features.speaking.abilities.acknowledge.domain.kinds import fallback
 from aican.features.speaking.abilities.announce.domain.wording import Wording
 from aican.features.speaking.abilities.announce.implementation.announce import Announcements
+from aican.features.speaking.abilities.mix.domain.channels import Kind, Pausing, Treatment, channels
 from aican.features.speaking.abilities.mix.domain.ducking import DuckingRules
-from aican.features.speaking.abilities.mix.domain.mixing import Layer, Mix, empty_mix
-from aican.features.speaking.abilities.mix.implementation.player import Channel, Player
+from aican.features.speaking.abilities.mix.domain.mixing import Mix, empty_mix
+from aican.features.speaking.abilities.mix.implementation.player import Outlet, Player
 from aican.features.speaking.abilities.play_clip.implementation.clip_file import ClipStream
 from aican.features.speaking.abilities.relay_tools.implementation.relay_tools import relay_tools
 from aican.features.speaking.domain.text import sentences_of
@@ -145,6 +146,8 @@ if TYPE_CHECKING:
     from aican.configuration.language import LanguagePack
     from aican.configuration.settings import (
         AdaptedSection,
+        ChannelSettings,
+        ChannelsSettings,
         DuckingSettings,
         Settings,
         ToolSoundSettings,
@@ -161,6 +164,7 @@ if TYPE_CHECKING:
     from aican.features.conversation.domain.turn_trace import Report
     from aican.features.hearing.abilities.transcribe.domain.ports import OwnWords
     from aican.features.speaking.abilities.hold_music.implementation.hold_music import HoldMusic
+    from aican.features.speaking.abilities.mix.domain.channels import Channel
     from aican.features.speaking.abilities.mix.domain.played import Pause, Played
     from aican.features.speaking.abilities.mix.domain.ports import Pauses, Reference
     from aican.features.understanding.abilities.understand.domain.ports import Flag
@@ -313,8 +317,36 @@ def _held(settings: ToolSoundSettings, rate: int) -> int:
     return _samples(settings.held, rate) * SAMPLE_BYTES
 
 
+PAUSINGS: Final[Mapping[str, Pausing]] = {
+    "passes": Pausing.PASSES,
+    "waits": Pausing.WAITS,
+    "goes_on_unheard": Pausing.GOES_ON_UNHEARD,
+}
+
+
+def _treatment(settings: ChannelSettings) -> Treatment:
+    return Treatment(gain=settings.gain, pausing=PAUSINGS[settings.during_pause])
+
+
+def _channels(settings: ChannelsSettings) -> Mapping[Kind, Channel]:
+    return channels(
+        {
+            Kind.VOICE: _treatment(settings.voice),
+            Kind.ALARM: _treatment(settings.alarm),
+            Kind.NOTIFICATION: _treatment(settings.notification),
+            Kind.CLIP: _treatment(settings.clip),
+            Kind.PROGRAMS: _treatment(settings.programs),
+            Kind.HOLD_MUSIC: _treatment(settings.hold_music),
+        }
+    )
+
+
 def _mix(settings: Settings, rate: int) -> Mix:
-    return empty_mix(ducking=_ducking(settings.ducking, rate), held=_held(settings.tool_sound, rate))
+    return empty_mix(
+        channels=_channels(settings.channels),
+        ducking=_ducking(settings.ducking, rate),
+        held=_held(settings.tool_sound, rate),
+    )
 
 
 def _routes(settings: Settings, language: LanguagePack) -> tuple[Route, ...]:
@@ -580,16 +612,14 @@ async def _rebuilt_into_the_mouth(readies: AsyncIterable[Ready], tunable: _Tunab
             await tunable.events.send(Rebuilt())
 
 
-def _hold_music_opening(
-    settings: Settings, speaker: Channel, bus: Bus
-) -> AbstractAsyncContextManager[HoldMusic | None]:
+def _hold_music_opening(settings: Settings, speaker: Outlet, bus: Bus) -> AbstractAsyncContextManager[HoldMusic | None]:
     context = Context(brick=HOLD_MUSIC, clock=anyio.current_time, publish=bus.publish)
     opening = music_opened(settings.hold_music, settings.hold_music, speaker, context, "hold music")
     return published(HOLD_MUSIC, opening, bus.publish)
 
 
 def _startup_music_opening(
-    settings: Settings, speaker: Channel, bus: Bus
+    settings: Settings, speaker: Outlet, bus: Bus
 ) -> AbstractAsyncContextManager[HoldMusic | None]:
     context = Context(brick=STARTUP_MUSIC, clock=anyio.current_time, publish=bus.publish)
     opening = music_opened(settings.hold_music.startup, settings.hold_music, speaker, context, "startup music")
@@ -600,7 +630,7 @@ async def _rebuild_hold_music(tunable: _Tunable, running: Settings, settings: Se
     if not hold_music_changed(running, settings):
         return
     audio_out = tunable.kit.pipeline.audio_out
-    speaker = audio_out.player.channel(Layer.MUSIC)
+    speaker = audio_out.player.output(Kind.HOLD_MUSIC)
     await audio_out.hold_music.switch(_hold_music_opening(settings, speaker, tunable.kit.sides.bus))
     logger.info("hold music rebuilt: %s", settings.hold_music.adapter)
 
@@ -635,13 +665,6 @@ async def _rebuild_recording(tunable: _Tunable, running: Settings, settings: Set
         return kept(settings, running, RECORDING)
     logger.info("recording rebuilt: %s", settings.recording.adapter)
     return settings
-
-
-def _rebuild_recordings(tunable: _Tunable, running: Settings, settings: Settings) -> None:
-    if running.clips == settings.clips:
-        return
-    after = tunable.kit.pipeline.after_the_agent
-    after.recordings = replace(after.recordings, volume=settings.clips.volume)
 
 
 async def _rebuild_voice(tunable: _Tunable, running: Settings, settings: Settings) -> tuple[Settings, bool]:
@@ -802,7 +825,6 @@ async def _rebuild(tunable: _Tunable, running: Settings, settings: Settings) -> 
         tunable, running, await _rebuild_local(tunable, running, await _rebuild_hearing(tunable, running, settings))
     )
     await _rebuild_hold_music(tunable, running, heard)
-    _rebuild_recordings(tunable, running, heard)
     taken, swapped = await _rebuild_voice(tunable, running, heard)
     taken = await _rebuild_telemetry(tunable, running, taken)
     taken = await _rebuild_recording(tunable, running, taken)
@@ -823,7 +845,9 @@ async def _retune(tunable: _Tunable, settings: Settings) -> Settings:
     if taken.assistant != running.assistant:
         tunable.running.unanswered_after = await unanswered_after_of(taken.assistant, tunable.kit.sides.bus.publish)
     pipeline = tunable.kit.pipeline
-    pipeline.audio_out.player.retune(ducking=_ducking(taken.ducking, RATE), held=_held(taken.tool_sound, RATE))
+    pipeline.audio_out.player.retune(
+        channels=_channels(taken.channels), ducking=_ducking(taken.ducking, RATE), held=_held(taken.tool_sound, RATE)
+    )
     pipeline.before_the_agent.understanding.reroute(_routes(taken, tunable.kit.language))
     await tunable.tunings.send(_tuning(taken, pipeline.before_the_agent.ports))
     await tunable.events.send(
@@ -1039,8 +1063,8 @@ def _base_mouth(settings: Settings, kit: _Kit) -> Mouth:
     return Mouth(
         voice=partial(voice_streamed, engine),
         recordings=after.recordings,
-        speaker=audio_out.player.channel(Layer.VOICE),
-        clip_speaker=audio_out.player.channel(Layer.CLIP),
+        speaker=audio_out.player.output(Kind.VOICE),
+        clip_speaker=audio_out.player.output(Kind.CLIP),
         assistant=_FollowingStops(
             assistant=agent.assistant,
             understanding=before.understanding,
@@ -1242,20 +1266,20 @@ def _before_the_agent(language: LanguagePack, entered: _Entered) -> _BeforeTheAg
     )
 
 
-def _after_the_agent(settings: Settings, entered: _Entered, clips: AudioSource, bus: Bus) -> _AfterTheAgent:
+def _after_the_agent(entered: _Entered, clips: AudioSource, bus: Bus) -> _AfterTheAgent:
     voices = entered.spoken.voices
     return _AfterTheAgent(
         voices=voices,
         revoicing=Revoicing(voices, entered.voice, partial(bus.publish, Ready(brick=VOICE))),
         announcements=entered.spoken.announcements,
-        recordings=ClipStream(source=clips, volume=settings.clips.volume, rate=RATE),
+        recordings=ClipStream(source=clips, rate=RATE),
     )
 
 
 async def _entered_audio_out(
     adapters: AsyncExitStack, settings: Settings, player: Player, tool_sound: ToolSound | None, bus: Bus
 ) -> _AudioOut:
-    music = player.channel(Layer.MUSIC)
+    music = player.output(Kind.HOLD_MUSIC)
     return _AudioOut(
         player=player,
         hold_music=await adapters.enter_async_context(
@@ -1307,7 +1331,7 @@ def _run(tunable: _Tunable, flows: _Flows, settings: Settings) -> None:
 
 def _fed_into_the_mix(tasks: TaskGroup, audio_out: _AudioOut) -> None:
     if audio_out.tool_sound is not None:
-        _ = tasks.start_soon(relay_tools, audio_out.tool_sound, audio_out.player.channel(Layer.TOOLS))
+        _ = tasks.start_soon(relay_tools, audio_out.tool_sound, audio_out.player.output(Kind.PROGRAMS))
 
 
 async def converse(
@@ -1339,7 +1363,7 @@ async def converse(
             audio_in=entered.input_processing,
             before_the_agent=_before_the_agent(language, entered),
             agent=side,
-            after_the_agent=_after_the_agent(settings, entered, wiring.clips, bus),
+            after_the_agent=_after_the_agent(entered, wiring.clips, bus),
             audio_out=await _entered_audio_out(adapters, settings, player, entered.tool_sound, bus),
             superseded=superseded,
         )

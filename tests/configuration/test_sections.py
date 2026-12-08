@@ -308,7 +308,7 @@ def test_a_startup_music_adapter_that_is_not_installed_is_reported_with_the_ones
 
 
 def test_the_hold_music_plays_the_file_shipped_by_default_without_a_table() -> None:
-    assert problems_of(file_of(MUMBLE + "[hold_music]\nvolume = 0.5")) == {}
+    assert problems_of(file_of(MUMBLE + "[hold_music]\nfade_in = 0.5")) == {}
 
 
 def test_the_clips_source_is_checked_by_its_adapter() -> None:
@@ -331,7 +331,6 @@ def test_the_schema_of_the_hold_music_documents_every_adapter_installed() -> Non
         "startup",
         "stream",
         "subsonic",
-        "volume",
     ]
 
 

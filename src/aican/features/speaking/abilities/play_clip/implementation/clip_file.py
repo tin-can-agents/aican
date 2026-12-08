@@ -3,7 +3,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Final
 
 import anyio
-from aican_audio.pcm import duration, scaled
+from aican_audio.pcm import duration
 from aican_audio_source.audio import Audio, AudioRefused, AudioUnreadable
 
 if TYPE_CHECKING:
@@ -66,7 +66,6 @@ def _next_piece(frames: Iterator[bytes | AudioUnreadable], size: int) -> bytes |
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ClipStream:
     source: AudioSource
-    volume: float
     rate: int
     pace: Pace = field(default_factory=Pace)
 
@@ -84,6 +83,6 @@ class ClipStream:
                 logger.warning("clip cut short: %s", piece.reason)
                 return False
             await self.pace.sleep(max(0.0, started + sent - self.pace.ahead - self.pace.clock()))
-            await hear(scaled(piece, self.volume))
+            await hear(piece)
             sent += duration(piece, self.rate)
         return True
