@@ -81,16 +81,14 @@ class Heard:
         self.pieces.append(pcm)
 
 
-def stream(source: FoundSource | RefusingSource, *, volume: float = 1.0, clock: Clock | None = None) -> ClipStream:
+def stream(source: FoundSource | RefusingSource, *, clock: Clock | None = None) -> ClipStream:
     timing = clock or Clock()
-    return ClipStream(
-        source=source, volume=volume, rate=RATE, pace=Pace(ahead=1.0, clock=timing.time, sleep=timing.sleep)
-    )
+    return ClipStream(source=source, rate=RATE, pace=Pace(ahead=1.0, clock=timing.time, sleep=timing.sleep))
 
 
-async def heard(source: FoundSource | RefusingSource, *, volume: float = 1.0, clock: Clock | None = None) -> Heard:
+async def heard(source: FoundSource | RefusingSource, *, clock: Clock | None = None) -> Heard:
     hear = Heard()
-    _ = await stream(source, volume=volume, clock=clock)(CLIP, hear)
+    _ = await stream(source, clock=clock)(CLIP, hear)
     return hear
 
 
@@ -143,9 +141,9 @@ async def test_a_clip_is_found_in_its_source_when_it_plays() -> None:
     assert source.asked == [CLIP]
 
 
-async def test_a_clip_is_heard_at_the_volume_set() -> None:
-    hear = await heard(holding(tone(0.5)), volume=0.25)
-    assert level(hear.pieces[0]) == pytest.approx(level(tone(0.5)) / 4, rel=0.01)
+async def test_a_clip_is_heard_as_the_file_has_it() -> None:
+    hear = await heard(holding(tone(0.5)))
+    assert level(hear.pieces[0]) == pytest.approx(level(tone(0.5)), rel=0.01)
 
 
 async def test_a_clip_heard_to_its_end_has_played() -> None:

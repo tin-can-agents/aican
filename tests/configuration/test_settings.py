@@ -531,11 +531,18 @@ def test_the_hold_music_comes_from_a_folder(tmp_path: Path) -> None:
     assert load_settings(path).hold_music.tables() == {"folder": {"directories": ["/music"]}}
 
 
-def test_the_hold_music_keeps_its_volume_and_fades_beside_its_adapter(tmp_path: Path) -> None:
+def test_the_hold_music_keeps_its_fades_beside_its_adapter(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
-    _ = path.write_text(MINIMAL + "[hold_music]\nvolume = 0.5\nfade_in = 2.0\n", encoding="utf-8")
+    _ = path.write_text(MINIMAL + "[hold_music]\nfade_in = 2.0\n", encoding="utf-8")
     music = load_settings(path).hold_music
-    assert (music.volume, music.fade_in, music.fade_out, music.delay) == (0.5, 2.0, 0.3, 2.0)
+    assert (music.fade_in, music.fade_out, music.delay) == (2.0, 0.3, 2.0)
+
+
+def test_the_former_volume_of_the_hold_music_says_what_replaced_it(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    _ = path.write_text(MINIMAL + "[hold_music]\nvolume = 0.5\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match=r"hold_music\.volume moved to channels\.hold_music\.gain"):
+        _ = load_settings(path)
 
 
 def test_the_table_of_an_adapter_comes_from_the_environment_beside_the_file(
@@ -627,8 +634,43 @@ def test_the_former_clips_directory_says_what_replaced_it(tmp_path: Path) -> Non
         _ = load_settings(path)
 
 
-def test_a_clip_plays_at_its_own_volume_by_default(config_file: Path) -> None:
-    assert load_settings(config_file).clips.volume == 1.0
+def test_the_former_volume_of_the_clips_says_what_replaced_it(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    _ = path.write_text(MINIMAL + "[clips]\nvolume = 0.5\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match=r"clips\.volume moved to channels\.clip\.gain"):
+        _ = load_settings(path)
+
+
+def test_the_hold_music_plays_at_a_third_of_its_loudness_by_default(config_file: Path) -> None:
+    assert load_settings(config_file).channels.hold_music.gain == 0.3
+
+
+def test_an_alarm_passes_a_pause_by_default(config_file: Path) -> None:
+    assert load_settings(config_file).channels.alarm.during_pause == "passes"
+
+
+def test_the_programs_go_on_unheard_during_a_pause_by_default(config_file: Path) -> None:
+    assert load_settings(config_file).channels.programs.during_pause == "goes_on_unheard"
+
+
+def test_a_channel_set_in_the_file_keeps_the_defaults_of_the_others(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    _ = path.write_text(MINIMAL + '[channels.voice]\ngain = 0.8\nduring_pause = "passes"\n', encoding="utf-8")
+    assert (load_settings(path).channels.voice.gain, load_settings(path).channels.clip.gain) == (0.8, 1.0)
+
+
+def test_a_negative_gain_stops_the_start(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    _ = path.write_text(MINIMAL + '[channels.clip]\ngain = -1.0\nduring_pause = "waits"\n', encoding="utf-8")
+    with pytest.raises(SystemExit, match="gain"):
+        _ = load_settings(path)
+
+
+def test_an_unknown_behaviour_during_a_pause_stops_the_start(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    _ = path.write_text(MINIMAL + '[channels.clip]\ngain = 1.0\nduring_pause = "drops"\n', encoding="utf-8")
+    with pytest.raises(SystemExit, match="during_pause"):
+        _ = load_settings(path)
 
 
 def test_the_former_clip_limits_say_that_a_clip_is_streamed(tmp_path: Path) -> None:
@@ -1271,3 +1313,8 @@ def test_the_input_processing_is_chosen_from_the_environment(
 ) -> None:
     monkeypatch.setenv("AICAN_INPUT_PROCESSING__ADAPTER", "livekit")
     assert load_settings(config_file).input_processing.adapter == "livekit"
+
+
+def test_channels_that_are_not_a_table_stop_the_start() -> None:
+    with pytest.raises(ValidationError, match="channels"):
+        _ = Settings.model_validate({"transport": {"adapter": "mumble"}, "channels": 3})

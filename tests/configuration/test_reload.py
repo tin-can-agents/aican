@@ -58,7 +58,6 @@ speed = 1.2
 
 ANOTHER_HOLD_MUSIC: Final = """
 [hold_music]
-volume = 0.5
 fade_in = 2.0
 fade_out = 2.0
 [hold_music.file]
@@ -352,7 +351,6 @@ def test_the_hold_music_is_applied() -> None:
         "hold_music.fade_in",
         "hold_music.fade_out",
         "hold_music.file.path",
-        "hold_music.volume",
     )
 
 
@@ -372,12 +370,13 @@ def test_the_startup_music_needs_a_restart() -> None:
 
 
 def test_the_startup_music_stays_what_it_was_when_the_hold_music_is_applied() -> None:
-    reload = changed("", '[hold_music]\nvolume = 0.5\n[hold_music.startup]\nadapter = "file"')
+    reload = changed("", '[hold_music]\nfade_in = 0.5\n[hold_music.startup]\nadapter = "file"')
     assert reload.settings.hold_music.startup.adapter == "none"
 
 
-def test_the_volume_of_the_clips_is_applied() -> None:
-    assert changed("", "[clips]\nvolume = 0.5").applied == ("clips.volume",)
+def test_the_channels_are_applied() -> None:
+    reload = changed("", '[channels.clip]\ngain = 0.5\n[channels.alarm]\nduring_pause = "waits"')
+    assert reload.applied == ("channels.alarm.during_pause", "channels.clip.gain")
 
 
 def test_the_folders_of_the_clips_need_a_restart() -> None:

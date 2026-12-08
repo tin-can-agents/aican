@@ -82,9 +82,7 @@ def failing_after(*pieces: bytes) -> Callable[[], Iterator[bytes | AudioUnreadab
 
 
 def music(source: AudioSource, speaker: Speaker, *, fade_in: float = 0.0, fade_out: float = 0.0) -> HoldMusic:
-    return HoldMusic(
-        source=source, speaker=speaker, rate=RATE, volume=1.0, chunk=0.5, fade_in=fade_in, fade_out=fade_out
-    )
+    return HoldMusic(source=source, speaker=speaker, rate=RATE, chunk=0.5, fade_in=fade_in, fade_out=fade_out)
 
 
 def eight_bytes_for(speaker: Speaker) -> HoldMusic:
@@ -207,14 +205,6 @@ def loud_for(speaker: Speaker, *, fade_in: float = 0.0, fade_out: float = 0.0) -
 
 def samples_of(pcm: bytes) -> list[int]:
     return array("h", pcm).tolist()
-
-
-async def test_the_music_plays_at_the_volume_set() -> None:
-    speaker = RecordedSpeaker()
-    hold = loud_for(speaker)
-    hold.volume = 0.5
-    await played(hold, sleeps=0)
-    assert samples_of(speaker.played[0]) == [8192, 8192]
 
 
 async def test_the_music_fades_in_before_its_first_chunk() -> None:

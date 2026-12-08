@@ -104,6 +104,30 @@ fade = 5.0
 quiet = 0.5
 rise = 1.5
 
+[channels.voice]
+gain = 1.0
+during_pause = "waits"
+
+[channels.alarm]
+gain = 1.0
+during_pause = "passes"
+
+[channels.notification]
+gain = 1.0
+during_pause = "waits"
+
+[channels.clip]
+gain = 1.0
+during_pause = "waits"
+
+[channels.programs]
+gain = 1.0
+during_pause = "goes_on_unheard"
+
+[channels.hold_music]
+gain = 0.3
+during_pause = "waits"
+
 [tool_calls]
 adapter = "dbus"
 

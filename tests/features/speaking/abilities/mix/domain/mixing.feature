@@ -1,27 +1,64 @@
 Feature: Mixing by priority
-  Each layer of the mix declares its priority: the voice first, the speaker's and the bridge's, then a clip
-  asked, then the sound of the tools, then the hold music. One rule moves every layer below the voice: it
-  goes down while a layer of a higher priority sounds or the speaker talks, fades to nothing as that lasts,
-  and comes back once they are quiet. A sound in turn, such as a clip asked, drops straight to nothing
-  instead, so that it pauses at once. A sound in turn only follows the sound in turn before it, and never goes
-  down under it. At nothing, a sound that can resume pauses and plays on from where it was, once its turn has
-  come; a live sound goes on unheard. The mix tells whether what plays in turn is paused.
-  Here every layer below the voice drops to 0.3 in 0.2 s, then fades to nothing in 10 s, and comes back after
-  2 s of quiet, rising by its whole level in 1 s.
+  Each channel of the mix has its priority: the voice first, the speaker's and the bridge's, then an alarm,
+  then a notification, then a clip asked, then the sound of the programs, then the hold music. One rule moves
+  every channel below the voice: it goes down while a channel of a higher priority sounds or the speaker talks,
+  fades to nothing as that lasts, and comes back once they are quiet. A sound in turn, such as a clip asked,
+  drops straight to nothing instead, so that it pauses at once. A sound in turn only follows the sound in turn
+  before it, and never goes down under it. At nothing, a sound that can resume pauses and plays on from where
+  it was, once its turn has come; a live sound goes on unheard. The mix tells whether what plays in turn is
+  paused. Each channel plays at its own gain, and declares what it does while listening is paused: it passes,
+  it waits where it was, or it goes on unheard.
+  Here every channel below the voice drops to 0.3 in 0.2 s, then fades to nothing in 10 s, and comes back
+  after 2 s of quiet, rising by its whole level in 1 s.
 
-  Rule: A layer goes down under every layer of a higher priority
+  Rule: A channel goes down under every channel of a higher priority
 
-    Scenario: The hold music goes down under the sound of the tools
+    Scenario: The hold music goes down under an alarm
       Given the hold music plays
-      And the tools sound
+      And an alarm rings
       When 0.2 s pass
       Then the hold music plays at 0.3
 
-    Scenario: The sound of the tools goes down under a clip
-      Given the tools sound
+    Scenario: The sound of the programs goes down under a notification
+      Given the programs sound
+      And a notification beeps
+      When 0.2 s pass
+      Then the programs play at 0.3
+
+    Scenario: A notification goes down under an alarm
+      Given a notification beeps
+      And an alarm rings
+      When 0.2 s pass
+      Then the notification plays at 0.3
+
+    Scenario: An alarm goes down under the bridge's voice
+      Given an alarm rings
+      And the bridge talks
+      When 0.2 s pass
+      Then the alarm plays at 0.3
+
+    Scenario: An alarm goes down under the speaker's voice
+      Given an alarm rings
+      When the speaker talks for 0.2 s
+      Then the alarm plays at 0.3
+
+    Scenario: A notification goes down under the bridge's voice
+      Given a notification beeps
+      And the bridge talks
+      When 0.2 s pass
+      Then the notification plays at 0.3
+
+    Scenario: The hold music goes down under the sound of the programs
+      Given the hold music plays
+      And the programs sound
+      When 0.2 s pass
+      Then the hold music plays at 0.3
+
+    Scenario: The sound of the programs goes down under a clip
+      Given the programs sound
       And a clip plays
       When 0.2 s pass
-      Then the tools play at 0.3
+      Then the programs play at 0.3
 
     Scenario: The hold music goes down under a clip
       Given the hold music plays
@@ -41,6 +78,18 @@ Feature: Mixing by priority
       Then the hold music plays at 0.3
 
   Rule: A sound in turn drops straight to nothing
+
+    Scenario: A clip drops to nothing under an alarm
+      Given a clip plays
+      And an alarm rings
+      When 0.2 s pass
+      Then the clip plays at 0
+
+    Scenario: A clip drops to nothing under a notification
+      Given a clip plays
+      And a notification beeps
+      When 0.2 s pass
+      Then the clip plays at 0
 
     Scenario: A clip drops to nothing under the speaker's voice
       Given a clip plays
@@ -86,29 +135,41 @@ Feature: Mixing by priority
       When 2.5 s pass
       Then the bridge has said 1 s
 
-  Rule: A layer never goes down under a layer of a lower priority
+  Rule: A channel never goes down under a channel of a lower priority
 
-    Scenario: The sound of the tools stays at its full level over the hold music
-      Given the tools sound
+    Scenario: An alarm stays at its full level over a clip
+      Given an alarm rings
+      And a clip plays
+      When 0.2 s pass
+      Then the alarm plays at 1
+
+    Scenario: A notification stays at its full level over the sound of the programs
+      Given a notification beeps
+      And the programs sound
+      When 0.2 s pass
+      Then the notification plays at 1
+
+    Scenario: The sound of the programs stays at its full level over the hold music
+      Given the programs sound
       And the hold music plays
       When 0.2 s pass
-      Then the tools play at 1
+      Then the programs play at 1
 
-    Scenario: A clip stays at its full level over the sound of the tools
+    Scenario: A clip stays at its full level over the sound of the programs
       Given a clip plays
-      And the tools sound
+      And the programs sound
       When 0.2 s pass
       Then the clip plays at 1
 
-  Rule: A layer comes back once every higher layer and the speaker are quiet
+  Rule: A channel comes back once every higher channel and the speaker are quiet
 
-    Scenario: The hold music comes back once the tools have stopped
+    Scenario: The hold music comes back once the programs have stopped
       Given the hold music plays
-      And the tools sounded for 0.2 s
+      And the programs sounded for 0.2 s
       When 2.5 s pass
       Then the hold music plays at 0.8
 
-    Scenario: A layer paused at nothing still holds down the layers below it
+    Scenario: A channel paused at nothing still holds down the channels below it
       Given the hold music plays
       And a clip plays
       And the speaker talked for 12 s
@@ -123,15 +184,21 @@ Feature: Mixing by priority
       When the speaker talks for 3 s
       Then the clip has played 0.2 s
 
+    Scenario: A clip paused under an alarm plays on from where it stopped once the alarm is done
+      Given a clip plays
+      And an alarm rings for 1 s
+      When 3.5 s pass
+      Then the clip has played 0.7 s
+
     Scenario: A clip paused plays on from where it stopped once the speaker is quiet
       Given a clip plays
       And the speaker talked for 1 s
       When nobody speaks for 2.5 s
       Then the clip has played 0.7 s
 
-    Scenario: The hold music faded to nothing under the tools stops moving
+    Scenario: The hold music faded to nothing under the programs stops moving
       Given the hold music plays
-      And the tools sound
+      And the programs sound
       When 12 s pass
       Then the hold music has played 10.2 s
 
@@ -174,14 +241,82 @@ Feature: Mixing by priority
 
     Scenario: The hold music paused at nothing does not pause what plays in turn
       Given the hold music plays
-      And the tools sound
+      And the programs sound
       When 12 s pass
       Then what plays in turn is not paused
 
   Rule: A live sound goes on unheard at nothing
 
-    Scenario: The sound of the tools faded to nothing under a clip keeps moving
-      Given the tools sound
+    Scenario: The sound of the programs faded to nothing under a clip keeps moving
+      Given the programs sound
       And a clip plays
       When 12 s pass
-      Then the tools have played 12 s
+      Then the programs have played 12 s
+
+  Rule: Each channel plays at its own gain
+
+    Scenario: The hold music is heard at its gain
+      Given the hold music has a gain of 0.5
+      And the hold music plays
+      Then the hold music is heard at 0.5
+
+    Scenario: The gain of a channel adds to its level
+      Given the hold music has a gain of 0.5
+      And the hold music plays
+      When the speaker talks for 0.2 s
+      Then the hold music is heard at 0.15
+
+  Rule: Each channel does during a pause of listening what it declares
+
+    Scenario: A channel that passes plays on through a pause
+      Given the alarm passes during a pause
+      And an alarm rings
+      When listening is paused for 1 s
+      Then the alarm has played 1 s
+
+    Scenario: A channel that waits stays where it was during a pause
+      Given the clip waits during a pause
+      And a clip plays
+      And 0.5 s passed
+      When listening is paused for 1 s
+      Then the clip has played 0.5 s
+
+    Scenario: A channel that waited plays on from where it was once listening resumes
+      Given the clip waits during a pause
+      And a clip plays
+      And 0.5 s passed
+      And listening was paused for 1 s
+      When listening resumes for 0.5 s
+      Then the clip has played 1 s
+
+    Scenario: A channel that goes on unheard moves on during a pause
+      Given the programs go on unheard during a pause
+      And the programs sound
+      When listening is paused for 1 s
+      Then the programs have played 1 s
+
+    Scenario: A channel that goes on unheard is silent during a pause
+      Given the programs go on unheard during a pause
+      And the programs sound
+      When listening is paused for 1 s
+      Then the programs are heard at 0
+
+    Scenario: A channel that waits holds down nothing during a pause
+      Given the voice waits during a pause
+      And the bridge talks
+      And an alarm rings
+      When listening is paused for 0.2 s
+      Then the alarm plays at 1
+
+    Scenario: What plays in turn is paused while it waits for listening to resume
+      Given the voice waits during a pause
+      And the bridge talks
+      When listening is paused for 0.2 s
+      Then what plays in turn is paused
+
+    Scenario: What plays in turn is no longer paused once listening resumes
+      Given the voice waits during a pause
+      And the bridge talks
+      And listening was paused for 0.2 s
+      When listening resumes for 0.2 s
+      Then what plays in turn is not paused

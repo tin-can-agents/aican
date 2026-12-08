@@ -3,7 +3,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Final
 
 import anyio
-from aican_audio.pcm import SAMPLE_BYTES, ramp, scaled
+from aican_audio.pcm import SAMPLE_BYTES, ramp
 
 from aican.features.speaking.abilities.hold_music.domain.audio import AudioRefused, AudioUnreadable
 
@@ -62,7 +62,6 @@ class HoldMusic:
     source: AudioSource
     speaker: Speaker
     rate: int
-    volume: float
     chunk: float = 1.0
     fade_in: float = 0.0
     fade_out: float = 0.0
@@ -78,7 +77,7 @@ class HoldMusic:
             self.playing, frame = await anyio.to_thread.run_sync(_frame, self.source, self.playing)
             if not frame:
                 return
-            self.ahead += scaled(frame, self.volume)
+            self.ahead += frame
 
     def _split(self, size: int) -> bytes:
         piece, self.ahead = self.ahead[:size], self.ahead[size:]

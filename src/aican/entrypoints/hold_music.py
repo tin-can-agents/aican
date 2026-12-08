@@ -56,7 +56,6 @@ async def music_opened(
             source=Translated(audio),
             speaker=speaker,
             rate=RATE,
-            volume=hold_music.volume,
             fade_in=hold_music.fade_in,
             fade_out=hold_music.fade_out,
         )

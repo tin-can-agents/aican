@@ -9,8 +9,8 @@ from aican_kernel.bus import Bus
 from aican.configuration.settings import HoldMusicSettings
 from aican.entrypoints.hold_music import Translated, music_opened
 from aican.features.speaking.abilities.hold_music.domain.audio import Audio, AudioRefused, AudioUnreadable
-from aican.features.speaking.abilities.mix.domain.mixing import Layer
-from aican.features.speaking.abilities.mix.implementation.player import Channel, Player
+from aican.features.speaking.abilities.mix.domain.channels import Kind
+from aican.features.speaking.abilities.mix.implementation.player import Outlet, Player
 
 pytestmark = pytest.mark.anyio
 
@@ -19,8 +19,8 @@ def context() -> Context:
     return Context(brick="hold_music", clock=time.monotonic, publish=Bus(buffer=1).publish)
 
 
-def music_channel() -> Channel:
-    return Player(clock=lambda: 0.0).channel(Layer.MUSIC)
+def music_channel() -> Outlet:
+    return Player(clock=lambda: 0.0).output(Kind.HOLD_MUSIC)
 
 
 def settings_of(**values: object) -> HoldMusicSettings:
@@ -39,11 +39,11 @@ async def test_the_default_music_plays() -> None:
         assert music is not None
 
 
-async def test_the_music_has_the_volume_and_the_fades_of_the_hold_music() -> None:
-    hold = settings_of(volume=0.5, fade_in=2.0, fade_out=0.7)
+async def test_the_music_has_the_fades_of_the_hold_music() -> None:
+    hold = settings_of(fade_in=2.0, fade_out=0.7)
     async with music_opened(settings_of(), hold, music_channel(), context(), "startup music") as music:
         assert music is not None
-        assert (music.volume, music.fade_in, music.fade_out) == (0.5, 2.0, 0.7)
+        assert (music.fade_in, music.fade_out) == (2.0, 0.7)
 
 
 async def test_the_music_says_where_it_plays_from(caplog: pytest.LogCaptureFixture) -> None:
