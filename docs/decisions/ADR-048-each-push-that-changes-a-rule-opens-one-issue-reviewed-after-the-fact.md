@@ -9,7 +9,7 @@ Decision 16 of #89 set how the rules of the repository change: a change to a che
 
 A pull request often holds several commits that change a rule: the change, its tests, the decision that records it. On 2026-11-30 the night's merges opened several issues for each decision: the maintainer reviewed each decision in pieces, spread over issues closed one by one.
 
-Pull requests are merged through GitHub's merge queue, one at a time, each squashed into one commit titled after the pull request with its number and carrying its body as message, as the [Merging](../../README.md#merging) section of the README says, so one push to `main` brings one merged pull request.
+Pull requests are merged through GitHub's merge queue, one at a time, each squashed into one commit titled after the pull request with its number and carrying its body as message, as [Merging](../develop.md#merging) says, so one push to `main` brings one merged pull request.
 
 ## Decision
 

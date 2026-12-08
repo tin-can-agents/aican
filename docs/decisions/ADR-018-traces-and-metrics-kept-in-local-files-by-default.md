@@ -20,7 +20,7 @@ OpenTelemetry specifies a [file exporter](https://opentelemetry.io/docs/specs/ot
 
 ## Consequences
 
-- Every run keeps its traces and metrics, readable with `jq`, with no container or collector to run; the README gives the command for the median of each step. The OpenTelemetry Collector's `otlpjsonfile` receiver can replay the files into any backend later.
+- Every run keeps its traces and metrics, readable with `jq`, with no container or collector to run; the configuration guide gives the command for the median of each step. The OpenTelemetry Collector's `otlpjsonfile` receiver can replay the files into any backend later.
 - An install with the default telemetry carries the API, the SDK, the file exporter and the OTLP JSON encoding, a few pure Python packages from the OpenTelemetry project; the bridge started by any means keeps its files.
 - The do-nothing adapter of ADR-013 has no caller left and is removed; the do-nothing stall callback stays for the recorder.
 - The file exporter is still a beta (`0.66b2`), like the Prometheus exporter and the instrumentations already in the `otel` extra, and the file exporter specification is in development: a change of format would come with a release, which Renovate proposes.

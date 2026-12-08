@@ -59,7 +59,7 @@ The Claude Code adapter still covers what ACP does not yet replace in the bridge
 - The title of a tool is the agent's own text: an agent that titles its tools another way is followed by changing `tool_title`, and one whose titles carry no tool name gets every server tool refused.
 - `TurnEnded` and the tool calls carry the list of running agents because Claude Code tells it at each stop; an assistant that does not leaves it out, and the board keeps what it knows.
 - The voice instructions, the tool descriptions in the language files, the `claude` settings section and the `claude` span of the traces still name Claude Code. The settings move by port in their own unit, as ADR-027 orders; the span name stays, so as not to break what reads the traces.
-- The README's sequence diagrams and guide still speak of Claude, the only assistant a person talks to today.
+- The sequence diagrams and guides of the documentation still speak of Claude, the only assistant a person talks to today.
 
 ## Alternatives considered
 
