@@ -8,6 +8,7 @@ from aican_assistant_claude_code.channel import (
     EndSessionTool,
     PlayTool,
     ReplyTool,
+    StopClipTool,
     channel_server,
     serve_over_stdio,
 )
@@ -37,6 +38,7 @@ def tools_of(bridge: Bridge) -> ChannelTools:
             label_description=words.play_label,
             check=bridge.check_clip,
         ),
+        stop_clip=StopClipTool(description=words.stop_clip),
     )
 
 

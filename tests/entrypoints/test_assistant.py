@@ -10,6 +10,7 @@ from aican.configuration.settings import AssistantSettings
 from aican.entrypoints.assistant import Asking, Spoken, bridge_of, unanswered_after_of, update_of
 from aican.features.conversation.abilities.hold_conversation.domain.assistant import (
     AgentMessageChunk,
+    ClipStopRequested,
     Prompt,
     SessionUpdate,
     ToolCall,
@@ -42,6 +43,7 @@ async def publish(_event: Event, /) -> None:
             ports.AgentMessageChunk(text="", recording=ports.Recording(name="a", path="/a"), closing=False),
             AgentMessageChunk(text="", recording=Recording(name="a", path="/a"), closing=False),
         ),
+        (ports.ClipStopRequested(), ClipStopRequested()),
         (ports.TurnStarted(), TurnStarted()),
         (ports.TurnEnded(working=True, agents=None), TurnEnded(working=True, agents=None)),
         (

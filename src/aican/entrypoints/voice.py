@@ -65,7 +65,10 @@ from aican.features.control.abilities.recognize_orders.domain.direct_orders impo
 from aican.features.control.abilities.recognize_orders.implementation.recognize_orders import DirectOrders
 from aican.features.control.abilities.take_orders.implementation.take_orders import TakenOrders
 from aican.features.control.domain.ports import Done, Failed
-from aican.features.conversation.abilities.hold_conversation.domain.assistant import AgentMessageChunk
+from aican.features.conversation.abilities.hold_conversation.domain.assistant import (
+    AgentMessageChunk,
+    ClipStopRequested,
+)
 from aican.features.conversation.abilities.hold_conversation.domain.news import NewsWording
 from aican.features.conversation.abilities.hold_conversation.implementation.hold_conversation import (
     Mouth,
@@ -73,6 +76,7 @@ from aican.features.conversation.abilities.hold_conversation.implementation.hold
 )
 from aican.features.conversation.domain.turn_taking import (
     Asked,
+    ClipStopAsked,
     Event,
     Ordering,
     PlaybackPaused,
@@ -869,6 +873,8 @@ async def _relay_updates(side: AssistantSide, events: ObjectSendStream[Event]) -
             case AgentMessageChunk(text=text, recording=recording, closing=closing):
                 recordings = () if recording is None else (recording,)
                 await events.send(Asked(sentences=(*sentences_of(text), *recordings), ending=closing))
+            case ClipStopRequested():
+                await events.send(ClipStopAsked(at=anyio.current_time()))
             case _:
                 for event in side.board.events_of(update, anyio.current_time()):
                     await events.send(event)

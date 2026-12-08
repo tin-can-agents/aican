@@ -12,9 +12,10 @@ reply_text_description = "Der zu sprechende Text, für das Ohr geschrieben"
 end_tool_description = "Laut auf Wiedersehen sagen und dann die ganze Sprachsitzung beenden: die Brücke und diese Claude-Code-Sitzung"
 end_text_description = "Das kurze Auf Wiedersehen, das vor dem Ende der Sitzung gesprochen wird"
 board_tool_description = "Die Tafel der arbeitenden und der fertigen Agenten lesen: ihr Typ, die Beschreibung ihrer Aufgabe, seit wann sie arbeiten, ihre letzte Aktion und wann sie sie ausgeführt haben, und die letzte Nachricht jedes fertigen. Damit sagen, was läuft und was jede Aufgabe gerade tut, auch nachdem das Gespräch zusammengefasst wurde"
-play_tool_description = "Eine Audiodatei im Headset des Nutzers abspielen, etwa eine Aufnahme, einen Ausschnitt oder Hörproben zum Vergleichen, nach dem, was noch zu sagen ist; der Nutzer kann sie durch Sprechen unterbrechen, wie eine Antwort"
+play_tool_description = "Eine Audiodatei im Headset des Nutzers abspielen, etwa eine Aufnahme, einen Ausschnitt oder Hörproben zum Vergleichen, nach dem, was noch zu sagen ist; spricht der Nutzer darüber, pausiert sie, während ihm geantwortet wird, und läuft dann weiter"
 play_path_description = "Der absolute Pfad der Audiodatei (WAV, MP3, FLAC, Ogg, Opus, M4A oder AAC), die in einem dieser Verzeichnisse liegen muss: {directories}"
 play_label_description = "Optional: ein paar Worte direkt vor der Datei, etwa ihr Name oder worauf zu achten ist, fürs Ohr geschrieben"
+stop_clip_tool_description = "Die laufende Audiodatei anhalten, wenn der Nutzer es mit eigenen Worten verlangt; die Sätze, die auf ihr Ende warteten, folgen sofort"
 hallucinations = [
   "",
   "vielen dank fürs zuschauen",

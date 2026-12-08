@@ -67,8 +67,13 @@ class ToolCallCompleted:
     agents: tuple[Task, ...] | None
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ClipStopRequested:
+    pass
+
+
 type Activity = TurnStarted | TurnEnded | ToolCall | ToolCallUpdate | ToolCallCompleted
-type Update = AgentMessageChunk | Activity
+type Update = AgentMessageChunk | ClipStopRequested | Activity
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -82,6 +87,7 @@ class Words:
     play: str
     play_path: str
     play_label: str
+    stop_clip: str
     refused_tool: str
 
 
