@@ -1,7 +1,7 @@
 # ADR-035 — The sound of the user's tools comes back through an output the bridge creates, and goes down under every voice
 
 **Date**: 2026-11-29
-**Status**: proposed, amends [ADR-030](ADR-030-the-transport-pulls-what-it-sends-from-one-player.md) for how the layers meet and what stopping drops; amended on 2026-12-06 (#242, #290, #324): the capture is an adapter in a package of its own, which owns the output and its recorder
+**Status**: proposed, amends [ADR-030](ADR-030-the-transport-pulls-what-it-sends-from-one-player.md) for how the layers meet and what stopping drops; amended on 2026-12-06 (#242, #290, #324): the capture is an adapter in a package of its own, which owns the output and its recorder; amended on 2026-12-08 (#234): its layer is the programs' channel of the mix
 
 ## Context
 
