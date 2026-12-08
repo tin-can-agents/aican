@@ -17,18 +17,23 @@ The `main` ruleset also requires signed commits and a linear history. A linear h
 - It scans the commits the event brings, whatever the event.
 - The `Checks` workflow also runs on `merge_group` with `checks_requested`, so that both required checks report in a merge queue.
 - Pull requests reach `main` only through the merge queue, which squashes each one into a single commit signed by GitHub, whose message is the pull request's title and body. Squash is the only merge method the rulesets allow, for the pull requests and for the queue alike; there is never a merge commit.
+- The queue builds up to three pull requests at once and merges one at a time. Each entry is checked on the pull requests ahead of it applied to the latest `main`, so the next ones are already checked when the first one merges; each push to `main` still brings a single pull request.
 
 ## Consequences
 
 - The secret scan needs no licence and no token, and works for every event of the workflow.
 - Renovate does not update the version and the checksum of gitleaks: they are raised by hand, from the checksum file of the new release.
 - A merge queue on `main` can require `checks` and `secrets` as they are.
+- Pull requests queued together wait for one run of the checks instead of one after another. When an entry fails, the queue removes it and builds again the ones behind it, so a failure costs the runs already started.
+- Each merged pull request remains one commit and one push on `main`, which the one issue per push of rule changes (ADR-048) relies on.
 - Every commit on `main` is verified and the history stays linear, one commit per pull request, without a signing key on the maintainer's side at merge time.
 - Only the pull request's body reaches `main`: the commits of the branch, their messages included, do not, so whatever the merge must carry, such as a keyword that closes an issue or a `Rule change:` paragraph, goes in the body.
 - The commits of a branch must still be signed: GitHub checks them before it squashes, and an unsigned one blocks the merge.
 
 ## Alternatives considered
 
+- **A queue that builds one entry at a time**: no run is ever wasted, but each pull request waits for the full checks of every one ahead of it.
+- **Merging several entries in one push**: fewer pushes to `main`, but one push would bring several pull requests, and their rule changes would share one issue.
 - **A gitleaks licence stored as a secret**: keeps the action, but it adds a secret to manage, and the action would still fail on `merge_group`.
 - **Another action that wraps gitleaks**: one more third party between the workflow and the tool, for a download and one command.
 - **A PyPI package of gitleaks, through uv like the other tools (ADR-008)**: gitleaks publishes none.
