@@ -2,10 +2,14 @@ import time
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, cast
 
+import anyio
 from aican_kernel.adapter import Context
 from aican_kernel.bus import Bus
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+    from contextlib import AbstractAsyncContextManager
+
     from aican_kernel.adapter import Adapter, Section
 
 
@@ -30,6 +34,12 @@ def undescribed(adapter: Adapter[object]) -> list[str]:
 
 def problems(adapter: Adapter[object], section: Section) -> list[str]:
     return [f"{problem.category.value}: {problem.message} ({problem.detail})" for problem in adapter.problems(section)]
+
+
+async def cut_short[P](opening: AbstractAsyncContextManager[P], operation: Callable[[P], Awaitable[object]]) -> None:
+    async with opening as port:
+        with anyio.move_on_after(0):
+            _ = await operation(port)
 
 
 def not_a_probability(values: list[float]) -> list[str]:

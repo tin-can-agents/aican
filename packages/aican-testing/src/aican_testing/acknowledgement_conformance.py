@@ -7,12 +7,12 @@ import pytest
 from aican_acknowledgement.ports import Bridge, Outcome, Refused, Request
 from aican_acknowledgement.settings import PROMPT, SENTENCES, WARM_UP
 
-from aican_testing.conformance import context, nothing_wrong, problems, undescribed
+from aican_testing.conformance import context, cut_short, nothing_wrong, problems, undescribed
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
 
-    from aican_acknowledgement.ports import AcknowledgementAdapter, Cache, Clip, Prepare, Voice
+    from aican_acknowledgement.ports import Acknowledgement, AcknowledgementAdapter, Cache, Clip, Prepare, Voice
     from aican_kernel.adapter import Section
 
 PCM: Final = b"\x00\x00" * 480
@@ -83,17 +83,28 @@ def _handed(section: Section) -> Section:
     return {**section, SENTENCES: {"neutral": [SENTENCE]}, PROMPT: "Acknowledge.", WARM_UP: "Hello."}
 
 
-async def _acknowledged(adapter: AcknowledgementAdapter, section: Section) -> tuple[Clip | None, int]:
-    voices = _Voices()
-    bridge = Bridge(voices=voices, review=_review, tell=_told, fallback=_Fallback())
-    request = Request(words="Where are we?", route=None, fallback="neutral", voice=FINGERPRINT)
+REQUEST: Final = Request(words="Where are we?", route=None, fallback="neutral", voice=FINGERPRINT)
+
+
+@asynccontextmanager
+async def _joined(adapter: AcknowledgementAdapter, section: Section, bridge: Bridge) -> AsyncGenerator[Acknowledgement]:
     async with (
         adapter.opened(_handed(section), context("acknowledgement")) as joinable,
         joinable.joined(bridge) as acknowledgement,
     ):
-        acknowledgement.anticipate(request)
+        yield acknowledgement
+
+
+def _bridge(voices: _Voices) -> Bridge:
+    return Bridge(voices=voices, review=_review, tell=_told, fallback=_Fallback())
+
+
+async def _acknowledged(adapter: AcknowledgementAdapter, section: Section) -> tuple[Clip | None, int]:
+    voices = _Voices()
+    async with _joined(adapter, section, _bridge(voices)) as acknowledgement:
+        acknowledgement.anticipate(REQUEST)
         acknowledgement.said("Hello.")
-        clip = await acknowledgement(request)
+        clip = await acknowledgement(REQUEST)
     return clip, len(voices.followers)
 
 
@@ -119,3 +130,10 @@ class AcknowledgementConformance:
         clip, followers = await _acknowledged(acknowledgement_adapter, acknowledgement_section)
         wrongs = [] if clip is not None and clip[0] and clip[1] else [f"no clip: {clip}"]
         nothing_wrong(wrongs + ([f"{followers} followers left"] if followers else []))
+
+    @pytest.mark.anyio
+    async def test_an_adapter_whose_call_is_cut_short_still_closes(
+        self, acknowledgement_adapter: AcknowledgementAdapter, acknowledgement_section: Section
+    ) -> None:
+        opening = _joined(acknowledgement_adapter, acknowledgement_section, _bridge(_Voices()))
+        await cut_short(opening, lambda acknowledgement: acknowledgement(REQUEST))
