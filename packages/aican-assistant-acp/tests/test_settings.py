@@ -1,6 +1,7 @@
 from pathlib import Path
 from typing import cast
 
+import pytest
 from aican_assistant_acp.settings import AcpSettings
 
 
@@ -16,3 +17,18 @@ def test_the_arguments_and_the_directory_are_read_from_the_settings_file() -> No
 def test_the_schema_gives_no_directory_of_the_machine_it_is_generated_on() -> None:
     properties = cast("dict[str, dict[str, object]]", AcpSettings.model_json_schema()["properties"])
     assert properties["directory"]["default"] == "the directory the bridge started in"
+
+
+def test_the_session_is_kept_under_the_state_directory_of_the_user(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("XDG_STATE_HOME", "/state")
+    assert AcpSettings.model_validate({"command": "agent"}).session_file == Path("/state/aican/acp-session")
+
+
+def test_a_session_file_under_the_home_directory_is_expanded() -> None:
+    settings = AcpSettings.model_validate({"command": "agent", "session_file": "~/session"})
+    assert settings.session_file == Path.home() / "session"
+
+
+def test_the_schema_gives_no_state_directory_of_the_machine_it_is_generated_on() -> None:
+    properties = cast("dict[str, dict[str, object]]", AcpSettings.model_json_schema()["properties"])
+    assert properties["session_file"]["default"] == "~/.local/state/aican/acp-session"

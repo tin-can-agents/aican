@@ -73,13 +73,17 @@ async def checked(_path: str) -> None:
     await anyio.lowlevel.checkpoint()
 
 
+async def until_ready() -> None:
+    await anyio.lowlevel.checkpoint()
+
+
 def board() -> str:
     return "{}"
 
 
 async def heard_through_the_bridge(update: ports.Update) -> tuple[ports.Bridge, SessionUpdate]:
     heard_in, heard_out = anyio.create_memory_object_stream[SessionUpdate](1)
-    asking = Asking(board=board, voice_ready=ready, check_clip=checked)
+    asking = Asking(board=board, voice_ready=ready, until_voice_ready=until_ready, check_clip=checked)
     bridge = bridge_of(language_pack("en"), "/clips", asking, heard_in.send, NOTHING_ACCEPTED)
     async with heard_in, heard_out:
         await bridge.heard(update)
@@ -99,6 +103,16 @@ async def test_the_bridge_tells_where_the_clips_are_in_the_words_of_the_language
 async def test_the_bridge_hands_the_refusal_of_a_tool_in_the_words_of_the_language() -> None:
     bridge, _ = await heard_through_the_bridge(ports.TurnStarted())
     assert bridge.words.refused_tool == language_pack("en").refused_tool
+
+
+async def test_the_bridge_hands_the_notice_of_a_new_session_in_the_words_of_the_language() -> None:
+    bridge, _ = await heard_through_the_bridge(ports.TurnStarted())
+    assert bridge.words.new_session == language_pack("en").new_session
+
+
+async def test_the_bridge_hands_the_wait_for_the_voice() -> None:
+    bridge, _ = await heard_through_the_bridge(ports.TurnStarted())
+    assert bridge.until_voice_ready is until_ready
 
 
 async def test_the_bridge_hands_the_tools_accepted() -> None:

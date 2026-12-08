@@ -47,6 +47,7 @@ async def unanswered_after_of(settings: AssistantSettings, publish: Publish) -> 
 class Asking:
     board: Callable[[], str]
     voice_ready: Callable[[], Awaitable[bool]]
+    until_voice_ready: Callable[[], Awaitable[None]]
     check_clip: Callable[[str], Awaitable[None]]
 
 
@@ -82,6 +83,7 @@ def bridge_of(
         play_path=language.play_path_description.format(directories=location),
         play_label=language.play_label_description,
         refused_tool=language.refused_tool,
+        new_session=language.new_session,
     )
     return ports.Bridge(
         words=words,
@@ -89,6 +91,7 @@ def bridge_of(
         heard=told,
         board=asking.board,
         voice_ready=asking.voice_ready,
+        until_voice_ready=asking.until_voice_ready,
         check_clip=asking.check_clip,
         accepted=accepted,
     )

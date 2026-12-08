@@ -1,6 +1,7 @@
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 import pytest
 from aican_assistant.ports import (
@@ -9,6 +10,8 @@ from aican_assistant.ports import (
     Bridge,
     Converse,
     ToolCall,
+    ToolCallCompleted,
+    ToolCallUpdate,
     TurnEnded,
     TurnStarted,
     Update,
@@ -18,19 +21,25 @@ from aican_kernel.events import Failed, Ready
 from aican_kernel.problems import Category, Problem
 from aican_testing.assistant_conformance import (
     REFUSED,
+    WORDS,
     AssistantConformance,
     CallingATool,
+    RunningASubagent,
     Session,
     bridge_of,
     failed,
     misshapen,
+    told_as_an_agent,
+    told_from_the_history,
+    told_within_the_turn,
     turn_unframed,
     unfailed,
     unfilled,
     unknown_live_keys,
+    unnoticed,
     unrefused,
     unsaid,
-    untold_tool,
+    untold_subagent,
 )
 
 
@@ -141,8 +150,47 @@ def test_a_refusal_heard_without_its_announcement_is_told() -> None:
     assert unrefused(heard(said(REFUSED))) != []
 
 
-def test_a_tool_call_never_completed_is_told() -> None:
-    assert untold_tool(heard(ToolCall(tool_call_id="t1", title="Read")), TOOL) != []
+SUBAGENT = RunningASubagent(session_id="c1", title="Explore", action="Read", message="Done.", background=True)
+MORNING = datetime(2026, 12, 8, 9, 0, tzinfo=UTC)
+
+
+def test_a_tool_call_of_the_assistant_told_as_an_agent_is_told() -> None:
+    assert told_as_an_agent(heard(ToolCall(tool_call_id="t1", title="Read")), TOOL) != []
+
+
+def test_a_subagent_never_completed_is_told() -> None:
+    told = heard(
+        ToolCall(tool_call_id="c1", title="Explore"), ToolCallUpdate(tool_call_id="c1", title="Read", at=MORNING)
+    )
+    assert untold_subagent(told, SUBAGENT) != []
+
+
+def test_a_subagent_told_in_full_is_not() -> None:
+    told = heard(
+        ToolCall(tool_call_id="c1", title="Explore"),
+        ToolCallUpdate(tool_call_id="c1", title="Read", at=MORNING),
+        ToolCallCompleted(tool_call_id="c1", content="Done.", agents=None),
+    )
+    assert untold_subagent(told, SUBAGENT) == []
+
+
+def test_a_background_subagent_completed_within_the_turn_is_told() -> None:
+    told = heard(
+        ToolCallCompleted(tool_call_id="c1", content="Done.", agents=None), TurnEnded(working=False, agents=None)
+    )
+    assert told_within_the_turn(told, SUBAGENT) != []
+
+
+def test_a_new_session_told_twice_is_told() -> None:
+    assert unnoticed(heard(said(WORDS.new_session), said(WORDS.new_session)), 1) != []
+
+
+def test_a_new_session_is_no_reply() -> None:
+    assert heard(said(WORDS.new_session), said("Hi.")).spoken == ["Hi."]
+
+
+def test_an_agent_from_the_history_is_told() -> None:
+    assert told_from_the_history(heard(ToolCall(tool_call_id="c1", title="Explore"))) != []
 
 
 def test_an_assistant_that_died_without_a_failure_is_told() -> None:
@@ -161,4 +209,5 @@ def test_a_closed_session_told_as_failed_is_told() -> None:
 async def test_the_bridge_of_a_session_has_an_empty_board_a_ready_voice_and_takes_every_clip() -> None:
     bridge = bridge_of(Session())
     await bridge.check_clip("/clip.wav")
+    await bridge.until_voice_ready()
     assert (bridge.board(), await bridge.voice_ready()) == ("{}", True)

@@ -35,6 +35,7 @@ WORDS: Final = Words(
     play_path="The path",
     play_label="The label",
     refused_tool="{tool} is refused",
+    new_session="A new conversation starts.",
 )
 
 
@@ -60,6 +61,10 @@ async def checked(_path: str) -> None:
     await anyio.lowlevel.checkpoint()
 
 
+async def until_ready() -> None:
+    await anyio.lowlevel.checkpoint()
+
+
 def board() -> str:
     return "{}"
 
@@ -70,6 +75,7 @@ BRIDGE: Final = Bridge(
     heard=heard,
     board=board,
     voice_ready=ready,
+    until_voice_ready=until_ready,
     check_clip=checked,
     accepted=AcceptedTools(servers=(), commands=()),
 )

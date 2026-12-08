@@ -1,8 +1,18 @@
 from datetime import UTC, datetime
 from typing import Final
 
-from aican_assistant.ports import AgentMessageChunk, TurnEnded, TurnStarted, Update
-from aican_assistant_acp.domain.session import QUIET, Answered, Heard, Prompted, Said, Session, step
+from aican_assistant.ports import AgentMessageChunk, ToolCall, ToolCallCompleted, TurnEnded, TurnStarted, Update
+from aican_assistant_acp.domain.session import (
+    QUIET,
+    Answered,
+    ChildChanged,
+    ChildSaid,
+    Heard,
+    Prompted,
+    Said,
+    Session,
+    step,
+)
 from hypothesis import given
 from hypothesis import strategies as st
 
@@ -38,3 +48,24 @@ def test_a_turn_says_its_chunks_together_once(chunks: list[str]) -> None:
     spoken = [update.text for update in told if isinstance(update, AgentMessageChunk)]
     expected = "".join(chunks).strip()
     assert (session, spoken) == (QUIET, [expected] if expected else [])
+
+
+STATES: Final = st.sampled_from([None, "running", "requires_action", "idle"])
+
+
+def children_told(states: list[str | None]) -> tuple[Update, ...]:
+    _, told = played([ChildChanged(session_id="c1", label="Explore", state=state) for state in states])
+    return told
+
+
+@given(states=st.lists(STATES))
+def test_an_agent_is_never_completed_more_often_than_it_started(states: list[str | None]) -> None:
+    told = children_told(states)
+    assert 0 <= count(told, ToolCall) - count(told, ToolCallCompleted) <= 1
+
+
+@given(texts=st.lists(WORDS))
+def test_nothing_a_child_session_says_is_said_aloud(texts: list[str]) -> None:
+    announced = [ChildChanged(session_id="c1", label="Explore", state="running")]
+    _, told = played([*announced, *(ChildSaid(session_id="c1", text=text) for text in texts)])
+    assert count(told, AgentMessageChunk) == 0

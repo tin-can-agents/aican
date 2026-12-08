@@ -8,3 +8,4 @@ class Agent:
     environment: dict[str, str]
     directory: str
     tool_title: str
+    session_file: str

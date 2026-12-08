@@ -1,6 +1,7 @@
 import logging
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 from typing import TYPE_CHECKING, Final, assert_never, cast
 
 import anyio
@@ -11,7 +12,6 @@ from acp.schema import (
     AllowedOutcome,
     AudioContentBlock,
     ClientCapabilities,
-    ContentToolCallContent,
     DeniedOutcome,
     EmbeddedResourceContentBlock,
     HttpMcpServer,
@@ -21,7 +21,9 @@ from acp.schema import (
     PermissionOption,
     RequestPermissionResponse,
     ResourceContentBlock,
+    SessionUpdateSubagentUpdate,
     SseMcpServer,
+    SubagentCapabilities,
     TextContentBlock,
     ToolCallProgress,
     ToolCallStart,
@@ -31,24 +33,30 @@ from aican_kernel.events import Failed, Ready
 from aican_kernel.problems import Category, Problem
 
 from aican_assistant_acp.domain.permission import Accepted, Option, Request, Selected, answer, refusal
+from aican_assistant_acp.domain.reopening import Fresh, Load, Reopening, Resume, reopening
 from aican_assistant_acp.domain.servers import Named, Shared, Unnamed, named, title_prefix
 from aican_assistant_acp.domain.session import (
     QUIET,
+    Acted,
     Answered,
+    ChildActed,
+    ChildChanged,
+    ChildSaid,
+    Noticed,
     Prompted,
     Said,
     Told,
-    ToolChanged,
-    ToolStarted,
     prompt_meta,
     step,
 )
+from aican_assistant_acp.implementation.file.saved_session import SavedSession
 
 if TYPE_CHECKING:
     from asyncio.subprocess import Process
-    from collections.abc import Awaitable, Sequence
+    from collections.abc import Awaitable
 
     from acp.client.connection import ClientSideConnection
+    from acp.schema import InitializeResponse
     from aican_assistant import ports
     from aican_kernel.adapter import Context
     from anyio.abc import TaskGroup
@@ -74,26 +82,40 @@ def _text(content: object) -> str:
     match content:
         case TextContentBlock(text=text):
             return text
-        case ContentToolCallContent(content=TextContentBlock(text=text)):
-            return text
         case _:
             return ""
 
 
-def _texts(contents: Sequence[object] | None) -> str:
-    return "\n".join(text for text in map(_text, contents or []) if text)
-
-
-def heard_of(update: object, at: datetime) -> Heard | None:
+def _of_root(update: object) -> Heard | None:
     match update:
         case AgentMessageChunk(content=content):
             return Said(text=_text(content))
-        case ToolCallStart(tool_call_id=tool_call_id, title=title):
-            return ToolStarted(tool_call_id=tool_call_id, title=title)
-        case ToolCallProgress(tool_call_id=tool_call_id, title=title, status=status, content=content):
-            return ToolChanged(tool_call_id=tool_call_id, title=title, status=status, content=_texts(content), at=at)
+        case ToolCallStart() | ToolCallProgress():
+            return Acted()
         case _:
             return None
+
+
+def _of_child(child: str, update: object, at: datetime) -> Heard | None:
+    match update:
+        case AgentMessageChunk(content=content):
+            return ChildSaid(session_id=child, text=_text(content))
+        case ToolCallStart(title=title) | ToolCallProgress(title=str() as title):
+            return ChildActed(session_id=child, title=title, at=at)
+        case _:
+            return None
+
+
+def heard_of(update: object, at: datetime, child: str | None) -> Heard | None:
+    match update:
+        case SessionUpdateSubagentUpdate(session_id=session_id, title=title, description=description, state=state):
+            return ChildChanged(
+                session_id=session_id, label=title or description, state=None if state is None else state.state
+            )
+        case _ if child is None:
+            return _of_root(update)
+        case _:
+            return _of_child(child, update, at)
 
 
 def request_of(tool_call: ToolCallUpdate, options: list[PermissionOption]) -> Request:
@@ -124,6 +146,8 @@ class _Client:
     stop: Stop
     lock: anyio.Lock
     session: Session = QUIET
+    root: str | None = None
+    replaying: bool = False
 
     async def heard(self, event: Heard) -> None:
         async with self.lock:
@@ -132,8 +156,10 @@ class _Client:
                 await self.bridge.heard(update)
 
     async def session_update(self, session_id: str, update: object, **_kwargs: object) -> None:
-        del session_id
-        event = heard_of(update, now())
+        if self.replaying:
+            return
+        child = None if self.root in {None, session_id} else session_id
+        event = heard_of(update, now(), child)
         if event is not None:
             await self.heard(event)
 
@@ -210,43 +236,114 @@ async def _watched(process: Process, agent: _Agent, context: Context) -> None:
         agent.tasks.cancel_scope.cancel()
 
 
-async def _session(
-    connection: ClientSideConnection, agent: Agent, bridge: ports.Bridge, found: tuple[Named, ...]
-) -> str | Problem:
-    initialized = await connection.initialize(
+async def _initialized(connection: ClientSideConnection, bridge: ports.Bridge) -> InitializeResponse:
+    return await connection.initialize(
         protocol_version=PROTOCOL_VERSION,
-        client_capabilities=ClientCapabilities(terminal=False),
+        client_capabilities=ClientCapabilities(terminal=False, subagents=SubagentCapabilities()),
         client_info=Implementation(name=CLIENT_NAME, version=bridge.version),
     )
+
+
+def _reopening(initialized: InitializeResponse, saved: str | None) -> Reopening:
+    capabilities = initialized.agent_capabilities
+    sessions = None if capabilities is None else capabilities.session_capabilities
+    return reopening(
+        saved,
+        resumes=sessions is not None and sessions.resume is not None,
+        loads=capabilities is not None and bool(capabilities.load_session),
+    )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _Opening:
+    connection: ClientSideConnection
+    agent: Agent
+    servers: list[HttpMcpServer | SseMcpServer | AcpMcpServer | McpServerStdio]
+    client: _Client
+
+
+async def _loaded(opening: _Opening, session_id: str) -> None:
+    opening.client.replaying = True
+    try:
+        _ = await opening.connection.load_session(
+            cwd=opening.agent.directory, session_id=session_id, mcp_servers=opening.servers
+        )
+    finally:
+        opening.client.replaying = False
+
+
+async def _reopened(opening: _Opening, plan: Reopening) -> str | None:
+    try:
+        match plan:
+            case Resume(session_id=session_id):
+                _ = await opening.connection.resume_session(
+                    session_id=session_id, cwd=opening.agent.directory, mcp_servers=opening.servers
+                )
+                return session_id
+            case Load(session_id=session_id):
+                await _loaded(opening, session_id)
+                return session_id
+            case Fresh():
+                return None
+            case _:
+                assert_never(plan)
+    except RequestError as error:
+        logger.warning("the agent could not reload its session: %s", error)
+        return None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _Opened:
+    session_id: str
+    fresh: bool
+
+
+async def _session(opening: _Opening, bridge: ports.Bridge, saved: SavedSession) -> _Opened | Problem:
+    initialized = await _initialized(opening.connection, bridge)
     if initialized.protocol_version != PROTOCOL_VERSION:
         return Problem(
             category=Category.COULD_NOT_START,
             message=f"the agent speaks ACP {initialized.protocol_version}, not {PROTOCOL_VERSION}",
-            detail=agent.command,
+            detail=opening.agent.command,
         )
-    created = await connection.new_session(cwd=agent.directory, mcp_servers=_servers(found))
-    return created.session_id
+    reopened = await _reopened(opening, _reopening(initialized, saved.read()))
+    if reopened is not None:
+        logger.info("the agent reloaded its session %s", reopened)
+        return _Opened(session_id=reopened, fresh=False)
+    created = await opening.connection.new_session(cwd=opening.agent.directory, mcp_servers=opening.servers)
+    saved.write(created.session_id)
+    logger.info("the agent started a new session %s", created.session_id)
+    return _Opened(session_id=created.session_id, fresh=True)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class _Link:
     connection: ClientSideConnection
     process: Process
-    session_id: str
+    opened: _Opened
     client: _Client
 
 
-async def _conversing(link: _Link, stop: Stop, converse: ports.Converse, context: Context) -> None:
+async def _noticed(client: _Client, bridge: ports.Bridge) -> None:
+    await bridge.until_voice_ready()
+    await client.heard(Noticed(text=bridge.words.new_session))
+
+
+async def _conversing(
+    link: _Link, stop: Stop, bridge: ports.Bridge, converse: ports.Converse, context: Context
+) -> None:
     async with anyio.create_task_group() as tasks:
         agent = _Agent(
             connection=link.connection,
-            session_id=link.session_id,
+            session_id=link.opened.session_id,
             client=link.client,
             tasks=tasks,
             watch=anyio.CancelScope(),
         )
         stop.listeners.append(agent.cancel)
         _ = tasks.start_soon(_watched, link.process, agent, context)
+        if link.opened.fresh:
+            _ = tasks.start_soon(_noticed, link.client, bridge)
         await context.publish(Ready(brick=context.brick))
         await converse(agent)
         tasks.cancel_scope.cancel()
@@ -271,11 +368,13 @@ async def served(agent: Agent, stop: Stop, context: Context, bridge: ports.Bridg
             cwd=agent.directory,
             transport_kwargs={"stderr": None},
         ) as (connection, process):
-            session = await _session(connection, agent, bridge, found)
+            opening = _Opening(connection=connection, agent=agent, servers=_servers(found), client=client)
+            session = await _session(opening, bridge, SavedSession(Path(agent.session_file)))
             if isinstance(session, Problem):
                 await _failed(context, session.category, session.message, session.detail)
                 return
-            link = _Link(connection=connection, process=process, session_id=session, client=client)
-            await _conversing(link, stop, converse, context)
+            client.root = session.session_id
+            link = _Link(connection=connection, process=process, opened=session, client=client)
+            await _conversing(link, stop, bridge, converse, context)
     except OSError as error:
         await _failed(context, Category.COULD_NOT_START, "the agent could not be launched", str(error))

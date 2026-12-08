@@ -1,3 +1,5 @@
+from functools import partial
+from pathlib import Path
 from typing import Final, assert_never
 
 import pytest
@@ -11,7 +13,10 @@ from aican_testing.assistant_conformance import (
     AssistantSessionConformance,
     CallingATool,
     Crashing,
+    Forgetting,
+    Remembering,
     Replying,
+    RunningASubagent,
     Scenario,
     Scripted,
 )
@@ -20,7 +25,19 @@ from aican_testing.conformance import context
 CRASH: Final = 3
 
 
-def step_of(scenario: Scenario) -> dict[str, object]:
+def recalling(remembered: str, fresh: str) -> dict[str, object]:
+    return {"recall": {"remembered": remembered, "fresh": fresh}}
+
+
+def subagent_of(scenario: RunningASubagent) -> dict[str, object]:
+    subagent = {"id": scenario.session_id, "title": scenario.title, "action": scenario.action}
+    told = {**subagent, "message": scenario.message}
+    return {"subagent": {**told, "background": "yes"} if scenario.background else told}
+
+
+def step_of(
+    scenario: Replying | CallingATool | AskingForACommand | AskingForAServerTool | Crashing,
+) -> dict[str, object]:
     match scenario:
         case Replying(text=text):
             return {"say": text}
@@ -38,13 +55,28 @@ def step_of(scenario: Scenario) -> dict[str, object]:
             assert_never(scenario)
 
 
-def section_of(script: dict[str, object]) -> Section:
+def script_of(scenario: Scenario) -> dict[str, object]:
+    match scenario:
+        case Remembering(history=history, remembered=remembered, fresh=fresh, resumes=resumes):
+            turn = [recalling(remembered, fresh)]
+            return {"loads": not resumes, "resumes": resumes, "history": history, "turn": turn}
+        case Forgetting(remembered=remembered, fresh=fresh):
+            return {"loads": True, "forgets": True, "turn": [recalling(remembered, fresh)]}
+        case RunningASubagent():
+            return {"turn": [subagent_of(scenario)]}
+        case Replying() | CallingATool() | AskingForACommand() | AskingForAServerTool() | Crashing():
+            return {"turn": [step_of(scenario)]}
+        case _:
+            assert_never(scenario)
+
+
+def section_of(script: dict[str, object], saved: Path) -> Section:
     command, args = launch(script)
-    return {"command": command, "args": list(args)}
+    return {"command": command, "args": list(args), "session_file": str(saved / "session")}
 
 
-def scripted(scenario: Scenario) -> Section:
-    return section_of({"turn": [step_of(scenario)]})
+def scripted(saved: Path, scenario: Scenario) -> Section:
+    return section_of(script_of(scenario), saved)
 
 
 class TestAcpConforms(AssistantConformance, AssistantSessionConformance):
@@ -57,8 +89,8 @@ class TestAcpConforms(AssistantConformance, AssistantSessionConformance):
         return {"command": "agent", "args": ["--acp"], "environment": {"PROTOCOL": "v1"}}
 
     @pytest.fixture
-    def assistant_scripted(self) -> Scripted:
-        return scripted
+    def assistant_scripted(self, tmp_path: Path) -> Scripted:
+        return partial(scripted, tmp_path)
 
 
 pytestmark = pytest.mark.anyio

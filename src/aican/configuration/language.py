@@ -63,6 +63,7 @@ class LanguagePack(_Strict):
     unanswered: str
     voice_lost: str
     refused_tool: str
+    new_session: str
     voice_starting: str
     voice_ready: str
     reply_tool_description: str

@@ -34,6 +34,28 @@ ASK: Final[Message] = {
 }
 
 
+SUBAGENTS: Final[Message] = {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {"protocolVersion": 1, "clientCapabilities": {"subagents": {}}},
+}
+RECALL: Final[Message] = {"recall": {"remembered": "We met.", "fresh": "Hello."}}
+REPLAYED: Final = [
+    "user_message_chunk",
+    "agent_message_chunk",
+    "agent_message_chunk",
+    "subagent_update",
+    "tool_call",
+    "agent_message_chunk",
+]
+SUBAGENT: Final[Mapping[str, str]] = {"id": "c1", "title": "Explore", "action": "Read", "message": "Done."}
+
+
+def reloading(method: str, session_id: str) -> Message:
+    return {"jsonrpc": "2.0", "id": 2, "method": method, "params": {"sessionId": session_id, "cwd": "/"}}
+
+
 def played(script: Message, *messages: Message) -> tuple[int | str | None, list[Message]]:
     stdout = io.StringIO()
     stdin = io.StringIO("".join(json.dumps(message) + "\n" for message in messages))
@@ -46,6 +68,18 @@ def results(sent: list[Message]) -> list[object]:
     return [
         message.get("result", message.get("error")) for message in sent if "id" in message and "method" not in message
     ]
+
+
+def sessions(sent: list[Message]) -> list[object]:
+    return [
+        cast("Mapping[str, object]", message["params"])["sessionId"]
+        for message in sent
+        if message.get("method") == "session/update"
+    ]
+
+
+def kinds(sent: list[Message]) -> list[object]:
+    return [update["sessionUpdate"] for update in updates(sent)]
 
 
 def updates(sent: list[Message]) -> list[Mapping[str, object]]:
@@ -74,7 +108,8 @@ def test_the_fake_agent_ends_with_its_input() -> None:
 
 def test_the_fake_agent_speaks_the_protocol_of_its_script() -> None:
     _, sent = played({"protocol": 2}, INITIALIZE)
-    assert results(sent) == [{"protocolVersion": 2, "agentCapabilities": {}, "authMethods": []}]
+    capabilities: Message = {"loadSession": False, "sessionCapabilities": {}}
+    assert results(sent) == [{"protocolVersion": 2, "agentCapabilities": capabilities, "authMethods": []}]
 
 
 def test_the_fake_agent_opens_a_session_and_ends_a_turn() -> None:
@@ -144,3 +179,64 @@ def test_the_fake_agent_ends_on_a_close_when_its_script_says_so() -> None:
 
 def test_the_fake_agent_ignores_a_notification_it_does_not_know() -> None:
     assert played({}, {"jsonrpc": "2.0", "method": "session/other", "params": {}}) == (0, [])
+
+
+def test_the_fake_agent_tells_how_it_reloads_a_session() -> None:
+    _, sent = played({"loads": True, "resumes": True}, INITIALIZE)
+    capabilities: Message = {"loadSession": True, "sessionCapabilities": {"resume": {}}}
+    assert results(sent) == [{"protocolVersion": 1, "agentCapabilities": capabilities, "authMethods": []}]
+
+
+def test_the_fake_agent_replays_its_history_before_it_loads_a_session() -> None:
+    _, sent = played({"history": "Before."}, reloading("session/load", SESSION_ID))
+    assert (kinds(sent), results(sent)) == (
+        [
+            "user_message_chunk",
+            "agent_message_chunk",
+            "agent_message_chunk",
+            "subagent_update",
+            "tool_call",
+            "agent_message_chunk",
+        ],
+        [{}],
+    )
+
+
+def test_the_fake_agent_resumes_a_session_without_its_history() -> None:
+    _, sent = played({"turn": [RECALL]}, reloading("session/resume", SESSION_ID), PROMPT)
+    assert spoken(sent) == "We met."
+
+
+def test_the_fake_agent_knows_only_its_own_session() -> None:
+    _, sent = played({}, reloading("session/load", "other"))
+    assert results(sent) == [{"code": -32002, "message": "Resource not found"}]
+
+
+def test_the_fake_agent_forgets_its_session_when_its_script_says_so() -> None:
+    _, sent = played({"forgets": True}, reloading("session/resume", SESSION_ID))
+    assert results(sent) == [{"code": -32002, "message": "Resource not found"}]
+
+
+def test_the_fake_agent_remembers_nothing_in_a_new_session() -> None:
+    _, sent = played({"turn": [RECALL]}, NEW_SESSION, PROMPT)
+    assert spoken(sent) == "Hello."
+
+
+def test_the_fake_agent_runs_a_subagent_as_a_tool_call_for_a_client_without_child_sessions() -> None:
+    _, sent = played({"turn": [{"subagent": SUBAGENT}]}, INITIALIZE, PROMPT)
+    assert kinds(sent) == ["tool_call", "tool_call_update", "tool_call_update"]
+
+
+def test_the_fake_agent_runs_a_subagent_in_a_child_session() -> None:
+    _, sent = played({"turn": [{"subagent": SUBAGENT}]}, SUBAGENTS, PROMPT)
+    assert list(zip(kinds(sent), sessions(sent), strict=True)) == [
+        ("subagent_update", SESSION_ID),
+        ("tool_call", "c1"),
+        ("agent_message_chunk", "c1"),
+        ("subagent_update", SESSION_ID),
+    ]
+
+
+def test_the_fake_agent_ends_a_background_subagent_after_the_turn() -> None:
+    _, sent = played({"turn": [{"subagent": {**SUBAGENT, "background": "yes"}}]}, SUBAGENTS, PROMPT)
+    assert (results(sent[-2:-1]), kinds(sent[-1:])) == ([{"stopReason": "end_turn"}], ["subagent_update"])

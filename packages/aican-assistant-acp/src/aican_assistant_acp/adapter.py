@@ -54,6 +54,7 @@ def agent_of(settings: AcpSettings) -> Agent:
         environment=dict(settings.environment),
         directory=str(settings.directory),
         tool_title=settings.tool_title,
+        session_file=str(settings.session_file),
     )
 
 

@@ -5,6 +5,7 @@ delegation_refusal = "En una sesión de voz no haces el trabajo tú mismo: encar
 unanswered = "Claude no responde: la sesión probablemente espera una confirmación en la pantalla del ordenador."
 voice_lost = "He perdido la voz: el servidor de voz no responde."
 refused_tool = "El asistente pidió usar {tool}, que no está entre las herramientas aceptadas, así que se rechazó. Para permitirlo, decláralo y acéptalo en la terminal con aican-authorize."
+new_session = "Es una conversación nueva: no pude retomar la anterior."
 voice_starting = "Iniciando el sintetizador de voz."
 voice_ready = "Listo para empezar."
 reply_tool_description = "Decir una respuesta en voz alta en los auriculares del usuario"

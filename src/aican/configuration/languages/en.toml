@@ -5,6 +5,7 @@ delegation_refusal = "In a voice session you do not work yourself: hand this tas
 unanswered = "Claude is not answering: the session is probably waiting for a confirmation on the computer's screen."
 voice_lost = "I have lost my voice: the speech server is not answering."
 refused_tool = "The assistant asked to use {tool}, which is not among the accepted tools, so it was refused. To allow it, declare it and accept it in the terminal with aican-authorize."
+new_session = "This is a new conversation: I could not pick up the previous one."
 voice_starting = "Starting the speech synthesizer."
 voice_ready = "Ready to start."
 reply_tool_description = "Speak a reply aloud in the user's headset"

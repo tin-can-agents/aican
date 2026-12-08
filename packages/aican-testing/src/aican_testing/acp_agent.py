@@ -1,5 +1,6 @@
 import json
 import sys
+import time
 from collections import deque
 from dataclasses import dataclass, field
 from typing import IO, TYPE_CHECKING, Final, cast
@@ -10,6 +11,8 @@ if TYPE_CHECKING:
 SESSION_ID: Final = "scripted"
 METHOD_NOT_FOUND: Final = -32601
 INTERNAL_ERROR: Final = -32603
+RESOURCE_NOT_FOUND: Final = -32002
+LATER: Final = 0.3
 BOOT: Final = "import sys; from aican_testing.acp_agent import run; run(sys.argv[1:], sys.stdin, sys.stdout)"
 OPTIONS: Final = (
     {"optionId": "allow", "name": "Allow", "kind": "allow_once"},
@@ -50,8 +53,8 @@ class Wire:
             self.queued.append(message)
         return None
 
-    def update(self, update: Message) -> None:
-        self.send({"method": "session/update", "params": {"sessionId": SESSION_ID, "update": update}})
+    def update(self, update: Message, session_id: str = SESSION_ID) -> None:
+        self.send({"method": "session/update", "params": {"sessionId": session_id, "update": update}})
 
 
 def _chunk(text: str) -> Message:
@@ -78,6 +81,27 @@ def _tool(wire: Wire, tool: Mapping[str, str]) -> None:
             "content": [{"type": "content", "content": {"type": "text", "text": tool["content"]}}],
         }
     )
+
+
+def _child_state(child: str, state: Message) -> Message:
+    return {"sessionUpdate": "subagent_update", "sessionId": child, "state": state}
+
+
+def _subagent(wire: Wire, subagent: Mapping[str, str]) -> None:
+    child = subagent["id"]
+    wire.update({**_child_state(child, {"state": "running"}), "title": subagent["title"]})
+    wire.update({"sessionUpdate": "tool_call", "toolCallId": f"{child}-1", "title": subagent["action"]}, child)
+    wire.update(_chunk(subagent["message"]), child)
+
+
+def _subagent_ends(wire: Wire, subagent: Mapping[str, str]) -> None:
+    wire.update(_child_state(subagent["id"], {"state": "idle", "stopReason": "end_turn"}))
+
+
+def _replay(wire: Wire, history: str) -> None:
+    wire.update({"sessionUpdate": "user_message_chunk", "content": {"type": "text", "text": history}})
+    _say(wire, history)
+    _subagent(wire, {"id": "replayed", "title": "Replayed", "action": "Read", "message": history})
 
 
 def _allowed(response: Message | None) -> bool:
@@ -110,6 +134,20 @@ class Agent:
     wire: Wire
     servers: list[str] = field(default_factory=list)
     cancelled: bool = False
+    subagents: bool = False
+    reloaded: bool = False
+    later: list[Mapping[str, str]] = field(default_factory=list)
+
+    def _run_subagent(self, subagent: Mapping[str, str]) -> None:
+        if not self.subagents:
+            tool = {"id": subagent["id"], "title": subagent["title"], "content": subagent["message"]}
+            _tool(self.wire, tool)
+            return
+        _subagent(self.wire, subagent)
+        if subagent.get("background"):
+            self.later.append(subagent)
+        else:
+            _subagent_ends(self.wire, subagent)
 
     def _step(self, step: Mapping[str, object], message: Message) -> int | None:
         if "crash" in step:
@@ -128,7 +166,15 @@ class Agent:
             _tool(self.wire, cast("Mapping[str, str]", step["tool"]))
         if "ask" in step:
             _ask(self.wire, step)
+        self._remembered(step)
         return None
+
+    def _remembered(self, step: Mapping[str, object]) -> None:
+        if "subagent" in step:
+            self._run_subagent(cast("Mapping[str, str]", step["subagent"]))
+        if "recall" in step:
+            recall = cast("Mapping[str, str]", step["recall"])
+            _say(self.wire, recall["remembered" if self.reloaded else "fresh"])
 
     def _turn(self, message: Message) -> int | None:
         if self.script.get("refuses"):
@@ -139,21 +185,52 @@ class Agent:
             if status is not None:
                 return status
         self.wire.send({"id": message["id"], "result": {"stopReason": "end_turn"}})
+        while self.later:
+            time.sleep(LATER)
+            _subagent_ends(self.wire, self.later.pop(0))
         return None
 
-    def _new_session(self, message: Message) -> None:
+    def _initialize(self, message: Message) -> None:
+        params = cast("Mapping[str, Mapping[str, object]]", message["params"])
+        self.subagents = params.get("clientCapabilities", {}).get("subagents") is not None
+        sessions: Message = {"resume": {}} if self.script.get("resumes") else {}
+        capabilities: Message = {"loadSession": bool(self.script.get("loads")), "sessionCapabilities": sessions}
+        result: Message = {
+            "protocolVersion": self.script.get("protocol", 1),
+            "agentCapabilities": capabilities,
+            "authMethods": [],
+        }
+        self.wire.send({"id": message["id"], "result": result})
+
+    def _reload(self, message: Message, *, replayed: bool) -> None:
+        params = cast("Mapping[str, object]", message["params"])
+        if self.script.get("forgets") or params.get("sessionId") != SESSION_ID:
+            self.wire.send(_error(message, RESOURCE_NOT_FOUND, "Resource not found"))
+            return
+        self._declared(message)
+        if replayed:
+            _replay(self.wire, cast("str", self.script.get("history", "")))
+        self.reloaded = True
+        self.wire.send({"id": message["id"], "result": {}})
+
+    def _declared(self, message: Message) -> None:
         params = cast("Mapping[str, list[Mapping[str, str]]]", message["params"])
         self.servers = [server["name"] for server in params.get("mcpServers", [])]
+
+    def _new_session(self, message: Message) -> None:
+        self._declared(message)
         self.wire.send({"id": message["id"], "result": {"sessionId": SESSION_ID}})
 
     def answer(self, message: Message) -> int | None:
         match message.get("method"):
             case "initialize":
-                protocol = self.script.get("protocol", 1)
-                result: Message = {"protocolVersion": protocol, "agentCapabilities": {}, "authMethods": []}
-                self.wire.send({"id": message["id"], "result": result})
+                self._initialize(message)
             case "session/new":
                 self._new_session(message)
+            case "session/load":
+                self._reload(message, replayed=True)
+            case "session/resume":
+                self._reload(message, replayed=False)
             case "session/prompt":
                 return self._turn(message)
             case "session/close" if self.script.get("closes") == "exit":
