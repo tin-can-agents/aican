@@ -8,6 +8,7 @@ from aican_acknowledgement.ports import Bridge, Refused, Request
 from aican_acknowledgement.settings import PROMPT, SENTENCES, WARM_UP
 from aican_kernel.discovery import Unfit, Unknown
 
+from aican.entrypoints.lifecycle import Cut
 from aican.features.conversation.domain.turn_trace import AcknowledgementChosen
 from aican.features.speaking.abilities.acknowledge.domain.kinds import NEUTRAL, NEUTRAL_QUESTION, fallback
 from aican.features.speaking.abilities.acknowledge.domain.phrase import PhraseRefused, PhraseRules, checked
@@ -128,4 +129,13 @@ class Acknowledged:
     voice: str
 
     async def __call__(self, words: str) -> Clip | None:
-        return await self.switch.current(request_of(words, self.route_of, self.voice))
+        request = request_of(words, self.route_of, self.voice)
+
+        async def acknowledged(acknowledgement: Acknowledgement) -> Clip | None:
+            return await acknowledgement(request)
+
+        match await self.switch.call(acknowledged):
+            case Cut():
+                return None
+            case clip:
+                return clip

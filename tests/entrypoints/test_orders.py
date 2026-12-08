@@ -1,4 +1,4 @@
-from collections.abc import AsyncGenerator, Mapping
+from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager, nullcontext
 from dataclasses import dataclass, field
 from typing import override
@@ -18,7 +18,7 @@ from aican_tool_watch.ports import ToolWatchAdapter, Watching
 from anyio.abc import TaskStatus
 
 from aican.configuration.settings import GrammarSettings, LocalControlSettings, ToolCallsSettings, ToolWatchSettings
-from aican.entrypoints.lifecycle import switched
+from aican.entrypoints.lifecycle import Draining, switched
 from aican.entrypoints.orders import (
     AskedOfTheConversation,
     Calling,
@@ -41,12 +41,14 @@ from aican.features.control.abilities.take_orders.domain.orders import Notificat
 from aican.features.control.abilities.watch_tools.implementation.tool_watch import ToolWatch
 from aican.features.control.domain.action import DbusMethod, DbusProperty
 from aican.features.control.domain.calls import MethodCall, PropertyRead, PropertyWrite
-from aican.features.control.domain.ports import Done, Failed
+from aican.features.control.domain.ports import Done, Failed, Outcome
 from aican.features.control.domain.running import Running
 from aican.features.conversation.domain.turn_taking import CutAsked, NotificationAsked
 from aican.features.conversation.domain.turn_taking import Event as TurnEvent
 
 pytestmark = pytest.mark.anyio
+
+DRAINING = Draining(port="tool_calls", after=60.0)
 
 
 PLAYER = "org.mpris.MediaPlayer2.Player"
@@ -191,7 +193,7 @@ async def test_a_local_control_serves_while_it_is_held_and_says_its_lifecycle() 
 
 async def test_a_local_control_that_cannot_start_leaves_the_running_one(caplog: pytest.LogCaptureFixture) -> None:
     log = Log()
-    async with switched(nullcontext(None)) as switch:
+    async with switched(nullcontext(None), DRAINING) as switch:
         assert await switched_to(switch, controlled(ControlAdapter(log), {}, NoOrder(), Published()), "off")
         broken = controlled(ControlAdapter(log, broken=True), {}, NoOrder(), Published())
         assert not await switched_to(switch, broken, "local control is off")
@@ -212,7 +214,7 @@ def test_the_vocabulary_names_the_tools_with_their_domains() -> None:
 
 
 async def test_the_players_are_those_the_watch_in_place_sees() -> None:
-    async with switched(nullcontext[ToolWatch | None](None)) as switch:
+    async with switched(nullcontext[ToolWatch | None](None), DRAINING) as switch:
         players = Players(switch=switch)
         before = players()
         _ = await switched_to(switch, watched(WatchAdapter(), {}, watch(), Published()), "off")
@@ -224,7 +226,7 @@ async def test_the_players_are_those_the_watch_in_place_sees() -> None:
 
 
 async def heard(texts: Mapping[str, bool]) -> list[Intent | None]:
-    async with switched(no_grammar()) as switch:
+    async with switched(no_grammar(), DRAINING) as switch:
         recognize = Recognizing(switch=switch)
         before = [recognize(text) for text, grammar in texts.items() if not grammar]
         _ = await switched_to(switch, recognizing(FakeGrammarAdapter(), {}, vocabulary(), Published()), "off")
@@ -285,9 +287,40 @@ class Calls:
         return self.outcome
 
 
+async def carried_by(calls: ports.ToolCalls, asked: Callable[[Calling], Awaitable[Outcome]]) -> Outcome:
+    async with switched(nullcontext(calls), DRAINING) as switch:
+        return await asked(Calling(switch))
+
+
+class Hanging(Calls):
+    @override
+    async def call(self, method: ports.Method, values: tuple[object, ...], /) -> ports.Outcome:
+        await anyio.sleep_forever()
+        return await super().call(method, values)
+
+
+async def called_while_replaced() -> list[Outcome]:
+    outcomes: list[Outcome] = []
+    hurried = Draining(port="tool_calls", after=0.01)
+    hanging = nullcontext[ports.ToolCalls](Hanging(ports.Done(value=None)))
+    async with switched(hanging, hurried) as switch, anyio.create_task_group() as tasks:
+
+        async def called() -> None:
+            outcomes.append(await Calling(switch).call(MethodCall(action=SEEK, values=(5,))))
+
+        _ = tasks.start_soon(called)
+        await anyio.wait_all_tasks_blocked()
+        await switch.switch(nullcontext[ports.ToolCalls](Calls(ports.Done(value=None))))
+    return outcomes
+
+
+async def test_a_call_cut_by_a_reload_past_the_delay_fails_and_says_why() -> None:
+    assert await called_while_replaced() == [Failed(reason="cut: the tool_calls was replaced by a reload")]
+
+
 async def test_a_method_of_the_bridge_is_carried_with_its_values() -> None:
     calls = Calls(ports.Done(value=None))
-    outcome = await Calling(lambda: calls).call(MethodCall(action=SEEK, values=(5,)))
+    outcome = await carried_by(calls, lambda bus: bus.call(MethodCall(action=SEEK, values=(5,))))
     method = ports.Method(
         destination="org.vlc", path="/player", interface="Player", member="Seek", signature="x", returns=""
     )
@@ -296,13 +329,13 @@ async def test_a_method_of_the_bridge_is_carried_with_its_values() -> None:
 
 async def test_a_property_read_comes_back_with_its_value() -> None:
     calls = Calls(ports.Done(value=0.5))
-    outcome = await Calling(lambda: calls).read(PropertyRead(action=VOLUME))
+    outcome = await carried_by(calls, lambda bus: bus.read(PropertyRead(action=VOLUME)))
     assert (outcome, calls.asked) == (Done(value=0.5), [CARRIED])
 
 
 async def test_a_write_that_fails_says_why() -> None:
     calls = Calls(ports.Failed(reason="not running"))
-    outcome = await Calling(lambda: calls).write(PropertyWrite(action=VOLUME, value=1.0))
+    outcome = await carried_by(calls, lambda bus: bus.write(PropertyWrite(action=VOLUME, value=1.0)))
     assert (outcome, calls.asked) == (Failed(reason="not running"), [(CARRIED, 1.0)])
 
 

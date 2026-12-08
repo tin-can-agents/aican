@@ -7,7 +7,7 @@ from aican_kernel.bus import Bus
 
 from aican.configuration.settings import EchoFilterSettings
 from aican.entrypoints.echo_filter import Filtering, opened_echo_filter
-from aican.entrypoints.lifecycle import switched
+from aican.entrypoints.lifecycle import Draining, switched
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -18,10 +18,12 @@ NONE = EchoFilterSettings(adapter="none")
 RAPIDFUZZ = EchoFilterSettings()
 PUBLISH = Bus(buffer=1).publish
 
+DRAINING = Draining(port="echo_filter", after=60.0)
+
 
 @asynccontextmanager
 async def filtering(settings: EchoFilterSettings) -> AsyncGenerator[Filtering]:
-    async with switched(opened_echo_filter(settings, PUBLISH)) as switch:
+    async with switched(opened_echo_filter(settings, PUBLISH), DRAINING) as switch:
         yield Filtering(switch=switch)
 
 

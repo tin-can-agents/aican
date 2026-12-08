@@ -984,6 +984,13 @@ class Settings(BaseSettings):
             "to the `.crash` file; logged as a warning if the bridge resumes."
         ),
     )
+    drain_after: PositiveFloat = Field(
+        default=30.0,
+        description=(
+            "Seconds an adapter replaced by a reload, once nothing holds it any more, may go on with the calls under "
+            "way before they are cut and it is closed, with a warning naming its port. A change needs a restart."
+        ),
+    )
     tools: Tools = Field(
         default=(),
         description=(

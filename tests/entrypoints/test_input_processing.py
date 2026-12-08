@@ -10,7 +10,7 @@ from aican_transport.received import Frame, Speaker
 
 from aican.configuration.settings import DelayFollowingSettings, InputProcessingSettings
 from aican.entrypoints.input_processing import Estimating, Processing, opened_input_processor
-from aican.entrypoints.lifecycle import switched
+from aican.entrypoints.lifecycle import Draining, switched
 from aican.features.hearing.abilities.listen.domain.echo_delay import Estimate as Followed
 from aican.features.hearing.abilities.listen.domain.echo_delay import Following, started
 from aican.features.hearing.abilities.listen.domain.reference import NOTHING_PLAYED, Alignment
@@ -30,6 +30,8 @@ SETTINGS = InputProcessingSettings(adapter="livekit", reference_delay=0.45, jitt
 RETUNED = InputProcessingSettings(
     adapter="livekit", reference_delay=0.3, jitter=0.0, follow=DelayFollowingSettings(every=0.01)
 )
+
+DRAINING = Draining(port="input_processing", after=60.0)
 
 
 @dataclass(frozen=True)
@@ -65,7 +67,7 @@ async def opening(processor: InputProcessor | None) -> AsyncGenerator[InputProce
 async def processing(
     processor: InputProcessor | None, settings: InputProcessingSettings = SETTINGS
 ) -> AsyncGenerator[Processing]:
-    async with switched(opening(processor)) as switch:
+    async with switched(opening(processor), DRAINING) as switch:
         yield Processing(switch, settings, RATE)
 
 

@@ -402,6 +402,10 @@ def test_the_wait_before_a_hang_is_reported_is_applied() -> None:
     assert changed("", "hang_after = 45.0").applied == ("hang_after",)
 
 
+def test_the_delay_a_replaced_adapter_drains_needs_a_restart() -> None:
+    assert changed("", "drain_after = 10.0").restart == ("drain_after",)
+
+
 def test_the_language_needs_a_restart() -> None:
     assert changed("", 'language = "fr"').restart == ("language",)
 

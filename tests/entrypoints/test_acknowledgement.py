@@ -1,12 +1,12 @@
 from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Final, cast
 
 import anyio
 import pytest
-from aican_acknowledgement.ports import Clip, Outcome, Prepare, Refused, Request
+from aican_acknowledgement.ports import Acknowledgement, Clip, Outcome, Prepare, Refused, Request
 from aican_kernel.adapter import Context
 from aican_kernel.bus import Bus
 
@@ -22,7 +22,7 @@ from aican.entrypoints.acknowledgement import (
     review_of,
     section_of,
 )
-from aican.entrypoints.lifecycle import switched
+from aican.entrypoints.lifecycle import Draining, switched
 from aican.features.conversation.domain.turn_trace import AcknowledgementChosen, Report
 
 pytestmark = pytest.mark.anyio
@@ -30,6 +30,8 @@ pytestmark = pytest.mark.anyio
 SOUND: Final = b"\x01\x00" * 480
 WORDING: Final = PhrasingWording(prompt="Acknowledge.", warm_up="Hello.", forbidden=(r"\bI will\b",))
 ENGLISH: Final = language_pack("en")
+
+DRAINING = Draining(port="acknowledgement", after=60.0)
 
 
 class Cache:
@@ -89,8 +91,37 @@ def neutral(clip: Clip | None) -> bool:
 
 
 async def said(opening: Opening) -> Clip | None:
-    async with switched(opening.opened()) as switch:
+    async with switched(opening.opened(), DRAINING) as switch:
         return await Acknowledged(switch=switch, route_of=no_route, voice="first")("The repository is clean.")
+
+
+class Hanging:
+    def anticipate(self, _request: Request, /) -> None: ...
+
+    def said(self, _sentence: str, /) -> None: ...
+
+    async def __call__(self, request: Request, /) -> Clip | None:
+        await anyio.sleep_forever()
+        return (request.words, SOUND)
+
+
+async def said_while_replaced() -> list[Clip | None]:
+    clips: list[Clip | None] = []
+    hurried = Draining(port="acknowledgement", after=0.01)
+    hanging = nullcontext[Acknowledgement](Hanging())
+    async with switched(hanging, hurried) as switch, anyio.create_task_group() as tasks:
+
+        async def acknowledged() -> None:
+            clips.append(await Acknowledged(switch=switch, route_of=no_route, voice="first")("Done."))
+
+        _ = tasks.start_soon(acknowledged)
+        await anyio.wait_all_tasks_blocked()
+        await switch.switch(nullcontext[Acknowledgement](Hanging()))
+    return clips
+
+
+async def test_an_acknowledgement_cut_by_a_reload_past_the_delay_says_nothing() -> None:
+    assert await said_while_replaced() == [None]
 
 
 def test_an_unknown_acknowledgement_is_refused() -> None:
