@@ -84,6 +84,21 @@ def bridge_talks(mix: Mix) -> Mix:
     return queue(mix, Layer.VOICE, sound(LONG))
 
 
+@given(parsers.parse("the bridge says {seconds:g} s"), target_fixture="mix")
+def bridge_says(mix: Mix, seconds: float) -> Mix:
+    return queue(mix, Layer.VOICE, sound(seconds))
+
+
+@given("a clip follows it", target_fixture="mix")
+def clip_follows(mix: Mix) -> Mix:
+    return queue(mix, Layer.CLIP, sound(LONG))
+
+
+@given(parsers.parse("{seconds:g} s passed"), target_fixture="mix")
+def time_passed(mix: Mix, seconds: float) -> Mix:
+    return passed(mix, seconds)
+
+
 @given("the bridge's next sentence follows it", target_fixture="mix")
 def next_sentence(mix: Mix) -> Mix:
     return queue(mix, Layer.VOICE, sound(1.0))
@@ -157,3 +172,8 @@ def tools_played(mix: Mix, seconds: float) -> None:
 @then("the bridge has said nothing yet")
 def bridge_silent(mix: Mix) -> None:
     assert mix.layers[Layer.VOICE].position == 0
+
+
+@then(parsers.parse("the bridge has said {seconds:g} s"))
+def bridge_said(mix: Mix, seconds: float) -> None:
+    assert played(mix, Layer.VOICE) == pytest.approx(seconds, abs=1.5 / RATE)

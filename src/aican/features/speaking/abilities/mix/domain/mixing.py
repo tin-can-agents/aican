@@ -164,15 +164,22 @@ def _summed(windows: list[array[int]]) -> bytes:
     return array("h", (_clipped(*column) for column in zip_longest(*windows, fillvalue=0))).tobytes()
 
 
-def _sounding(sounds: Mapping[Layer, Sound], size: int) -> tuple[int, ...]:
-    return tuple(BUSES[layer].priority for layer, sound in sounds.items() if sound.left and sound.start < size)
+def _due(sound: Sound, size: int) -> bool:
+    return bool(sound.left) and sound.start < size
 
 
-def _moved(mix: Mix, sounding: tuple[int, ...], size: int) -> Mapping[Layer, Ducking]:
+def _sounding(sounds: Mapping[Layer, Sound], size: int) -> tuple[Layer, ...]:
+    return tuple(layer for layer, sound in sounds.items() if _due(sound, size))
+
+
+def _ducks(above: Layer, below: Layer) -> bool:
+    in_turn = _flows(above, Flow.IN_TURN) and _flows(below, Flow.IN_TURN)
+    return BUSES[above].priority > BUSES[below].priority and not in_turn
+
+
+def _moved(mix: Mix, sounding: tuple[Layer, ...], size: int) -> Mapping[Layer, Ducking]:
     return {
-        layer: duck(
-            ducking, voice=any(priority > BUSES[layer].priority for priority in sounding), samples=size // SAMPLE
-        )
+        layer: duck(ducking, voice=any(_ducks(above, layer) for above in sounding), samples=size // SAMPLE)
         for layer, ducking in mix.levels.items()
     }
 
@@ -184,6 +191,12 @@ def _level(levels: Mapping[Layer, Ducking], layer: Layer) -> float:
 
 def _silenced(layer: Layer, before: Mapping[Layer, Ducking], after: Mapping[Layer, Ducking]) -> bool:
     return not _flows(layer, Flow.LIVE) and not _level(before, layer) and not _level(after, layer)
+
+
+def _paused(
+    sounds: Mapping[Layer, Sound], size: int, before: Mapping[Layer, Ducking], after: Mapping[Layer, Ducking]
+) -> set[Layer]:
+    return {layer for layer, sound in sounds.items() if _due(sound, size) and _silenced(layer, before, after)}
 
 
 def _held_back(sounds: Mapping[Layer, Sound], paused: set[Layer]) -> set[Layer]:
@@ -198,7 +211,7 @@ def pull(mix: Mix, size: int) -> tuple[bytes, Mix]:
     moved = replace(mix, levels=levels)
     if queued(mix) < size:
         return b"", moved
-    paused = _held_back(playing, {layer for layer in playing if _silenced(layer, mix.levels, levels)})
+    paused = _held_back(playing, _paused(playing, size, mix.levels, levels))
     heard = {layer: sound for layer, sound in playing.items() if layer not in paused}
     if not heard:
         return b"", moved
@@ -221,6 +234,6 @@ def retuned(mix: Mix, *, ducking: DuckingRules, held: int) -> Mix:
 
 def turn_paused(mix: Mix) -> bool:
     return any(
-        _flows(layer, Flow.IN_TURN) and sound.left and not _level(mix.levels, layer)
+        _flows(layer, Flow.IN_TURN) and sound.left and not sound.start and not _level(mix.levels, layer)
         for layer, sound in mix.layers.items()
     )
