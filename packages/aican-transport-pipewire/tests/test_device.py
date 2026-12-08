@@ -147,6 +147,13 @@ async def test_a_device_that_is_missing_then_found_is_told(create: Callable[[str
 
 
 @served
+async def test_a_problem_told_is_also_logged(caplog: pytest.LogCaptureFixture) -> None:
+    async with PipeWireTransportAdapter().opened(LATE, context()):
+        pass
+    assert "the capture device is missing: no node named aican-test-late" in caplog.text
+
+
+@served
 async def test_a_device_that_is_lost_is_told(create: Callable[[str], Awaitable[None]]) -> None:
     told = Told()
     await create("aican-test-late")

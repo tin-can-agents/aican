@@ -1,8 +1,10 @@
 import asyncio
+import logging
 import re
 from collections import deque
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING, Final, Protocol, cast, override
 
 import anyio
@@ -15,6 +17,7 @@ from aican_transport.capabilities import Capabilities
 
 from aican_transport_pipewire.client_configuration import SHIPPED, private_configuration
 from aican_transport_pipewire.defaults import changed_defaults
+from aican_transport_pipewire.guarded import Guarded
 from aican_transport_pipewire.library import LIBRARY
 from aican_transport_pipewire.streams import SAMPLE, Capture, Inbox, Playback, Position, to_floats, to_pcm
 
@@ -27,6 +30,8 @@ if TYPE_CHECKING:
     from anyio.abc import TaskGroup, TaskStatus
 
     from aican_transport_pipewire.settings import PipeWireSettings
+
+logger = logging.getLogger(__name__)
 
 CLIENT: Final = "aican"
 _IDLE_PERIODS: Final = 4
@@ -142,7 +147,7 @@ class Device:
             await anyio.sleep(_IDLE_PERIODS * self._client.blocksize / RATE)
 
     async def start(self) -> None:
-        self._client.set_process_callback(self._process)
+        self._client.set_process_callback(Guarded(self._process, partial(self._loop.call_soon_threadsafe, self._stop)))
         self._client.set_port_registration_callback(self._registered)
         self._client.set_shutdown_callback(self._shutdown)
         self._client.activate()
@@ -191,6 +196,7 @@ class Device:
 
     async def _fail(self, category: Category, message: str, detail: str) -> None:
         problem = Problem(category=category, message=message, detail=detail)
+        logger.warning("%s: %s", message, detail)
         await self._context.publish(Failed(brick=self._context.brick, problem=problem))
 
     def _ports_of(self, node: str | None, *, source: bool) -> list[jack.Port]:
