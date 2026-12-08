@@ -84,6 +84,17 @@ async def test_what_is_played_to_a_sink_is_heard_from_its_monitor() -> None:
 
 
 @served
+async def test_sound_is_heard_and_pulled_with_the_clock_of_the_event_loop() -> None:
+    outgoing = Recorded()
+    bridge = Context(brick="transport", clock=anyio.current_time, publish=Told())
+    async with PipeWireTransportAdapter().opened(SECTION, bridge) as transport:
+        with anyio.fail_after(10):
+            async with aclosing(transport.carry(outgoing)) as received:
+                while not outgoing.asked:
+                    _ = await anext(received)
+
+
+@served
 async def test_it_connects_to_the_source_and_sink_of_the_echo_canceller() -> None:
     told = Told()
     section = {"capture": "aican-test-aec-source", "playback": "aican-test-aec-sink"}

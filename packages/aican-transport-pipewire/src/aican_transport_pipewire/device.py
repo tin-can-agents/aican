@@ -38,6 +38,7 @@ _DEFAULT: Final = "system"
 _SPECIAL: Final = re.compile(r"([.\[\]()*+?{}|^$\\])")
 _CAPTURE_MODE: Final = 0
 _PLAYBACK_MODE: Final = 1
+_WRAP: Final = 2**32
 
 
 class DeviceError(Exception):
@@ -56,7 +57,6 @@ class Client(jack.Client):
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Cycle:
     captured: bytes
-    start: float
     frame: int
     missed: int
 
@@ -160,7 +160,6 @@ class Device:
             return
         cycle = Cycle(
             captured=bytes(self._input.get_buffer()),
-            start=self._context.clock() - self._client.frames_since_cycle_start / RATE,
             frame=self._client.last_frame_time,
             missed=frames - len(taken) // SAMPLE,
         )
@@ -276,13 +275,16 @@ class Device:
         if latest is not None:
             self._refill(outgoing, session, latest)
 
+    def _start_of(self, cycle: Cycle) -> float:
+        return self._context.clock() - (self._client.frame_time - cycle.frame) % _WRAP / RATE
+
     def _receive(self, cycle: Cycle, session: Session) -> None:
         if session.filled and cycle.missed:
             session.inbox.miss(cycle.missed)
         frame = session.capture.frame(
             to_pcm(cycle.captured),
             position=session.position.of(cycle.frame, len(cycle.captured) // SAMPLE),
-            at=cycle.start - self._latencies.of(self._input, _CAPTURE_MODE) / RATE,
+            at=self._start_of(cycle) - self._latencies.of(self._input, _CAPTURE_MODE) / RATE,
             rate=RATE,
         )
         if frame is not None:
@@ -296,7 +298,7 @@ class Device:
             return
         samples = -(-wanted // BLOCK) * BLOCK
         delay = period + level + self._latencies.of(self._output, _PLAYBACK_MODE)
-        pulled = outgoing(samples * WIDTH, cycle.start + delay / RATE).ljust(samples * WIDTH, b"\0")
+        pulled = outgoing(samples * WIDTH, self._start_of(cycle) + delay / RATE).ljust(samples * WIDTH, b"\0")
         self._playback.put(to_floats(pulled))
         session.filled = True
 
