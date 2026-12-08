@@ -5,6 +5,7 @@ delegation_refusal = "Em uma sessão de voz você não faz o trabalho sozinho: p
 unanswered = "O Claude não responde: a sessão provavelmente espera uma confirmação na tela do computador."
 voice_lost = "Perdi a voz: o servidor de voz não responde."
 refused_tool = "O assistente pediu para usar {tool}, que não está entre as ferramentas aceitas, então foi recusado. Para permitir, declare e aceite no terminal com aican-authorize."
+new_session = "É uma conversa nova: não consegui retomar a anterior."
 voice_starting = "Iniciando o sintetizador de voz."
 voice_ready = "Pronto para começar."
 reply_tool_description = "Dizer uma resposta em voz alta no fone de ouvido do usuário"

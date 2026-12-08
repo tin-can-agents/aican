@@ -15,6 +15,7 @@ dependencies = [
     "aican-assistant>=0.1,<1",
     "aican-kernel>=0.1,<1",
     "anyio>=4.15.1",
+    "platformdirs>=4.14.0",
     "pydantic>=2.14.2",
 ]
 

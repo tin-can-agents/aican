@@ -1,11 +1,16 @@
 from pathlib import Path
-from typing import ClassVar
+from typing import Annotated, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, PositiveFloat
+from platformdirs import user_state_path
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, PositiveFloat
 
 
 def default_directory() -> Path:
     return Path.cwd()
+
+
+def default_session_file() -> Path:
+    return user_state_path("aican") / "acp-session"
 
 
 class AcpSettings(BaseModel):
@@ -44,6 +49,15 @@ class AcpSettings(BaseModel):
             "with `{server}` for the server's name: a permission request whose title starts so, followed by a "
             "tool name, is for that server."
         ),
+    )
+    session_file: Annotated[Path, Field(strict=False), AfterValidator(Path.expanduser)] = Field(
+        default_factory=default_session_file,
+        description=(
+            "Where the bridge keeps the id of the agent's session, so that a restart reloads the conversation from "
+            "the agent's disk; without it, or when the agent cannot reload it, a new session starts and the bridge "
+            "says so."
+        ),
+        json_schema_extra={"default": "~/.local/state/aican/acp-session"},
     )
     unanswered_after: PositiveFloat = Field(
         default=10.0,

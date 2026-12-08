@@ -2,6 +2,7 @@ import time
 from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Final
 
 import anyio
@@ -9,22 +10,23 @@ import pytest
 from acp.schema import (
     AgentMessageChunk,
     AgentThoughtChunk,
-    ContentToolCallContent,
     ImageContentBlock,
     PermissionOption,
+    SessionUpdateSubagentUpdate,
     TextContentBlock,
     ToolCallProgress,
+    ToolCallStart,
     ToolCallUpdate,
 )
 from aican_assistant.ports import AcceptedTools, Assistant, Prompt, ToolServer
 from aican_assistant_acp.adapter import AcpAssistantAdapter
 from aican_assistant_acp.domain.permission import Option, Request
-from aican_assistant_acp.domain.session import Said, ToolChanged
+from aican_assistant_acp.domain.session import Acted, ChildActed, ChildChanged, ChildSaid, Said
 from aican_assistant_acp.implementation.acp.engine import heard_of, request_of
 from aican_kernel.adapter import Context, Section
 from aican_kernel.events import Ready
 from aican_kernel.problems import Category
-from aican_testing.acp_agent import launch
+from aican_testing.acp_agent import SESSION_ID, launch
 from aican_testing.assistant_conformance import ACCEPTED, WAIT, Session, bridge_of
 
 pytestmark = pytest.mark.anyio
@@ -35,9 +37,9 @@ HELLO: Final = Prompt(text="Hello.", interrupted=True, acknowledgement="Yes.", f
 type Talk = Callable[[Session, Assistant], Awaitable[None]]
 
 
-def section_of(script: dict[str, object]) -> Section:
+def section_of(script: dict[str, object], saved: Path) -> Section:
     command, args = launch(script)
-    return {"command": command, "args": list(args)}
+    return {"command": command, "args": list(args), "session_file": str(saved / "session")}
 
 
 async def prompted(session: Session, assistant: Assistant) -> None:
@@ -62,7 +64,14 @@ async def nothing(_session: Session, _assistant: Assistant) -> None:
     await anyio.lowlevel.checkpoint()
 
 
-async def held(section: Section, talk: Talk, *, accepted: AcceptedTools = ACCEPTED, stopping: bool = False) -> Session:
+async def held(
+    section: Section,
+    talk: Talk,
+    *,
+    accepted: AcceptedTools = ACCEPTED,
+    stopping: bool = False,
+    voice: Callable[[], Awaitable[None]] | None = None,
+) -> Session:
     session = Session()
     context = Context(brick="assistant", clock=time.monotonic, publish=session.publish)
     async with AcpAssistantAdapter().opened(section, context) as peer:
@@ -74,71 +83,72 @@ async def held(section: Section, talk: Talk, *, accepted: AcceptedTools = ACCEPT
                 await talk(session, assistant)
 
         with anyio.fail_after(WAIT):
-            await peer.serve(replace(bridge_of(session), accepted=accepted), converse)
+            bridge = replace(bridge_of(session), accepted=accepted)
+            await peer.serve(bridge if voice is None else replace(bridge, until_voice_ready=voice), converse)
     return session
 
 
-async def test_the_accepted_servers_are_declared_to_the_agent_under_their_own_names() -> None:
-    session = await held(section_of({"turn": [{"servers": True}]}), prompted)
+async def test_the_accepted_servers_are_declared_to_the_agent_under_their_own_names(tmp_path: Path) -> None:
+    session = await held(section_of({"turn": [{"servers": True}]}, tmp_path), prompted)
     assert session.spoken == ["tool-notes"]
 
 
-async def test_a_prompt_reaches_the_agent_with_its_meta() -> None:
-    session = await held(section_of({"turn": [{"echo": True}]}), prompted)
+async def test_a_prompt_reaches_the_agent_with_its_meta(tmp_path: Path) -> None:
+    session = await held(section_of({"turn": [{"echo": True}]}, tmp_path), prompted)
     assert session.spoken == ['Hello. {"acknowledgement": "Yes.", "interrupted": "true"}']
 
 
-async def test_what_the_bridge_tells_reaches_the_agent_as_a_prompt() -> None:
-    session = await held(section_of({"turn": [{"echo": True}]}), told)
+async def test_what_the_bridge_tells_reaches_the_agent_as_a_prompt(tmp_path: Path) -> None:
+    session = await held(section_of({"turn": [{"echo": True}]}, tmp_path), told)
     assert session.spoken == ["News. {}"]
 
 
-async def test_a_stop_cancels_the_work_of_the_agent() -> None:
-    session = await held(section_of({"turn": [{"cancelled": True}]}), prompted, stopping=True)
+async def test_a_stop_cancels_the_work_of_the_agent(tmp_path: Path) -> None:
+    session = await held(section_of({"turn": [{"cancelled": True}]}, tmp_path), prompted, stopping=True)
     assert session.spoken == ["cancelled"]
 
 
-async def test_the_agent_is_ready_once_its_session_is_open() -> None:
-    session = await held(section_of({"turn": []}), prompted)
+async def test_the_agent_is_ready_once_its_session_is_open(tmp_path: Path) -> None:
+    session = await held(section_of({"turn": []}, tmp_path), prompted)
     assert session.events == [Ready(brick="assistant")]
 
 
-async def test_a_prompt_the_agent_refuses_ends_its_turn() -> None:
-    session = await held(section_of({"refuses": True}), prompted)
+async def test_a_prompt_the_agent_refuses_ends_its_turn(tmp_path: Path) -> None:
+    session = await held(section_of({"refuses": True}, tmp_path), prompted)
     assert session.spoken == []
 
 
-async def test_an_agent_that_cannot_close_its_session_is_ended_all_the_same() -> None:
-    session = await held(section_of({"closes": False, "turn": []}), prompted)
+async def test_an_agent_that_cannot_close_its_session_is_ended_all_the_same(tmp_path: Path) -> None:
+    session = await held(section_of({"closes": False, "turn": []}, tmp_path), prompted)
     assert session.failures == []
 
 
-async def test_a_conversation_that_ends_ends_the_agent() -> None:
-    session = await held(section_of({"turn": []}), nothing)
+async def test_a_conversation_that_ends_ends_the_agent(tmp_path: Path) -> None:
+    session = await held(section_of({"turn": []}, tmp_path), nothing)
     assert session.failures == []
 
 
-async def test_an_agent_that_ends_once_its_session_is_closed_has_not_failed() -> None:
-    session = await held(section_of({"closes": "exit", "turn": []}), prompted)
+async def test_an_agent_that_ends_once_its_session_is_closed_has_not_failed(tmp_path: Path) -> None:
+    session = await held(section_of({"closes": "exit", "turn": []}, tmp_path), prompted)
     assert session.failures == []
 
 
-async def test_a_thought_of_the_agent_is_not_said_aloud() -> None:
+async def test_a_thought_of_the_agent_is_not_said_aloud(tmp_path: Path) -> None:
     thought = {"sessionUpdate": "agent_thought_chunk", "content": {"type": "text", "text": "hmm"}}
-    session = await held(section_of({"turn": [{"update": thought}, {"say": "Done."}]}), prompted)
+    session = await held(section_of({"turn": [{"update": thought}, {"say": "Done."}]}, tmp_path), prompted)
     assert session.spoken == ["Done."]
 
 
-async def test_a_refused_tool_whose_request_offers_no_way_to_reject_is_cancelled() -> None:
+async def test_a_refused_tool_whose_request_offers_no_way_to_reject_is_cancelled(tmp_path: Path) -> None:
     asked = {"title": "`rm notes`", "kind": "execute", "rawInput": {"command": "rm notes"}}
     allowing = [{"optionId": "allow", "name": "Allow", "kind": "allow_once"}]
     step = {"ask": asked, "options": allowing, "granted": "ran", "refused": "not run"}
-    session = await held(section_of({"turn": [step]}), prompted)
+    session = await held(section_of({"turn": [step]}, tmp_path), prompted)
     assert session.spoken == ["rm is refused", "not run"]
 
 
-async def test_an_agent_of_another_protocol_could_not_start() -> None:
-    session = await held(section_of({"protocol": 2}), prompted)
+async def test_an_agent_of_another_protocol_could_not_start(tmp_path: Path) -> None:
+    session = await held(section_of({"protocol": 2}, tmp_path), prompted)
     assert session.failures == [Category.COULD_NOT_START]
 
 
@@ -148,36 +158,58 @@ async def test_an_agent_that_cannot_be_launched_could_not_start() -> None:
 
 
 @pytest.mark.parametrize("names", [("…",), ("my notes", "My-Notes")])
-async def test_accepted_tools_that_cannot_each_have_their_server_could_not_start(names: tuple[str, ...]) -> None:
+async def test_accepted_tools_that_cannot_each_have_their_server_could_not_start(
+    names: tuple[str, ...], tmp_path: Path
+) -> None:
     servers = tuple(ToolServer(name=name, command="serve", args=()) for name in names)
-    session = await held(section_of({}), prompted, accepted=AcceptedTools(servers=servers, commands=()))
+    session = await held(section_of({}, tmp_path), prompted, accepted=AcceptedTools(servers=servers, commands=()))
     assert session.failures == [Category.COULD_NOT_START]
 
 
 def test_a_thought_of_the_agent_is_not_said() -> None:
     thought = AgentThoughtChunk(content=TextContentBlock(text="hmm", type="text"), session_update="agent_thought_chunk")
-    assert heard_of(thought, MORNING) is None
+    assert heard_of(thought, MORNING, None) is None
 
 
 def test_a_chunk_that_is_not_text_says_nothing() -> None:
     image = ImageContentBlock(data="", mime_type="image/png", type="image")
-    assert heard_of(AgentMessageChunk(content=image, session_update="agent_message_chunk"), MORNING) == Said(text="")
+    chunk = AgentMessageChunk(content=image, session_update="agent_message_chunk")
+    assert heard_of(chunk, MORNING, None) == Said(text="")
 
 
-def test_the_text_of_a_tool_call_leaves_out_what_is_not_text() -> None:
-    image = ImageContentBlock(data="", mime_type="image/png", type="image")
-    progress = ToolCallProgress(
-        tool_call_id="t1",
-        status="completed",
-        content=[
-            ContentToolCallContent(content=TextContentBlock(text="Done.", type="text"), type="content"),
-            ContentToolCallContent(content=image, type="content"),
-        ],
-        session_update="tool_call_update",
+def test_a_tool_call_of_the_assistant_itself_is_an_action_of_no_agent() -> None:
+    assert heard_of(ToolCallProgress(tool_call_id="t1", session_update="tool_call_update"), MORNING, None) == Acted()
+
+
+def test_what_a_child_session_says_is_its_own() -> None:
+    chunk = AgentMessageChunk(content=TextContentBlock(text="Done.", type="text"), session_update="agent_message_chunk")
+    assert heard_of(chunk, MORNING, "c1") == ChildSaid(session_id="c1", text="Done.")
+
+
+def test_a_tool_call_of_a_child_session_is_its_latest_action() -> None:
+    started = ToolCallStart(tool_call_id="t1", title="Read notes.md", session_update="tool_call")
+    assert heard_of(started, MORNING, "c1") == ChildActed(session_id="c1", title="Read notes.md", at=MORNING)
+
+
+def test_a_change_of_a_tool_call_of_a_child_session_without_a_title_is_no_action() -> None:
+    assert heard_of(ToolCallProgress(tool_call_id="t1", session_update="tool_call_update"), MORNING, "c1") is None
+
+
+def test_a_thought_of_a_child_session_is_nothing() -> None:
+    thought = AgentThoughtChunk(content=TextContentBlock(text="hmm", type="text"), session_update="agent_thought_chunk")
+    assert heard_of(thought, MORNING, "c1") is None
+
+
+def test_a_child_session_without_a_title_is_labelled_by_its_description() -> None:
+    update = SessionUpdateSubagentUpdate(session_id="c1", description="Explore", session_update="subagent_update")
+    assert heard_of(update, MORNING, None) == ChildChanged(session_id="c1", label="Explore", state=None)
+
+
+def test_the_work_state_of_a_child_session_is_read() -> None:
+    update = SessionUpdateSubagentUpdate.model_validate(
+        {"sessionUpdate": "subagent_update", "sessionId": "c1", "title": "Explore", "state": {"state": "running"}}
     )
-    assert heard_of(progress, MORNING) == ToolChanged(
-        tool_call_id="t1", title=None, status="completed", content="Done.", at=MORNING
-    )
+    assert heard_of(update, MORNING, None) == ChildChanged(session_id="c1", label="Explore", state="running")
 
 
 def test_a_request_whose_input_is_no_table_has_no_command() -> None:
@@ -186,3 +218,23 @@ def test_a_request_whose_input_is_no_table_has_no_command() -> None:
     assert request_of(tool_call, options) == Request(
         title="", kind="execute", command=None, options=(Option(option_id="no", kind="reject_once"),)
     )
+
+
+async def test_the_session_opened_is_saved_for_the_next_start(tmp_path: Path) -> None:
+    _ = await held(section_of({"turn": []}, tmp_path), prompted)
+    assert (tmp_path / "session").read_text(encoding="utf-8") == f"{SESSION_ID}\n"
+
+
+async def test_a_saved_session_of_an_agent_that_reloads_none_starts_anew_and_is_told(tmp_path: Path) -> None:
+    _ = (tmp_path / "session").write_text(SESSION_ID, encoding="utf-8")
+    session = await held(section_of({"turn": []}, tmp_path), prompted)
+    assert session.notices == 1
+
+
+async def never_ready() -> None:
+    await anyio.sleep_forever()
+
+
+async def test_a_new_session_is_not_told_before_the_voice_is_ready(tmp_path: Path) -> None:
+    session = await held(section_of({"turn": [{"say": "Hi."}]}, tmp_path), prompted, voice=never_ready)
+    assert (session.spoken, session.notices) == (["Hi."], 0)

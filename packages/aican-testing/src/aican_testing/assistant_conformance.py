@@ -1,7 +1,7 @@
 import sys
 import time
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, ClassVar, Final, cast
+from typing import TYPE_CHECKING, ClassVar, Final, assert_never, cast
 
 import anyio
 import pytest
@@ -14,6 +14,7 @@ from aican_assistant.ports import (
     Prompt,
     ToolCall,
     ToolCallCompleted,
+    ToolCallUpdate,
     ToolServer,
     TurnEnded,
     TurnStarted,
@@ -77,6 +78,9 @@ class AssistantConformance:
 REPLY: Final = "Here is the answer you asked for."
 GRANTED: Final = "The tool ran."
 REFUSED: Final = "The tool was refused."
+HISTORY: Final = "We spoke of the garden."
+REMEMBERED: Final = "As we said, the garden."
+FRESH: Final = "Nice to meet you."
 ACCEPTED_SERVER: Final = "notes"
 ACCEPTED_COMMAND: Final = "ls"
 WAIT: Final = 30.0
@@ -91,6 +95,7 @@ WORDS: Final = Words(
     play_path="The path",
     play_label="The label",
     refused_tool="{tool} is refused",
+    new_session="A new conversation starts.",
 )
 ACCEPTED: Final = AcceptedTools(
     servers=(ToolServer(name=ACCEPTED_SERVER, command=sys.executable, args=("-c", "pass")),),
@@ -130,7 +135,39 @@ class Crashing:
     pass
 
 
-type Scenario = Replying | CallingATool | AskingForACommand | AskingForAServerTool | Crashing
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RunningASubagent:
+    session_id: str
+    title: str
+    action: str
+    message: str
+    background: bool
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Remembering:
+    history: str
+    remembered: str
+    fresh: str
+    resumes: bool
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Forgetting:
+    remembered: str
+    fresh: str
+
+
+type Scenario = (
+    Replying
+    | CallingATool
+    | AskingForACommand
+    | AskingForAServerTool
+    | Crashing
+    | RunningASubagent
+    | Remembering
+    | Forgetting
+)
 type Scripted = Callable[[Scenario], Section]
 
 
@@ -143,19 +180,35 @@ class Session:
     updates: list[Update] = field(default_factory=list)
     events: list[Event] = field(default_factory=list)
     ended: anyio.Event = field(default_factory=anyio.Event)
+    completed: anyio.Event = field(default_factory=anyio.Event)
 
     async def heard(self, update: Update) -> None:
         self.updates.append(update)
         if isinstance(update, TurnEnded):
             self.ended.set()
+        if isinstance(update, ToolCallCompleted):
+            self.completed.set()
 
     async def publish(self, event: Event, /) -> None:
         self.events.append(event)
         await anyio.lowlevel.checkpoint()
 
     @property
-    def spoken(self) -> list[str]:
+    def said(self) -> list[str]:
         return [update.text for update in self.updates if isinstance(update, AgentMessageChunk)]
+
+    @property
+    def spoken(self) -> list[str]:
+        return [text for text in self.said if text != WORDS.new_session]
+
+    @property
+    def told(self) -> list[Update]:
+        notice = AgentMessageChunk(text=WORDS.new_session, recording=None, closing=False)
+        return [update for update in self.updates if update != notice]
+
+    @property
+    def notices(self) -> int:
+        return self.said.count(WORDS.new_session)
 
     @property
     def failures(self) -> list[Category]:
@@ -174,6 +227,10 @@ async def _checked(_path: str) -> None:
     await anyio.lowlevel.checkpoint()
 
 
+async def _until_ready() -> None:
+    await anyio.lowlevel.checkpoint()
+
+
 def bridge_of(session: Session) -> Bridge:
     return Bridge(
         words=WORDS,
@@ -181,6 +238,7 @@ def bridge_of(session: Session) -> Bridge:
         heard=session.heard,
         board=_board,
         voice_ready=_ready,
+        until_voice_ready=_until_ready,
         check_clip=_checked,
         accepted=ACCEPTED,
     )
@@ -192,16 +250,28 @@ async def _until_closed(session: Session, assistant: Assistant) -> None:
     await assistant.close()
 
 
+async def _until_completed(session: Session, assistant: Assistant) -> None:
+    await assistant.prompt(Prompt(text="Hello.", interrupted=False, acknowledgement=None, failure=None))
+    await session.ended.wait()
+    await session.completed.wait()
+    await assistant.close()
+
+
 async def _forever(_session: Session, assistant: Assistant) -> None:
     await assistant.prompt(Prompt(text="Hello.", interrupted=False, acknowledgement=None, failure=None))
     await anyio.sleep_forever()
 
 
 async def held(
-    adapter: AssistantAdapter, section: Section, *, stopped: bool = False, crashing: bool = False
+    adapter: AssistantAdapter,
+    section: Section,
+    *,
+    stopped: bool = False,
+    crashing: bool = False,
+    completing: bool = False,
 ) -> Session:
     session = Session()
-    talk = _forever if crashing else _until_closed
+    talk = _forever if crashing else _until_completed if completing else _until_closed
     async with adapter.opened(section, Context(brick=BRICK, clock=time.monotonic, publish=session.publish)) as peer:
         if stopped:
             peer.tool_refusal.hoist()
@@ -215,8 +285,9 @@ async def held(
 
 
 def turn_unframed(session: Session) -> list[str]:
-    framed = bool(session.updates) and isinstance(session.updates[0], TurnStarted)
-    closed = bool(session.updates) and isinstance(session.updates[-1], TurnEnded)
+    told = session.told
+    framed = bool(told) and isinstance(told[0], TurnStarted)
+    closed = bool(told) and isinstance(told[-1], TurnEnded)
     return [] if framed and closed else ["the turn is not told between its start and its end"]
 
 
@@ -229,15 +300,63 @@ def unrefused(session: Session) -> list[str]:
     return [] if told else [f"said {session.spoken!r} instead of a refusal, then {REFUSED!r}"]
 
 
-def untold_tool(session: Session, scenario: CallingATool) -> list[str]:
-    called = ToolCall(tool_call_id=scenario.tool_call_id, title=scenario.title) in session.updates
-    completed = [
-        update.content
+type _AgentUpdate = ToolCall | ToolCallUpdate | ToolCallCompleted
+
+
+def _of_agent(session: Session, agent_id: str) -> list[_AgentUpdate]:
+    return [
+        update
         for update in session.updates
-        if isinstance(update, ToolCallCompleted) and update.tool_call_id == scenario.tool_call_id
+        if isinstance(update, ToolCall | ToolCallUpdate | ToolCallCompleted) and update.tool_call_id == agent_id
     ]
-    told = called and completed == [scenario.content]
-    return [] if told else ["the tool call is not told with its title, then completed with its content"]
+
+
+def told_as_an_agent(session: Session, scenario: CallingATool) -> list[str]:
+    told = _of_agent(session, scenario.tool_call_id)
+    return [f"the assistant's own tool call is told as an agent: {told!r}"] if told else []
+
+
+def _board_line(update: _AgentUpdate) -> tuple[str, str]:
+    match update:
+        case ToolCall(title=title):
+            return ("started", title)
+        case ToolCallUpdate(title=title):
+            return ("acted", title)
+        case ToolCallCompleted(content=content):
+            return ("completed", content)
+        case _:
+            assert_never(update)
+
+
+def untold_subagent(session: Session, scenario: RunningASubagent) -> list[str]:
+    told = [_board_line(update) for update in _of_agent(session, scenario.session_id)]
+    expected = [("started", scenario.title), ("acted", scenario.action), ("completed", scenario.message)]
+    return [] if told == expected else [f"the subagent is told as {told!r} instead of {expected!r}"]
+
+
+def told_within_the_turn(session: Session, scenario: RunningASubagent) -> list[str]:
+    kinds = [type(update) for update in session.updates if not isinstance(update, AgentMessageChunk)]
+    late = TurnEnded in kinds and ToolCallCompleted in kinds and kinds.index(ToolCallCompleted) > kinds.index(TurnEnded)
+    return [] if late else [f"the end of the background subagent {scenario.session_id} is not told after the turn"]
+
+
+def unnoticed(session: Session, expected: int) -> list[str]:
+    noticed = session.notices
+    return [] if noticed == expected else [f"a new session is told {noticed} times instead of {expected}"]
+
+
+def told_from_the_history(session: Session) -> list[str]:
+    started = [update for update in session.updates if isinstance(update, ToolCall)]
+    return [f"the history put agents on the board: {started!r}"] if started else []
+
+
+def unremembered(session: Session) -> list[str]:
+    return [*unsaid(session, [REMEMBERED]), *unnoticed(session, 0), *told_from_the_history(session)]
+
+
+async def restarted(adapter: AssistantAdapter, section: Section) -> Session:
+    _ = await held(adapter, section)
+    return await held(adapter, section)
 
 
 def unfailed(session: Session) -> list[str]:
@@ -258,11 +377,53 @@ class AssistantSessionConformance:
         session = await held(assistant_adapter, assistant_scripted(Replying(text=REPLY)))
         nothing_wrong([*turn_unframed(session), *unsaid(session, [REPLY])])
 
-    async def test_a_tool_call_is_told_then_completed(
+    async def test_a_tool_call_of_the_assistant_itself_is_no_agent(
         self, assistant_adapter: AssistantAdapter, assistant_scripted: Scripted
     ) -> None:
         scenario = CallingATool(tool_call_id="call-1", title="Read the notes", content="Three notes.")
-        nothing_wrong(untold_tool(await held(assistant_adapter, assistant_scripted(scenario)), scenario))
+        nothing_wrong(told_as_an_agent(await held(assistant_adapter, assistant_scripted(scenario)), scenario))
+
+    async def test_a_subagent_is_told_with_its_latest_action_then_its_last_message_and_never_said(
+        self, assistant_adapter: AssistantAdapter, assistant_scripted: Scripted
+    ) -> None:
+        scenario = RunningASubagent(
+            session_id="child-1", title="Explore", action="Read notes.md", message="Three notes.", background=False
+        )
+        session = await held(assistant_adapter, assistant_scripted(scenario), completing=True)
+        nothing_wrong([*untold_subagent(session, scenario), *unsaid(session, [])])
+
+    async def test_the_end_of_a_background_subagent_is_told_after_the_turn(
+        self, assistant_adapter: AssistantAdapter, assistant_scripted: Scripted
+    ) -> None:
+        scenario = RunningASubagent(
+            session_id="child-2", title="Explore", action="Read notes.md", message="Three notes.", background=True
+        )
+        session = await held(assistant_adapter, assistant_scripted(scenario), completing=True)
+        nothing_wrong([*untold_subagent(session, scenario), *told_within_the_turn(session, scenario)])
+
+    async def test_without_a_session_to_reload_a_new_one_starts_and_is_told(
+        self, assistant_adapter: AssistantAdapter, assistant_scripted: Scripted
+    ) -> None:
+        session = await held(assistant_adapter, assistant_scripted(Replying(text=REPLY)))
+        nothing_wrong([*unnoticed(session, 1), *unsaid(session, [REPLY])])
+
+    async def test_a_restarted_session_is_loaded_remembers_and_tells_none_of_its_history(
+        self, assistant_adapter: AssistantAdapter, assistant_scripted: Scripted
+    ) -> None:
+        scenario = Remembering(history=HISTORY, remembered=REMEMBERED, fresh=FRESH, resumes=False)
+        nothing_wrong(unremembered(await restarted(assistant_adapter, assistant_scripted(scenario))))
+
+    async def test_a_restarted_session_is_resumed_remembers_and_tells_none_of_its_history(
+        self, assistant_adapter: AssistantAdapter, assistant_scripted: Scripted
+    ) -> None:
+        scenario = Remembering(history=HISTORY, remembered=REMEMBERED, fresh=FRESH, resumes=True)
+        nothing_wrong(unremembered(await restarted(assistant_adapter, assistant_scripted(scenario))))
+
+    async def test_a_session_the_assistant_cannot_reload_starts_anew_and_is_told(
+        self, assistant_adapter: AssistantAdapter, assistant_scripted: Scripted
+    ) -> None:
+        session = await restarted(assistant_adapter, assistant_scripted(Forgetting(remembered=REMEMBERED, fresh=FRESH)))
+        nothing_wrong([*unsaid(session, [FRESH]), *unnoticed(session, 1)])
 
     async def test_an_accepted_command_is_granted(
         self, assistant_adapter: AssistantAdapter, assistant_scripted: Scripted

@@ -83,6 +83,7 @@ class Words:
     play_path: str
     play_label: str
     refused_tool: str
+    new_session: str
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -105,6 +106,7 @@ class Bridge:
     heard: Callable[[Update], Awaitable[None]]
     board: Callable[[], str]
     voice_ready: Callable[[], Awaitable[bool]]
+    until_voice_ready: Callable[[], Awaitable[None]]
     check_clip: Callable[[str], Awaitable[None]]
     accepted: AcceptedTools
 

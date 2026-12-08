@@ -13,20 +13,30 @@ from aican_assistant.ports import (
 )
 from aican_assistant_acp.domain.session import (
     QUIET,
+    UNTITLED,
+    Acted,
     Answered,
+    Child,
+    ChildActed,
+    ChildChanged,
+    ChildSaid,
     Heard,
+    Noticed,
     Prompted,
     Said,
     Session,
     Told,
-    ToolChanged,
-    ToolStarted,
     prompt_meta,
     step,
 )
 
 MORNING: Final = datetime(2026, 12, 8, 9, 0, tzinfo=UTC)
-RUNNING: Final = Session(running=1, said="")
+RUNNING: Final = Session(running=1, said="", children=())
+AT_WORK: Final = Child(session_id="c1", label="Explore", running=True, message="")
+WITH_A_CHILD: Final = Session(running=0, said="", children=(AT_WORK,))
+WITH_A_CHILD_DONE: Final = Session(
+    running=0, said="", children=(Child(session_id="c1", label="Explore", running=False, message=""),)
+)
 
 
 def heard(session: Session, *events: Heard) -> tuple[Update, ...]:
@@ -41,8 +51,8 @@ def said(text: str) -> AgentMessageChunk:
     return AgentMessageChunk(text=text, recording=None, closing=False)
 
 
-def changed(*, title: str | None, status: str | None) -> ToolChanged:
-    return ToolChanged(tool_call_id="t1", title=title, status=status, content="Done.", at=MORNING)
+def child(*, label: str | None, state: str | None) -> ChildChanged:
+    return ChildChanged(session_id="c1", label=label, state=state)
 
 
 def test_a_prompt_starts_a_turn() -> None:
@@ -50,7 +60,7 @@ def test_a_prompt_starts_a_turn() -> None:
 
 
 def test_a_second_prompt_during_a_turn_starts_none() -> None:
-    assert step(RUNNING, Prompted()) == (Session(running=2, said=""), ())
+    assert step(RUNNING, Prompted()) == (Session(running=2, said="", children=()), ())
 
 
 def test_the_chunks_of_a_turn_are_said_together_when_it_ends() -> None:
@@ -62,7 +72,7 @@ def test_the_chunks_of_a_turn_are_said_together_when_it_ends() -> None:
 
 
 def test_a_turn_answered_while_another_runs_says_its_text_and_does_not_end() -> None:
-    assert heard(Session(running=2, said=""), Said(text="Half."), Answered()) == (said("Half."),)
+    assert heard(Session(running=2, said="", children=()), Said(text="Half."), Answered()) == (said("Half."),)
 
 
 def test_a_turn_that_said_nothing_ends_in_silence() -> None:
@@ -80,32 +90,74 @@ def test_a_chunk_outside_a_turn_is_said_at_once() -> None:
     assert step(QUIET, Said(text="News.")) == (QUIET, (said("News."),))
 
 
-def test_the_text_gathered_is_said_before_a_tool_call() -> None:
-    assert heard(RUNNING, Said(text="Let me look."), ToolStarted(tool_call_id="t1", title="Read")) == (
-        said("Let me look."),
-        ToolCall(tool_call_id="t1", title="Read"),
+def test_the_text_gathered_is_said_at_a_tool_call_of_the_assistant_which_is_no_agent() -> None:
+    assert heard(RUNNING, Said(text="Let me look."), Acted()) == (said("Let me look."),)
+
+
+def test_a_child_session_announced_at_work_starts_an_agent() -> None:
+    assert step(QUIET, child(label="Explore", state="running")) == (
+        WITH_A_CHILD,
+        (ToolCall(tool_call_id="c1", title="Explore"),),
     )
 
 
-def test_a_tool_call_that_changes_its_title_is_updated() -> None:
-    assert heard(RUNNING, changed(title="Reading", status="in_progress")) == (
-        ToolCallUpdate(tool_call_id="t1", title="Reading", at=MORNING),
+def test_a_child_session_announced_without_a_label_is_an_untitled_agent() -> None:
+    assert heard(QUIET, child(label=None, state=None)) == (ToolCall(tool_call_id="c1", title=UNTITLED),)
+
+
+def test_a_child_session_first_seen_idle_starts_no_agent() -> None:
+    assert heard(QUIET, child(label="Explore", state="idle")) == ()
+
+
+def test_the_latest_action_of_a_child_session_is_told() -> None:
+    assert heard(WITH_A_CHILD, ChildActed(session_id="c1", title="Read notes.md", at=MORNING)) == (
+        ToolCallUpdate(tool_call_id="c1", title="Read notes.md", at=MORNING),
     )
 
 
-def test_a_tool_call_that_changes_without_a_title_tells_nothing() -> None:
-    assert heard(RUNNING, changed(title=None, status="in_progress")) == ()
+def test_an_idle_child_session_completes_its_agent_with_its_last_message() -> None:
+    events = (
+        ChildSaid(session_id="c1", text="Looking. "),
+        ChildActed(session_id="c1", title="Read", at=MORNING),
+        ChildSaid(session_id="c1", text="Three notes. "),
+        child(label=None, state="idle"),
+    )
+    assert heard(WITH_A_CHILD, *events)[-1] == ToolCallCompleted(tool_call_id="c1", content="Three notes.", agents=None)
 
 
-def test_a_completed_tool_call_is_told_with_its_content() -> None:
-    assert heard(RUNNING, changed(title=None, status="completed")) == (
-        ToolCallCompleted(tool_call_id="t1", content="Done.", agents=None),
+def test_what_a_child_session_says_is_never_said_aloud() -> None:
+    assert heard(WITH_A_CHILD, ChildSaid(session_id="c1", text="Three notes.")) == ()
+
+
+def test_a_child_session_at_work_again_starts_its_agent_again_under_its_new_label() -> None:
+    assert heard(WITH_A_CHILD_DONE, child(label="Explore again", state="running")) == (
+        ToolCall(tool_call_id="c1", title="Explore again"),
     )
 
 
-def test_a_failed_tool_call_is_completed() -> None:
-    assert heard(RUNNING, changed(title="Read", status="failed")) == (
-        ToolCallCompleted(tool_call_id="t1", content="Done.", agents=None),
+def test_a_child_session_still_at_work_starts_nothing() -> None:
+    assert heard(WITH_A_CHILD, child(label="Explore", state="requires_action")) == ()
+
+
+def test_a_child_session_idle_again_completes_nothing() -> None:
+    assert heard(WITH_A_CHILD_DONE, child(label=None, state="idle")) == ()
+
+
+def test_an_unknown_child_session_neither_says_nor_acts() -> None:
+    assert (
+        heard(QUIET, ChildSaid(session_id="c9", text="Hi."), ChildActed(session_id="c9", title="Read", at=MORNING))
+        == ()
+    )
+
+
+def test_a_child_session_at_rest_tells_no_action() -> None:
+    assert heard(WITH_A_CHILD_DONE, ChildActed(session_id="c1", title="Read", at=MORNING)) == ()
+
+
+def test_a_notice_is_said_without_cutting_the_text_gathered() -> None:
+    assert step(Session(running=1, said="Half", children=()), Noticed(text="New.")) == (
+        Session(running=1, said="Half", children=()),
+        (said("New."),),
     )
 
 

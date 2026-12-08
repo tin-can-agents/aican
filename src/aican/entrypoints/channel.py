@@ -154,7 +154,12 @@ async def serve(settings: Settings, language: LanguagePack, reloading: _Reloadin
         bridge = bridge_of(
             language,
             location_of(settings.clips.source),
-            Asking(board=board.report, voice_ready=voice_watch.is_ready, check_clip=_clip_check(clips)),
+            Asking(
+                board=board.report,
+                voice_ready=voice_watch.is_ready,
+                until_voice_ready=voice_watch.until_ready,
+                check_clip=_clip_check(clips),
+            ),
             updates_in.send,
             accepted_tools(settings, scripts=Path(sysconfig.get_path("scripts")), config=reloading.configuration.path),
         )
