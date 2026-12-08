@@ -24,7 +24,7 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --locked
-      - run: scripts/mutation.sh > "$RUNNER_TEMP/mutants.txt"
+      - run: set -o pipefail; scripts/mutation.sh | tee "$RUNNER_TEMP/mutants.txt"
       - if: always()
         run: |
           {
