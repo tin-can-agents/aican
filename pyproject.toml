@@ -210,7 +210,7 @@ select = ["ALL"]
 ignore = ["D", "CPY", "COM812"]
 
 [tool.ruff.lint.per-file-ignores]
-"!{src/aican/features/**/domain/**,packages/aican-acknowledgement/src/**,packages/aican-assistant/src/**,packages/aican-audio-source/src/**,packages/aican-echo-filter/src/**,packages/aican-encoder/src/**,packages/aican-error-reporter/src/**,packages/aican-grammar/src/**,packages/aican-input-processor/src/**,packages/aican-local-control/src/**,packages/aican-recording/src/**,packages/aican-speech/src/**,packages/aican-telemetry-sink/src/**,packages/aican-tool-call/src/**,packages/aican-tool-sound/src/**,packages/aican-tool-watch/src/**,packages/aican-transcriber/src/**,packages/aican-transport/src/**,packages/aican-turn-detector/src/**,packages/aican-voice-detector/src/**}" = ["TID251"]
+"!{src/aican/features/**/domain/**,packages/*/src/*/domain/**,packages/aican-acknowledgement/src/**,packages/aican-assistant/src/**,packages/aican-audio-source/src/**,packages/aican-echo-filter/src/**,packages/aican-encoder/src/**,packages/aican-error-reporter/src/**,packages/aican-grammar/src/**,packages/aican-input-processor/src/**,packages/aican-local-control/src/**,packages/aican-recording/src/**,packages/aican-speech/src/**,packages/aican-telemetry-sink/src/**,packages/aican-tool-call/src/**,packages/aican-tool-sound/src/**,packages/aican-tool-watch/src/**,packages/aican-transcriber/src/**,packages/aican-transport/src/**,packages/aican-turn-detector/src/**,packages/aican-voice-detector/src/**}" = ["TID251"]
 "packages/*/src/*/discovery.py" = ["TID251"]
 "{tests,packages/*/tests}/**" = ["S101", "PLR2004", "INP001", "TC001", "TC002", "TC003"]
 "src/aican/features/control/abilities/describe_tools/implementation/dbus_description.py" = ["S314"]
@@ -3731,6 +3731,30 @@ type = "independence"
 modules = ["aican.features.*.abilities.*"]
 
 [[tool.importlinter.contracts]]
+name = "In a package of the target shape, its entry points rest on its settings, which rest on its techniques, which rest on its domain"
+type = "layers"
+containers = [
+    "aican_assistant_acp",
+    "aican_echo_filter_none",
+    "aican_speech_openai",
+]
+layers = [
+    "adapter | (commands)",
+    "settings",
+    "(implementation)",
+    "(domain)",
+]
+exhaustive = true
+
+[[tool.importlinter.contracts]]
+name = "A technique of a package never imports another"
+type = "independence"
+modules = [
+    "aican_assistant_acp.implementation.*",
+    "aican_speech_openai.implementation.*",
+]
+
+[[tool.importlinter.contracts]]
 name = "Feature-level code never imports an ability"
 type = "forbidden"
 source_modules = ["aican.features.*.domain", "aican.features.*.implementation"]
@@ -3825,7 +3849,7 @@ name = "Only the FFmpeg adapters import PyAV"
 type = "protected"
 protected_modules = ["av"]
 allowed_importers = [
-    "aican_speech_openai.effects",
+    "aican_speech_openai.implementation.ffmpeg",
     "aican_audio.decoding",
 ]
 
@@ -3835,7 +3859,7 @@ type = "protected"
 protected_modules = ["httpx"]
 allowed_importers = [
     "aican.features.control.implementation.documents",
-    "aican_speech_openai.speech",
+    "aican_speech_openai.implementation.http",
     "aican_audio_source_subsonic.adapter",
     "aican_audio_source_subsonic.library",
 ]
@@ -3883,7 +3907,7 @@ allowed_importers = [
     "aican_audio",
     "aican_encoder_onnx.engine",
     "aican_input_processor_livekit.delay",
-    "aican_speech_openai.effects",
+    "aican_speech_openai.implementation.ffmpeg",
     "aican.features.*.implementation",
     "aican.features.*.abilities.*.implementation",
 ]

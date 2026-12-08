@@ -5,12 +5,8 @@ from itertools import pairwise
 import numpy as np
 import pytest
 from aican_audio.pcm import duration
-from aican_speech_openai.effects import (
-    Compression,
-    FfmpegEffects,
-    pace,
-    stretch,
-)
+from aican_speech_openai.domain.compression import Compression
+from aican_speech_openai.implementation.ffmpeg.effects import FfmpegEffects, pace, stretch
 
 RATE = 24000
 SPEECH_COMPRESSION = Compression(threshold=-20.0, ratio=3.0, attack=10.0, release=150.0, makeup=4.0)

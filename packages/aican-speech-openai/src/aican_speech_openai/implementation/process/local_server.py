@@ -1,8 +1,8 @@
 import logging
 from contextlib import asynccontextmanager
+from importlib.resources import files
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
-from urllib.parse import urlsplit
 
 import anyio
 
@@ -11,14 +11,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-HOSTS: Final = frozenset({"127.0.0.1", "localhost", "::1"})
-PORT: Final = 8123
-SCRIPT: Final = Path(__file__).parents[2] / "server" / "voxtral.sh"
-
-
-def served_here(url: str) -> bool:
-    address = urlsplit(url)
-    return address.hostname in HOSTS and address.port == PORT
+SCRIPT: Final = Path(str(files("aican_speech_openai").joinpath("resources", "voxtral.sh")))
 
 
 class LocalServer:

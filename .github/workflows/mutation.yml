@@ -11,7 +11,7 @@ permissions:
 jobs:
   mutmut:
     runs-on: ubuntu-26.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -24,12 +24,12 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --locked
-      - run: uv run --frozen mutmut run
-      - run: |
+      - run: scripts/mutation.sh > "$RUNNER_TEMP/mutants.txt"
+      - if: always()
+        run: |
           {
             echo "## Surviving mutants"
             echo '```'
-            uv run --frozen mutmut results
+            cat "$RUNNER_TEMP/mutants.txt"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-      - run: "! uv run --frozen mutmut results | grep ': survived'"

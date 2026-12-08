@@ -26,6 +26,12 @@ Issues = "https://github.com/tin-can-agents/aican/issues"
 aican-echo-filter = { workspace = true }
 aican-kernel = { workspace = true }
 
+[tool.mutmut]
+source_paths = ["src/aican_echo_filter_none"]
+only_mutate = ["src/aican_echo_filter_none/domain/*"]
+pytest_add_cli_args = ["--no-cov"]
+pytest_add_cli_args_test_selection = ["tests"]
+
 [build-system]
 requires = ["uv_build>=0.13.7,<0.14"]
 build-backend = "uv_build"

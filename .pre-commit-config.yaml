@@ -41,7 +41,7 @@ repos:
         name: validate pyproject.toml
         entry: uv run --frozen validate-pyproject
         language: system
-        files: ^(packages/[^/]+/(server/)?)?pyproject\.toml$
+        files: ^(packages/[^/]+/(src/[^/]+/resources/)?)?pyproject\.toml$
       - id: zizmor
         name: zizmor
         entry: uv run --frozen zizmor --offline .
@@ -122,9 +122,9 @@ repos:
         pass_filenames: false
       - id: uv-lock-voxtral
         name: Voxtral's uv lock is up to date
-        entry: uv lock --check --project packages/aican-speech-openai/server
+        entry: uv lock --check --project packages/aican-speech-openai/src/aican_speech_openai/resources
         language: system
-        files: ^packages/aican-speech-openai/server/(pyproject\.toml|uv\.lock)$
+        files: ^packages/aican-speech-openai/src/aican_speech_openai/resources/(pyproject\.toml|uv\.lock)$
         pass_filenames: false
       - id: typos
         name: spelling

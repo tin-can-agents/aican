@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Final, cast
 
 import pytest
+from aican_testing.conformance import DRAIN_AFTER
 from aican_tool_sound.settings import SCHEMA as TOOL_SOUND_SCHEMA
 from platformdirs import user_cache_path, user_data_path, user_runtime_path, user_state_path
 from pydantic import JsonValue, ValidationError
@@ -658,6 +659,10 @@ def test_a_hang_delay_must_be_positive(config_file: Path) -> None:
 
 def test_a_replaced_adapter_drains_for_thirty_seconds_by_default(config_file: Path) -> None:
     assert load_settings(config_file).drain_after == 30.0
+
+
+def test_the_conformance_of_every_adapter_bounds_its_leaving_by_the_default_drain_delay(config_file: Path) -> None:
+    assert load_settings(config_file).drain_after == DRAIN_AFTER
 
 
 def test_a_drain_delay_must_be_positive(config_file: Path) -> None:

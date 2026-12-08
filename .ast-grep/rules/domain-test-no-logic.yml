@@ -2,7 +2,7 @@ id: domain-test-no-logic
 language: python
 severity: error
 message: A test of the domain holds no loop, branch nor try; build its inputs in a named helper.
-files: ["tests/**/domain/**/*.py"]
+files: ["tests/**/domain/**/*.py", "packages/*/tests/domain/**/*.py"]
 rule:
   any:
     - kind: for_statement

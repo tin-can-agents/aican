@@ -1,13 +1,26 @@
 from pathlib import Path
-from typing import Annotated, ClassVar, Self
+from typing import TYPE_CHECKING, Annotated, ClassVar, Self
+from urllib.parse import urlsplit
 
+from aican_speech.settings import HANDED
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, HttpUrl, PositiveFloat, TypeAdapter, model_validator
 
-from aican_speech_openai.local_server import PORT, served_here
+from aican_speech_openai.domain.address import PORT, launches, served_here
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 
 def _http_url(value: str) -> str:
     return str(TypeAdapter(HttpUrl).validate_python(value))
+
+
+def own(section: Mapping[str, object]) -> dict[str, object]:
+    return {key: value for key, value in section.items() if key not in HANDED}
+
+
+def handed(section: Mapping[str, object]) -> dict[str, object]:
+    return {key: value for key, value in section.items() if key in HANDED}
 
 
 class OpenAISettings(BaseModel):
@@ -74,12 +87,17 @@ class OpenAISettings(BaseModel):
     )
 
     @property
+    def here(self) -> bool:
+        address = urlsplit(self.url)
+        return served_here(address.hostname, address.port)
+
+    @property
     def launches(self) -> bool:
-        return served_here(self.url) if self.launch is None else self.launch
+        return launches(asked=self.launch, here=self.here)
 
     @model_validator(mode="after")
     def _only_a_server_here_is_launched(self) -> Self:
-        if self.launch and not served_here(self.url):
+        if self.launch and not self.here:
             message = f"launch needs a url on this machine at port {PORT}"
             raise ValueError(message)
         return self

@@ -3,7 +3,6 @@ import socket
 from collections.abc import AsyncIterator, Generator
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field, replace
-from pathlib import Path
 from typing import cast
 
 import anyio
@@ -12,17 +11,14 @@ import numpy as np
 import pytest
 import stamina
 from aican_audio.wav import encode
-from aican_kernel.adapter import Publish
-from aican_kernel.events import Event, Failed, Ready
-from aican_kernel.problems import Category
 from aican_speech.ports import Synthesis, SynthesisFailed
-from aican_speech_openai.readiness import Readiness
-from aican_speech_openai.speech import (
+from aican_speech_openai.implementation.http.client import client
+from aican_speech_openai.implementation.http.speech import (
+    NOT_ANSWERING_YET,
     Effect,
     OpenAICompatibleSpeech,
     PostProcessing,
-    client,
-    health_answers,
+    Voice,
 )
 
 pytestmark = pytest.mark.anyio
@@ -88,18 +84,49 @@ def tailed() -> Processing:
 
 
 @dataclass
-class Published:
-    events: list[Event] = field(default_factory=list[Event])
+class Told:
+    said: list[str] = field(default_factory=list[str])
+    failures: list[tuple[str, str]] = field(default_factory=list[tuple[str, str]])
 
-    async def __call__(self, event: Event, /) -> None:
-        self.events.append(event)
+    async def succeeded(self) -> None:
+        self.said.append("ready")
+
+    async def failed(self, message: str, detail: str) -> None:
+        self.said.append("failed")
+        self.failures.append((message, detail))
+
+
+@dataclass
+class Kept:
+    voice: Voice
+    name: str
+    key: str
+
+    async def __call__(self, sentence: str, /) -> bytes | None:
+        return await self.voice(sentence)
+
+    async def stored(self, _sentence: str, /) -> bytes | None:
+        return None
+
+    async def prune(self) -> None:
+        return None
+
+
+@dataclass
+class Clips:
+    kept: list[Kept] = field(default_factory=list[Kept])
+
+    def __call__(self, voice: Voice, name: str, key: str, /) -> Kept:
+        self.kept.append(Kept(voice=voice, name=name, key=key))
+        return self.kept[-1]
 
 
 def engine(
     handler: httpx.MockTransport,
     gain: float = 1.0,
     post_processing: PostProcessing | None = None,
-    published: Publish | None = None,
+    told: Told | None = None,
+    clips: Clips | None = None,
 ) -> OpenAICompatibleSpeech:
     return OpenAICompatibleSpeech(
         client=httpx.AsyncClient(transport=handler, base_url="http://speech"),
@@ -109,8 +136,8 @@ def engine(
         post_processing=unchanged() if post_processing is None else post_processing,
         rate=48000,
         first_audio_timeout=WHOLE_TIMEOUT,
-        readiness=Readiness("speech", Published() if published is None else published),
-        cache_directory=Path("/nonexistent"),
+        readiness=Told() if told is None else told,
+        clips=Clips() if clips is None else clips,
     )
 
 
@@ -402,101 +429,59 @@ def client_of(handler: httpx.MockTransport) -> httpx.AsyncClient:
     return httpx.AsyncClient(transport=handler, base_url="http://speech")
 
 
-async def test_the_health_answers_for_any_client_of_the_speech_server() -> None:
-    assert await health_answers(client_of(httpx.MockTransport(healthy)), "/health")
-
-
-async def test_the_health_does_not_answer_for_an_unreachable_speech_server() -> None:
-    assert not await health_answers(client_of(httpx.MockTransport(refusing)), "/health")
-
-
-async def test_a_server_without_a_health_route_is_taken_as_ready() -> None:
-    assert await health_answers(client_of(httpx.MockTransport(refusing)), "")
-
-
-def answering_on(path: str) -> httpx.MockTransport:
-    return httpx.MockTransport(lambda request: httpx.Response(200 if request.url.path == path else 404))
-
-
-async def test_the_health_route_can_be_set_for_another_engine() -> None:
-    assert await health_answers(client_of(answering_on("/v1/models")), "/v1/models")
-
-
 def healthy_after(*statuses: int) -> httpx.MockTransport:
     answers = iter(statuses)
     return httpx.MockTransport(lambda _request: httpx.Response(next(answers), content=SAMPLES))
 
 
-def told_by(published: Published) -> list[str]:
-    return [type(event).__name__ for event in published.events]
-
-
-async def test_an_engine_that_answers_at_start_says_ready_once() -> None:
-    published = Published()
-    await engine(healthy_after(200, 200), published=published).announce("/health", "Hello.")
-    assert published.events == [Ready(brick="speech")]
+async def test_an_engine_that_answers_at_start_says_it_is_ready() -> None:
+    told = Told()
+    await engine(healthy_after(200, 200), told=told).announce("/health", "Hello.")
+    assert told.said == ["ready"]
 
 
 async def test_an_engine_without_a_health_route_says_ready_at_once() -> None:
-    published = Published()
-    await engine(healthy_after(200), published=published).announce("", "Hello.")
-    assert told_by(published) == ["Ready"]
+    told = Told()
+    await engine(healthy_after(200), told=told).announce("", "Hello.")
+    assert told.said == ["ready"]
 
 
 async def test_an_engine_that_does_not_answer_at_start_says_it_is_in_trouble_then_ready() -> None:
-    published = Published()
+    told = Told()
     with stamina.set_testing(True, attempts=2):
-        await engine(healthy_after(503, 200, 200), published=published).announce("/health", "Hello.")
-    assert told_by(published) == ["Failed", "Ready"]
+        await engine(healthy_after(503, 200, 200), told=told).announce("/health", "Hello.")
+    assert told.said == ["failed", "ready"]
 
 
-async def test_an_engine_not_answering_yet_is_in_trouble_but_recovering() -> None:
-    published = Published()
+async def test_an_engine_not_answering_yet_names_the_health_route_it_asked() -> None:
+    told = Told()
     with stamina.set_testing(True, attempts=2):
-        await engine(healthy_after(503, 200, 200), published=published).announce("/health", "Hello.")
-    failed = published.events[0]
-    assert isinstance(failed, Failed)
-    assert (failed.brick, failed.problem.category) == ("speech", Category.RECOVERING)
+        await engine(healthy_after(503, 200, 200), told=told).announce("/health", "Hello.")
+    assert told.failures == [(NOT_ANSWERING_YET, "/health")]
 
 
 async def test_an_engine_whose_server_answers_but_cannot_speak_is_not_ready_until_it_speaks() -> None:
-    published = Published()
+    told = Told()
     with stamina.set_testing(True, attempts=2):
-        await engine(healthy_after(200, 500, 200, 200), published=published).announce("/health", "Hello.")
-    assert told_by(published) == ["Failed", "Ready"]
+        await engine(healthy_after(200, 500, 200, 200), told=told).announce("/health", "Hello.")
+    assert told.said == ["failed", "ready"]
 
 
 async def test_a_request_that_fails_says_the_engine_failed_and_the_next_that_succeeds_says_ready() -> None:
-    published = Published()
-    speech = engine(httpx.MockTransport(failing), published=published)
+    told = Told()
+    speech = engine(httpx.MockTransport(failing), told=told)
     _ = await speech.whole("Hello.")
     working = replace(speech, client=client_of(httpx.MockTransport(answering_wav)))
     _ = await working.whole("Hello.")
-    assert told_by(published) == ["Failed", "Ready"]
-
-
-async def test_a_failure_after_a_failure_is_not_told_again() -> None:
-    published = Published()
-    speech = engine(httpx.MockTransport(failing), published=published)
-    _ = await speech.whole("Hello.")
-    _ = await speech.whole("Hello again.")
-    assert told_by(published) == ["Failed"]
-
-
-async def test_a_success_after_a_success_is_not_told_again() -> None:
-    published = Published()
-    speech = engine(httpx.MockTransport(answering_wav), published=published)
-    _ = await speech.whole("Hello.")
-    _ = await speech.whole("Hello again.")
-    assert told_by(published) == ["Ready"]
+    assert told.said == ["failed", "ready"]
 
 
 async def test_a_streamed_failure_and_success_are_told_like_a_whole_one() -> None:
-    published = Published()
-    refused = engine(httpx.MockTransport(failing), published=published)
+    told = Told()
+    refused = engine(httpx.MockTransport(failing), told=told)
     _ = await streamed(refused)
     _ = await streamed(replace(refused, client=client_of(streaming(SAMPLES))))
-    assert told_by(published) == ["Failed", "Ready"]
+    assert told.said == ["failed", "ready"]
 
 
 async def test_the_openai_compatible_client_is_a_synthesis() -> None:
@@ -544,21 +529,15 @@ async def test_the_engine_describes_itself_to_the_telemetry() -> None:
     }
 
 
-async def test_the_clips_of_the_engine_are_kept_in_a_folder_of_its_cache_directory(tmp_path: Path) -> None:
-    speech = replace(engine(httpx.MockTransport(answering_wav)), cache_directory=tmp_path)
-    assert await speech.cache("acknowledgements")("Hello.") == SAMPLES
-    assert len(list((tmp_path / "acknowledgements").glob("*.pcm"))) == 1
+async def test_a_cache_of_the_engine_is_named_and_keyed_by_its_fingerprint() -> None:
+    clips = Clips()
+    _ = engine(httpx.MockTransport(answering_wav), clips=clips).cache("acknowledgements")
+    assert [(kept.name, kept.key) for kept in clips.kept] == [("acknowledgements", SPEECH.fingerprint)]
 
 
-async def test_a_sentence_the_engine_cannot_voice_has_no_clip(tmp_path: Path) -> None:
-    speech = replace(engine(httpx.MockTransport(failing)), cache_directory=tmp_path)
-    assert await speech.cache("announcements")("Hello.") is None
+async def test_a_cache_of_the_engine_voices_through_it() -> None:
+    assert await engine(httpx.MockTransport(answering_wav)).cache("acknowledgements")("Hello.") == SAMPLES
 
 
-async def test_a_clip_stored_is_read_without_asking_the_server(tmp_path: Path) -> None:
-    speech = replace(engine(httpx.MockTransport(answering_wav)), cache_directory=tmp_path)
-    _ = await speech.cache("announcements")("Hello.")
-    assert (
-        await replace(speech, client=client_of(httpx.MockTransport(failing))).cache("announcements").stored("Hello.")
-        == SAMPLES
-    )
+async def test_a_sentence_the_engine_cannot_voice_gives_its_cache_nothing() -> None:
+    assert await engine(httpx.MockTransport(failing)).cache("announcements")("Hello.") is None

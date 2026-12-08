@@ -1,0 +1,11 @@
+id: only-the-core-says-a-brick-starts-or-stops
+language: python
+severity: error
+message: The core alone says that a brick starts and stops; an adapter publishes only Ready and Failed (ADR-066).
+files: ["packages/**/*.py"]
+ignores: ["packages/aican-kernel/**", "packages/aican-testing/**"]
+rule:
+  kind: call
+  has:
+    field: function
+    regex: (^|\.)(Starting|Stopped)$

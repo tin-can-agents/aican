@@ -1,9 +1,11 @@
 from typing import TYPE_CHECKING, Final
 
-if TYPE_CHECKING:
-    from aican_kernel.adapter import Schema
+from aican_echo_filter.settings import HANDED
 
-SCHEMA: Final[Schema] = {
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+SCHEMA: Final[Mapping[str, object]] = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "title": "none",
     "description": "The settings of the echo filter that lets every transcript through: it has none.",
@@ -11,3 +13,7 @@ SCHEMA: Final[Schema] = {
     "properties": {},
     "additionalProperties": False,
 }
+
+
+def unknown(section: Mapping[str, object]) -> list[str]:
+    return sorted(section.keys() - HANDED)

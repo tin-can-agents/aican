@@ -13,7 +13,7 @@ The principle is Gary Bernhardt's [functional core, imperative shell](https://ww
 
 - **Outcomes are values.** A domain function that can refuse returns `T | Refusal`, the refusal a frozen dataclass naming the reason with the offending data, and its caller `match`es it; basedpyright in `all` mode reports a case left unhandled. A port does the same: `AudioSource.find` returns `Audio | AudioRefused`, `Synthesis.whole` returns `bytes | SynthesisFailed`, and the decoder ends its frames with `AudioUnreadable`. A shell or adapter turns a refusal into a log line, a message or an exception at the edge. Only a bug stays an exception, and in Python any computation can still raise one, an index or `json.loads`, which property tests and review catch.
 - **No defaults in a domain.** The settings, read with pydantic-settings at the edge, are the single source of default values. An initial state is a named value or a function of the domain: `NOTHING_HEARD`, `EMPTY_BOARD`, `NOTHING_TRACED`, `NO_SOUND`, `NO_HINTS`, `empty_mix`, `unducked`, `new_conversation`. Every caller passes every argument.
-- **The rules, scoped to `src/aican/features/**/domain/**`**, each checked by a tool. The contract packages follow them too, in every module but their `discovery.py`, except the reviewed modules of the standard library:
+- **The rules, scoped to `src/aican/features/**/domain/**`**, each checked by a tool. The contract packages follow them too, in every module but their `discovery.py`, except the reviewed modules of the standard library, and so does the domain of every package, `packages/*/src/*/domain/**`, decided on 2026-12-07 (#387):
 
   | Rule | Tool |
   |---|---|
@@ -25,7 +25,8 @@ The principle is Gary Bernhardt's [functional core, imperative shell](https://ww
   | Only frozen dataclasses, `Protocol` and `Enum` classes | ast-grep |
   | Refusals handled exhaustively | basedpyright, already on |
 
-- **Domain tests** (`tests/**/domain/**`): no `for`, `while`, `if` nor `try` in a test function, and no mock (`unittest.mock`, `pytest_mock`, a `mocker` fixture), checked by ast-grep. Helpers may hold logic.
+- **Domain tests** (`tests/**/domain/**` and `packages/*/tests/domain/**`): no `for`, `while`, `if` nor `try` in a test function, and no mock (`unittest.mock`, `pytest_mock`, a `mocker` fixture), checked by ast-grep. Helpers may hold logic.
+- **Every domain is mutation tested**, the core's and each package's, and no mutant survives; a package's domain is mutated from the package's folder, since mutmut names a module after its path below `src`.
 - **ast-grep** comes from PyPI as `ast-grep-cli` (MIT), a dev dependency as [ADR-008](ADR-008-dev-tools-from-uv-and-official-hooks-pinned-with-their-version.md) wants, run through `uv run` by a local prek hook and in the CI's `architecture` job. `sgconfig.yml` points to `.ast-grep/rules`, one file per rule, and `.ast-grep/tests` holds the valid and invalid cases of each, which `ast-grep test --skip-snapshot-tests` checks in its own hook and in CI.
 
 ## Consequences

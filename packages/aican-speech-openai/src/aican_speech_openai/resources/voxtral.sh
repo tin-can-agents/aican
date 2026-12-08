@@ -5,7 +5,8 @@ owned="Voxtral, started by Aican"
 host=127.0.0.1
 port=8123
 model=mistralai/Voxtral-4B-TTS-2603
-environment="$(cd "$(dirname "$0")" && pwd)"
+project="$(cd "$(dirname "$0")" && pwd)"
+export UV_PROJECT_ENVIRONMENT="${XDG_DATA_HOME:-$HOME/.local/share}/aican/voxtral"
 ready_within=600
 health_every=1
 health_timeout=2
@@ -13,8 +14,8 @@ health="while kill -0 \$MAINPID 2>/dev/null; do curl --silent --fail --output /d
 state="$(systemctl --user is-active "$unit" || true)"
 case "${1:-}" in
   install)
-    uv sync --project "$environment" --frozen
-    uv run --project "$environment" --frozen hf download "$model"
+    uv sync --project "$project" --frozen
+    uv run --project "$project" --frozen hf download "$model"
     ;;
   start)
     shift
@@ -31,7 +32,7 @@ case "${1:-}" in
       active) exit 0 ;;
       activating) exec systemctl --user start "${no_block[@]}" "$unit" ;;
     esac
-    if ! snapshot="$(HF_HUB_OFFLINE=1 uv run --project "$environment" --frozen --offline hf download --quiet "$model")"; then
+    if ! snapshot="$(HF_HUB_OFFLINE=1 uv run --project "$project" --frozen --offline hf download --quiet "$model")"; then
       echo "$model or its environment is not installed: run $0 install" >&2
       exit 1
     fi
@@ -42,7 +43,8 @@ case "${1:-}" in
       --setenv=VLLM_USE_FLASHINFER_SAMPLER=0 \
       --setenv=HF_HUB_OFFLINE=1 \
       --setenv=PATH="$PATH" \
-      uv run --project "$environment" --frozen --offline \
+      --setenv=UV_PROJECT_ENVIRONMENT="$UV_PROJECT_ENVIRONMENT" \
+      uv run --project "$project" --frozen --offline \
         vllm serve "$snapshot" --served-model-name "$model" --omni --host "$host" --port "$port"
     ;;
   stop)

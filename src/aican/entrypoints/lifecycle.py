@@ -34,8 +34,18 @@ def _failed(brick: str, error: Exception, *, entered: bool) -> Failed:
 
 
 @asynccontextmanager
-async def published[P](brick: str, opening: AbstractAsyncContextManager[P], publish: Publish) -> AsyncGenerator[P]:
+async def announced[P](brick: str, opening: AbstractAsyncContextManager[P], publish: Publish) -> AsyncGenerator[P]:
     await publish(Starting(brick=brick))
+    try:
+        async with opening as port:
+            yield port
+    finally:
+        with anyio.move_on_after(LAST_WORD, shield=True):
+            await publish(Stopped(brick=brick))
+
+
+@asynccontextmanager
+async def _judged[P](brick: str, opening: AbstractAsyncContextManager[P], publish: Publish) -> AsyncGenerator[P]:
     entered = False
     try:
         async with opening as port:
@@ -46,9 +56,12 @@ async def published[P](brick: str, opening: AbstractAsyncContextManager[P], publ
         with anyio.move_on_after(LAST_WORD, shield=True):
             await publish(_failed(brick, error, entered=entered))
         raise
-    finally:
-        with anyio.move_on_after(LAST_WORD, shield=True):
-            await publish(Stopped(brick=brick))
+
+
+def published[P](
+    brick: str, opening: AbstractAsyncContextManager[P], publish: Publish
+) -> AbstractAsyncContextManager[P]:
+    return announced(brick, _judged(brick, opening, publish), publish)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

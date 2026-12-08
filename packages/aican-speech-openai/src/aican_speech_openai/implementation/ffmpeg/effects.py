@@ -7,13 +7,15 @@ import av.filter
 import numpy as np
 from aican_audio.pcm import SAMPLE_BYTES
 
+from aican_speech_openai.domain.compression import compressing, fingerprint
+from aican_speech_openai.domain.pace import fingerprint as pace_fingerprint
+from aican_speech_openai.domain.pace import tempo
+
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-METHOD: Final = "atempo"
-COMPRESSOR: Final = "acompressor"
-NATURAL_PACE: Final = 1.0
-PCM_FORMAT: Final = [("aformat", "sample_fmts=s16")]
+    from aican_speech_openai.domain.compression import Compression
+
 FRAMES_PER_SECOND: Final = 50
 
 
@@ -42,30 +44,6 @@ class Unchanged:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class Compression:
-    threshold: float
-    ratio: float
-    attack: float
-    release: float
-    makeup: float
-
-    @property
-    def fingerprint(self) -> str:
-        return f"{COMPRESSOR} {self.threshold} {self.ratio} {self.attack} {self.release} {self.makeup}"
-
-    @property
-    def arguments(self) -> str:
-        return (
-            f"threshold={_linear(self.threshold)}:ratio={self.ratio}:attack={self.attack}"
-            f":release={self.release}:makeup={_linear(self.makeup)}"
-        )
-
-
-def _linear(decibels: float) -> float:
-    return 10 ** (decibels / 20)
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
 class Filtering:
     graph: av.filter.Graph
     rate: int
@@ -81,15 +59,7 @@ class Filtering:
         return b"".join(_pulled(self.graph))
 
 
-def _tempo(factor: float) -> list[tuple[str, str]]:
-    return [] if factor == NATURAL_PACE else [(METHOD, str(factor))]
-
-
-def _compressing(compression: Compression | None) -> list[tuple[str, str]]:
-    return [] if compression is None else [(COMPRESSOR, compression.arguments), *PCM_FORMAT]
-
-
-def _filtered(rate: int, filters: list[tuple[str, str]]) -> Filtering | Unchanged:
+def _filtered(rate: int, filters: tuple[tuple[str, str], ...]) -> Filtering | Unchanged:
     if not filters:
         return Unchanged()
     graph = av.filter.Graph()
@@ -103,7 +73,7 @@ def _filtered(rate: int, filters: list[tuple[str, str]]) -> Filtering | Unchange
 
 
 def pace(rate: int, factor: float) -> Filtering | Unchanged:
-    return _filtered(rate, _tempo(factor))
+    return _filtered(rate, tempo(factor))
 
 
 def stretch(pcm: bytes, rate: int, factor: float) -> bytes:
@@ -118,8 +88,7 @@ class FfmpegEffects:
 
     @property
     def fingerprint(self) -> str:
-        compressing = "" if self.compression is None else f" {self.compression.fingerprint}"
-        return f"{METHOD} {self.speed}{compressing}"
+        return f"{pace_fingerprint(self.speed)}{fingerprint(self.compression)}"
 
     def __call__(self, rate: int) -> Filtering | Unchanged:
-        return _filtered(rate, [*_tempo(self.speed), *_compressing(self.compression)])
+        return _filtered(rate, (*tempo(self.speed), *compressing(self.compression)))

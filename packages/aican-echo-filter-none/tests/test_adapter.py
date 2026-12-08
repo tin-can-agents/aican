@@ -1,7 +1,8 @@
 import pytest
 from aican_echo_filter_none.adapter import NoEchoFilterAdapter
+from aican_echo_filter_none.domain.unfiltered import Unfiltered
 from aican_kernel.adapter import Section
-from aican_testing.conformance import context
+from aican_testing.conformance import AdapterConformance, context
 from aican_testing.echo_filter_conformance import EchoFilterConformance
 
 pytestmark = pytest.mark.anyio
@@ -9,7 +10,7 @@ pytestmark = pytest.mark.anyio
 HANDED: Section = {"window": 20.0, "fewest_words": 4, "likeness": 0.75}
 
 
-class TestNoEchoFilterConforms(EchoFilterConformance):
+class TestNoEchoFilterConforms(EchoFilterConformance, AdapterConformance):
     @pytest.fixture
     def echo_filter_adapter(self) -> NoEchoFilterAdapter:
         return NoEchoFilterAdapter()
@@ -18,11 +19,18 @@ class TestNoEchoFilterConforms(EchoFilterConformance):
     def echo_filter_section(self) -> Section:
         return HANDED
 
+    @pytest.fixture
+    def adapter(self, echo_filter_adapter: NoEchoFilterAdapter) -> NoEchoFilterAdapter:
+        return echo_filter_adapter
 
-async def test_words_said_by_the_bridge_are_never_taken_for_its_own() -> None:
+    @pytest.fixture
+    def section(self, echo_filter_section: Section) -> Section:
+        return echo_filter_section
+
+
+async def test_the_filter_opened_lets_every_transcript_through() -> None:
     async with NoEchoFilterAdapter().opened(HANDED, context("echo_filter")) as unfiltered:
-        unfiltered.said("go on", 1.0)
-        assert not unfiltered.echoes("go on")
+        assert isinstance(unfiltered, Unfiltered)
 
 
 def test_it_is_available_everywhere() -> None:
