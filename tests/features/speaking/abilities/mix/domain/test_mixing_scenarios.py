@@ -14,6 +14,7 @@ from aican.features.speaking.abilities.mix.domain.mixing import (
     pause_listening,
     pull,
     queue,
+    set_aside,
     stop,
     turn_paused,
 )
@@ -150,6 +151,26 @@ def alarm_played(mix: Mix, seconds: float) -> None:
 @then(parsers.parse("the programs are heard at {level:g}"))
 def heard_at(mix: Mix, level: float) -> None:
     assert loudness(mix) == pytest.approx(level, abs=0.01)
+
+
+@given("the clip is set aside", target_fixture="mix")
+def clip_set_aside(mix: Mix) -> Mix:
+    return set_aside(mix, Kind.CLIP, aside=True)
+
+
+@given("the clip is brought back", target_fixture="mix")
+def clip_brought_back(mix: Mix) -> Mix:
+    return set_aside(mix, Kind.CLIP, aside=False)
+
+
+@given("the clip is stopped", target_fixture="mix")
+def clip_stopped(mix: Mix) -> Mix:
+    return stop(mix, Kind.CLIP)
+
+
+@given("the voice is stopped", target_fixture="mix")
+def voice_stopped(mix: Mix) -> Mix:
+    return stop(mix, Kind.VOICE)
 
 
 @given("the hold music plays", target_fixture="mix")

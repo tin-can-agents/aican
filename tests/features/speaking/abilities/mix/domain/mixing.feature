@@ -6,7 +6,9 @@ Feature: Mixing by priority
   drops straight to nothing instead, so that it pauses at once. A sound in turn only follows the sound in turn
   before it, and never goes down under it. At nothing, a sound that can resume pauses and plays on from where
   it was, once its turn has come; a live sound goes on unheard. The mix tells whether what plays in turn is
-  paused. Each channel plays at its own gain, and declares what it does while listening is paused: it passes,
+  paused. A clip set aside for the speaker lets the voice play at once, stays where it was under it, holds
+  back what waits for its end, and plays on once brought back. Stopping a sound in turn stops the sounds in
+  turn below it, but never a clip set aside. Each channel plays at its own gain, and declares what it does while listening is paused: it passes,
   it waits where it was, or it goes on unheard.
   Here every channel below the voice drops to 0.3 in 0.2 s, then fades to nothing in 10 s, and comes back
   after 2 s of quiet, rising by its whole level in 1 s.
@@ -320,3 +322,70 @@ Feature: Mixing by priority
       And listening was paused for 0.2 s
       When listening resumes for 0.2 s
       Then what plays in turn is not paused
+
+  Rule: A clip set aside lets the voice play first and plays on once brought back
+
+    Scenario: The bridge's voice queued while a clip is set aside plays at once
+      Given a clip plays
+      And 0.5 s passed
+      And the clip is set aside
+      And the bridge says 1 s
+      When 0.5 s pass
+      Then the bridge has said 0.5 s
+
+    Scenario: A clip set aside stays where it was
+      Given a clip plays
+      And 0.5 s passed
+      And the clip is set aside
+      And the bridge says 1 s
+      When 1 s pass
+      Then the clip has played 0.5 s
+
+    Scenario: A clip set aside stays at nothing under the bridge's voice
+      Given a clip plays
+      And the clip is set aside
+      And the bridge says 1 s
+      When 0.5 s pass
+      Then the clip plays at 0
+
+    Scenario: A clip brought back plays on from where it was once the voice is quiet
+      Given a clip plays
+      And 0.5 s passed
+      And the clip is set aside
+      And the bridge says 1 s
+      And 1 s passed
+      And the clip is brought back
+      When 2.5 s pass
+      Then the clip has played 1 s
+
+    Scenario: A sentence that waits for the end of a clip set aside keeps its place
+      Given a clip of 1 s plays
+      And the bridge's next sentence follows it
+      And the clip is set aside
+      When 2 s pass
+      Then the bridge has said nothing yet
+
+    Scenario: What plays in turn is paused while a clip is set aside
+      Given a clip plays
+      And the clip is set aside
+      When 0.2 s pass
+      Then what plays in turn is paused
+
+  Rule: Stopping a sound in turn stops the sounds in turn below it, but never a clip set aside
+
+    Scenario: Stopping a clip keeps the sentence that follows it
+      Given a clip of 1 s plays
+      And the bridge's next sentence follows it
+      And the clip is stopped
+      When 1 s pass
+      Then the bridge has said 1 s
+
+    Scenario: Stopping the bridge's voice keeps a clip set aside
+      Given a clip plays
+      And 0.5 s passed
+      And the clip is set aside
+      And the bridge says 1 s
+      And the voice is stopped
+      And the clip is brought back
+      When 3 s pass
+      Then the clip has played 3.5 s
