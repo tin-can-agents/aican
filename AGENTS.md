@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Aican lets a person talk to a Claude Code session over Mumble. The [README](README.md) explains what it does, how to configure and run it, and how the code is laid out; the [ADRs](docs/decisions) explain why. This file only lists what you need to change the code without breaking its rules.
+Aican lets a person talk to a Claude Code session over Mumble. The [README](README.md) explains what it does, the [documentation](docs) how to install, configure, run and diagnose it and how the code is laid out, and the [ADRs](docs/decisions) why. This file only lists what you need to change the code without breaking its rules.
 
 ## Setup
 
@@ -65,25 +65,25 @@ What each gate holds:
 ## Trying a change for real
 
 - `[recording]` with `adapter = "files"` keeps what the bridge hears and what it sends as WAV takes on one clock, under `~/.local/state/aican/recordings/`, to hear a turn again or measure its echo ([ADR-042](docs/decisions/ADR-042-the-audio-heard-and-played-is-kept-by-a-sink-the-settings-plug-in.md)).
-- The bridge logs to `~/.local/state/aican/log/aican.log`: what was heard, forwarded and spoken. The README's [Diagnose](README.md#diagnose) section maps symptoms to log lines.
-- Without an OTLP endpoint, the traces and metrics of each turn, and an event for each utterance forwarded and each acknowledgement played, are written as OTLP JSON Lines to `~/.local/state/aican/telemetry/`, rotated daily ([ADR-018](docs/decisions/ADR-018-traces-and-metrics-kept-in-local-files-by-default.md), [ADR-021](docs/decisions/ADR-021-files-rotated-daily-and-kept-for-a-bounded-number-of-days.md)); the README's [Read the traces and metrics](README.md#read-the-traces-and-metrics) section gives the median of each step. The bridge only emits events: anything built from them, such as a corpus of what was said, belongs to a tool outside it.
+- The bridge logs to `~/.local/state/aican/log/aican.log`: what was heard, forwarded and spoken. [Diagnose](docs/diagnose.md) maps symptoms to log lines.
+- Without an OTLP endpoint, the traces and metrics of each turn, and an event for each utterance forwarded and each acknowledgement played, are written as OTLP JSON Lines to `~/.local/state/aican/telemetry/`, rotated daily ([ADR-018](docs/decisions/ADR-018-traces-and-metrics-kept-in-local-files-by-default.md), [ADR-021](docs/decisions/ADR-021-files-rotated-daily-and-kept-for-a-bounded-number-of-days.md)); [Read the traces and metrics](docs/configuration.md#read-the-traces-and-metrics) gives the median of each step. The bridge only emits events: anything built from them, such as a corpus of what was said, belongs to a tool outside it.
 
 ## Commits and pull requests
 
 - [Conventional Commits](https://www.conventionalcommits.org): `feat`, `fix`, `refactor`, `test`, `docs`, `build`. The subject is a lower-case sentence saying what the change does, without a final period; the body says why.
-- A change to a rule or a setting of the repository is justified in its commit message and in the body of its pull request, in a paragraph that starts with `Rule change:`: the commit that reaches `main` carries the pull request's body, and CI opens a `rule change` issue for it, as the [contributing guide](CONTRIBUTING.md#rule-changes) says.
+- A change to a rule or a setting of the repository is justified in its commit message and in the body of its pull request, in a paragraph that starts with `Rule change:`: the commit that reaches `main` carries the pull request's body, and CI opens a `rule change` issue for it, as [Rule changes](docs/develop.md#rule-changes) says.
 - One change per pull request, on a branch named after its type, such as `fix/log-dismissed-sounds`.
 - A pull request that settles an issue closes it with a keyword in its body, such as `Closes #12`, not in a commit message, since only the body reaches `main`. An issue that must stay open, such as one waiting for a trial in real use, is linked with `Refs #12` instead. The [pull request template](.github/pull_request_template.md) starts with that line.
-- `main` requires signed commits, a linear history and both CI jobs, `checks` and `secrets`, green. Pull requests are merged through GitHub's merge queue, which squashes each one into a single commit signed by GitHub, titled after the pull request and with its body as message, never a merge commit; the README's [Merging](README.md#merging) section gives the commands. Never push to `main` or force-push without being asked.
-- Asking to merge a green pull request is that request: the maintainer has authorized the [Merging](README.md#merging) procedure for it, so follow it without asking again. When `main` has moved on, rebase the branch onto it with signatures and force-push only that branch with `--force-with-lease`; wait for both checks to pass on its head, then add it to the merge queue. Never force-push `main`.
+- `main` requires signed commits, a linear history and both CI jobs, `checks` and `secrets`, green. Pull requests are merged through GitHub's merge queue, which squashes each one into a single commit signed by GitHub, titled after the pull request and with its body as message, never a merge commit; [Merging](docs/develop.md#merging) gives the commands. Never push to `main` or force-push without being asked.
+- Asking to merge a green pull request is that request: the maintainer has authorized the [Merging](docs/develop.md#merging) procedure for it, so follow it without asking again. When `main` has moved on, rebase the branch onto it with signatures and force-push only that branch with `--force-with-lease`; wait for both checks to pass on its head, then add it to the merge queue. Never force-push `main`.
 
 ## Decisions and documentation
 
 - Record a decision in `docs/decisions/ADR-NNN-title-in-words.md` when it picks a library, a protocol, a security rule or a project rule, or sets aside a plausible alternative. Follow the existing ADRs: Date, Status, then Context, Decision, Consequences, Alternatives considered.
 - An ADR cites only ADRs of a lower number.
 - When a decision changes, the ADR where it was taken is amended in place, keeping its number; no new ADR supersedes or amends it, and no ADR is marked « superseded by » another.
-- An ADR holds only architecture decisions, with their context, consequences and alternatives, and nothing that lives elsewhere: default values and ranges go in the `description` of their setting's `Field`, the bridge's sentences in the language packs, behaviours in the test scenarios, commands and diagnostics in the README. Nothing is written in both places.
+- An ADR holds only architecture decisions, with their context, consequences and alternatives, and nothing that lives elsewhere: default values and ranges go in the `description` of their setting's `Field`, the bridge's sentences in the language packs, behaviours in the test scenarios, commands and diagnostics in the documentation of `docs`. Nothing is written in both places.
 - An ADR left with no architecture decision is deleted.
-- The Mermaid diagrams in the README are written by hand ([ADR-007](docs/decisions/ADR-007-hand-written-mermaid-for-the-system.md)): a change to a protocol, a process or turn taking updates them in the same pull request.
+- The Mermaid diagrams of [How it works](docs/how-it-works.md) and [Architecture](docs/architecture.md) are written by hand ([ADR-007](docs/decisions/ADR-007-hand-written-mermaid-for-the-system.md)): a change to a protocol, a process or turn taking updates them in the same pull request.
 - The dependency diagram is generated with `uv run pydeps src/aican` and never committed ([ADR-006](docs/decisions/ADR-006-generated-diagrams-never-committed.md)). Nothing that a build produces is committed.
-- Keep the README in step with what the code does: commands, diagnostics. A setting is documented by the `description` of its `Field`, which a test requires; `scripts/settings-doc.sh` generates the documentation from the schema, never committed.
+- Keep the README and the documentation of `docs` in step with what the code does: commands, diagnostics. A setting is documented by the `description` of its `Field`, which a test requires; `scripts/settings-doc.sh` generates the documentation from the schema, never committed.

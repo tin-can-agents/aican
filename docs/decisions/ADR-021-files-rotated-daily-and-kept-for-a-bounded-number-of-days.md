@@ -13,7 +13,7 @@ The log and the telemetry files were rotated at 5 MB with three older files kept
 
 ## Decision
 
-- Each utterance forwarded to Claude, and each acknowledgement played, is one OpenTelemetry event, whose attributes carry the words, the routes and their scores, and the acknowledgement; the README's Events section lists their names and attributes, and the tests of the OpenTelemetry adapter hold them.
+- Each utterance forwarded to Claude, and each acknowledgement played, is one OpenTelemetry event, whose attributes carry the words, the routes and their scores, and the acknowledgement; the [Events](../configuration.md#events) section lists their names and attributes, and the tests of the OpenTelemetry adapter hold them.
 - The conversation reports them through the `Telemetry` port of [ADR-013](ADR-013-telemetry-behind-a-port-and-the-otel-extra.md), as it reports the turns; it learns the route through an `Interpreter` port, which the entry point builds from the understanding feature. Only the OpenTelemetry adapter knows the Logs API.
 - Without an endpoint, the events are written to `logs.jsonl` in `telemetry_directory`, by the official `FileLogExporter` behind the SDK's `BatchLogRecordProcessor`, under the same resource as the traces and metrics. With an endpoint, they go to the global logger provider that `opentelemetry-instrument` sets up, over OTLP, and no file is written.
 - The bridge holds no corpus feature: it only emits standard events, and anything built from them belongs to a tool outside it.
@@ -22,11 +22,11 @@ The log and the telemetry files were rotated at 5 MB with three older files kept
 
 ## Consequences
 
-- Every utterance leaves one line that a tool can read without parsing the log, with `jq` or the Collector's `otlpjsonfile` receiver; the README gives a command for the words, the route and the acknowledgement of each.
-- The event files hold the speaker's words. They stay on the machine, in the XDG state directory, which backups usually leave out; the README says so. With an OTLP endpoint, the words reach the collector.
+- Every utterance leaves one line that a tool can read without parsing the log, with `jq` or the Collector's `otlpjsonfile` receiver; the configuration guide gives a command for the words, the route and the acknowledgement of each.
+- The event files hold the speaker's words. They stay on the machine, in the XDG state directory, which backups usually leave out; the configuration guide says so. With an OTLP endpoint, the words reach the collector.
 - The files of a day are always whole, and a corpus can be cut by day. `zcat -f` reads the compressed days and the current file alike.
 - With the defaults, the disk taken stays bounded, gzip shrinking each day about tenfold. Keeping everything is a choice made in the configuration, never a default left by neglect.
-- The retention counts the days the bridge wrote, as `backupCount` counts files, not calendar days, as the README's Keep the files section says.
+- The retention counts the days the bridge wrote, as `backupCount` counts files, not calendar days, as [Keep the files](../configuration.md#keep-the-files) says.
 - A day as busy as one person can speak has no size bound of its own: a whole day of speech stays in one file.
 - The log exporter and the logs SDK are imported from underscored modules, which a release may move; the tests of the adapter fail if it does, and Renovate proposes each release.
 

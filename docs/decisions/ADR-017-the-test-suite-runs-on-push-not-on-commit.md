@@ -20,7 +20,7 @@ Work goes test first, one small commit per behaviour, so a minute of waiting at 
 
 - A commit takes a few seconds; a push takes about a minute more.
 - A commit may break a test that a later commit in the same push fixes, and the push still passes: a commit in the middle of history can fail its tests. The tests concerned, run between commits, make it rare.
-- `uv run prek run --all-files` no longer runs the tests; AGENTS.md and the README give the command that does.
+- `uv run prek run --all-files` no longer runs the tests; AGENTS.md and the contributing guide give the command that does.
 - `git push --no-verify` skips the suite, and the CI still catches a failure before `main`.
 
 ## Alternatives considered

@@ -17,7 +17,7 @@ Voice agent frameworks wait for the same reason: [LiveKit](https://docs.livekit.
 - The domain also knows the utterances started and not yet transcribed, so that words still being transcribed when the speaker goes on are held back too.
 - A sound dismissed as too short now reaches the conversation as its own event, which carries no moment of voice, so that a noise after a pause can neither hold the words back forever nor delay them. Unlike a transcript filtered as noise, it never resumes a paused reply: a click dismissed while Whisper still transcribes the words that interrupted would resume the reply too early and send those words unmarked, as #24 found.
 - The acknowledgement plays when the words are pushed, so `hearing.settle` replaces `hearing.acknowledgement_delay`.
-- These rules are scenarios of `tests/features/conversation/domain/turn_taking.feature`; the README's Diagnose section gives the log lines that tell whether the wait is long enough.
+- These rules are scenarios of `tests/features/conversation/domain/turn_taking.feature`; [Diagnose](../diagnose.md) gives the log lines that tell whether the wait is long enough.
 
 ## Consequences
 

@@ -15,7 +15,7 @@ A sentence ends after 0.8 s of silence. That silence is added to every turn befo
 - The rule stays in the pure hearing domain: the domain says when a check is due and closes the sentence on the answer; the ability calls the model between the two.
 - The model file is downloaded from Hugging Face at a pinned revision and cached like the Whisper models. Its input features come from faster-whisper's feature extractor, after the same zero-padding at the start and normalisation as the reference code. On the test recording, they match the reference `transformers` features to 3·10⁻⁶ and give the same probabilities, so `transformers` is not needed.
 - Smart Turn is chosen in the settings rather than imposed, so that it can be tried and compared on a real run.
-- Each decision and each inference is logged, as the README's Diagnose section lists.
+- Each decision and each inference is logged, as [Diagnose](../diagnose.md) lists.
 
 ## Consequences
 
