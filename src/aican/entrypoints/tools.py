@@ -139,17 +139,24 @@ def authorization(settings: CommandSheetsSettings, consent: Consent) -> Authoriz
     )
 
 
-def _served(tool: Tool, project: Path, config: Path) -> Launch:
+def _served(tool: Tool, serve: Launch) -> Launch:
     if tool.mcp is not None:
         return tool.mcp.command, tool.mcp.args
-    run = ("run", "--project", str(project), "--frozen", "--quiet")
-    return "uv", (*run, SERVE_TOOL, "--config", str(config), "--alias", tool.alias)
+    command, args = serve
+    return command, (*args, "--alias", tool.alias)
+
+
+def _servers(accepted: Sequence[Tool], serve: Launch) -> dict[str, Launch]:
+    return {tool.alias: _served(tool, serve) for tool in accepted if tool.mcp is not None or tool.dbus is not None}
 
 
 def tool_servers(accepted: Sequence[Tool], *, project: Path, config: Path) -> dict[str, Launch]:
-    return {
-        tool.alias: _served(tool, project, config) for tool in accepted if tool.mcp is not None or tool.dbus is not None
-    }
+    run = ("run", "--project", str(project), "--frozen", "--quiet")
+    return _servers(accepted, ("uv", (*run, SERVE_TOOL, "--config", str(config))))
+
+
+def own_tool_servers(accepted: Sequence[Tool], *, scripts: Path, config: Path) -> dict[str, Launch]:
+    return _servers(accepted, (str(scripts / SERVE_TOOL), ("--config", str(config))))
 
 
 def sheet_file(settings: CommandSheetsSettings, alias: str) -> Path:

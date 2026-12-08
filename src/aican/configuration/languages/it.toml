@@ -4,6 +4,7 @@ stop_refusal = "La persona ha chiesto di fermarsi: fino al suo prossimo messaggi
 delegation_refusal = "In una sessione vocale non fai il lavoro da solo: affida questo compito a un agente in background, termina subito il tuo turno e resta disponibile per parlare."
 unanswered = "Claude non risponde: la sessione probabilmente attende una conferma sullo schermo del computer."
 voice_lost = "Ho perso la voce: il server vocale non risponde."
+refused_tool = "L'assistente ha chiesto di usare {tool}, che non è tra gli strumenti accettati, quindi è stato rifiutato. Per permetterlo, dichiaralo e accettalo nel terminale con aican-authorize."
 voice_starting = "Avvio del sintetizzatore vocale in corso."
 voice_ready = "Pronto a partire."
 reply_tool_description = "Dire una risposta ad alta voce nelle cuffie dell'utente"

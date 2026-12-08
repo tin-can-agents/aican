@@ -3,10 +3,35 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
 import pytest
-from aican_assistant.ports import AssistantPeer, Bridge, Converse
+from aican_assistant.ports import (
+    AgentMessageChunk,
+    AssistantPeer,
+    Bridge,
+    Converse,
+    ToolCall,
+    TurnEnded,
+    TurnStarted,
+    Update,
+)
 from aican_kernel.adapter import Context, Schema, Section
-from aican_kernel.problems import Problem
-from aican_testing.assistant_conformance import AssistantConformance, misshapen, unfilled, unknown_live_keys
+from aican_kernel.events import Failed, Ready
+from aican_kernel.problems import Category, Problem
+from aican_testing.assistant_conformance import (
+    REFUSED,
+    AssistantConformance,
+    CallingATool,
+    Session,
+    bridge_of,
+    failed,
+    misshapen,
+    turn_unframed,
+    unfailed,
+    unfilled,
+    unknown_live_keys,
+    unrefused,
+    unsaid,
+    untold_tool,
+)
 
 
 class Refusal:
@@ -78,3 +103,62 @@ def test_something_else_than_a_peer_is_told() -> None:
 
 def test_a_wait_that_is_not_positive_is_told() -> None:
     assert misshapen(Peer(unanswered_after=0.0)) == ["the wait for an unanswering assistant is not positive"]
+
+
+TOOL = CallingATool(tool_call_id="t1", title="Read", content="Done.")
+
+
+def heard(*updates: Update) -> Session:
+    return Session(updates=list(updates))
+
+
+def said(text: str) -> AgentMessageChunk:
+    return AgentMessageChunk(text=text, recording=None, closing=False)
+
+
+def failing(category: Category) -> Session:
+    problem = Problem(category=category, message="gone", detail="status 3")
+    return Session(events=[Ready(brick="assistant"), Failed(brick="assistant", problem=problem)])
+
+
+def test_a_turn_heard_without_its_start_is_told() -> None:
+    assert turn_unframed(heard(said("Hi."), TurnEnded(working=False, agents=None))) != []
+
+
+def test_a_turn_heard_without_its_end_is_told() -> None:
+    assert turn_unframed(heard(TurnStarted(), said("Hi."))) != []
+
+
+def test_nothing_heard_is_no_turn() -> None:
+    assert turn_unframed(heard()) != []
+
+
+def test_other_words_than_expected_are_told() -> None:
+    assert unsaid(heard(said("Hi.")), ["Bye."]) == ["said ['Hi.'] instead of ['Bye.']"]
+
+
+def test_a_refusal_heard_without_its_announcement_is_told() -> None:
+    assert unrefused(heard(said(REFUSED))) != []
+
+
+def test_a_tool_call_never_completed_is_told() -> None:
+    assert untold_tool(heard(ToolCall(tool_call_id="t1", title="Read")), TOOL) != []
+
+
+def test_an_assistant_that_died_without_a_failure_is_told() -> None:
+    assert unfailed(heard()) == ["the end of the assistant is told as []"]
+
+
+def test_an_assistant_that_died_as_not_started_is_told() -> None:
+    assert unfailed(failing(Category.COULD_NOT_START)) != []
+
+
+def test_a_closed_session_told_as_failed_is_told() -> None:
+    assert failed(failing(Category.STOPPED_WHILE_RUNNING)) != []
+
+
+@pytest.mark.anyio
+async def test_the_bridge_of_a_session_has_an_empty_board_a_ready_voice_and_takes_every_clip() -> None:
+    bridge = bridge_of(Session())
+    await bridge.check_clip("/clip.wav")
+    assert (bridge.board(), await bridge.voice_ready()) == ("{}", True)

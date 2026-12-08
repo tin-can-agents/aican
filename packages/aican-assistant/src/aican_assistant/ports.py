@@ -82,6 +82,20 @@ class Words:
     play: str
     play_path: str
     play_label: str
+    refused_tool: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ToolServer:
+    name: str
+    command: str
+    args: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class AcceptedTools:
+    servers: tuple[ToolServer, ...]
+    commands: tuple[str, ...]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -92,6 +106,7 @@ class Bridge:
     board: Callable[[], str]
     voice_ready: Callable[[], Awaitable[bool]]
     check_clip: Callable[[str], Awaitable[None]]
+    accepted: AcceptedTools
 
 
 class Assistant(Protocol):

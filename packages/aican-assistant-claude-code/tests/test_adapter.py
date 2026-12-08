@@ -7,7 +7,7 @@ from typing import Final
 
 import anyio
 import pytest
-from aican_assistant.ports import Assistant, AssistantPeer, Bridge, Converse, Prompt, Update, Words
+from aican_assistant.ports import AcceptedTools, Assistant, AssistantPeer, Bridge, Converse, Prompt, Update, Words
 from aican_assistant_claude_code.adapter import ClaudeCodeAssistantAdapter, ClaudeCodePeer
 from aican_assistant_claude_code.engine import instructions_of, tools_of
 from aican_assistant_claude_code.engine import served as serving
@@ -34,6 +34,7 @@ WORDS: Final = Words(
     play="Play a file",
     play_path="The path",
     play_label="The label",
+    refused_tool="{tool} is refused",
 )
 
 
@@ -63,7 +64,15 @@ def board() -> str:
     return "{}"
 
 
-BRIDGE: Final = Bridge(words=WORDS, version="9.9.9", heard=heard, board=board, voice_ready=ready, check_clip=checked)
+BRIDGE: Final = Bridge(
+    words=WORDS,
+    version="9.9.9",
+    heard=heard,
+    board=board,
+    voice_ready=ready,
+    check_clip=checked,
+    accepted=AcceptedTools(servers=(), commands=()),
+)
 
 
 async def opened(section: Section) -> AssistantPeer:

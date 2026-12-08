@@ -24,6 +24,7 @@ from aican.features.conversation.domain.turn_taking import Recording
 pytestmark = pytest.mark.anyio
 
 MORNING = datetime(2026, 11, 15, 9, 0, tzinfo=UTC)
+NOTHING_ACCEPTED = ports.AcceptedTools(servers=(), commands=())
 
 
 async def publish(_event: Event, /) -> None:
@@ -79,7 +80,7 @@ def board() -> str:
 async def heard_through_the_bridge(update: ports.Update) -> tuple[ports.Bridge, SessionUpdate]:
     heard_in, heard_out = anyio.create_memory_object_stream[SessionUpdate](1)
     asking = Asking(board=board, voice_ready=ready, check_clip=checked)
-    bridge = bridge_of(language_pack("en"), "/clips", asking, heard_in.send)
+    bridge = bridge_of(language_pack("en"), "/clips", asking, heard_in.send, NOTHING_ACCEPTED)
     async with heard_in, heard_out:
         await bridge.heard(update)
         return bridge, await heard_out.receive()
@@ -93,6 +94,16 @@ async def test_the_bridge_hands_what_it_hears_to_the_conversation() -> None:
 async def test_the_bridge_tells_where_the_clips_are_in_the_words_of_the_language() -> None:
     bridge, _ = await heard_through_the_bridge(ports.TurnStarted())
     assert "/clips" in bridge.words.play_path
+
+
+async def test_the_bridge_hands_the_refusal_of_a_tool_in_the_words_of_the_language() -> None:
+    bridge, _ = await heard_through_the_bridge(ports.TurnStarted())
+    assert bridge.words.refused_tool == language_pack("en").refused_tool
+
+
+async def test_the_bridge_hands_the_tools_accepted() -> None:
+    bridge, _ = await heard_through_the_bridge(ports.TurnStarted())
+    assert bridge.accepted == NOTHING_ACCEPTED
 
 
 class Listening:

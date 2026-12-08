@@ -42,6 +42,11 @@ def test_every_language_tells_claude_where_clips_must_be(language: Language) -> 
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
+def test_every_language_names_the_refused_tool(language: Language) -> None:
+    assert "{tool}" in language_pack(language).refused_tool
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
 def test_every_language_tells_claude_to_play_audio_files_with_the_play_tool(language: Language) -> None:
     assert " play " in language_pack(language).instructions
 
@@ -301,6 +306,7 @@ stop_refusal = "Stopped."
 delegation_refusal = "Delegate."
 unanswered = "Claude is not answering."
 voice_lost = "No voice."
+refused_tool = "{tool} refused."
 voice_starting = "Starting."
 voice_ready = "Ready."
 reply_tool_description = "Speak"

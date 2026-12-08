@@ -11,6 +11,7 @@ from aican_kernel.discovery import Unfit, Unknown
 
 GROUP_PREFIX: Final = "aican."
 ENGINES: Final = (
+    "acp",
     "ctranslate2",
     "dbus_fast",
     "faster_whisper",
