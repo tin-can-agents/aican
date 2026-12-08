@@ -3,8 +3,9 @@ Feature: Mixing by priority
   asked, then the sound of the tools, then the hold music. One rule moves every layer below the voice: it
   goes down while a layer of a higher priority sounds or the speaker talks, fades to nothing as that lasts,
   and comes back once they are quiet. A sound in turn, such as a clip asked, drops straight to nothing
-  instead, so that it pauses at once. At nothing, a sound that can resume pauses and plays on from where it
-  was; a live sound goes on unheard. The mix tells whether what plays in turn is paused.
+  instead, so that it pauses at once. A sound in turn only follows the sound in turn before it, and never goes
+  down under it. At nothing, a sound that can resume pauses and plays on from where it was, once its turn has
+  come; a live sound goes on unheard. The mix tells whether what plays in turn is paused.
   Here every layer below the voice drops to 0.3 in 0.2 s, then fades to nothing in 10 s, and comes back after
   2 s of quiet, rising by its whole level in 1 s.
 
@@ -50,6 +51,40 @@ Feature: Mixing by priority
       Given a clip plays
       When the speaker talks for 0.1 s
       Then the clip plays at 0.5
+
+  Rule: A sound in turn never goes down under the sound it waits for
+
+    Scenario: A clip asked while the bridge talks stays at its full level
+      Given the bridge says 1 s
+      And a clip follows it
+      When 0.5 s pass
+      Then the clip plays at 1
+
+    Scenario: A clip asked while the bridge talks plays once the bridge is done
+      Given the bridge says 1 s
+      And a clip follows it
+      When 2 s pass
+      Then the clip has played 1 s
+
+    Scenario: The bridge's sentence goes on under the speaker while a clip waits for it
+      Given the bridge says 1 s
+      And a clip follows it
+      When the speaker talks for 0.5 s
+      Then the bridge has said 0.5 s
+
+    Scenario: A clip asked after the bridge's sentence pauses under the speaker and plays on from where it was
+      Given the bridge says 1 s
+      And a clip follows it
+      And 1.5 s passed
+      And the speaker talked for 1 s
+      When nobody speaks for 2.5 s
+      Then the clip has played 1.2 s
+
+    Scenario: The bridge's sentence asked during a clip plays once the clip is done
+      Given a clip of 1 s plays
+      And the bridge's next sentence follows it
+      When 2.5 s pass
+      Then the bridge has said 1 s
 
   Rule: A layer never goes down under a layer of a lower priority
 
@@ -129,6 +164,12 @@ Feature: Mixing by priority
       Given a clip plays
       And the speaker talked for 1 s
       When the voice and the clip are stopped
+      Then what plays in turn is not paused
+
+    Scenario: What plays in turn is not paused while a clip waits for the bridge under the speaker
+      Given the bridge says 1 s
+      And a clip follows it
+      When the speaker talks for 0.5 s
       Then what plays in turn is not paused
 
     Scenario: The hold music paused at nothing does not pause what plays in turn
