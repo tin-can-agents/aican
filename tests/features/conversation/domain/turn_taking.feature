@@ -939,6 +939,151 @@ Feature: Turn taking
       When the clip resumes at 7 s
       Then the hold music waits for the end of that voice
 
+  Rule: While a clip plays, the speaker is answered at once and the clip waits for the answer
+    When the speaker talks over a clip, the bridge sets the clip aside where it was, with what the
+    assistant still had to say after it. The acknowledgement of their words and the assistant's answer
+    are said at once, before the rest of the clip. Once nobody speaks, everything heard is answered, the
+    answer is said and the assistant's turn is over, the bridge brings the clip back: it plays on from
+    where it was, then the sentences that waited for its end. A stop said by the speaker, or a cut by a
+    program, stops the clip set aside too; the speaker's voice over the answer cuts the answer only.
+
+    Scenario: Speaking over a clip sets it aside
+      Given the assistant is playing the recording "sample.wav" for 10 s
+      When the speaker starts talking
+      Then the clip is set aside
+
+    Scenario: Speaking over the assistant's voice before a clip sets nothing aside
+      Given the assistant is replying "Listen." then the recording "sample.wav"
+      When the speaker starts talking
+      Then no clip is set aside
+
+    Scenario: The answer to words said over a clip is said at once
+      Given the assistant is playing the recording "sample.wav" for 10 s
+      And the speaker started talking
+      And the speaker said "Louder."
+      And the speaker stayed silent
+      And the assistant replied "Sure."
+      When the assistant's voice for "Sure." is ready
+      Then the bridge tells it says "Sure." from 5.0 s
+
+    Scenario: A sentence that waited for the end of the clip still waits while the speaker is answered
+      Given the assistant is playing the recording "sample.wav" for 10 s, then "Nice."
+      And the speaker started talking
+      And the speaker said "Louder."
+      And the speaker stayed silent
+      When the assistant replies "Sure."
+      Then the assistant starts saying "Sure."
+
+    Scenario: The clip waits while the assistant has still to answer
+      Given the assistant is playing the recording "sample.wav" for 10 s
+      And the speaker started talking
+      And the speaker said "Louder."
+      When the speaker stays silent
+      Then the clip does not come back yet
+
+    Scenario: The clip comes back once the answer is said and the assistant's turn is over
+      Given the assistant is playing the recording "sample.wav" for 10 s
+      And the speaker started talking
+      And the speaker said "Louder."
+      And the speaker stayed silent
+      And the assistant replied "Sure."
+      And the assistant's voice for "Sure." was ready
+      When the assistant's turn is over
+      Then the clip comes back at 6 s
+
+    Scenario: The clip is brought back once its wait ends
+      Given the assistant is playing the recording "sample.wav" for 10 s
+      And the speaker started talking
+      And the speaker said "Louder."
+      And the speaker stayed silent
+      And the assistant replied "Sure."
+      And the assistant's voice for "Sure." was ready
+      And the assistant's turn was over
+      When the wait for the clip ends at 6 s
+      Then the clip is brought back
+
+    Scenario: The clip does not come back while the answer is still said
+      Given the assistant is playing the recording "sample.wav" for 10 s
+      And the speaker started talking
+      And the speaker said "Louder."
+      And the speaker stayed silent
+      And the assistant replied "Sure."
+      And the assistant's voice for "Sure." was ready
+      And the assistant's turn was over
+      When the wait for the clip ends at 5.5 s
+      Then the clip is not brought back
+
+    Scenario: The sentence that waited for the clip is said after the rest of the clip
+      Given the assistant is playing the recording "sample.wav" for 10 s, then "Nice."
+      And the speaker started talking
+      And the speaker said "Louder."
+      And the speaker stayed silent
+      And the assistant's turn was over
+      And the clip came back at 6 s
+      When the assistant's voice for "Nice." is ready
+      Then the bridge tells it says "Nice." from 15.0 s
+
+    Scenario: A noise over a clip lets it come back
+      Given the assistant is playing the recording "sample.wav" for 10 s
+      And the speaker started talking
+      When the speaker only makes a noise
+      Then the clip comes back at 1 s
+
+    Scenario: A stop said over a clip set aside stops the clip
+      Given the assistant is playing the recording "sample.wav" for 10 s
+      And the speaker started talking
+      When the speaker asks to stop with "Stop."
+      Then the clip stops
+
+    Scenario: The speaker's voice over the answer leaves the clip set aside
+      Given the assistant is playing the recording "sample.wav" for 10 s
+      And the speaker started talking
+      And the speaker said "Louder."
+      And the speaker stayed silent
+      And the assistant replied "Sure."
+      And the assistant's voice for "Sure." was ready
+      When the speaker starts talking at 5.5 s
+      Then the clip stays set aside
+
+    Scenario: A cut by a program stops a clip set aside
+      Given the assistant is playing the recording "sample.wav" for 10 s
+      And the speaker started talking
+      When a program cuts the bridge off
+      Then the clip stops
+
+  Rule: The assistant can stop the clip that plays
+    The assistant has a tool to stop a clip at the speaker's request, said in their own words. It stops
+    the clip that plays, set aside or not, and the sentences that waited for its end follow at once.
+
+    Scenario: The assistant stops the clip that plays
+      Given the assistant is playing the recording "sample.wav" for 10 s
+      When the assistant stops the clip
+      Then the clip stops
+
+    Scenario: The assistant stops a clip set aside
+      Given the assistant is playing the recording "sample.wav" for 10 s
+      And the speaker started talking
+      When the assistant stops the clip
+      Then the clip stops
+
+    Scenario: The assistant stops a clip still arriving
+      Given the assistant is silent
+      And the assistant played the recording "sample.wav"
+      And the first piece of the recording "sample.wav" was ready
+      When the assistant stops the clip
+      Then the synthesis under way is abandoned
+
+    Scenario: The sentence after a stopped clip is said without waiting for its planned end
+      Given the assistant is playing the recording "sample.wav" for 10 s, then "Nice."
+      And the assistant stopped the clip
+      When the assistant's voice for "Nice." is ready
+      Then the bridge tells it says "Nice." from 5.0 s
+
+    Scenario: Stopping a clip when none plays does nothing
+      Given the assistant is silent
+      When the assistant stops the clip
+      Then nothing happens
+
   Rule: The bridge announces the agents at work once nobody speaks
     The bridge says how many agents are at work each time their count changes to two or more,
     from clips voiced at startup. A single agent at work, or none, is never announced: the hold

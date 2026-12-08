@@ -26,6 +26,7 @@ from aican.features.conversation.domain.turn_taking import (
     Asked,
     AssistantBusy,
     AssistantIdle,
+    ClipStopAsked,
     CutAsked,
     Event,
     NotificationAsked,
@@ -80,6 +81,9 @@ class StreamedSpeaker:
 
     def stop(self) -> None:
         self.played.send_nowait(b"")
+
+    def set_aside(self, *, aside: bool) -> None:
+        self.played.send_nowait(SET_ASIDE if aside else BROUGHT_BACK)
 
 
 @dataclass(frozen=True)
@@ -462,6 +466,33 @@ async def test_a_recording_is_played_as_its_file_is_read() -> None:
         )
         played = await talk.clips.receive()
     assert played == RECORDED
+
+
+SAMPLE = Recording(name="sample.wav", path="/clips/sample.wav")
+SET_ASIDE = b"aside"
+BROUGHT_BACK = b"back"
+NOISE = Transcribed(ordered=None, text="", at=0.0, noise=True, stops=False, answered=False, approving=False)
+
+
+async def test_a_clip_the_speaker_talks_over_is_set_aside_then_brought_back() -> None:
+    async with talking() as talk:
+        await talk.say.send(Asked(sentences=(SAMPLE,), ending=False))
+        first = await talk.clips.receive()
+        await talk.say.send(VoiceDetected(at=0.0))
+        await talk.say.send(NOISE)
+        with anyio.fail_after(1):
+            moved = (first, await talk.clips.receive(), await talk.clips.receive())
+    assert moved == (RECORDED, SET_ASIDE, BROUGHT_BACK)
+
+
+async def test_a_clip_the_assistant_stops_is_stopped() -> None:
+    async with talking() as talk:
+        await talk.say.send(Asked(sentences=(SAMPLE,), ending=False))
+        _ = await talk.clips.receive()
+        await talk.say.send(ClipStopAsked(at=0.0))
+        with anyio.fail_after(1):
+            stopped = await talk.clips.receive()
+    assert stopped == b""
 
 
 async def test_a_recording_that_can_no_longer_be_read_is_skipped_for_the_next_sentence() -> None:

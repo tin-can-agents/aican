@@ -46,6 +46,10 @@ class Speaker(Protocol):
     def stop(self) -> None: ...
 
 
+class ClipSpeaker(Speaker, Protocol):
+    def set_aside(self, *, aside: bool) -> None: ...
+
+
 class SaidAloud(Protocol):
     def __call__(self, sentence: str, at: float, /) -> None: ...
 
