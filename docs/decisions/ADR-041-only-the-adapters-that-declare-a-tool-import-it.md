@@ -1,6 +1,6 @@
 # ADR-041 — Only the adapters that declare a tool import it
 
-**Date**: 2026-11-30, revised 2026-12-07
+**Date**: 2026-11-30, revised 2026-12-08
 **Status**: accepted, partly supersedes [ADR-005](ADR-005-features-and-abilities-on-a-hexagonal-core.md) for its sixth rule on imports
 
 ## Context
@@ -17,7 +17,7 @@ Two tools could hold the allow lists. [Tach](https://github.com/tach-org/tach), 
 
 - **A shell and its adapters.** In an ability's `implementation`, the module named after the ability is its shell; every other module is an adapter. A feature's `implementation` holds adapters only.
 - **A shell knows only its ports.** It imports its ability's and its feature's `domain`, the pure audio computations `aican_audio.pcm` and `wav`, anyio and the standard library; it neither imports an adapter nor reaches disk or network, and leaves retries to the adapters, which the port asks for them. A pytest allow list on grimp's graph checks it, next to those of the domains.
-- **An outside engine is imported only by the adapters that declare it.** pymumble-rev and its Opus codec, faster-whisper, ONNX Runtime, the Hugging Face hub client, transformers, tokenizers, pooch, PyAV, the speech synthesis client and RapidFuzz each have an import-linter `protected` contract whose allowed importers are the adapters that use them. A new adapter of the same tool adds its line; the choice of a tool stays inside its adapter, and several adapters may declare the same package.
+- **An outside engine is imported only by the adapters that declare it.** pymumble-rev and its Opus codec, faster-whisper, ONNX Runtime, the Hugging Face hub client, transformers, tokenizers, pooch, PyAV, the speech synthesis client and RapidFuzz each have an import-linter `protected` contract whose allowed importers are the adapters that use them. A new adapter of the same tool adds its line; the choice of a tool stays inside its adapter, and several adapters may declare the same package. In a package whose module holds techniques in `implementation/`, the allowed importer is the technique that uses the tool, and a heavy engine is imported only by its `implementation/<technique>/engine.py` (#397).
 - **numpy and soxr** are imported only by the `aican_audio` package and by adapters, never by a domain or a shell.
 - **A library of a tool is imported only by its adapter.** What Claude Code's hooks and settings need lives in the Claude Code assistant's package, with their commands. The Mumble library #89 names has become the transport's adapter, a package of its own, which the pymumble-rev contract covers.
 - **Only entry points assemble adapters.** The `protected` contracts of ADR-005's seventh rule stay, and the shell's allow list forbids it its own adapters.
