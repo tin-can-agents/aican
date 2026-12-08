@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import Protocol
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -8,4 +9,15 @@ class Agent:
     environment: dict[str, str]
     directory: str
     tool_title: str
-    session_file: str
+
+
+class SessionStore(Protocol):
+    def read(self) -> str | None: ...
+
+    def write(self, session_id: str) -> None: ...
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Launch:
+    agent: Agent
+    saved: SessionStore

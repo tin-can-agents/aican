@@ -1,7 +1,6 @@
 import logging
 from dataclasses import dataclass
 from datetime import datetime
-from pathlib import Path
 from typing import TYPE_CHECKING, Final, assert_never, cast
 
 import anyio
@@ -49,7 +48,6 @@ from aican_assistant_acp.domain.session import (
     prompt_meta,
     step,
 )
-from aican_assistant_acp.implementation.file.saved_session import SavedSession
 
 if TYPE_CHECKING:
     from asyncio.subprocess import Process
@@ -61,7 +59,7 @@ if TYPE_CHECKING:
     from aican_kernel.adapter import Context
     from anyio.abc import TaskGroup
 
-    from aican_assistant_acp.domain.agent import Agent
+    from aican_assistant_acp.domain.agent import Agent, Launch, SessionStore
     from aican_assistant_acp.domain.session import Heard, Session
     from aican_assistant_acp.implementation.acp.stop import Stop
 
@@ -298,7 +296,7 @@ class _Opened:
     fresh: bool
 
 
-async def _session(opening: _Opening, bridge: ports.Bridge, saved: SavedSession) -> _Opened | Problem:
+async def _session(opening: _Opening, bridge: ports.Bridge, saved: SessionStore) -> _Opened | Problem:
     initialized = await _initialized(opening.connection, bridge)
     if initialized.protocol_version != PROTOCOL_VERSION:
         return Problem(
@@ -349,7 +347,8 @@ async def _conversing(
         tasks.cancel_scope.cancel()
 
 
-async def served(agent: Agent, stop: Stop, context: Context, bridge: ports.Bridge, converse: ports.Converse) -> None:
+async def served(launch: Launch, stop: Stop, context: Context, bridge: ports.Bridge, converse: ports.Converse) -> None:
+    agent = launch.agent
     found = named(bridge.accepted.servers)
     if isinstance(found, Unnamed | Shared):
         await _failed(context, Category.COULD_NOT_START, "the accepted tools cannot be served", _clash(found))
@@ -369,7 +368,7 @@ async def served(agent: Agent, stop: Stop, context: Context, bridge: ports.Bridg
             transport_kwargs={"stderr": None},
         ) as (connection, process):
             opening = _Opening(connection=connection, agent=agent, servers=_servers(found), client=client)
-            session = await _session(opening, bridge, SavedSession(Path(agent.session_file)))
+            session = await _session(opening, bridge, launch.saved)
             if isinstance(session, Problem):
                 await _failed(context, session.category, session.message, session.detail)
                 return

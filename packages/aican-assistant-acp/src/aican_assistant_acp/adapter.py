@@ -7,8 +7,9 @@ from aican_kernel.discovery import deferred
 from aican_kernel.problems import Category, Problem
 from pydantic import ValidationError
 
-from aican_assistant_acp.domain.agent import Agent
+from aican_assistant_acp.domain.agent import Agent, Launch
 from aican_assistant_acp.implementation.acp.stop import Stop
+from aican_assistant_acp.implementation.file.saved_session import SavedSession
 from aican_assistant_acp.settings import AcpSettings
 
 if TYPE_CHECKING:
@@ -23,13 +24,13 @@ RELOADABLE: Final = frozenset({"unanswered_after"})
 
 class _Served(Protocol):
     async def __call__(
-        self, agent: Agent, stop: Stop, context: Context, bridge: Bridge, converse: Converse, /
+        self, launch: Launch, stop: Stop, context: Context, bridge: Bridge, converse: Converse, /
     ) -> None: ...
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class AcpPeer:
-    agent: Agent
+    launch: Launch
     unanswered_after: float
     stop: Stop
     context: Context
@@ -37,14 +38,14 @@ class AcpPeer:
 
     @property
     def attributes(self) -> Mapping[str, str]:
-        return {"aican.assistant.command": self.agent.command}
+        return {"aican.assistant.command": self.launch.agent.command}
 
     @property
     def tool_refusal(self) -> Stop:
         return self.stop
 
     async def serve(self, bridge: Bridge, converse: Converse, /) -> None:
-        await self.served(self.agent, self.stop, self.context, bridge, converse)
+        await self.served(self.launch, self.stop, self.context, bridge, converse)
 
 
 def agent_of(settings: AcpSettings) -> Agent:
@@ -54,7 +55,6 @@ def agent_of(settings: AcpSettings) -> Agent:
         environment=dict(settings.environment),
         directory=str(settings.directory),
         tool_title=settings.tool_title,
-        session_file=str(settings.session_file),
     )
 
 
@@ -90,7 +90,7 @@ class AcpAssistantAdapter:
         served = cast("_Served", await anyio.to_thread.run_sync(deferred, ENGINE))
         settings = AcpSettings.model_validate(dict(section))
         yield AcpPeer(
-            agent=agent_of(settings),
+            launch=Launch(agent=agent_of(settings), saved=SavedSession(settings.session_file)),
             unanswered_after=settings.unanswered_after,
             stop=Stop(),
             context=context,
