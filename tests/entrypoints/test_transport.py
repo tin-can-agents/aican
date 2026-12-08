@@ -5,7 +5,7 @@ import anyio
 import pytest
 from aican_kernel.adapter import Context
 from aican_kernel.bus import Bus
-from aican_transport.capabilities import Capabilities
+from aican_transport.capabilities import NO_CAPABILITIES, Capabilities
 from aican_transport.discovery import transport_adapter
 from aican_transport.ports import Outgoing, Transport
 from aican_transport.received import (
@@ -45,7 +45,7 @@ class FakeTransport:
 
     @property
     def capabilities(self) -> Capabilities:
-        return Capabilities()
+        return NO_CAPABILITIES
 
     async def carry(self, outgoing: Outgoing, /) -> AsyncGenerator[Received]:
         self.sent.append(outgoing(len(TEN_MS), 5.0))

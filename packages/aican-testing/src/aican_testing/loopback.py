@@ -1,12 +1,13 @@
 from array import array
 from collections import deque
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from typing import TYPE_CHECKING, ClassVar, Final, cast
 
 import anyio
 from aican_kernel.problems import Category, Problem
 from aican_transport.audio import RATE, WIDTH
-from aican_transport.capabilities import Capabilities
+from aican_transport.capabilities import NO_CAPABILITIES, Capabilities
 from aican_transport.received import Frame, Overrun, Received, Speaker
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -95,7 +96,7 @@ class Loopback:
 
     @property
     def capabilities(self) -> Capabilities:
-        return Capabilities(cancels_echo=False, exact_timing=True, several_speakers=False, overlaps=True)
+        return replace(NO_CAPABILITIES, exact_timing=True, overlaps=True)
 
     async def carry(self, outgoing: Outgoing, /) -> AsyncGenerator[Received]:
         inbox = _Inbox(self._settings.queue)

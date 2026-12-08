@@ -1,12 +1,12 @@
 from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import anyio
 import pytest
 from aican_kernel.events import Event, Failed, Ready
 from aican_kernel.problems import Category, Problem
-from aican_transport.capabilities import Capabilities
+from aican_transport.capabilities import NO_CAPABILITIES
 from aican_transport.received import Frame, Received, Speaker, SpeakerJoined, SpeakerLeft, Stalled, TransmissionEnded
 from aican_transport_mumble.transport import (
     Client,
@@ -366,7 +366,7 @@ def sent(clients: tuple[FakeClient, ...]) -> list[bytes | None]:
 
 
 def test_the_transport_trusts_no_capability_but_tells_the_speakers_apart() -> None:
-    assert mumble_over().capabilities == Capabilities(several_speakers=True)
+    assert mumble_over().capabilities == replace(NO_CAPABILITIES, several_speakers=True)
 
 
 async def test_the_audio_of_the_connection_is_carried() -> None:

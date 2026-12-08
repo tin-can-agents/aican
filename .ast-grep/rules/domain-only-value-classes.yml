@@ -2,7 +2,8 @@ id: domain-only-value-classes
 language: python
 severity: error
 message: The domain declares only frozen dataclasses, Protocol and Enum classes.
-files: ["src/aican/features/**/domain/**/*.py"]
+files: ["src/aican/features/**/domain/**/*.py", "packages/aican-{acknowledgement,assistant,audio-source,echo-filter,encoder,error-reporter,grammar,input-processor,local-control,recording,speech,telemetry-sink,tool-call,tool-sound,tool-watch,transcriber,transport,turn-detector,voice-detector}/src/**/*.py"]
+ignores: ["packages/*/src/*/discovery.py"]
 rule:
   kind: class_definition
   not:

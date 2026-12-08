@@ -1,13 +1,13 @@
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from itertools import count
 from typing import TYPE_CHECKING, Final, Protocol
 
 from aican_kernel.events import Failed, Ready
 from aican_kernel.problems import Category, Problem
 from aican_transport.audio import BLOCK, RATE
-from aican_transport.capabilities import Capabilities
+from aican_transport.capabilities import NO_CAPABILITIES, Capabilities
 from aican_transport.received import Frame, Speaker, SpeakerJoined, SpeakerLeft, Stalled, TransmissionEnded
 from pymumble_rev import events, opus
 
@@ -212,7 +212,7 @@ class Mumble:
 
     @property
     def capabilities(self) -> Capabilities:
-        return Capabilities(cancels_echo=False, exact_timing=False, several_speakers=True, overlaps=False)
+        return replace(NO_CAPABILITIES, several_speakers=True)
 
     async def run(self) -> None:
         await self.connection(self._session)

@@ -2,6 +2,7 @@ import shutil
 import time
 from collections.abc import Awaitable, Callable
 from contextlib import AbstractContextManager, aclosing
+from dataclasses import replace
 from functools import partial
 from pathlib import Path
 from typing import Final
@@ -12,7 +13,7 @@ from aican_kernel.adapter import Context, Section
 from aican_kernel.events import Event, Failed, Ready
 from aican_kernel.problems import Category
 from aican_testing.transport_conformance import Recorded, context
-from aican_transport.capabilities import Capabilities
+from aican_transport.capabilities import NO_CAPABILITIES
 from aican_transport.ports import Transport
 from aican_transport.received import Frame, Overrun, Received, Underrun
 from aican_transport_pipewire.adapter import PipeWireTransportAdapter
@@ -209,7 +210,7 @@ async def test_a_graph_at_another_rate_could_not_start(
 @served
 async def test_it_says_it_can_be_open_twice_and_cancels_no_echo() -> None:
     async with PipeWireTransportAdapter().opened(SECTION, context()) as transport:
-        assert transport.capabilities == Capabilities(overlaps=True)
+        assert transport.capabilities == replace(NO_CAPABILITIES, overlaps=True)
 
 
 @served

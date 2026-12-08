@@ -1,6 +1,5 @@
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-import anyio
 from aican_kernel.adapter import Adapter
 
 if TYPE_CHECKING:
@@ -35,9 +34,7 @@ class Watching(Protocol):
 
 
 class ToolWatch(Protocol):
-    async def serve(
-        self, watching: Watching, /, *, task_status: TaskStatus[None] = anyio.TASK_STATUS_IGNORED
-    ) -> None: ...
+    async def serve(self, watching: Watching, /, *, task_status: TaskStatus[None]) -> None: ...
 
 
 @runtime_checkable
