@@ -3,8 +3,9 @@ from collections.abc import Mapping
 from contextlib import AbstractAsyncContextManager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Final
+from typing import Final, override
 
+import anyio
 import pytest
 from aican_kernel.events import Event, Failed, Ready, Starting, Stopped
 from aican_testing.samples import silence
@@ -23,7 +24,7 @@ from aican.entrypoints.hearing import (
     opened_voice_detector,
     refusal_of,
 )
-from aican.entrypoints.lifecycle import switched
+from aican.entrypoints.lifecycle import Draining, switched
 
 pytestmark = pytest.mark.anyio
 
@@ -31,6 +32,8 @@ RATE: Final = 48_000
 TINY_REVISION: Final = (
     (Path(__file__).parents[1] / "fixtures" / "whisper_tiny.revision").read_text(encoding="utf-8").strip()
 )
+
+DRAINING = Draining(port="speech_recognition", after=60.0)
 
 
 class Published(list[Event]):
@@ -161,12 +164,12 @@ async def test_the_transcriber_the_settings_name_is_opened_with_its_lifecycle_to
 
 
 async def test_the_voice_is_scored_by_the_detector_the_switch_holds_now() -> None:
-    async with switched(detecting(Voice())) as switch:
+    async with switched(detecting(Voice()), DRAINING) as switch:
         assert Detecting(switch=switch, rate=RATE)(bytes(RATE * 2)) == 0.02
 
 
 async def test_the_detector_that_takes_over_scores_the_voice_after_the_switch() -> None:
-    async with switched(detecting(Voice())) as switch:
+    async with switched(detecting(Voice()), DRAINING) as switch:
         await switch.switch(detecting(Voice(threshold=0.9)))
         assert switch.current.threshold == 0.9
 
@@ -174,13 +177,43 @@ async def test_the_detector_that_takes_over_scores_the_voice_after_the_switch() 
 async def test_the_end_of_turn_is_judged_by_the_detector_the_switch_holds_and_the_time_is_logged(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    async with switched(judging(Pauses())) as switch:
+    async with switched(judging(Pauses()), DRAINING) as switch:
         with caplog.at_level(logging.INFO):
             probability = Judging(switch=switch, rate=RATE)(bytes(RATE * 2))
     assert (probability, "end of turn judged in" in caplog.text) == (2.0, True)
 
 
 async def test_the_sentence_is_recognized_by_the_recognizer_the_switch_holds_now() -> None:
-    async with switched(recognizing(Words("hello"))) as switch:
+    async with switched(recognizing(Words("hello")), DRAINING) as switch:
         transcript = await Recognizing(switch=switch).recognize(bytes(4), rate=RATE, language="fr")
     assert (transcript.text, transcript.scores) == ("hello", f"4 bytes at {RATE} Hz in fr")
+
+
+class Hanging(Words):
+    @override
+    async def recognize(self, pcm: bytes, *, rate: int, language: str) -> Transcript:
+        await anyio.sleep_forever()
+        return await super().recognize(pcm, rate=rate, language=language)
+
+
+async def recognized_while_replaced() -> list[Transcript]:
+    transcripts: list[Transcript] = []
+    hurried = Draining(port="speech_recognition", after=0.01)
+    async with (
+        switched(nullcontext[Transcriber](Hanging("never")), hurried) as switch,
+        anyio.create_task_group() as tasks,
+    ):
+
+        async def recognized() -> None:
+            transcripts.append(await Recognizing(switch=switch).recognize(bytes(4), rate=RATE, language="fr"))
+
+        _ = tasks.start_soon(recognized)
+        await anyio.wait_all_tasks_blocked()
+        await switch.switch(recognizing(Words("hello")))
+    return transcripts
+
+
+async def test_a_sentence_cut_by_a_reload_past_the_delay_is_heard_as_nothing() -> None:
+    assert await recognized_while_replaced() == [
+        Transcript(text="", scores="cut: the speech_recognition was replaced by a reload")
+    ]

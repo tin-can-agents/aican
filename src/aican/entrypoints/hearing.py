@@ -5,11 +5,12 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
 from aican_transcriber.discovery import transcriber_adapter
+from aican_transcriber.transcript import Transcript
 from aican_turn_detector.discovery import turn_detector_adapter
 from aican_voice_detector.discovery import voice_detector_adapter
 
 from aican.entrypoints.adapters import adapter_of, context_of, section_of
-from aican.entrypoints.lifecycle import published
+from aican.entrypoints.lifecycle import Cut, published
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -17,7 +18,6 @@ if TYPE_CHECKING:
 
     from aican_kernel.adapter import Publish
     from aican_transcriber.ports import Transcriber
-    from aican_transcriber.transcript import Transcript
     from aican_turn_detector.ports import TurnDetector
     from aican_voice_detector.ports import VoiceDetector
 
@@ -96,4 +96,11 @@ class Recognizing:
     switch: Switched[Transcriber]
 
     async def recognize(self, pcm: bytes, *, rate: int, language: str) -> Transcript:
-        return await self.switch.current.recognize(pcm, rate=rate, language=language)
+        async def recognized(transcriber: Transcriber) -> Transcript:
+            return await transcriber.recognize(pcm, rate=rate, language=language)
+
+        match await self.switch.call(recognized):
+            case Cut(port=port):
+                return Transcript(text="", scores=f"cut: the {port} was replaced by a reload")
+            case transcript:
+                return transcript

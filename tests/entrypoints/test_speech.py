@@ -16,7 +16,7 @@ from aican_speech.ports import Cache, SpeechAdapter, Synthesis, SynthesisFailed
 from aican.configuration.language import language_pack
 from aican.configuration.settings import Settings, SpeechSynthesisSettings
 from aican.entrypoints import speech
-from aican.entrypoints.lifecycle import Refusal, Retirements, switched
+from aican.entrypoints.lifecycle import Draining, Refusal, Retirements, switched
 from aican.entrypoints.speech import (
     SPEECH_SYNTHESIS,
     Revoicing,
@@ -125,6 +125,7 @@ MUMBLE = {
 
 
 FRENCH = language_pack("fr")
+DRAINING = Draining(port="speech_synthesis", after=60.0)
 
 
 def settings_of(
@@ -380,8 +381,9 @@ class Revoiced:
 @asynccontextmanager
 async def revoicing_from(first: str) -> AsyncGenerator[tuple[Revoiced, anyio.abc.TaskGroup]]:
     engines, superseded, rebuilds, published = Engines(), Retirements(), Rebuilds(), Told()
-    async with switched(engines.opened(first)(published)) as voice, anyio.create_task_group() as tasks:
-        revoicing = Revoicing(ready(Engine(first)), voice, superseded, rebuilds)
+    async with switched(engines.opened(first)(published), DRAINING) as voice, anyio.create_task_group() as tasks:
+        _ = superseded.held(voice)
+        revoicing = Revoicing(ready(Engine(first)), voice, rebuilds)
         yield (
             Revoiced(
                 engines=engines, superseded=superseded, rebuilds=rebuilds, revoicing=revoicing, published=published

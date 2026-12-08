@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING, ClassVar, Final
 import pytest
 from aican_tool_call.ports import Failed, Method, Property, ToolCallAdapter
 
-from aican_testing.conformance import context, nothing_wrong, problems, undescribed
+from aican_testing.conformance import context, cut_short, nothing_wrong, problems, undescribed
 
 if TYPE_CHECKING:
     from aican_kernel.adapter import Section
@@ -50,3 +50,10 @@ class ToolCallConformance:
             nothing_wrong(
                 unrefused((await calls.call(METHOD, ()), await calls.read(PROPERTY), await calls.write(PROPERTY, 1.0)))
             )
+
+    async def test_an_adapter_whose_call_is_cut_short_still_closes(
+        self, tool_call_adapter: ToolCallAdapter, tool_call_section: Section
+    ) -> None:
+        await cut_short(
+            tool_call_adapter.opened(tool_call_section, context(BRICK)), lambda calls: calls.call(METHOD, ())
+        )

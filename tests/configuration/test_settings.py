@@ -656,6 +656,16 @@ def test_a_hang_delay_must_be_positive(config_file: Path) -> None:
         _ = load_settings(config_file)
 
 
+def test_a_replaced_adapter_drains_for_thirty_seconds_by_default(config_file: Path) -> None:
+    assert load_settings(config_file).drain_after == 30.0
+
+
+def test_a_drain_delay_must_be_positive(config_file: Path) -> None:
+    _ = config_file.write_text(f"drain_after = 0\n{MINIMAL}", encoding="utf-8")
+    with pytest.raises(SystemExit, match="drain_after"):
+        _ = load_settings(config_file)
+
+
 def language_files() -> list[str]:
     folder = files("aican.configuration") / "languages"
     return sorted(Path(entry.name).stem for entry in folder.iterdir() if entry.name.endswith(".toml"))

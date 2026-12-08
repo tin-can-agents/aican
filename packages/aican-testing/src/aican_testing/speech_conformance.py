@@ -8,6 +8,8 @@ from aican_kernel.adapter import Context, Section
 from aican_kernel.events import Event, Failed, Ready, Starting, Stopped
 from aican_speech.ports import Cache, Synthesis, SynthesisFailed
 
+from aican_testing.conformance import cut_short
+
 if TYPE_CHECKING:
     from aican_speech.ports import SpeechAdapter
 
@@ -149,3 +151,8 @@ class SpeechConformance:
     ) -> None:
         async with speech_adapter.opened(speech_section, context(Told())) as speech:
             nothing_wrong(not_text(speech.attributes))
+
+    async def test_an_adapter_whose_call_is_cut_short_still_closes(
+        self, speech_adapter: SpeechAdapter, speech_section: Section
+    ) -> None:
+        await cut_short(speech_adapter.opened(speech_section, context(Told())), lambda speech: speech.whole(SENTENCE))

@@ -1,3 +1,4 @@
+import logging
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from functools import partial
@@ -8,7 +9,7 @@ from aican_kernel.events import Failed, Ready, Starting, Stopped
 from aican_kernel.problems import Category, Problem
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, AsyncIterable, Callable
+    from collections.abc import AsyncGenerator, AsyncIterable, Awaitable, Callable
     from contextlib import AbstractAsyncContextManager
 
     from aican_kernel.adapter import Publish
@@ -16,6 +17,7 @@ if TYPE_CHECKING:
     from aican_kernel.events import Event
     from anyio.abc import TaskGroup, TaskStatus
 
+logger = logging.getLogger(__name__)
 LAST_WORD: Final = 1.0
 
 
@@ -49,12 +51,53 @@ async def published[P](brick: str, opening: AbstractAsyncContextManager[P], publ
             await publish(Stopped(brick=brick))
 
 
-async def _held[P](
-    opening: AbstractAsyncContextManager[P], retired: anyio.Event, *, task_status: TaskStatus[P]
-) -> None:
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Draining:
+    port: str
+    after: float
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Cut:
+    port: str
+
+
+class _Tenure[P]:
+    def __init__(self, port: P, left: anyio.Event) -> None:
+        self.port: P = port
+        self.left: anyio.Event = left
+        self.holds: int = 0
+        self.calls: set[anyio.CancelScope] = set()
+        self._changed: anyio.Event = anyio.Event()
+
+    def changed(self) -> None:
+        changed, self._changed = self._changed, anyio.Event()
+        changed.set()
+
+    def released(self) -> None:
+        self.holds -= 1
+        self.changed()
+
+    async def until(self, done: Callable[[], bool]) -> None:
+        while not done():
+            await self._changed.wait()
+
+    def cut(self, draining: Draining) -> None:
+        if self.calls:
+            logger.warning(
+                "the %s replaced by a reload still ran %d calls after %s s: they are cut and it is closed",
+                draining.port,
+                len(self.calls),
+                draining.after,
+            )
+        for call in self.calls:
+            call.cancel()
+
+
+async def _held[P](opening: AbstractAsyncContextManager[P], left: anyio.Event, *, task_status: TaskStatus[P]) -> None:
     async with opening as port:
         task_status.started(port)
-        await retired.wait()
+        await left.wait()
 
 
 type Retirement = Callable[[], None]
@@ -76,61 +119,88 @@ class Retirements:
         due, self._kept = tuple(self._kept), []
         return partial(_retire_all, due)
 
+    def held[P](self, switch: Switched[P]) -> P:
+        tenure = switch.held()
+        self.keep(tenure.released)
+        return tenure.port
+
 
 class Standby[P]:
-    def __init__(self, port: P, switched: Switched[P], retired: anyio.Event) -> None:
-        self.port: P = port
+    def __init__(self, tenure: _Tenure[P], switched: Switched[P]) -> None:
+        self.port: P = tenure.port
+        self._tenure: _Tenure[P] = tenure
         self._switched: Switched[P] = switched
-        self._retired: anyio.Event = retired
 
-    def hand_over(self) -> Retirement:
-        return self._switched.hand_over(self.port, self._retired)
+    def hand_over(self) -> None:
+        self._switched.hand_over(self._tenure)
 
     def drop(self) -> None:
-        self._switched.drop(self._retired)
+        self._switched.drain(self._tenure)
 
 
 class Switched[P]:
-    def __init__(self, current: P, retired: anyio.Event, tasks: TaskGroup) -> None:
-        self.current: P = current
-        self._retired: anyio.Event = retired
-        self._waiting: list[anyio.Event] = []
+    def __init__(self, tenure: _Tenure[P], draining: Draining, tasks: TaskGroup, drains: TaskGroup) -> None:
+        self._tenure: _Tenure[P] = tenure
+        self._draining: Draining = draining
         self._tasks: TaskGroup = tasks
+        self._drains: TaskGroup = drains
+        self._open: set[_Tenure[P]] = {tenure}
+
+    @property
+    def current(self) -> P:
+        return self._tenure.port
 
     async def standby(self, opening: AbstractAsyncContextManager[P]) -> Standby[P]:
-        retired = anyio.Event()
-        port = cast("P", await self._tasks.start(_held, opening, retired))
-        self._waiting.append(retired)
-        return Standby(port, self, retired)
+        left = anyio.Event()
+        tenure = _Tenure(cast("P", await self._tasks.start(_held, opening, left)), left)
+        self._open.add(tenure)
+        return Standby(tenure, self)
 
-    def hand_over(self, port: P, retired: anyio.Event) -> Retirement:
-        self._waiting.remove(retired)
-        retiring, self.current, self._retired = self._retired, port, retired
-        self._waiting.append(retiring)
-        return partial(self.drop, retiring)
+    def hand_over(self, tenure: _Tenure[P]) -> None:
+        replaced, self._tenure = self._tenure, tenure
+        self.drain(replaced)
 
-    def drop(self, retired: anyio.Event) -> None:
-        if retired in self._waiting:
-            self._waiting.remove(retired)
-        retired.set()
+    def drain(self, tenure: _Tenure[P]) -> None:
+        _ = self._drains.start_soon(self._drained, tenure)
 
-    async def handed_over(self, opening: AbstractAsyncContextManager[P]) -> Retirement:
-        return (await self.standby(opening)).hand_over()
+    async def _drained(self, tenure: _Tenure[P]) -> None:
+        await tenure.until(lambda: tenure.holds == 0)
+        with anyio.move_on_after(self._draining.after):
+            await tenure.until(lambda: not tenure.calls)
+        tenure.cut(self._draining)
+        tenure.left.set()
+        self._open.discard(tenure)
 
     async def switch(self, opening: AbstractAsyncContextManager[P]) -> None:
-        (await self.handed_over(opening))()
+        (await self.standby(opening)).hand_over()
+
+    def held(self) -> _Tenure[P]:
+        tenure = self._tenure
+        tenure.holds += 1
+        return tenure
+
+    async def call[R](self, operation: Callable[[P], Awaitable[R]]) -> R | Cut:
+        tenure = self._tenure
+        with anyio.CancelScope() as call:
+            tenure.calls.add(call)
+            try:
+                return await operation(tenure.port)
+            finally:
+                tenure.calls.discard(call)
+                tenure.changed()
+        return Cut(port=self._draining.port)
 
     def retire(self) -> None:
-        for waiting in self._waiting:
-            waiting.set()
-        self._retired.set()
+        self._drains.cancel_scope.cancel()
+        for tenure in self._open:
+            tenure.left.set()
 
 
 @asynccontextmanager
-async def switched[P](opening: AbstractAsyncContextManager[P]) -> AsyncGenerator[Switched[P]]:
-    async with anyio.create_task_group() as tasks:
-        retired = anyio.Event()
-        switch = Switched(cast("P", await tasks.start(_held, opening, retired)), retired, tasks)
+async def switched[P](opening: AbstractAsyncContextManager[P], draining: Draining) -> AsyncGenerator[Switched[P]]:
+    async with anyio.create_task_group() as tasks, anyio.create_task_group() as drains:
+        left = anyio.Event()
+        switch = Switched(_Tenure(cast("P", await tasks.start(_held, opening, left)), left), draining, tasks, drains)
         try:
             yield switch
         finally:
@@ -222,10 +292,9 @@ class Tried[P]:
     def port(self) -> P:
         return self.standby.port
 
-    async def hand_over(self) -> Retirement:
-        retirement = self.standby.hand_over()
+    async def hand_over(self) -> None:
+        self.standby.hand_over()
         await self.trial.adopted()
-        return retirement
 
     def drop(self) -> None:
         self.standby.drop()

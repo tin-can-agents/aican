@@ -8,8 +8,21 @@ from aican_kernel.adapter import Publish
 from aican_kernel.bus import Bus
 from aican_kernel.events import Event, Failed, Ready, Starting, Stopped
 from aican_kernel.problems import Category, Problem
+from anyio.abc import TaskGroup
 
-from aican.entrypoints.lifecycle import Refusal, Retirements, Trial, Tried, published, switched, tried, watching
+from aican.entrypoints.lifecycle import (
+    Cut,
+    Draining,
+    Refusal,
+    Retirements,
+    Switched,
+    Trial,
+    Tried,
+    published,
+    switched,
+    tried,
+    watching,
+)
 
 pytestmark = pytest.mark.anyio
 
@@ -100,20 +113,25 @@ async def test_an_adapter_that_fails_still_publishes_that_it_stopped() -> None:
     assert (await published_around_a_failure())[-1] == Stopped(brick="transport")
 
 
+PORT = "speech_recognition"
+PATIENT = Draining(port=PORT, after=60.0)
+HURRIED = Draining(port=PORT, after=0.01)
+
+
 async def test_a_switch_gives_the_adapter_entered() -> None:
-    async with switched(Adapters().opened("first")) as switch:
+    async with switched(Adapters().opened("first"), PATIENT) as switch:
         assert switch.current == "first"
 
 
 async def test_a_switch_takes_the_new_adapter() -> None:
     adapters = Adapters()
-    async with switched(adapters.opened("first")) as switch:
+    async with switched(adapters.opened("first"), PATIENT) as switch:
         await switch.switch(adapters.opened("second"))
         assert switch.current == "second"
 
 
 async def entered_then_switched(adapters: Adapters) -> None:
-    async with switched(adapters.opened("first")) as switch:
+    async with switched(adapters.opened("first"), PATIENT) as switch:
         await switch.switch(adapters.opened("second"))
         await anyio.wait_all_tasks_blocked()
         adapters.log.append("switched")
@@ -133,67 +151,217 @@ async def test_leaving_a_switch_leaves_the_adapter_it_holds() -> None:
 
 async def test_a_standby_is_entered_without_taking_the_place_of_the_running_adapter() -> None:
     adapters = Adapters()
-    async with switched(adapters.opened("first")) as switch:
+    async with switched(adapters.opened("first"), PATIENT) as switch:
         standby = await switch.standby(adapters.opened("second"))
         assert (standby.port, switch.current) == ("second", "first")
 
 
-async def test_a_standby_handed_over_takes_the_place_and_the_old_adapter_stays_until_retired() -> None:
+async def test_a_standby_handed_over_takes_the_place_and_the_idle_old_adapter_leaves() -> None:
     adapters = Adapters()
-    async with switched(adapters.opened("first")) as switch:
-        _ = (await switch.standby(adapters.opened("second"))).hand_over()
+    async with switched(adapters.opened("first"), PATIENT) as switch:
+        (await switch.standby(adapters.opened("second"))).hand_over()
         await anyio.wait_all_tasks_blocked()
-        assert (switch.current, adapters.log) == ("second", ["enter first", "enter second"])
+        assert (switch.current, adapters.log) == ("second", ["enter first", "enter second", "exit first"])
 
 
-async def test_an_adapter_handed_over_leaves_once_retired() -> None:
-    adapters = Adapters()
-    async with switched(adapters.opened("first")) as switch:
-        retire = await switch.handed_over(adapters.opened("second"))
-        retire()
+@dataclass(slots=True)
+class Work:
+    done: anyio.Event = field(default_factory=anyio.Event)
+    reached: list[str] = field(default_factory=list)
+    outcomes: list[str | Cut] = field(default_factory=list)
+
+    async def __call__(self, port: str) -> str:
+        self.reached.append(port)
+        await self.done.wait()
+        return f"done by {port}"
+
+    async def run(self, switch: Switched[str]) -> None:
+        self.outcomes.append(await switch.call(self))
+
+    async def failing(self, port: str) -> str:
+        _ = await self(port)
+        raise FailingError(LOST)
+
+    async def failed(self, switch: Switched[str]) -> None:
+        try:
+            _ = await switch.call(self.failing)
+        except FailingError:
+            self.outcomes.append("failed")
+
+
+class FailingError(RuntimeError):
+    pass
+
+
+async def instant(port: str) -> str:
+    await anyio.lowlevel.checkpoint()
+    return f"done by {port}"
+
+
+async def under_way(switch: Switched[str], work: Work, tasks: TaskGroup) -> None:
+    _ = tasks.start_soon(work.run, switch)
+    await anyio.wait_all_tasks_blocked()
+
+
+async def test_a_call_reaches_the_running_adapter_and_gives_its_result() -> None:
+    async with switched(Adapters().opened("first"), PATIENT) as switch:
+        assert await switch.call(instant) == "done by first"
+
+
+async def test_a_call_under_way_keeps_the_old_adapter_open_after_a_switch() -> None:
+    adapters, work = Adapters(), Work()
+    async with switched(adapters.opened("first"), PATIENT) as switch, anyio.create_task_group() as tasks:
+        await under_way(switch, work, tasks)
+        await switch.switch(adapters.opened("second"))
+        await anyio.wait_all_tasks_blocked()
+        assert adapters.log == ["enter first", "enter second"]
+        work.done.set()
+
+
+async def test_a_call_under_way_ends_on_the_old_adapter_while_new_calls_reach_the_new_one() -> None:
+    adapters, work = Adapters(), Work()
+    async with switched(adapters.opened("first"), PATIENT) as switch, anyio.create_task_group() as tasks:
+        await under_way(switch, work, tasks)
+        await switch.switch(adapters.opened("second"))
+        later = await switch.call(instant)
+        work.done.set()
+        await anyio.wait_all_tasks_blocked()
+        assert (work.outcomes, later) == (["done by first"], "done by second")
+
+
+async def test_the_old_adapter_leaves_as_soon_as_its_last_call_ends() -> None:
+    adapters, work = Adapters(), Work()
+    async with switched(adapters.opened("first"), PATIENT) as switch, anyio.create_task_group() as tasks:
+        await under_way(switch, work, tasks)
+        await switch.switch(adapters.opened("second"))
+        work.done.set()
         await anyio.wait_all_tasks_blocked()
         assert adapters.log == ["enter first", "enter second", "exit first"]
 
 
-async def test_an_adapter_retired_twice_leaves_once() -> None:
+async def test_the_old_adapter_leaves_once_its_last_call_fails() -> None:
+    adapters, work = Adapters(), Work()
+    async with switched(adapters.opened("first"), PATIENT) as switch, anyio.create_task_group() as tasks:
+        _ = tasks.start_soon(work.failed, switch)
+        await anyio.wait_all_tasks_blocked()
+        await switch.switch(adapters.opened("second"))
+        work.done.set()
+        await anyio.wait_all_tasks_blocked()
+        assert (work.outcomes, adapters.log) == (["failed"], ["enter first", "enter second", "exit first"])
+
+
+async def test_the_old_adapter_leaves_once_its_last_call_is_cancelled_by_its_caller() -> None:
+    adapters, work = Adapters(), Work()
+    async with switched(adapters.opened("first"), PATIENT) as switch, anyio.create_task_group() as tasks:
+        await under_way(switch, work, tasks)
+        await switch.switch(adapters.opened("second"))
+        tasks.cancel_scope.cancel()
+    await anyio.wait_all_tasks_blocked()
+    assert (adapters.log[:3], work.outcomes) == (["enter first", "enter second", "exit first"], [])
+
+
+async def test_past_the_delay_a_call_under_way_is_cut_and_the_old_adapter_leaves() -> None:
+    adapters, work = Adapters(), Work()
+    async with switched(adapters.opened("first"), HURRIED) as switch, anyio.create_task_group() as tasks:
+        await under_way(switch, work, tasks)
+        await switch.switch(adapters.opened("second"))
+        await anyio.sleep(0.05)
+        assert (work.outcomes, adapters.log) == ([Cut(port=PORT)], ["enter first", "enter second", "exit first"])
+
+
+async def test_a_call_cut_past_the_delay_is_logged_as_a_warning_naming_the_port(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    adapters, work = Adapters(), Work()
+    async with switched(adapters.opened("first"), HURRIED) as switch, anyio.create_task_group() as tasks:
+        await under_way(switch, work, tasks)
+        await switch.switch(adapters.opened("second"))
+        await anyio.sleep(0.05)
+    assert [(record.levelname, record.getMessage()) for record in caplog.records] == [
+        (
+            "WARNING",
+            "the speech_recognition replaced by a reload still ran 1 calls after 0.01 s: they are cut and it is closed",
+        )
+    ]
+
+
+async def test_a_held_adapter_stays_open_past_the_delay_after_a_switch() -> None:
     adapters = Adapters()
-    async with switched(adapters.opened("first")) as switch:
-        retire = await switch.handed_over(adapters.opened("second"))
-        retire()
-        retire()
+    async with switched(adapters.opened("first"), HURRIED) as switch:
+        held = switch.held()
+        await switch.switch(adapters.opened("second"))
+        await anyio.sleep(0.05)
+        assert (held.port, adapters.log) == ("first", ["enter first", "enter second"])
+
+
+async def test_a_held_adapter_leaves_once_released_when_nothing_runs_on_it() -> None:
+    adapters = Adapters()
+    async with switched(adapters.opened("first"), PATIENT) as switch:
+        held = switch.held()
+        await switch.switch(adapters.opened("second"))
+        held.released()
         await anyio.wait_all_tasks_blocked()
         assert adapters.log == ["enter first", "enter second", "exit first"]
 
 
-async def test_leaving_a_switch_leaves_an_adapter_handed_over_and_never_retired() -> None:
+async def test_an_adapter_held_twice_stays_until_both_are_released() -> None:
     adapters = Adapters()
-    async with switched(adapters.opened("first")) as switch:
-        _ = await switch.handed_over(adapters.opened("second"))
+    async with switched(adapters.opened("first"), PATIENT) as switch:
+        first, second = switch.held(), switch.held()
+        await switch.switch(adapters.opened("second"))
+        first.released()
+        await anyio.wait_all_tasks_blocked()
+        assert (second.port, adapters.log) == ("first", ["enter first", "enter second"])
+
+
+async def test_the_delay_starts_once_the_last_hold_is_released() -> None:
+    adapters, work = Adapters(), Work()
+    async with switched(adapters.opened("first"), HURRIED) as switch, anyio.create_task_group() as tasks:
+        held = switch.held()
+        await under_way(switch, work, tasks)
+        await switch.switch(adapters.opened("second"))
+        await anyio.sleep(0.05)
+        uncut = list(work.outcomes)
+        held.released()
+        await anyio.sleep(0.05)
+        assert (uncut, work.outcomes) == ([], [Cut(port=PORT)])
+
+
+async def test_a_held_adapter_never_replaced_stays_once_released() -> None:
+    adapters = Adapters()
+    async with switched(adapters.opened("first"), PATIENT) as switch:
+        switch.held().released()
+        await anyio.wait_all_tasks_blocked()
+        assert (switch.current, adapters.log) == ("first", ["enter first"])
+
+
+async def test_leaving_a_switch_leaves_an_adapter_still_held() -> None:
+    adapters = Adapters()
+    async with switched(adapters.opened("first"), PATIENT) as switch:
+        _ = switch.held()
+        await switch.switch(adapters.opened("second"))
     assert sorted(adapters.log) == ["enter first", "enter second", "exit first", "exit second"]
 
 
-async def test_the_retirements_due_retire_every_adapter_kept_until_then() -> None:
+async def test_the_retirements_due_release_every_adapter_held_until_then() -> None:
     adapters, retirements = Adapters(), Retirements()
-    async with switched(adapters.opened("first")) as switch:
-        retirements.keep(await switch.handed_over(adapters.opened("second")))
-        retirements.keep(await switch.handed_over(adapters.opened("third")))
+    async with switched(adapters.opened("first"), PATIENT) as switch:
+        held = retirements.held(switch)
+        await switch.switch(adapters.opened("second"))
         due = retirements.due()
-        retirements.keep(await switch.handed_over(adapters.opened("fourth")))
+        _ = retirements.held(switch)
+        await switch.switch(adapters.opened("third"))
         due()
         await anyio.wait_all_tasks_blocked()
-        assert sorted(adapters.log) == [
-            "enter first",
-            "enter fourth",
-            "enter second",
-            "enter third",
-            "exit first",
-            "exit second",
-        ]
+        assert (held, sorted(adapters.log)) == (
+            "first",
+            ["enter first", "enter second", "enter third", "exit first"],
+        )
 
 
 async def test_a_standby_that_is_dropped_leaves_and_the_running_adapter_stays() -> None:
     adapters = Adapters()
-    async with switched(adapters.opened("first")) as switch:
+    async with switched(adapters.opened("first"), PATIENT) as switch:
         standby = await switch.standby(adapters.opened("second"))
         standby.drop()
         await anyio.wait_all_tasks_blocked()
@@ -280,7 +448,7 @@ async def test_a_watch_never_ends_a_task_of_the_caller_when_it_is_left() -> None
 
 async def test_leaving_a_switch_leaves_a_standby_nobody_adopted() -> None:
     adapters = Adapters()
-    async with switched(adapters.opened("first")) as switch:
+    async with switched(adapters.opened("first"), PATIENT) as switch:
         _ = await switch.standby(adapters.opened("second"))
     assert sorted(adapters.log) == ["enter first", "enter second", "exit first", "exit second"]
 
@@ -312,7 +480,7 @@ MUTE = Failed(brick=BRICK, problem=Problem(category=Category.RECOVERING, message
 
 async def test_a_new_voice_that_cannot_speak_leaves_and_the_running_one_stays() -> None:
     adapters, voice, events = Adapters(), Voice((STARTING, MUTE)), Published()
-    async with switched(adapters.opened("old")) as switch:
+    async with switched(adapters.opened("old"), PATIENT) as switch:
         outcome = await tried(switch, voice.opened, events)
         await anyio.wait_all_tasks_blocked()
         assert (outcome, switch.current, voice.log) == (Refusal(reason="no voice: refused"), "old", ["exit new"])
@@ -321,20 +489,20 @@ async def test_a_new_voice_that_cannot_speak_leaves_and_the_running_one_stays() 
 
 async def test_a_new_voice_that_is_ready_says_so_only_once_it_takes_over() -> None:
     adapters, voice, events = Adapters(), Voice((STARTING, READY)), Published()
-    async with switched(adapters.opened("old")) as switch:
+    async with switched(adapters.opened("old"), PATIENT) as switch:
         outcome = await tried(switch, voice.opened, events)
         assert isinstance(outcome, Tried)
         assert (outcome.port, switch.current, list(events)) == ("new", "old", [STARTING])
-        _ = await outcome.hand_over()
+        await outcome.hand_over()
         assert (switch.current, list(events)) == ("new", [STARTING, READY])
 
 
 async def test_a_voice_that_took_over_says_its_troubles_at_once() -> None:
     adapters, voice, events = Adapters(), Voice((READY,)), Published()
-    async with switched(adapters.opened("old")) as switch:
+    async with switched(adapters.opened("old"), PATIENT) as switch:
         outcome = await tried(switch, voice.opened, events)
         assert isinstance(outcome, Tried)
-        _ = await outcome.hand_over()
+        await outcome.hand_over()
         assert voice.publish is not None
         await voice.publish(MUTE)
         assert list(events) == [READY, MUTE]
@@ -342,7 +510,7 @@ async def test_a_voice_that_took_over_says_its_troubles_at_once() -> None:
 
 async def test_a_new_voice_that_is_dropped_never_says_it_was_ready() -> None:
     adapters, voice, events = Adapters(), Voice((READY,)), Published()
-    async with switched(adapters.opened("old")) as switch:
+    async with switched(adapters.opened("old"), PATIENT) as switch:
         outcome = await tried(switch, voice.opened, events)
         assert isinstance(outcome, Tried)
         outcome.drop()

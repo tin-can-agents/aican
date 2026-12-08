@@ -13,7 +13,7 @@ from aican_tool_call.settings import TIMEOUT
 from aican_tool_watch.discovery import tool_watch_adapter
 
 from aican.entrypoints.adapters import adapter_of, context_of, section_of
-from aican.entrypoints.lifecycle import published
+from aican.entrypoints.lifecycle import Cut, published
 from aican.features.control.abilities.recognize_orders.domain.direct_orders import (
     Intent,
     names_of,
@@ -25,7 +25,7 @@ from aican.features.control.domain.ports import Done, Failed
 from aican.features.conversation.domain.turn_taking import CutAsked, NotificationAsked
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Callable, Mapping
+    from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
     from contextlib import AbstractAsyncContextManager
 
     from aican_grammar.ports import GrammarAdapter, Recognizer
@@ -195,8 +195,10 @@ def _property(action: DbusProperty) -> ports.Property:
     )
 
 
-def _outcome(outcome: ports.Outcome) -> Outcome:
+def _outcome(outcome: ports.Outcome | Cut) -> Outcome:
     match outcome:
+        case Cut(port=port):
+            return Failed(reason=f"cut: the {port} was replaced by a reload")
         case ports.Done(value=value):
             return Done(value=value)
         case ports.Failed(reason=reason):
@@ -207,7 +209,10 @@ def _outcome(outcome: ports.Outcome) -> Outcome:
 
 @dataclass(frozen=True, slots=True)
 class Calling:
-    calls: Callable[[], ports.ToolCalls]
+    calls: Switched[ports.ToolCalls]
+
+    async def _through(self, carried: Callable[[ports.ToolCalls], Awaitable[ports.Outcome]]) -> Outcome:
+        return _outcome(await self.calls.call(carried))
 
     async def call(self, call: MethodCall, /) -> Outcome:
         action = call.action
@@ -219,10 +224,10 @@ class Calling:
             signature=action.signature,
             returns=action.returns,
         )
-        return _outcome(await self.calls().call(method, call.values))
+        return await self._through(lambda calls: calls.call(method, call.values))
 
     async def read(self, read: PropertyRead, /) -> Outcome:
-        return _outcome(await self.calls().read(_property(read.action)))
+        return await self._through(lambda calls: calls.read(_property(read.action)))
 
     async def write(self, write: PropertyWrite, /) -> Outcome:
-        return _outcome(await self.calls().write(_property(write.action), write.value))
+        return await self._through(lambda calls: calls.write(_property(write.action), write.value))

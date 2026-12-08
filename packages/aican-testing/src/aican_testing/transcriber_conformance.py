@@ -4,7 +4,7 @@ import pytest
 from aican_transcriber.ports import TranscriberAdapter
 
 from aican_testing import samples
-from aican_testing.conformance import context, nothing_wrong, problems, undescribed
+from aican_testing.conformance import context, cut_short, nothing_wrong, problems, undescribed
 
 if TYPE_CHECKING:
     from aican_kernel.adapter import Section
@@ -55,3 +55,11 @@ class TranscriberConformance:
             nothing_wrong(
                 malformed(await recognizer.recognize(samples.silence(1.0), rate=samples.RATE, language=LANGUAGE))
             )
+
+    async def test_an_adapter_whose_call_is_cut_short_still_closes(
+        self, transcriber_adapter: TranscriberAdapter, transcriber_section: Section
+    ) -> None:
+        await cut_short(
+            transcriber_adapter.opened(transcriber_section, context(BRICK)),
+            lambda recognizer: recognizer.recognize(samples.tone(1.0), rate=samples.RATE, language=LANGUAGE),
+        )

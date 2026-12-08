@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 
     from aican.configuration.language import LanguagePack
     from aican.configuration.settings import Settings
-    from aican.entrypoints.lifecycle import Retirements, Switched, Tried
+    from aican.entrypoints.lifecycle import Switched, Tried
 
 logger = logging.getLogger(__name__)
 SPEECH_SYNTHESIS: Final = "speech_synthesis"
@@ -124,12 +124,10 @@ class Revoicing:
         self,
         voices: Voices,
         voice: Switched[Synthesis],
-        superseded: Retirements,
         rebuilt: Callable[[], Awaitable[None]],
     ) -> None:
         self.voices: Voices = voices
         self.voice: Switched[Synthesis] = voice
-        self._superseded: Retirements = superseded
         self._rebuilt: Callable[[], Awaitable[None]] = rebuilt
         self._standing: Tried[Synthesis] | None = None
         self._voicing: anyio.CancelScope = anyio.CancelScope()
@@ -145,7 +143,7 @@ class Revoicing:
             voices.engine = engine
             if standing is not None:
                 self._standing = None
-                self._superseded.keep(await standing.hand_over())
+                await standing.hand_over()
             await self._rebuilt()
 
     async def tried(
@@ -159,7 +157,7 @@ class Revoicing:
                 engine = standby.port
         if self._standing is None and engine.fingerprint == voices.engine.fingerprint:
             voices.engine = voices.target = engine
-            self._superseded.keep(await standby.hand_over())
+            await standby.hand_over()
             return True
         previous, self._standing, voices.target = self._standing, standby, engine
         if previous is not None:

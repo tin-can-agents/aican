@@ -30,7 +30,7 @@ from aican.entrypoints.hearing import (
 )
 from aican.entrypoints.hold_music import music_opened
 from aican.entrypoints.input_processing import Processing, opened_input_processor
-from aican.entrypoints.lifecycle import Refusal, Retirements, Switched, Watch, published, switched, watching
+from aican.entrypoints.lifecycle import Draining, Refusal, Retirements, Switched, Watch, published, switched, watching
 from aican.entrypoints.orders import (
     AskedOfTheConversation,
     Calling,
@@ -229,11 +229,15 @@ class _Ports:
 async def _entered_ports(adapters: AsyncExitStack, settings: Settings, bus: Bus) -> _Ports:
     return _Ports(
         detector=await adapters.enter_async_context(
-            switched(opened_voice_detector(settings.voice_activity, bus.publish))
+            switched(opened_voice_detector(settings.voice_activity, bus.publish), _draining(settings, "voice_activity"))
         ),
-        turn=await adapters.enter_async_context(switched(opened_turn_detector(settings.end_of_turn, bus.publish))),
+        turn=await adapters.enter_async_context(
+            switched(opened_turn_detector(settings.end_of_turn, bus.publish), _draining(settings, "end_of_turn"))
+        ),
         recognizer=await adapters.enter_async_context(
-            switched(opened_transcriber(settings.speech_recognition, bus.publish))
+            switched(
+                opened_transcriber(settings.speech_recognition, bus.publish), _draining(settings, "speech_recognition")
+            )
         ),
     )
 
@@ -336,7 +340,9 @@ def _scores_opened(settings: Settings, language: LanguagePack, bus: Bus) -> Abst
 async def _entered_understanding(
     adapters: AsyncExitStack, settings: Settings, language: LanguagePack, bus: Bus
 ) -> tuple[Switched[Scores], Understanding]:
-    scores = await adapters.enter_async_context(switched(_scores_opened(settings, language, bus)))
+    scores = await adapters.enter_async_context(
+        switched(_scores_opened(settings, language, bus), _draining(settings, "understanding"))
+    )
     examples = _examples(language)
     logger.info("%d routes understood from %d examples", len(examples), sum(len(each) for each in examples))
     return scores, Understanding(scores=Scoring(switch=scores), routes=_routes(settings, language))
@@ -512,9 +518,14 @@ def _reference_loop(audio_in: Processing, recording: _Recorded) -> Reference:
     return audio_in.played(recording.played)
 
 
+def _draining(settings: Settings, port: str) -> Draining:
+    return Draining(port=port, after=settings.drain_after)
+
+
 def _mouth_of(base: Mouth, pipeline: _Pipeline) -> Mouth:
-    before, after = pipeline.before_the_agent, pipeline.after_the_agent
-    engine = after.voices.engine
+    before, after, superseded = pipeline.before_the_agent, pipeline.after_the_agent, pipeline.superseded
+    retiring = superseded.due()
+    engine, hold_music = superseded.held(after.revoicing.voice), superseded.held(pipeline.audio_out.hold_music)
     spoken = after.announcements.spoken_in(engine.fingerprint)
     return replace(
         base,
@@ -524,9 +535,9 @@ def _mouth_of(base: Mouth, pipeline: _Pipeline) -> Mouth:
         announcement=spoken,
         voice_lost=spoken.voice_lost,
         voice_starting=spoken.voice_starting,
-        hold_music=pipeline.audio_out.hold_music.current,
+        hold_music=hold_music,
         notification_voice=partial(voice_of, engine),
-        retiring=pipeline.superseded.due(),
+        retiring=retiring,
     )
 
 
@@ -590,9 +601,7 @@ async def _rebuild_hold_music(tunable: _Tunable, running: Settings, settings: Se
         return
     audio_out = tunable.kit.pipeline.audio_out
     speaker = audio_out.player.channel(Layer.MUSIC)
-    tunable.kit.pipeline.superseded.keep(
-        await audio_out.hold_music.handed_over(_hold_music_opening(settings, speaker, tunable.kit.sides.bus))
-    )
+    await audio_out.hold_music.switch(_hold_music_opening(settings, speaker, tunable.kit.sides.bus))
     logger.info("hold music rebuilt: %s", settings.hold_music.adapter)
 
 
@@ -938,10 +947,14 @@ async def _entered_local(
 
     local = _Local(
         tools=_tool_commands(running.settings),
-        control=await adapters.enter_async_context(switched(nullcontext(None))),
-        watch=await adapters.enter_async_context(switched(_unwatched())),
-        grammar=await adapters.enter_async_context(switched(no_grammar())),
-        calls=await adapters.enter_async_context(switched(_tool_calls_opened(running.settings, bus))),
+        control=await adapters.enter_async_context(
+            switched(nullcontext(None), _draining(running.settings, "local_control"))
+        ),
+        watch=await adapters.enter_async_context(switched(_unwatched(), _draining(running.settings, "tool_watch"))),
+        grammar=await adapters.enter_async_context(switched(no_grammar(), _draining(running.settings, "grammar"))),
+        calls=await adapters.enter_async_context(
+            switched(_tool_calls_opened(running.settings, bus), _draining(running.settings, "tool_calls"))
+        ),
         orders=TakenOrders(bridge=AskedOfTheConversation(events=events), expiries=expiries),
     )
     _ = await _open_grammar(local, running.settings, language, bus)
@@ -984,7 +997,7 @@ def _direct_orders(local: _Local) -> DirectOrders:
     return DirectOrders(
         grammar=RecognizingOrders(switch=local.grammar),
         tools=tools,
-        bus=Calling(lambda: local.calls.current),
+        bus=Calling(local.calls),
         players=Players(switch=local.watch),
     )
 
@@ -1020,7 +1033,8 @@ def _base_mouth(settings: Settings, kit: _Kit) -> Mouth:
         pipeline.audio_out,
         pipeline.agent,
     )
-    engine = after.voices.engine
+    retiring = pipeline.superseded.due()
+    engine, hold_music = pipeline.superseded.held(after.revoicing.voice), pipeline.superseded.held(audio_out.hold_music)
     spoken = after.announcements.spoken_in(engine.fingerprint)
     return Mouth(
         voice=partial(voice_streamed, engine),
@@ -1039,7 +1053,7 @@ def _base_mouth(settings: Settings, kit: _Kit) -> Mouth:
         announcement=spoken,
         voice_lost=spoken.voice_lost,
         settle=settings.end_of_turn.settle,
-        hold_music=audio_out.hold_music.current,
+        hold_music=hold_music,
         hold_music_delay=settings.hold_music.delay,
         unanswered=sentences_of(language.unanswered),
         unanswered_after=agent.unanswered_after,
@@ -1052,7 +1066,7 @@ def _base_mouth(settings: Settings, kit: _Kit) -> Mouth:
         voice_ready=False,
         voice_starting=spoken.voice_starting,
         startup_music=audio_out.startup_music,
-        retiring=pipeline.superseded.due(),
+        retiring=retiring,
     )
 
 
@@ -1082,7 +1096,9 @@ async def _entered_speakers(adapters: AsyncExitStack, settings: Settings, opened
     announcements = Announcements(wording=_wording(opened.language))
     await announcements.recall(voices.engine)
     _ = await adapters.enter_async_context(voices.following(announcements.prepare))
-    acknowledging = await adapters.enter_async_context(switched(_acknowledgement_opened(settings, opened, bus)))
+    acknowledging = await adapters.enter_async_context(
+        switched(_acknowledgement_opened(settings, opened, bus), _draining(settings, "acknowledgement"))
+    )
     return _Spoken(voices=voices, announcements=announcements, acknowledging=acknowledging)
 
 
@@ -1162,23 +1178,35 @@ async def _entered(
     local = await _entered_local(adapters, events, running, language, bus)
     orders = _direct_orders(local)
     recording = _Recorded(
-        switch=await adapters.enter_async_context(switched(opened_recording(settings.recording, bus.publish)))
+        switch=await adapters.enter_async_context(
+            switched(opened_recording(settings.recording, bus.publish), _draining(settings, "recording"))
+        )
     )
     tool_sound = await tool_sound_entered(adapters, settings.tool_sound, bus.publish)
     input_processing = Processing(
-        await adapters.enter_async_context(switched(opened_input_processor(settings.input_processing, bus.publish))),
+        await adapters.enter_async_context(
+            switched(
+                opened_input_processor(settings.input_processing, bus.publish), _draining(settings, "input_processing")
+            )
+        ),
         settings.input_processing,
         RATE,
     )
     echo_filter = Filtering(
-        switch=await adapters.enter_async_context(switched(opened_echo_filter(settings.echo_filter, bus.publish)))
+        switch=await adapters.enter_async_context(
+            switched(opened_echo_filter(settings.echo_filter, bus.publish), _draining(settings, "echo_filter"))
+        )
     )
     voice_watch = await adapters.enter_async_context(watching(bus, SPEECH_SYNTHESIS))
-    voice = await adapters.enter_async_context(switched(opened_speech(settings, language, bus.publish)))
+    voice = await adapters.enter_async_context(
+        switched(opened_speech(settings, language, bus.publish), _draining(settings, SPEECH_SYNTHESIS))
+    )
     ports = await _entered_ports(adapters, settings, bus)
     running.told = _Told(hearing=ports.attributes(), speech=voice.current.attributes, assistant=running.told.assistant)
     telemetry = _Reporting(
-        switch=await adapters.enter_async_context(switched(_telemetry_opened(settings, running.told, bus)))
+        switch=await adapters.enter_async_context(
+            switched(_telemetry_opened(settings, running.told, bus), _draining(settings, "telemetry"))
+        )
     )
     spoken = await _entered_speakers(
         adapters, settings, _Opened(language=language, voices=Voices(voice.current), telemetry=telemetry), bus
@@ -1214,13 +1242,11 @@ def _before_the_agent(language: LanguagePack, entered: _Entered) -> _BeforeTheAg
     )
 
 
-def _after_the_agent(
-    settings: Settings, entered: _Entered, clips: AudioSource, superseded: Retirements, bus: Bus
-) -> _AfterTheAgent:
+def _after_the_agent(settings: Settings, entered: _Entered, clips: AudioSource, bus: Bus) -> _AfterTheAgent:
     voices = entered.spoken.voices
     return _AfterTheAgent(
         voices=voices,
-        revoicing=Revoicing(voices, entered.voice, superseded, partial(bus.publish, Ready(brick=VOICE))),
+        revoicing=Revoicing(voices, entered.voice, partial(bus.publish, Ready(brick=VOICE))),
         announcements=entered.spoken.announcements,
         recordings=ClipStream(source=clips, volume=settings.clips.volume, rate=RATE),
     )
@@ -1232,7 +1258,9 @@ async def _entered_audio_out(
     music = player.channel(Layer.MUSIC)
     return _AudioOut(
         player=player,
-        hold_music=await adapters.enter_async_context(switched(_hold_music_opening(settings, music, bus))),
+        hold_music=await adapters.enter_async_context(
+            switched(_hold_music_opening(settings, music, bus), _draining(settings, "hold_music"))
+        ),
         startup_music=await adapters.enter_async_context(_startup_music_opening(settings, music, bus)),
         tool_sound=tool_sound,
     )
@@ -1311,7 +1339,7 @@ async def converse(
             audio_in=entered.input_processing,
             before_the_agent=_before_the_agent(language, entered),
             agent=side,
-            after_the_agent=_after_the_agent(settings, entered, wiring.clips, superseded, bus),
+            after_the_agent=_after_the_agent(settings, entered, wiring.clips, bus),
             audio_out=await _entered_audio_out(adapters, settings, player, entered.tool_sound, bus),
             superseded=superseded,
         )

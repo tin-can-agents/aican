@@ -6,7 +6,8 @@ import anyio
 
 from aican.configuration.sections import load_settings
 from aican.entrypoints.arguments import serve_tool_options
-from aican.entrypoints.orders import Calling, opened_tool_calls
+from aican.entrypoints.lifecycle import Draining, switched
+from aican.entrypoints.orders import TOOL_CALLS, Calling, opened_tool_calls
 from aican.entrypoints.tool_sound import sound_output
 from aican.entrypoints.tools import accepted_commands, chosen_tools
 from aican.features.control.abilities.serve_tools.implementation.bus_names import BusNames
@@ -41,8 +42,11 @@ async def server_for(arguments: list[str] | None) -> AsyncGenerator[Server[objec
     timeout = settings.command_sheets.dbus.timeout
     environment = environment_for(sound_output(settings.tool_sound))
     commands = accepted_commands(settings.command_sheets, tool)
-    async with opened_tool_calls(settings.tool_calls, timeout, _unheard) as calls:
-        bus = Calling(lambda: calls)
+    async with switched(
+        opened_tool_calls(settings.tool_calls, timeout, _unheard),
+        Draining(port=TOOL_CALLS, after=settings.drain_after),
+    ) as calls:
+        bus = Calling(calls)
         yield tool_server(
             name=tool.alias,
             alias=tool.alias,
