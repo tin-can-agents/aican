@@ -209,6 +209,12 @@ uv sync --extra cuda
 
 The Mumble transport and the speech synthesis are packages of their own, `aican-transport-mumble` and `aican-speech-openai`, which the bridge finds by their names through their entry points ([ADR-063](docs/decisions/ADR-063-each-port-has-a-contract-package-and-adapters-are-packages-found-through-their-entry-points.md)). `uv sync` installs them with the development group; without a clone, install them beside the bridge. So are the acknowledgements, `aican-acknowledgement-router` and `aican-acknowledgement-claude-code`. So is the assistant, `aican-assistant-claude-code`. The WebRTC echo canceller that [cancels the echo](#cancel-the-echo) is one too, `aican-input-processor-livekit`, which brings LiveKit's SDK, about 30 MB, and pyroomacoustics with SciPy, about 40 MB. The audio sources of the hold music and of `play` are packages too, `aican-audio-source-file`, `-folder`, `-stream`, `-subsonic` and `-none`, installed the same way: without the one a section names, the bridge refuses the file and lists the adapters installed.
 
+`aican-transport-pipewire` talks through this machine's microphone and speakers instead, with no server nor phone, on Linux: choose it with `transport.adapter = "pipewire"`. It needs `pipewire-jack`, loaded in place of JACK's library, by starting the bridge under `pw-jack` or with the loader configuration the package ships in `/usr/share/doc/pipewire/examples/ld.so.conf.d`. The adapter opens its client with a configuration of its own, the shipped `/usr/share/pipewire/jack.conf` with two properties added, so the JACK settings of the system and of your session (`jack.conf` and `jack.conf.d` under `/etc/pipewire` and `~/.config/pipewire`) do not apply to Aican.
+
+Left unnamed, the microphone and the speakers are the system's default ones, followed as you change them, through PipeWire's `pw-metadata` (`pipewire-bin`) and `setpriv`.
+
+With loudspeakers, load PipeWire's [`module-echo-cancel`](https://docs.pipewire.org/page_module_echo_cancel.html) and name its source and sink in `transport.pipewire.capture` and `transport.pipewire.playback`.
+
 `uv sync` installs the client of Voxtral, `aican-speech-openai`, never its server. Voxtral runs in an environment of its own, outside the workspace, locked in `packages/aican-speech-openai/server/uv.lock`, with vLLM 0.32.0 and Python 3.12. Install it, and download the model, about 8 GB, once, with the network:
 
 ```bash
@@ -951,6 +957,7 @@ packages/
   aican-audio-source/          the contract of the audio source port, read by the hold music and by `play`: its protocols, the audio and the discovery of its adapters
   aican-audio-source-file/     the adapter that loops a file, with the track shipped by default; -folder, -stream, -subsonic and -none give a shuffled folder, a live stream, the songs of a Subsonic server and no audio
   aican-transport-mumble/  the Mumble transport, registered as `mumble`: pinned server certificate, reconnection, one speaker per certificate (pymumble-rev)
+  aican-transport-pipewire/     the adapter of this machine's microphone and speakers, through PipeWire's JACK interface
   aican-voice-detector/                    the contract of the voice detection port: its protocols, the key of [voice_activity] its adapters share, and the discovery of its adapters
   aican-voice-detector-silero/             Silero VAD on ONNX Runtime, registered as `silero`
   aican-turn-detector/                     the contract of the end of turn port: its protocols, the key of [end_of_turn] its adapters share, and the discovery of its adapters

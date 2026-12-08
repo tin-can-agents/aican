@@ -71,7 +71,9 @@ def test_a_section_the_bridge_does_not_know_is_reported_at_the_root() -> None:
 
 def test_a_transport_adapter_nobody_registered_is_reported_with_those_that_are() -> None:
     wrong = refused(MUMBLE.replace('adapter = "mumble"', 'adapter = "discord"')).problems["transport"]
-    assert wrong == (problem("adapter", "no adapter named discord is installed; installed: loopback, mumble"),)
+    assert wrong == (
+        problem("adapter", "no adapter named discord is installed; installed: loopback, mumble, pipewire"),
+    )
 
 
 def test_the_problems_of_the_adapters_table_come_from_the_adapter() -> None:
