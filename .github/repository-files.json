@@ -15,6 +15,7 @@
     "renovate.json",
     "scripts/package-environments.sh",
     "scripts/public-surface.sh",
+    "scripts/system-packages.sh",
     "sgconfig.yml",
     "tests/architecture"
   ],
