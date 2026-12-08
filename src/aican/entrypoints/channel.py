@@ -3,9 +3,11 @@ import math
 import os
 import signal
 import sys
+import sysconfig
 from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
+from pathlib import Path
 from typing import TYPE_CHECKING, assert_never, cast
 
 import anyio
@@ -18,7 +20,7 @@ from aican.configuration.reload import Configuration, Loaded, kept_logging, logg
 from aican.configuration.sections import Refused, report, validated
 from aican.configuration.settings import Settings, read_config
 from aican.entrypoints.arguments import config_file
-from aican.entrypoints.assistant import ASSISTANT, Asking, Spoken, bridge_of, opened_assistant
+from aican.entrypoints.assistant import ASSISTANT, Asking, Spoken, accepted_tools, bridge_of, opened_assistant
 from aican.entrypoints.audio_source import CLIP_SOURCE, location_of, opened_clips
 from aican.entrypoints.crashes import crash_file_of, watching_crashes, watching_hangs
 from aican.entrypoints.error_reporting import reporting_errors
@@ -36,7 +38,6 @@ from aican.libraries.pid_file.pid_file import Taken, Written, written
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterable, Awaitable, Callable
-    from pathlib import Path
 
     from aican_assistant import ports
     from aican_audio_source.ports import AudioSource
@@ -155,6 +156,7 @@ async def serve(settings: Settings, language: LanguagePack, reloading: _Reloadin
             location_of(settings.clips.source),
             Asking(board=board.report, voice_ready=voice_watch.is_ready, check_clip=_clip_check(clips)),
             updates_in.send,
+            accepted_tools(settings, scripts=Path(sysconfig.get_path("scripts")), config=reloading.configuration.path),
         )
 
         async def talk_to(assistant: ports.Assistant) -> None:

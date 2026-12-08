@@ -1,0 +1,97 @@
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Final, Protocol, cast
+
+import anyio
+from aican_kernel.discovery import deferred
+from aican_kernel.problems import Category, Problem
+from pydantic import ValidationError
+
+from aican_assistant_acp.domain.agent import Agent
+from aican_assistant_acp.implementation.acp.stop import Stop
+from aican_assistant_acp.settings import AcpSettings
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator, Mapping
+
+    from aican_assistant.ports import AssistantPeer, Bridge, Converse
+    from aican_kernel.adapter import Context, Schema, Section
+
+ENGINE: Final = "aican_assistant_acp.implementation.acp.engine:served"
+RELOADABLE: Final = frozenset({"unanswered_after"})
+
+
+class _Served(Protocol):
+    async def __call__(
+        self, agent: Agent, stop: Stop, context: Context, bridge: Bridge, converse: Converse, /
+    ) -> None: ...
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class AcpPeer:
+    agent: Agent
+    unanswered_after: float
+    stop: Stop
+    context: Context
+    served: _Served
+
+    @property
+    def attributes(self) -> Mapping[str, str]:
+        return {"aican.assistant.command": self.agent.command}
+
+    @property
+    def tool_refusal(self) -> Stop:
+        return self.stop
+
+    async def serve(self, bridge: Bridge, converse: Converse, /) -> None:
+        await self.served(self.agent, self.stop, self.context, bridge, converse)
+
+
+def agent_of(settings: AcpSettings) -> Agent:
+    return Agent(
+        command=settings.command,
+        args=settings.args,
+        environment=dict(settings.environment),
+        directory=str(settings.directory),
+        tool_title=settings.tool_title,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class AcpAssistantAdapter:
+    @property
+    def schema(self) -> Schema:
+        return AcpSettings.model_json_schema()
+
+    @property
+    def reloadable(self) -> frozenset[str]:
+        return RELOADABLE
+
+    def available(self) -> bool:
+        return True
+
+    def problems(self, section: Section, /) -> list[Problem]:
+        try:
+            _ = AcpSettings.model_validate(dict(section))
+        except ValidationError as error:
+            return [
+                Problem(
+                    category=Category.COULD_NOT_START,
+                    message=detail["msg"],
+                    detail=".".join(str(part) for part in detail["loc"]),
+                )
+                for detail in error.errors(include_url=False, include_input=False, include_context=False)
+            ]
+        return []
+
+    @asynccontextmanager
+    async def opened(self, section: Section, context: Context, /) -> AsyncGenerator[AssistantPeer]:
+        served = cast("_Served", await anyio.to_thread.run_sync(deferred, ENGINE))
+        settings = AcpSettings.model_validate(dict(section))
+        yield AcpPeer(
+            agent=agent_of(settings),
+            unanswered_after=settings.unanswered_after,
+            stop=Stop(),
+            context=context,
+            served=served,
+        )

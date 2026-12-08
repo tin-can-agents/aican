@@ -6,6 +6,8 @@ from aican_assistant.discovery import assistant_adapter
 from aican_kernel.discovery import version_of
 
 from aican.entrypoints.adapters import adapter_of, context_of, section_of
+from aican.entrypoints.tools import declared_tools, ledger, own_tool_servers
+from aican.features.control.abilities.authorize_tools.domain.authorization import reachable
 from aican.features.conversation.abilities.hold_conversation.domain.assistant import (
     AgentMessageChunk,
     ToolCall,
@@ -20,11 +22,12 @@ from aican.features.conversation.domain.turn_taking import Recording
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
     from contextlib import AbstractAsyncContextManager
+    from pathlib import Path
 
     from aican_kernel.adapter import Publish
 
     from aican.configuration.language import LanguagePack
-    from aican.configuration.settings import AssistantSettings
+    from aican.configuration.settings import AssistantSettings, Settings
     from aican.features.conversation.abilities.hold_conversation.domain.assistant import Prompt, SessionUpdate
 
 ASSISTANT: Final = "assistant"
@@ -47,11 +50,23 @@ class Asking:
     check_clip: Callable[[str], Awaitable[None]]
 
 
+def accepted_tools(settings: Settings, *, scripts: Path, config: Path) -> ports.AcceptedTools:
+    accepted = reachable(declared_tools(settings), ledger(settings.command_sheets).load())
+    served = own_tool_servers(accepted, scripts=scripts, config=config)
+    return ports.AcceptedTools(
+        servers=tuple(
+            ports.ToolServer(name=alias, command=command, args=args) for alias, (command, args) in served.items()
+        ),
+        commands=tuple(tool.command for tool in accepted if tool.command is not None),
+    )
+
+
 def bridge_of(
     language: LanguagePack,
     location: str,
     asking: Asking,
     heard: Callable[[SessionUpdate], Awaitable[None]],
+    accepted: ports.AcceptedTools,
 ) -> ports.Bridge:
     async def told(update: ports.Update) -> None:
         await heard(update_of(update))
@@ -66,6 +81,7 @@ def bridge_of(
         play=language.play_tool_description,
         play_path=language.play_path_description.format(directories=location),
         play_label=language.play_label_description,
+        refused_tool=language.refused_tool,
     )
     return ports.Bridge(
         words=words,
@@ -74,6 +90,7 @@ def bridge_of(
         board=asking.board,
         voice_ready=asking.voice_ready,
         check_clip=asking.check_clip,
+        accepted=accepted,
     )
 
 

@@ -1,0 +1,53 @@
+from typing import Final
+
+from aican_assistant_acp.domain.permission import (
+    REJECTING,
+    SHELL_OPERATORS,
+    Accepted,
+    Option,
+    Request,
+    Selected,
+    accepted_command,
+    answer,
+)
+from hypothesis import given
+from hypothesis import strategies as st
+
+KINDS: Final = st.sampled_from(["allow_once", "allow_always", "reject_once", "reject_always"])
+OPTIONS: Final = st.lists(
+    st.builds(Option, option_id=st.text(min_size=1), kind=KINDS), unique_by=lambda option: option.option_id
+).map(tuple)
+REQUESTS: Final = st.builds(
+    Request,
+    title=st.text(),
+    kind=st.sampled_from([None, "execute", "other", "read"]),
+    command=st.none() | st.text(),
+    options=OPTIONS,
+)
+ACCEPTED: Final = st.builds(
+    Accepted, prefixes=st.lists(st.text()).map(tuple), commands=st.frozensets(st.text(min_size=1))
+)
+
+
+def kind_chosen(request: Request, outcome: object) -> str | None:
+    chosen = [option.kind for option in request.options if outcome == Selected(option_id=option.option_id)]
+    return chosen[0] if chosen else None
+
+
+@given(command=st.text(), operator=st.sampled_from(sorted(SHELL_OPERATORS)), commands=st.frozensets(st.text()))
+def test_a_command_holding_a_shell_operator_is_never_accepted(
+    command: str, operator: str, commands: frozenset[str]
+) -> None:
+    assert not accepted_command(f"{command}{operator}", commands)
+
+
+@given(request=REQUESTS, accepted=ACCEPTED)
+def test_after_a_stop_nothing_is_allowed_nor_told(request: Request, accepted: Accepted) -> None:
+    decided = answer(request, accepted, stopped=True)
+    assert (decided.refused, kind_chosen(request, decided.outcome) in {None, *REJECTING}) == (None, True)
+
+
+@given(request=REQUESTS, accepted=ACCEPTED)
+def test_a_request_is_either_allowed_in_silence_or_refused_aloud(request: Request, accepted: Accepted) -> None:
+    decided = answer(request, accepted, stopped=False)
+    assert (kind_chosen(request, decided.outcome) in {None, *REJECTING}) == (decided.refused is not None)

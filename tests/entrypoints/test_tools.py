@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Final
 
-from aican.entrypoints.tools import tool_servers
+from aican.entrypoints.tools import own_tool_servers, tool_servers
 from aican.features.control.domain.tool import McpServer, Tool
 
 PROJECT: Final = Path("/home/me/aican")
@@ -72,3 +72,19 @@ def test_a_tool_with_only_a_command_has_no_server() -> None:
         )
         == {}
     )
+
+
+def test_an_application_on_d_bus_is_reached_through_the_service_of_the_bridges_own_environment() -> None:
+    vlc = Tool(
+        alias="VLC",
+        dbus="org.mpris.MediaPlayer2.vlc",
+        command=None,
+        mcp=None,
+        dbus_path=None,
+        dbus_description=(),
+        desktop=None,
+        launch=(),
+    )
+    assert own_tool_servers((vlc,), scripts=Path("/venv/bin"), config=CONFIG) == {
+        "VLC": ("/venv/bin/aican-serve-tool", ("--config", str(CONFIG), "--alias", "VLC"))
+    }

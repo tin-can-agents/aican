@@ -5,8 +5,11 @@ from pathlib import Path
 from typing import Final
 
 import pytest
+from aican_assistant.ports import AcceptedTools, ToolServer
 
 from aican.configuration.language import language_pack
+from aican.configuration.sections import load_settings
+from aican.entrypoints.assistant import accepted_tools
 from aican.entrypoints.assistant_launch import main
 from aican.entrypoints.authorize import main as authorize
 
@@ -72,3 +75,12 @@ def test_the_assistant_is_handed_its_section_the_accepted_servers_and_the_words_
         "log_file": str(tmp_path / "aican.log"),
         "project": "/src/aican",
     }
+
+
+def test_the_bridge_hands_its_assistant_the_accepted_servers_and_commands(tmp_path: Path) -> None:
+    arguments = configured(tmp_path)
+    config = Path(arguments[1])
+    assert accepted_tools(load_settings(config), scripts=Path("/venv/bin"), config=config) == AcceptedTools(
+        servers=(ToolServer(name="chrono", command=sys.executable, args=(str(tmp_path / "server.py"),)),),
+        commands=(),
+    )
