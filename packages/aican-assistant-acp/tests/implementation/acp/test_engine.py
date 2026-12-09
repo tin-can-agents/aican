@@ -56,7 +56,7 @@ async def told(session: Session, assistant: Assistant) -> None:
 
 async def stopped_then_prompted(session: Session, assistant: Assistant, stop: Callable[[], None]) -> None:
     stop()
-    await anyio.sleep(0.2)
+    await anyio.lowlevel.checkpoint()
     await prompted(session, assistant)
 
 
