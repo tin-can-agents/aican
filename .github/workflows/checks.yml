@@ -149,7 +149,7 @@ jobs:
             ~/.cache/huggingface/hub
             ~/.cache/pooch
           key: models-${{ steps.models.outputs.revisions }}
-      - run: uv run --frozen pytest
+      - run: uv run --frozen pytest -n 4
 
   documentation:
     runs-on: ubuntu-26.04

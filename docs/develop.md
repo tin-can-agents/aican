@@ -4,7 +4,7 @@ Once the [development environment is set up](../CONTRIBUTING.md#set-up), [prek](
 
 ```bash
 uv run prek run --all-files --hook-stage pre-push
-uv run pytest
+uv run pytest -n 4
 scripts/package-environments.sh
 uv run mutmut run
 ```

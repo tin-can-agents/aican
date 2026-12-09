@@ -1,4 +1,6 @@
 import ctypes
+import os
+import signal
 import subprocess
 import tempfile
 import time
@@ -95,10 +97,19 @@ async def _daemon(directory: Path, rate: int) -> AsyncGenerator[Process]:
             daemon.terminate()
 
 
+def _stop(daemon: Process) -> None:
+    if daemon.returncode is None:
+        daemon.terminate()
+
+
 @contextmanager
 def running_pipewire(directory: Path, rate: int) -> Generator[Callable[[], None]]:
     with start_blocking_portal() as portal, portal.wrap_async_context_manager(_daemon(directory, rate)) as daemon:
-        yield partial(portal.call, daemon.terminate)
+
+        def stop() -> None:
+            portal.call(_stop, daemon)
+
+        yield stop
 
 
 @pytest.fixture
@@ -118,6 +129,15 @@ def runtime(monkeypatch: pytest.MonkeyPatch) -> Generator[Path]:
 def pipewire(runtime: Path) -> Generator[Callable[[], None]]:
     with running_pipewire(runtime, 48_000) as daemon:
         yield daemon
+
+
+@pytest.fixture
+def halting(runtime: Path) -> Generator[tuple[Callable[[], None], Callable[[], None]]]:
+    with (
+        start_blocking_portal() as portal,
+        portal.wrap_async_context_manager(_daemon(runtime, 48_000)) as daemon,
+    ):
+        yield partial(os.kill, daemon.pid, signal.SIGSTOP), partial(os.kill, daemon.pid, signal.SIGKILL)
 
 
 @pytest.fixture

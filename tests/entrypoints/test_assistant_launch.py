@@ -51,6 +51,7 @@ def configured(home: Path) -> list[str]:
         'model = "sonnet"',
         "[command_sheets]",
         f'directory = "{home / "sheets"}"',
+        "mcp = { timeout = 20.0 }",
         "[[tools]]",
         'alias = "chrono"',
         f'mcp = {{ command = "{sys.executable}", args = ["{server}"] }}',

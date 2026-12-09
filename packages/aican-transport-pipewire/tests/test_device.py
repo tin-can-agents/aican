@@ -1,6 +1,6 @@
 import shutil
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import AbstractContextManager, aclosing
 from dataclasses import replace
 from functools import partial
@@ -61,6 +61,12 @@ async def heard_until(transport: Transport, wanted: Callable[[Received], bool]) 
                 if wanted(each):
                     return each
     raise AssertionError
+
+
+async def exhausted(received: AsyncGenerator[Received]) -> None:
+    with anyio.fail_after(10):
+        async for _ in received:
+            pass
 
 
 def is_sound(item: Received) -> bool:
@@ -181,6 +187,22 @@ async def test_pipewire_stopping_ends_the_carry_and_is_told(pipewire: Callable[[
         async with PipeWireTransportAdapter().opened(SECTION, told.context()) as transport:
             _ = await heard_until(transport, lambda item: stopping(pipewire, item))
     assert Category.STOPPED_WHILE_RUNNING in told.said()
+
+
+async def test_pipewire_stopping_with_no_cycle_waiting_ends_the_carry(
+    halting: tuple[Callable[[], None], Callable[[], None]],
+) -> None:
+    freeze, kill = halting
+    with pytest.RaisesGroup(DeviceError, flatten_subgroups=True):
+        async with (
+            PipeWireTransportAdapter().opened(SECTION, Told().context()) as transport,
+            aclosing(transport.carry(loud)) as received,
+        ):
+            _ = await anext(received)
+            freeze()
+            await anyio.wait_all_tasks_blocked()
+            kill()
+            await exhausted(received)
 
 
 def stopping(stop: Callable[[], None], _item: Received) -> bool:
