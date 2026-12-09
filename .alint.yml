@@ -481,7 +481,7 @@ rules:
   - id: docs-hold-decisions
     kind: dir_absent
     level: error
-    message: "docs holds the decisions only; generated documents are never committed (ADR-006)."
+    message: "docs holds its documents and the decisions folder only, no other folder; generated documents are never committed (ADR-006)."
     paths:
       - "docs/*"
       - "!docs/decisions"
