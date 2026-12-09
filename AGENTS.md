@@ -13,12 +13,21 @@ Aican lets a person talk to a Claude Code session over Mumble. The [README](READ
 
 ## Checks
 
-Every commit runs the fast checks, everything below but pytest, uv audit and the environments of the packages, and its message is checked. Every push runs them again with the whole test suite, uv audit and the environments of the packages ([ADR-017](docs/decisions/ADR-017-the-test-suite-runs-on-push-not-on-commit.md)). The CI runs them all on every pull request and on `main`.
+Every commit runs the fast checks, everything below but pytest, uv audit and the environments of the packages, and its message is checked. Every push runs them again on the files it pushes, with uv audit. The test suite and the environments of the packages run in CI only, on every pull request, in the merge queue and on `main`, with every other check ([ADR-017](docs/decisions/ADR-017-the-test-suite-and-the-environments-of-the-packages-run-in-ci-not-on-commit-or-push.md)).
 
-`uv run prek run --all-files` runs only the commit checks, without the tests. Run everything before proposing a change:
+Before pushing, run the tests the change concerns, and the environment of each package whose dependencies, layout or tests it changes:
+
+```bash
+uv run pytest tests/features/conversation --no-cov
+scripts/package-environments.sh packages/aican-audio/
+```
+
+To run every check locally, the whole suite with its coverage and every environment included:
 
 ```bash
 uv run prek run --all-files --hook-stage pre-push
+uv run pytest
+scripts/package-environments.sh
 ```
 
 The Ruff, final newline and trailing whitespace hooks fix what they can, so these commands may change files in the working tree: review the diff before committing.
@@ -36,7 +45,7 @@ What each gate holds:
 - **pytest** with warnings as errors and **100 % branch coverage**. Only the entry points and the connection of the Mumble transport package, `connection.py`, are omitted, because they only wire tested parts; do not add to that list to make a change pass.
 - **pytest-timeout** fails any test that runs longer than 60 seconds, so a deadlock fails instead of hanging; the slowest test takes about one second. Each CI job also has a `timeout-minutes`.
 - **deptry** checks that declared and imported dependencies match, for the core and, in its own environment, for each package.
-- **Each package alone**: `scripts/package-environments.sh`, on push and in a CI matrix, syncs each package with `uv sync --package X --exact`, adds only pytest and deptry at their locked versions, and runs its deptry and tests, after `scripts/system-packages.sh --install` has installed only the system packages it and the members it depends on declare; the `Lowest direct versions` workflow runs it again with the `lowest-direct` resolution, weekly and on demand, blocking no merge until the first release on PyPI (#17). It also runs **pip-licenses** on each environment and on the whole workspace with every extra but `cuda`, against the allow-list of `[tool.pip-licenses]` in `pyproject.toml`; any other licence is a line of its `ignore-packages`, pinned to the version examined, which fails once unneeded or no longer installed at that version. Add a licence or an exception only with the maintainer's agreement.
+- **Each package alone**: `scripts/package-environments.sh`, in a CI matrix, syncs each package with `uv sync --package X --exact`, adds only pytest and deptry at their locked versions, and runs its deptry and tests, after `scripts/system-packages.sh --install` has installed only the system packages it and the members it depends on declare; the `Lowest direct versions` workflow runs it again with the `lowest-direct` resolution, weekly and on demand, blocking no merge until the first release on PyPI (#17). It also runs **pip-licenses** on each environment and on the whole workspace with every extra but `cuda`, against the allow-list of `[tool.pip-licenses]` in `pyproject.toml`; any other licence is a line of its `ignore-packages`, pinned to the version examined, which fails once unneeded or no longer installed at that version. Add a licence or an exception only with the maintainer's agreement.
 - **griffe** compares the public surface of the kernel, each contract and the testing package with its last tag `<package>-v<version>` (`scripts/public-surface.sh`); a package not yet tagged has nothing to compare.
 - **pre-commit-hooks** check every text file: no merge conflict markers, no file over 500 KB, one final newline, no trailing whitespace, and TOML and YAML that parse. `.editorconfig` sets the same rules, and the indentation, for editors.
 - **validate-pyproject** checks `pyproject.toml` against PEP 621 and the schemas of the tools it knows (Ruff, uv, among others); the sections of the other tools stay unchecked.
@@ -55,7 +64,7 @@ What each gate holds:
 
 ## Writing tests
 
-- Work test first, running only the tests concerned between commits, such as `uv run pytest tests/features/conversation --no-cov`; the push runs the whole suite. Commit each behaviour on its own, test and code together, so that the pull request reads well commit by commit; the merge queue then squashes it into one commit on `main`.
+- Work test first, running only the tests concerned between commits, such as `uv run pytest tests/features/conversation --no-cov`; the CI runs the whole suite. Commit each behaviour on its own, test and code together, so that the pull request reads well commit by commit; the merge queue then squashes it into one commit on `main`.
 - Tests pass fakes written as small classes or functions, never mocks. `monkeypatch` is only used to set environment variables.
 - Keep logic out of test bodies: no loop, branch or counting in a test. Build inputs in named helpers.
 - Test names are sentences that state the behaviour, such as `test_an_asked_sentence_is_played`.
