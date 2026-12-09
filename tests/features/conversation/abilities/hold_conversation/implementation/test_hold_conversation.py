@@ -119,6 +119,9 @@ def nothing_retired() -> None:
     pass
 
 
+PROMPTLY = 1.0
+
+
 @dataclass(slots=True)
 class Retired:
     told: anyio.Event = field(default_factory=anyio.Event)
@@ -126,12 +129,19 @@ class Retired:
     def __call__(self) -> None:
         self.told.set()
 
+    async def was_told(self) -> bool:
+        with anyio.move_on_after(PROMPTLY):
+            await self.told.wait()
+        return self.told.is_set()
+
 
 @dataclass(slots=True)
 class HeldNotification:
+    voicing: anyio.Event = field(default_factory=anyio.Event)
     release: anyio.Event = field(default_factory=anyio.Event)
 
     async def __call__(self, _sentence: str, /) -> bytes | None:
+        self.voicing.set()
         await self.release.wait()
         return NOTIFICATION_CLIP
 
@@ -262,10 +272,12 @@ NOT_RUNNING = "Player is not running"
 
 @dataclass(frozen=True)
 class FakeOrders:
-    ran: list[str]
+    ran: list[str] = field(default_factory=list[str])
+    obeyed: anyio.Event = field(default_factory=anyio.Event)
 
     async def run(self, words: str, /) -> str | None:
         self.ran.append(words)
+        self.obeyed.set()
         return NOT_RUNNING if words.startswith("Broken") else None
 
 
@@ -297,7 +309,7 @@ class Talk:
     said: ObjectReceiveStream[tuple[str, float]]
     told: ObjectReceiveStream[str]
     refused: ObjectReceiveStream[str]
-    ran: list[str]
+    orders: FakeOrders
     mouth: Mouth
     rebuild: MemoryObjectSendStream[Mouth]
 
@@ -319,7 +331,7 @@ async def talking(
     said_in, said_out = anyio.create_memory_object_stream[tuple[str, float]](100)
     told_in, told_out = anyio.create_memory_object_stream[str](100)
     refused_in, refused_out = anyio.create_memory_object_stream[str](100)
-    ran: list[str] = []
+    orders = FakeOrders()
     rebuild, rebuilds = anyio.create_memory_object_stream[Mouth](100)
     reports: list[Report] = []
     assistant = FakeAssistant(prompts=forwarded_in, told=told_in, closed=left_in, started=anyio.current_time())
@@ -347,7 +359,7 @@ async def talking(
         refuse_tools=Refusals(refused_in),
         news=NEWS,
         notification_voice=voices.notification,
-        orders=FakeOrders(ran),
+        orders=orders,
         voice_ready=voices.ready,
         voice_starting=voices.starting,
         startup_music=FakeMusic(played=played_in, sound=STARTUP_MUSIC, fading=STARTUP_FADE) if music else None,
@@ -387,7 +399,7 @@ async def talking(
             said=said_out,
             told=told_out,
             refused=refused_out,
-            ran=ran,
+            orders=orders,
             mouth=mouth,
             rebuild=rebuild,
         )
@@ -584,15 +596,15 @@ def order(text: str) -> Transcribed:
 async def test_an_order_is_run_by_the_bridge() -> None:
     async with talking() as talk:
         await talk.say.send(order("Player pause."))
-        await anyio.wait_all_tasks_blocked()
-    assert talk.ran == ["Player pause."]
+        await talk.orders.obeyed.wait()
+    assert talk.orders.ran == ["Player pause."]
 
 
 async def test_an_order_run_is_logged(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level("INFO")
     async with talking() as talk:
         await talk.say.send(order("Player pause."))
-        await anyio.wait_all_tasks_blocked()
+        await talk.orders.obeyed.wait()
     assert "ran the order 'Player pause.'" in caplog.text
 
 
@@ -866,7 +878,6 @@ async def test_an_interruption_cancels_the_voice_still_arriving(caplog: pytest.L
         _ = await talk.played.receive()
         await talk.say.send(VoiceDetected(at=0.0))
         _ = await talk.played.receive()
-        await wait_all_tasks_blocked()
     assert "synthesis 0 cancelled" in caplog.text
 
 
@@ -875,7 +886,6 @@ async def test_the_first_audio_of_a_sentence_is_logged(caplog: pytest.LogCapture
     async with talking() as talk:
         await talk.say.send(Asked(sentences=("Hello.",), ending=False))
         _ = await talk.played.receive()
-        await wait_all_tasks_blocked()
     assert "first audio in 0.00 s: 'Hello.'" in caplog.text
 
 
@@ -884,7 +894,7 @@ async def test_the_whole_voice_of_a_sentence_is_logged(caplog: pytest.LogCapture
     async with talking() as talk:
         await talk.say.send(Asked(sentences=("Hello.",), ending=False))
         _ = await talk.played.receive()
-        await wait_all_tasks_blocked()
+        _ = await talk.said.receive()
     assert "voice in 0.00 s for 0.1 s of speech: 'Hello.'" in caplog.text
 
 
@@ -996,6 +1006,7 @@ async def retired_after_rebuilding(*, taken: bool) -> bool:
         await talk.rebuild.send(replace(talk.mouth, voice=voiced_with(REBUILT_SOUND), retiring=retired))
         if taken:
             await talk.say.send(Rebuilt())
+            return await retired.was_told()
         await wait_all_tasks_blocked()
         return retired.told.is_set()
 
@@ -1014,21 +1025,20 @@ async def test_a_rebuilt_mouth_passed_over_for_a_later_one_retires_what_it_repla
         await talk.rebuild.send(replace(talk.mouth, retiring=passed_over))
         await talk.rebuild.send(replace(talk.mouth, retiring=latest))
         await talk.say.send(Rebuilt())
-        await wait_all_tasks_blocked()
-        assert (passed_over.told.is_set(), latest.told.is_set()) == (True, True)
+        assert (await passed_over.was_told(), await latest.was_told()) == (True, True)
 
 
 async def retired_while_the_old_mouth_voices_a_notification(*, voiced: bool) -> bool:
     held, retired = HeldNotification(), Retired()
     async with talking(voices=Voices(notification=held)) as talk:
         await talk.say.send(NotificationAsked(sentence="Your tea is ready.", kind="timer", expires_after=LATER))
-        await wait_all_tasks_blocked()
+        await held.voicing.wait()
         await talk.rebuild.send(replace(talk.mouth, retiring=retired))
         await talk.say.send(Rebuilt())
         await wait_all_tasks_blocked()
         if voiced:
             held.release.set()
-            await wait_all_tasks_blocked()
+            return await retired.was_told()
         return retired.told.is_set()
 
 
