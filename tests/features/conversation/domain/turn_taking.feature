@@ -887,6 +887,8 @@ Feature: Turn taking
     tells when what plays in turn pauses and resumes, so the planned end of the clip, and of what
     follows it, moves by as long as the pause: a stop said after the end first planned, while the
     clip is paused or after it resumed, still stops it, and the hold music waits for the end moved.
+    What was over when the pause began, up to its very instant, stays where it ended: the speaker's
+    voice heard during the pause reaches the bridge after the resume and does not find it playing.
 
     Scenario: Speaking over a clip asked does not stop it
       Given the assistant is playing the recording "sample.wav" for 10 s
@@ -973,6 +975,26 @@ Feature: Turn taking
       And the clip resumed at 4 s
       When the speaker asks to stop with "Stop."
       Then the assistant's voice is not stopped
+
+    Scenario: A voice heard during a pause does not find a clip over before it
+      Given the assistant is playing the recording "sample.wav"
+      And the assistant replied "Nice."
+      And the first piece of the assistant's voice for "Nice." was ready
+      And the clip paused under the speaker at 4 s
+      And the clip resumed at 6 s
+      When the speaker starts talking at 4.5 s
+      Then no clip is set aside
+      And the assistant's voice stops from 4.5 s
+
+    Scenario: A voice heard during a pause does not find a clip over as it began
+      Given the assistant is playing the recording "sample.wav"
+      And the assistant replied "Nice."
+      And the first piece of the assistant's voice for "Nice." was ready
+      And the clip paused under the speaker at 3 s
+      And the clip resumed at 5 s
+      When the speaker starts talking at 4 s
+      Then no clip is set aside
+      And the assistant's voice stops from 4 s
 
     Scenario: The hold music waits for the moved end of a clip
       Given the assistant is working on "Play me something."
