@@ -1,6 +1,10 @@
+import sys
 import tomllib
 from pathlib import Path
 from typing import Final
+
+import anyio
+import pytest
 
 from aican.configuration.reload import (
     Loaded,
@@ -65,6 +69,28 @@ path = "/music.mp3"
 """
 
 NO_ENVIRONMENT: dict[str, str] = {}
+
+LATE_ECHO_FILTER: Final = """
+[echo_filter]
+adapter = "late"
+"""
+
+INSTALLED_WHILE_RUNNING: Final = """
+import sys
+from pathlib import Path
+
+from aican.configuration.reload import read_settings
+
+site = Path(sys.argv[1])
+config = Path(sys.argv[2])
+before = type(read_settings(config)).__name__
+distribution = site / "late-0.dist-info"
+distribution.mkdir(parents=True)
+_ = (distribution / "METADATA").write_text("Metadata-Version: 2.1\\nName: late\\nVersion: 0\\n", encoding="utf-8")
+entries = "[aican.echo_filters]\\nlate = aican_echo_filter_none.adapter:NoEchoFilterAdapter\\n"
+_ = (distribution / "entry_points.txt").write_text(entries, encoding="utf-8")
+_ = sys.stdout.write(f"{before} {type(read_settings(config)).__name__}")
+"""
 
 
 def file_of(*sections: str) -> dict[str, object]:
@@ -500,6 +526,24 @@ def test_an_invalid_value_is_refused_without_the_value(tmp_path: Path) -> None:
 def test_an_invalid_value_is_refused_with_the_path_to_it(tmp_path: Path) -> None:
     text = MUMBLE.replace('password = "secret"', 'password = ["hunter2"]')
     assert "mumble.password: Input should be a valid string" in reason_of(read_settings(written(tmp_path, text)))
+
+
+async def read_before_and_after_an_install(tmp_path: Path) -> str:
+    site = tmp_path / "site"
+    config = written(tmp_path, MUMBLE + LATE_ECHO_FILTER)
+    ran = await anyio.run_process(
+        [sys.executable, "-B", "-c", INSTALLED_WHILE_RUNNING, str(site), str(config)],
+        cwd=tmp_path,
+        env={"HOME": str(tmp_path), "PYTHONPATH": str(site)},
+    )
+    return ran.stdout.decode()
+
+
+@pytest.mark.anyio
+async def test_an_adapter_installed_while_the_bridge_runs_is_found_when_the_settings_are_reloaded(
+    tmp_path: Path,
+) -> None:
+    assert await read_before_and_after_an_install(tmp_path) == "Unreadable Loaded"
 
 
 def settings_of(*sections: str) -> Settings:

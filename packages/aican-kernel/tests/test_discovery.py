@@ -1,13 +1,46 @@
 import math
+import sys
 from collections import OrderedDict
 from collections.abc import Mapping, MutableMapping
 from importlib.metadata import EntryPoint, EntryPoints, version
+from typing import TYPE_CHECKING, Final
 
+import anyio
+import pytest
 from aican_kernel.adapter import Section
 from aican_kernel.commands import Arguments, Command, Done, Failed
-from aican_kernel.discovery import Unfit, Unknown, command_of, deferred, found, registered_commands, version_of
+from aican_kernel.discovery import (
+    Unfit,
+    Unknown,
+    command_of,
+    deferred,
+    found,
+    installed_entry_points,
+    registered_commands,
+    version_of,
+)
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 GROUP = "aican.examples"
+INSTALLED_LATE: Final = """
+import sys
+from pathlib import Path
+
+from aican_kernel.discovery import installed_entry_points
+
+site = Path(sys.argv[1])
+_ = installed_entry_points()
+distribution = site / "late-0.dist-info"
+distribution.mkdir(parents=True)
+_ = (distribution / "METADATA").write_text("Metadata-Version: 2.1\\nName: late\\nVersion: 0\\n", encoding="utf-8")
+entries = "[aican.examples]\\nlate = collections:OrderedDict\\n"
+_ = (distribution / "entry_points.txt").write_text(entries, encoding="utf-8")
+if sys.argv[2] == "forgotten":
+    installed_entry_points.cache_clear()
+_ = sys.stdout.write(" ".join(sorted(installed_entry_points().select(group="aican.examples").names)))
+"""
 
 
 def entries(**values: str) -> EntryPoints:
@@ -57,3 +90,31 @@ def test_a_registered_object_that_is_not_a_command_is_unfit() -> None:
 
 def test_every_registered_command_is_a_command() -> None:
     assert [name for name, command in registered_commands() if isinstance(command, Unfit)] == []
+
+
+def test_the_installed_entry_points_are_read_once() -> None:
+    assert installed_entry_points() is installed_entry_points()
+
+
+async def names_after_a_late_install(tmp_path: Path, read: str) -> str:
+    site = tmp_path / "site"
+    ran = await anyio.run_process(
+        [sys.executable, "-B", "-c", INSTALLED_LATE, str(site), read],
+        cwd=tmp_path,
+        env={"HOME": str(tmp_path), "PYTHONPATH": str(site)},
+    )
+    return ran.stdout.decode()
+
+
+@pytest.mark.anyio
+async def test_a_package_installed_after_the_entry_points_were_read_is_not_seen_while_they_are_kept(
+    tmp_path: Path,
+) -> None:
+    assert await names_after_a_late_install(tmp_path, "kept") == ""
+
+
+@pytest.mark.anyio
+async def test_a_package_installed_after_the_entry_points_were_read_is_seen_once_they_are_forgotten(
+    tmp_path: Path,
+) -> None:
+    assert await names_after_a_late_install(tmp_path, "forgotten") == "late"

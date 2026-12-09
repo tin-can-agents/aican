@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from functools import cache
 from importlib.metadata import entry_points, version
 from pkgutil import resolve_name
 from typing import TYPE_CHECKING, Final, cast
@@ -21,6 +22,11 @@ class Unknown:
 class Unfit:
     name: str
     value: str
+
+
+@cache
+def installed_entry_points() -> EntryPoints:
+    return entry_points()
 
 
 def version_of(distribution: str, /) -> str:
@@ -47,5 +53,5 @@ def command_of(name: str, value: str, loaded: object, /) -> Command | Unfit:
 def registered_commands() -> tuple[tuple[str, Command | Unfit], ...]:
     return tuple(
         (entry.name, command_of(entry.name, entry.value, cast("object", entry.load())))
-        for entry in sorted(entry_points(group=COMMANDS), key=lambda entry: entry.name)
+        for entry in sorted(installed_entry_points().select(group=COMMANDS), key=lambda entry: entry.name)
     )
