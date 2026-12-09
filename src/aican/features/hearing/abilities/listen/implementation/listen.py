@@ -20,7 +20,7 @@ from aican.features.hearing.abilities.listen.domain.reference import (
     played,
     recent,
 )
-from aican.features.hearing.abilities.listen.domain.voicing import Voicing, is_voiced
+from aican.features.hearing.abilities.listen.domain.voicing import Voicing, is_loud, is_probable
 from aican.features.hearing.domain.utterance import NOTHING_HEARD, Frame, Listening, UtteranceRules
 
 if TYPE_CHECKING:
@@ -125,7 +125,8 @@ def _latest(ears: Ears, tunings: MemoryObjectReceiveStream[Tuning]) -> Ears:
 def _frame(ears: Ears, sound: Sound) -> Frame:
     return Frame(
         pcm=sound.pcm,
-        voiced=is_voiced(ears.voicing, probability=ears.detector(sound.pcm), volume=level(sound.pcm)),
+        loud=is_loud(ears.voicing, volume=level(sound.pcm)),
+        probable=is_probable(ears.voicing, probability=ears.detector(sound.pcm)),
         at=sound.at,
         duration=duration(sound.pcm, ears.rate),
     )

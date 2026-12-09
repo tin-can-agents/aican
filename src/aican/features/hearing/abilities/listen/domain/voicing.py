@@ -7,5 +7,9 @@ class Voicing:
     probability: float
 
 
-def is_voiced(voicing: Voicing, *, probability: float, volume: float) -> bool:
-    return probability >= voicing.probability and volume >= voicing.volume_threshold
+def is_probable(voicing: Voicing, *, probability: float) -> bool:
+    return probability >= voicing.probability
+
+
+def is_loud(voicing: Voicing, *, volume: float) -> bool:
+    return volume >= voicing.volume_threshold

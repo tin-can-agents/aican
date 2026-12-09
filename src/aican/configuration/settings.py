@@ -243,6 +243,14 @@ class VoiceActivitySettings(AdaptedSection):
     )
     barge_in: float = Field(default=0.5, description="Seconds of voice that interrupt what the bridge plays.")
     barge_window: float = Field(default=1.0, description="Seconds within which that voice must add up to interrupt.")
+    voice_lag: float = Field(
+        default=0.2,
+        description=(
+            "Seconds by which the detector's score may come after the sound it scores: a loud sound counts as"
+            " voice when a score reaches the probability within that time after it, so that the vowel of a short"
+            " word, already over when the score rises, is not lost; 0 counts only a score on the sound itself."
+        ),
+    )
 
     @model_validator(mode="after")
     def _an_interruption_is_never_dismissed(self) -> Self:

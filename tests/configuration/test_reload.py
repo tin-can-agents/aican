@@ -130,6 +130,7 @@ def test_the_voice_activity_thresholds_and_durations_are_applied() -> None:
         preroll = 0.4
         barge_in = 0.6
         barge_window = 1.5
+        voice_lag = 0.1
         [voice_activity.silero]
         voice_probability = 0.6
         """,
@@ -141,6 +142,7 @@ def test_the_voice_activity_thresholds_and_durations_are_applied() -> None:
         "voice_activity.preroll",
         "voice_activity.shortest_voice",
         "voice_activity.silero.voice_probability",
+        "voice_activity.voice_lag",
         "voice_activity.volume_threshold",
     )
 

@@ -30,13 +30,14 @@ flowchart LR
 
     mumble -->|"speaker's audio"| transport -->|"frames, 48 kHz"| processing -->|"frames, the echo taken out"| ears
     player -->|"each frame sent, the reference"| processing
-    ears -->|"utterance"| whisper
+    ears -->|"utterance, dismissed sound"| whisper
     ears -->|"voice detected"| turns
     ears -->|"voice started, sentence ended"| player
     output["Aican outputs<br/>PipeWire, one per entry"] -->|"raw PCM, one stream per entry"| relay -->|"programs, alarm or notification channel"| player
     programs["Your programs"] -->|"Cut, Announce"| orders -->|"cut, notification of a known kind"| turns
     turns -->|"what a program did, in fixed sentences"| channel
     whisper -->|"text"| stages -->|"words, an order, or noise"| turns
+    whisper -->|"a dismissed sound's text"| stages -->|"stop or not"| understanding
     turns -->|"sentences said, from when"| stages
     turns -->|"forward"| understanding -->|"route, stop"| channel -->|"channel message"| claude
     claude -->|"reply"| channel -->|"sentences"| turns
