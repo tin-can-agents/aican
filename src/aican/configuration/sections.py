@@ -56,7 +56,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
     from pathlib import Path
 
-    from aican_kernel.adapter import Adapter
+    from aican_kernel.adapter import Adapter, Section
     from pydantic import JsonValue
     from pydantic.fields import FieldInfo
 
@@ -107,6 +107,7 @@ class Adapted:
     model: type[AdaptedSection]
     find: Callable[[str], Adapter[object] | Unknown | Unfit]
     names: Callable[[], tuple[str, ...]]
+    port: str
     within: tuple[str, ...] = ()
 
     @property
@@ -203,67 +204,141 @@ ADAPTED: dict[str, tuple[Adapted, ...]] = {
             name="acknowledgement",
             model=AcknowledgementSettings,
             find=acknowledgement_adapter,
+            port="acknowledgement",
             names=acknowledgement_names,
         ),
     ),
-    "assistant": (Adapted(name="assistant", model=AssistantSettings, find=assistant_adapter, names=assistant_names),),
-    "grammar": (Adapted(name="grammar", model=GrammarSettings, find=grammar_adapter, names=grammar_names),),
+    "assistant": (
+        Adapted(
+            name="assistant", model=AssistantSettings, find=assistant_adapter, port="assistant", names=assistant_names
+        ),
+    ),
+    "grammar": (
+        Adapted(name="grammar", model=GrammarSettings, find=grammar_adapter, port="grammar", names=grammar_names),
+    ),
     "local_control": (
         Adapted(
-            name="local_control", model=LocalControlSettings, find=local_control_adapter, names=local_control_names
+            name="local_control",
+            model=LocalControlSettings,
+            find=local_control_adapter,
+            port="local_control",
+            names=local_control_names,
         ),
     ),
     "tool_watch": (
-        Adapted(name="tool_watch", model=ToolWatchSettings, find=tool_watch_adapter, names=tool_watch_names),
+        Adapted(
+            name="tool_watch",
+            model=ToolWatchSettings,
+            find=tool_watch_adapter,
+            port="tool_watch",
+            names=tool_watch_names,
+        ),
     ),
     "understanding": (
-        Adapted(name="understanding", model=UnderstandingSettings, find=encoder_adapter, names=encoder_names),
+        Adapted(
+            name="understanding", model=UnderstandingSettings, find=encoder_adapter, port="encoder", names=encoder_names
+        ),
     ),
-    "tool_calls": (Adapted(name="tool_calls", model=ToolCallsSettings, find=tool_call_adapter, names=tool_call_names),),
+    "tool_calls": (
+        Adapted(
+            name="tool_calls", model=ToolCallsSettings, find=tool_call_adapter, port="tool_call", names=tool_call_names
+        ),
+    ),
     "echo_filter": (
-        Adapted(name="echo_filter", model=EchoFilterSettings, find=echo_filter_adapter, names=echo_filter_names),
+        Adapted(
+            name="echo_filter",
+            model=EchoFilterSettings,
+            find=echo_filter_adapter,
+            port="echo_filter",
+            names=echo_filter_names,
+        ),
     ),
     "input_processing": (
         Adapted(
             name="input_processing",
             model=InputProcessingSettings,
             find=input_processor_adapter,
+            port="input_processor",
             names=input_processor_names,
         ),
     ),
     "end_of_turn": (
-        Adapted(name="end_of_turn", model=EndOfTurnSettings, find=turn_detector_adapter, names=turn_detector_names),
+        Adapted(
+            name="end_of_turn",
+            model=EndOfTurnSettings,
+            find=turn_detector_adapter,
+            port="turn_detector",
+            names=turn_detector_names,
+        ),
     ),
     "speech_recognition": (
         Adapted(
             name="speech_recognition",
             model=SpeechRecognitionSettings,
             find=transcriber_adapter,
+            port="transcriber",
             names=transcriber_names,
         ),
     ),
     "voice_activity": (
         Adapted(
-            name="voice_activity", model=VoiceActivitySettings, find=voice_detector_adapter, names=voice_detector_names
+            name="voice_activity",
+            model=VoiceActivitySettings,
+            find=voice_detector_adapter,
+            port="voice_detector",
+            names=voice_detector_names,
         ),
     ),
     "speech_synthesis": (
-        Adapted(name="speech_synthesis", model=SpeechSynthesisSettings, find=speech_adapter, names=speech_names),
+        Adapted(
+            name="speech_synthesis",
+            model=SpeechSynthesisSettings,
+            find=speech_adapter,
+            port="speech",
+            names=speech_names,
+        ),
     ),
-    "recording": (Adapted(name="recording", model=RecordingSettings, find=recording_adapter, names=recording_names),),
+    "recording": (
+        Adapted(
+            name="recording", model=RecordingSettings, find=recording_adapter, port="recording", names=recording_names
+        ),
+    ),
     "telemetry": (
-        Adapted(name="telemetry", model=TelemetrySettings, find=telemetry_sink_adapter, names=telemetry_sink_names),
+        Adapted(
+            name="telemetry",
+            model=TelemetrySettings,
+            find=telemetry_sink_adapter,
+            port="telemetry_sink",
+            names=telemetry_sink_names,
+        ),
     ),
     "tool_sound": (
-        Adapted(name="tool_sound", model=ToolSoundSettings, find=tool_sound_adapter, names=tool_sound_names),
+        Adapted(
+            name="tool_sound",
+            model=ToolSoundSettings,
+            find=tool_sound_adapter,
+            port="tool_sound",
+            names=tool_sound_names,
+        ),
     ),
-    "transport": (Adapted(name="transport", model=TransportSettings, find=transport_adapter, names=transport_names),),
+    "transport": (
+        Adapted(
+            name="transport", model=TransportSettings, find=transport_adapter, port="transport", names=transport_names
+        ),
+    ),
     "hold_music": (
-        Adapted(name="hold_music", model=HoldMusicSettings, find=audio_source_adapter, names=audio_source_names),
+        Adapted(
+            name="hold_music",
+            model=HoldMusicSettings,
+            find=audio_source_adapter,
+            port="audio_source",
+            names=audio_source_names,
+        ),
         Adapted(
             name="hold_music",
             model=StartupMusicSettings,
             find=audio_source_adapter,
+            port="audio_source",
             names=audio_source_names,
             within=("startup",),
         ),
@@ -273,6 +348,7 @@ ADAPTED: dict[str, tuple[Adapted, ...]] = {
             name="clips",
             model=ClipsSourceSettings,
             find=audio_source_adapter,
+            port="audio_source",
             names=audio_source_names,
             within=("source",),
         ),
@@ -318,6 +394,23 @@ def problems_of(values: Mapping[str, object]) -> dict[str, tuple[Problem, ...]]:
         if not found[name]
     }
     return {name: problems for name, problems in {ROOT: unknown, **found}.items() if problems}
+
+
+def _sections_of(port: str, adapter: str, values: Mapping[str, object]) -> dict[str, Section]:
+    return {
+        f"{each.name}{''.join(f'.{step}' for step in each.within)}": cast("Section", table)
+        for adapted in ADAPTED.values()
+        for each in adapted
+        if each.port == port and (table := each.chosen(values).tables().get(adapter)) is not None
+    }
+
+
+def adapter_sections(file: Mapping[str, object], port: str, adapter: str) -> Mapping[str, Section] | Refused:
+    values = overlaid(file, environment())
+    problems = problems_of(values)
+    if problems:
+        return Refused(problems=problems)
+    return _sections_of(port, adapter, values)
 
 
 def validated(file: Mapping[str, object]) -> Settings | Refused:

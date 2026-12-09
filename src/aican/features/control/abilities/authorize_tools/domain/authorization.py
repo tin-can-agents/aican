@@ -14,6 +14,7 @@ UNSET: Final[tuple[object, ...]] = (None, (), [])
 type Decision = Literal["accepted", "refused"]
 type Step = Literal["ask", "keep", "recheck", "refused", "unreadable"]
 type Fingerprint = str | None
+type State = Literal["allowed", "refused", "pending"]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -98,3 +99,11 @@ def stands(tool: Tool, choice: Choice | None) -> bool:
 
 def reachable(tools: Iterable[Tool], choices: Mapping[str, Choice]) -> tuple[Tool, ...]:
     return tuple(tool for tool in tools if holds(tool, choices.get(tool.alias)))
+
+
+def state_of(tool: Tool, choice: Choice | None) -> State:
+    if holds(tool, choice):
+        return "allowed"
+    if stands(tool, choice):
+        return "refused"
+    return "pending"

@@ -12,6 +12,7 @@ from aican.configuration.sections import (
     ADAPTED,
     OWNED,
     Refused,
+    adapter_sections,
     load_settings,
     overlaid,
     problems_of,
@@ -349,3 +350,25 @@ def test_the_schema_of_the_startup_music_documents_every_adapter_installed() -> 
 def test_the_schema_of_the_clips_source_documents_every_adapter_installed() -> None:
     definitions = cast("dict[str, dict[str, JsonValue]]", settings_schema()["$defs"])
     assert "folder" in cast("dict[str, JsonValue]", definitions["ClipsSourceSettings"]["properties"])
+
+
+def test_a_command_of_an_adapter_is_handed_the_table_of_its_adapter_in_each_section_of_its_port() -> None:
+    text = MUMBLE + '[speech_recognition.faster_whisper]\nmodel = "small"\n'
+    assert adapter_sections(file_of(text), "transcriber", "faster_whisper") == {
+        "speech_recognition": {"model": "small"}
+    }
+
+
+def test_a_section_reached_within_another_is_named_by_its_path() -> None:
+    text = MUMBLE + '[clips.source]\nadapter = "folder"\n[clips.source.folder]\ndirectories = ["/srv/clips"]\n'
+    assert adapter_sections(file_of(text), "audio_source", "folder") == {
+        "clips.source": {"directories": ["/srv/clips"]}
+    }
+
+
+def test_a_command_of_an_adapter_without_a_table_is_handed_nothing() -> None:
+    assert adapter_sections(file_of(MUMBLE), "transcriber", "faster_whisper") == {}
+
+
+def test_a_command_of_an_adapter_is_refused_settings_that_are_wrong() -> None:
+    assert isinstance(adapter_sections(file_of(TWO_WRONG_SECTIONS), "transcriber", "faster_whisper"), Refused)

@@ -10,8 +10,9 @@ import pytest
 from dbus_fast.aio import MessageBus
 from mcp import Client, types
 
-from aican.entrypoints.authorize import main as authorize
+from aican.entrypoints.command_line import aican
 from aican.entrypoints.serve_tool import main, server_for
+from aican.libraries.console.invocation import Terminal
 
 TRANSPORT: Final = """
 [transport]
@@ -36,6 +37,7 @@ HANDSHAKE: Final = {
     "method": "initialize",
     "params": {"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "claude", "version": "0"}},
 }
+QUIET: Final = Terminal(incoming=io.StringIO(), outgoing=io.StringIO())
 
 
 def configured(home: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
@@ -56,7 +58,8 @@ def configured(home: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
 
 
 def chosen(arguments: list[str], answer: str) -> list[str]:
-    authorize(arguments, answers=io.StringIO(answer))
+    verb = "allow" if answer == "y\n" else "deny"
+    aican.main([*arguments, "tools", verb, "VLC"], obj=QUIET, standalone_mode=False)
     return [*arguments, "--alias", "VLC"]
 
 

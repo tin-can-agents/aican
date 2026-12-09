@@ -1,0 +1,15 @@
+id: a-question-is-asked-only-through-the-consent
+language: python
+severity: error
+message: A command asks a question only through consent_of, which asks only in a terminal and has an equivalent option (ADR-068).
+files: ["src/**/*.py", "packages/*/src/**/*.py"]
+rule:
+  any:
+    - kind: import_from_statement
+      regex: ^from\s+(click|rich\.prompt|getpass)\s+import\s.*\b(prompt|confirm|Prompt|Confirm|IntPrompt|FloatPrompt|getpass)\b
+    - kind: import_statement
+      regex: \b(rich\.prompt|getpass)\b
+    - kind: call
+      has:
+        field: function
+        regex: ^(input|click\.prompt|click\.confirm|rich\.prompt\.\w+\.ask|getpass\.getpass)$

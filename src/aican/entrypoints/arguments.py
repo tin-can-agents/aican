@@ -16,12 +16,6 @@ class AssistantLaunchOptions(Options):
         self.project: Path = Path()
 
 
-class ToolsOptions(Options):
-    def __init__(self) -> None:
-        super().__init__()
-        self.aliases: list[str] = []
-
-
 class ServeToolOptions(Options):
     def __init__(self) -> None:
         super().__init__()
@@ -43,21 +37,6 @@ def assistant_launch_options(arguments: list[str] | None) -> AssistantLaunchOpti
         "--project", type=Path, required=True, help="the checkout the assistant's commands run from"
     )
     return parser.parse_args(arguments, namespace=AssistantLaunchOptions())
-
-
-def _tools_options(description: str, alias: str, arguments: list[str] | None) -> ToolsOptions:
-    parser = ArgumentParser(description=description)
-    _ = parser.add_argument("--config", type=Path, help="the TOML settings file")
-    _ = parser.add_argument("--alias", action="append", dest="aliases", help=f"{alias}; may be repeated")
-    return parser.parse_args(arguments, namespace=ToolsOptions())
-
-
-def authorize_options(arguments: list[str] | None) -> ToolsOptions:
-    return _tools_options(
-        "Ask in the terminal about each declared tool neither accepted nor refused, before the voice session opens.",
-        "ask about this declared tool again, whatever was chosen before",
-        arguments,
-    )
 
 
 def serve_tool_options(arguments: list[str] | None) -> ServeToolOptions:

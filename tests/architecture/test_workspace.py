@@ -18,12 +18,16 @@ SHARED: Final = frozenset({"aican-audio", "aican-rotation"})
 LICENCE: Final = "MIT"
 GROUP_PREFIX: Final = "aican."
 COMMANDS: Final = "aican.commands"
+DISPATCHER: Final = ("aican", "aican")
 INTERNAL_EXECUTABLES: Final = frozenset(
     {
         ("aican-assistant-claude-code", "aican-activity-hook"),
         ("aican-assistant-claude-code", "aican-claude-settings"),
         ("aican-assistant-claude-code", "aican-spoken-hook"),
         ("aican-assistant-claude-code", "aican-tool-hook"),
+        ("aican", "aican-assistant-launch"),
+        ("aican", "aican-channel"),
+        ("aican", "aican-serve-tool"),
     }
 )
 
@@ -287,11 +291,11 @@ def _registrations_out_of_step(members: dict[str, Member]) -> dict[str, list[str
 
 
 def _declared_scripts(members: dict[str, Member]) -> frozenset[tuple[str, str]]:
-    return frozenset((name, script) for name, member in members.items() if name != CORE for script in member.scripts)
+    return frozenset((name, script) for name, member in members.items() for script in member.scripts)
 
 
 def _scripts_of_packages(members: dict[str, Member]) -> list[tuple[str, str]]:
-    return sorted(_declared_scripts(members) - INTERNAL_EXECUTABLES)
+    return sorted(_declared_scripts(members) - INTERNAL_EXECUTABLES - {DISPATCHER})
 
 
 def _unused_internal_executables(members: dict[str, Member]) -> list[tuple[str, str]]:
@@ -357,6 +361,10 @@ def test_an_adapter_registers_its_entry_points_in_the_group_of_its_port_and_only
 
 def test_a_package_declares_no_executable_but_the_internal_ones_listed(members: dict[str, Member]) -> None:
     assert _scripts_of_packages(members) == []
+
+
+def test_the_core_declares_the_aican_command(members: dict[str, Member]) -> None:
+    assert DISPATCHER in _declared_scripts(members)
 
 
 def test_every_internal_executable_listed_is_still_declared(members: dict[str, Member]) -> None:

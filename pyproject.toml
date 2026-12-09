@@ -51,7 +51,6 @@ dependencies = [
 aican = "aican.entrypoints.command_line:aican"
 aican-channel = "aican.entrypoints.channel:main"
 aican-assistant-launch = "aican.entrypoints.assistant_launch:main"
-aican-authorize = "aican.entrypoints.authorize:main"
 aican-serve-tool = "aican.entrypoints.serve_tool:main"
 
 [project.urls]

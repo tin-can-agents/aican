@@ -3,7 +3,11 @@ from dataclasses import replace
 from typing import override
 
 from aican.features.control.abilities.authorize_tools.domain.authorization import Question, signature
-from aican.features.control.abilities.authorize_tools.implementation.terminal_consent import TerminalConsent, consent_of
+from aican.features.control.abilities.authorize_tools.implementation.terminal_consent import (
+    Given,
+    TerminalConsent,
+    consent_of,
+)
 from aican.features.control.domain.tool import McpServer, Tool
 
 CHRONO = Tool(
@@ -67,6 +71,10 @@ def test_without_a_terminal_nothing_is_asked_and_the_tool_stays_unanswered() -> 
 
 def test_in_a_terminal_the_question_is_asked() -> None:
     assert consent_of(Terminal("y\n"), io.StringIO()).ask(FIRST) == "accepted"
+
+
+def test_a_decision_given_beforehand_answers_without_asking() -> None:
+    assert Given(decision="refused").ask(AGAIN) == "refused"
 
 
 def test_yes_accepts_the_tool() -> None:

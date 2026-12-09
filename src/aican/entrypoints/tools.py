@@ -2,6 +2,10 @@ import sys
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
+import click
+
+from aican.configuration.sections import Refused, report, validated
+from aican.configuration.settings import read_config
 from aican.features.control.abilities.authorize_tools.domain.authorization import holds, signature
 from aican.features.control.abilities.authorize_tools.implementation.authorize_tools import Authorization
 from aican.features.control.abilities.authorize_tools.implementation.ledger_file import LedgerFile
@@ -50,15 +54,29 @@ def _tool(declared: ToolSettings) -> Tool:
     )
 
 
+def loaded(config: Path) -> Settings:
+    match validated(read_config(config)):
+        case Refused() as refused:
+            message = f"the settings of {config} are refused:\n{report(refused)}"
+            raise click.ClickException(message)
+        case settings:
+            return settings
+
+
 def declared_tools(settings: Settings) -> tuple[Tool, ...]:
     return tuple(map(_tool, settings.tools))
+
+
+def declared_tool(settings: Settings, alias: str) -> Tool | None:
+    return next((tool for tool in declared_tools(settings) if tool.alias == alias), None)
 
 
 def chosen_tools(settings: Settings, aliases: Sequence[str]) -> tuple[Tool, ...]:
     declared = {tool.alias: tool for tool in declared_tools(settings)}
     unknown = [alias for alias in aliases if alias not in declared]
     if unknown:
-        sys.exit(f"not declared in [[tools]]: {', '.join(unknown)}")
+        message = f"not declared in [[tools]]: {', '.join(unknown)}"
+        raise click.UsageError(message)
     return tuple(declared[alias] for alias in aliases)
 
 

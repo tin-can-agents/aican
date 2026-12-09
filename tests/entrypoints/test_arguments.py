@@ -5,7 +5,6 @@ import pytest
 from aican.configuration.settings import default_config_file
 from aican.entrypoints.arguments import (
     assistant_launch_options,
-    authorize_options,
     config_file,
 )
 
@@ -28,12 +27,3 @@ def test_the_assistant_launch_names_the_project_it_runs_from() -> None:
 def test_the_assistant_launch_needs_the_project() -> None:
     with pytest.raises(SystemExit):
         _ = assistant_launch_options([])
-
-
-def test_every_declared_tool_is_settled_by_default() -> None:
-    assert vars(authorize_options([])) == {"config": default_config_file(), "aliases": []}
-
-
-def test_some_tools_may_be_asked_about_again() -> None:
-    options = authorize_options(["--config", "/etc/vb.toml", "--alias", "VLC", "--alias", "chrono"])
-    assert vars(options) == {"config": Path("/etc/vb.toml"), "aliases": ["VLC", "chrono"]}
