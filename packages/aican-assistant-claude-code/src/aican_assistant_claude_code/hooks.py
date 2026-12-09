@@ -33,7 +33,7 @@ def denial(reason: str) -> str:
     )
 
 
-TURN_EVENTS: Final = ("UserPromptSubmit", "StopFailure", "SessionEnd")
+TURN_EVENTS: Final = ("StopFailure", "SessionEnd")
 SPEAKING: Final = "mcp__voice__end_session|mcp__voice__play|mcp__voice__reply"
 AGENT_EVENTS: Final = ("SubagentStart", "SubagentStop")
 
@@ -51,6 +51,7 @@ def hook_settings(*, activity: str, tool: str, spoken: str) -> dict[str, dict[st
         "hooks": {
             "PreToolUse": [{"matcher": "*", "hooks": [_command(tool, waited=True), _command(activity, waited=False)]}],
             "PostToolUse": [{"matcher": SPEAKING, "hooks": [_command(spoken, waited=True)]}],
+            "UserPromptSubmit": [{"hooks": [_command(activity, waited=False), _command(spoken, waited=True)]}],
             "Stop": [{"hooks": [_command(activity, waited=False), _command(spoken, waited=True)]}],
             **{event: [{"hooks": [_command(activity, waited=False)]}] for event in TURN_EVENTS},
             **{event: [{"hooks": [_command(activity, waited=True)]}] for event in AGENT_EVENTS},

@@ -47,3 +47,20 @@ SAY_IT: Final[Mapping[str, str]] = {
 
 def say_it(language: str, /) -> str:
     return SAY_IT.get(language, words_en.SAY_IT)
+
+
+SAY_THE_RESULT: Final[Mapping[str, str]] = {
+    "ar": words_ar.SAY_THE_RESULT,
+    "de": words_de.SAY_THE_RESULT,
+    "en": words_en.SAY_THE_RESULT,
+    "es": words_es.SAY_THE_RESULT,
+    "fr": words_fr.SAY_THE_RESULT,
+    "hi": words_hi.SAY_THE_RESULT,
+    "it": words_it.SAY_THE_RESULT,
+    "nl": words_nl.SAY_THE_RESULT,
+    "pt": words_pt.SAY_THE_RESULT,
+}
+
+
+def say_the_result(language: str, /) -> str:
+    return SAY_THE_RESULT.get(language, words_en.SAY_THE_RESULT)

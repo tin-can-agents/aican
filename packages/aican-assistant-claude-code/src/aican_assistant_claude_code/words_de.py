@@ -11,3 +11,11 @@ SAY_IT: Final = (
     "Sag ihn jetzt mit reply, fürs Ohr geschrieben. "
     "Wenn du schweigen wolltest, beende den Zug, ohne etwas zu schreiben."
 )
+
+SAY_THE_RESULT: Final = (
+    "Dieser Zug wurde vom Ende einer Arbeit im Hintergrund eröffnet und hat nichts gesagt: "
+    "Der Nutzer hat keinen Bildschirm und wartet. "
+    "Ist die Arbeit vorbei, gelungen, gescheitert oder gestoppt, "
+    "sag ihr Ergebnis jetzt mit reply, fürs Ohr geschrieben. "
+    "Ist es nur ein Zwischenschritt, beende den Zug, ohne etwas zu schreiben."
+)

@@ -1,5 +1,6 @@
 import io
 import json
+import logging
 import socket
 import sys
 from datetime import datetime
@@ -30,7 +31,7 @@ def closed() -> io.StringIO:
 
 
 def arguments(home: Path) -> list[str]:
-    return ["--socket", str(home / "a.sock"), "--log-file", str(home / "log" / "bridge.log")]
+    return ["--socket", str(home / "a.sock"), "--log-file", str(home / "log" / "bridge.log"), "--log-level", "20"]
 
 
 def told(home: Path, event: str) -> dict[str, object]:
@@ -43,12 +44,23 @@ def told(home: Path, event: str) -> dict[str, object]:
 
 
 def test_the_hook_tells_the_default_socket() -> None:
-    assert activity_hook_options(["--log-file", "/var/log/bridge.log"]).socket == default_activity_socket()
+    options = activity_hook_options(["--log-file", "/var/log/bridge.log", "--log-level", "20"])
+    assert options.socket == default_activity_socket()
+
+
+def test_the_hook_takes_the_file_and_the_level_of_the_bridges_log() -> None:
+    options = activity_hook_options(["--log-file", "/var/log/bridge.log", "--log-level", "10"])
+    assert (options.log_file, options.log_level) == (Path("/var/log/bridge.log"), logging.DEBUG)
 
 
 def test_the_hook_needs_the_log_file() -> None:
     with pytest.raises(SystemExit):
-        _ = activity_hook_options([])
+        _ = activity_hook_options(["--log-level", "20"])
+
+
+def test_the_hook_needs_the_level_of_the_log() -> None:
+    with pytest.raises(SystemExit):
+        _ = activity_hook_options(["--log-file", "/var/log/bridge.log"])
 
 
 def test_the_hook_tells_the_bridge_that_claude_code_works(tmp_path: Path) -> None:
@@ -77,7 +89,7 @@ def test_the_hook_logs_an_event_it_cannot_read_and_fails(tmp_path: Path, caplog:
 async def test_the_hook_writes_in_the_bridges_log_that_it_cannot_reach_it(tmp_path: Path) -> None:
     log_file = tmp_path / "log" / "bridge.log"
     command = "from aican_assistant_claude_code.activity_hook import main; main()"
-    options = ["--socket", str(tmp_path / "absent.sock"), "--log-file", str(log_file)]
+    options = ["--socket", str(tmp_path / "absent.sock"), "--log-file", str(log_file), "--log-level", "20"]
     _ = await anyio.run_process([sys.executable, "-c", command, *options], input=PROMPT.encode(), check=True)
     assert "the activity hook could not tell the bridge that Claude Code is busy" in log_file.read_text(
         encoding="utf-8"

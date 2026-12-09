@@ -4,7 +4,7 @@ from argparse import ArgumentParser, Namespace
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
-from aican_assistant_claude_code.hook_log import log_hook_to
+from aican_assistant_claude_code.hook_log import add_log_arguments, log_hook_to
 from aican_assistant_claude_code.hooks import denial, tool_call
 from aican_assistant_claude_code.permissions import served_by
 from aican_assistant_claude_code.settings import default_stop_flag
@@ -52,6 +52,7 @@ class ToolHookOptions(Namespace):
         self.stop_reason: str = ""
         self.delegation_reason: str = ""
         self.log_file: Path = Path()
+        self.log_level: int = 0
         self.servers: list[str] = []
 
 
@@ -64,9 +65,7 @@ def tool_hook_options(arguments: list[str] | None) -> ToolHookOptions:
     _ = parser.add_argument(
         "--delegation-reason", required=True, help="what Claude is told when the main agent must delegate a tool"
     )
-    _ = parser.add_argument(
-        "--log-file", type=Path, required=True, help="the bridge's log file, where a failure is written"
-    )
+    add_log_arguments(parser)
     _ = parser.add_argument(
         "--server",
         action="append",
@@ -97,7 +96,7 @@ def tool_answer(event: str, *, stopped: bool, stop: str, delegation: str, server
 
 def main(arguments: list[str] | None = None, *, event: TextIO | None = None) -> None:
     options = tool_hook_options(arguments)
-    log_hook_to(options.log_file)
+    log_hook_to(options.log_file, options.log_level)
     try:
         answer = tool_answer(
             (event or sys.stdin).read(),

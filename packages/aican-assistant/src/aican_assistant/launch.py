@@ -22,6 +22,7 @@ class Launch:
     language: str
     refusals: Refusals
     log_file: str
+    log_level: int
     project: str
 
 

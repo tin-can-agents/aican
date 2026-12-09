@@ -11,7 +11,7 @@ from aican_assistant_claude_code.hooks import hook_settings
 from aican_assistant_claude_code.models import model_settings
 from aican_assistant_claude_code.permissions import allow_rules, mcp_servers, permission_settings, server_names
 from aican_assistant_claude_code.settings import ClaudeCodeSettings
-from aican_assistant_claude_code.words import say_it, tools_left_after_a_stop
+from aican_assistant_claude_code.words import say_it, say_the_result, tools_left_after_a_stop
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -48,7 +48,7 @@ def claude_settings(launch: Launch, /) -> Mapping[str, object]:
     claude_code = ClaudeCodeSettings.model_validate(dict(launch.section))
     names = server_names(launch.servers)
     run = ["uv", "run", "--project", launch.project, "--frozen", "--quiet"]
-    log_file = ["--log-file", launch.log_file]
+    log_file = ["--log-file", launch.log_file, "--log-level", str(launch.log_level)]
     activity = [*run, ACTIVITY_HOOK, "--socket", str(claude_code.activity_socket), *log_file]
     tool_hook = [
         *run,
@@ -62,7 +62,18 @@ def claude_settings(launch: Launch, /) -> Mapping[str, object]:
         *log_file,
         *(argument for name in names.values() for argument in ("--server", name)),
     ]
-    spoken = [*run, SPOKEN_HOOK, "--spoken-flag", str(claude_code.spoken_flag), "--reason", say_it(launch.language)]
+    spoken = [
+        *run,
+        SPOKEN_HOOK,
+        "--spoken-flag",
+        str(claude_code.spoken_flag),
+        "--result-flag",
+        str(claude_code.result_flag),
+        "--reason",
+        say_it(launch.language),
+        "--result-reason",
+        say_the_result(launch.language),
+    ]
     models = model_settings(model=claude_code.model, subagent_model=claude_code.subagent_model)
     hooks = hook_settings(
         activity=shlex.join(activity), tool=shlex.join(tool_hook), spoken=shlex.join([*spoken, *log_file])

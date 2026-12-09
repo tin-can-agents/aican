@@ -1,5 +1,6 @@
 import io
 import json
+import logging
 from pathlib import Path
 from typing import cast
 
@@ -140,12 +141,16 @@ def test_a_subagent_never_delegates() -> None:
     assert not must_delegate("Bash", subagent=True, allowed=frozenset({"Agent"}))
 
 
+def log_options(home: Path) -> list[str]:
+    return ["--log-file", str(home / "log" / "bridge.log"), "--log-level", "10"]
+
+
 def options(home: Path, *servers: str) -> list[str]:
     stop_flag = home / "stop"
     _ = stop_flag.write_text("", encoding="utf-8")
     reasons = ["--stop-reason", "Stopped.", "--delegation-reason", "Delegate."]
     accepted = [argument for server in servers for argument in ("--server", server)]
-    return ["--stop-flag", str(stop_flag), *reasons, "--log-file", str(home / "log" / "bridge.log"), *accepted]
+    return ["--stop-flag", str(stop_flag), *reasons, *log_options(home), *accepted]
 
 
 def test_the_hook_takes_its_stop_flag_reasons_log_file_and_servers_on_the_command_line(tmp_path: Path) -> None:
@@ -154,13 +159,14 @@ def test_the_hook_takes_its_stop_flag_reasons_log_file_and_servers_on_the_comman
         "stop_reason": "Stopped.",
         "delegation_reason": "Delegate.",
         "log_file": tmp_path / "log" / "bridge.log",
+        "log_level": logging.DEBUG,
         "servers": ["tool-vlc"],
     }
 
 
 def test_the_hook_needs_the_reasons_it_gives() -> None:
     with pytest.raises(SystemExit):
-        _ = tool_hook_options(["--log-file", "/var/log/bridge.log"])
+        _ = tool_hook_options(["--log-file", "/var/log/bridge.log", "--log-level", "20"])
 
 
 def test_the_hook_refuses_a_tool_after_a_stop_with_the_reason_it_was_given(

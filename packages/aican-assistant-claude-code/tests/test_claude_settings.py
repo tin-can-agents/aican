@@ -7,7 +7,7 @@ from typing import Final, cast
 import pytest
 from aican_assistant.launch import Launch, Refusals, Server, encoded
 from aican_assistant_claude_code.claude_settings import main
-from aican_assistant_claude_code.words import say_it, tools_left_after_a_stop
+from aican_assistant_claude_code.words import say_it, say_the_result, tools_left_after_a_stop
 from pydantic import ValidationError
 
 LAUNCH: Final = Launch(
@@ -16,12 +16,14 @@ LAUNCH: Final = Launch(
         "activity_socket": "/run/aican/activity.sock",
         "stop_flag": "/run/aican/stop",
         "spoken_flag": "/run/aican/spoken",
+        "result_flag": "/run/aican/result",
     },
     servers={"VLC": Server(command="uv", args=("run", "aican-serve-tool", "--alias", "VLC"))},
     commands=("chrono", "rm -rf /"),
     language="fr",
     refusals=Refusals(stop="Arrêt.", delegation="Délègue."),
     log_file="/var/log/aican.log",
+    log_level=10,
     project="/src/aican",
 )
 RUN: Final = ["uv", "run", "--project", "/src/aican", "--frozen", "--quiet"]
@@ -61,6 +63,8 @@ def test_the_tool_hook_refuses_after_a_stop_with_the_bridges_words_and_the_tools
         "Délègue.",
         "--log-file",
         "/var/log/aican.log",
+        "--log-level",
+        "10",
         "--server",
         "tool-vlc",
     ]
@@ -74,22 +78,37 @@ def test_the_activity_hook_tells_the_socket_of_the_section(capsys: pytest.Captur
         "/run/aican/activity.sock",
         "--log-file",
         "/var/log/aican.log",
+        "--log-level",
+        "10",
     ]
 
 
-def test_the_spoken_hook_asks_in_the_bridges_language_to_say_an_unsaid_turn(
+SPOKEN_HOOK: Final = [
+    *RUN,
+    "aican-spoken-hook",
+    "--spoken-flag",
+    "/run/aican/spoken",
+    "--result-flag",
+    "/run/aican/result",
+    "--reason",
+    say_it("fr"),
+    "--result-reason",
+    say_the_result("fr"),
+    "--log-file",
+    "/var/log/aican.log",
+    "--log-level",
+    "10",
+]
+
+
+def test_the_spoken_hook_asks_in_the_bridges_language_to_say_an_unsaid_turn_or_a_works_result(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    assert hook_command(printed(capsys, LAUNCH), "Stop", 1) == [
-        *RUN,
-        "aican-spoken-hook",
-        "--spoken-flag",
-        "/run/aican/spoken",
-        "--reason",
-        say_it("fr"),
-        "--log-file",
-        "/var/log/aican.log",
-    ]
+    assert hook_command(printed(capsys, LAUNCH), "Stop", 1) == SPOKEN_HOOK
+
+
+def test_the_spoken_hook_learns_when_a_turn_opens(capsys: pytest.CaptureFixture[str]) -> None:
+    assert hook_command(printed(capsys, LAUNCH), "UserPromptSubmit", 1) == SPOKEN_HOOK
 
 
 def test_the_session_runs_on_the_model_of_the_section(capsys: pytest.CaptureFixture[str]) -> None:
