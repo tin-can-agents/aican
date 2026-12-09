@@ -92,7 +92,23 @@ def test_a_pause_long_after_the_voice_ends_the_utterance() -> None:
 
 
 def test_a_pause_after_too_little_voice_dismisses_it() -> None:
-    assert paused(listened([voiced(1.0)])[0], 2.0, RULES, None)[1] == (Dismissed(voice=0.125, duration=0.125),)
+    assert paused(listened([voiced(1.0)])[0], 2.0, RULES, None)[1] == (
+        Dismissed(voice=0.125, duration=0.125, pcm=b"v", ended=1.0),
+    )
+
+
+def loud(at: float) -> Frame:
+    return Frame(pcm=b"l", loud=True, probable=False, at=at, duration=0.125)
+
+
+def test_a_loud_sound_without_voice_does_not_start_the_voice() -> None:
+    assert listened([loud(1.0)])[1] == ()
+
+
+def test_a_pause_after_a_loud_sound_without_voice_dismisses_it() -> None:
+    assert paused(listened([loud(1.0)])[0], 2.0, RULES, None)[1] == (
+        Dismissed(voice=0.0, duration=0.125, pcm=b"l", ended=1.0),
+    )
 
 
 def test_an_ended_utterance_is_forgotten() -> None:

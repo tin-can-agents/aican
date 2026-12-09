@@ -102,11 +102,13 @@ from aican.features.hearing.abilities.listen.domain.heard import (
 )
 from aican.features.hearing.abilities.listen.domain.voicing import Voicing
 from aican.features.hearing.abilities.listen.implementation.listen import Ears, Tuning, listen
+from aican.features.hearing.abilities.transcribe.domain.rescue import Begun, Dropped, Ended, Rescue, Said, Unheard
 from aican.features.hearing.abilities.transcribe.implementation.text_filters import (
     HallucinationFilter,
     OwnWordsFilter,
 )
 from aican.features.hearing.abilities.transcribe.implementation.transcribe import (
+    Rescuing,
     Transcription,
     transcribe_utterances,
 )
@@ -185,10 +187,8 @@ ACKNOWLEDGEMENT: Final = "acknowledgement"
 REBUILT_IN_THE_MOUTH: Final = frozenset({VOICE, HOLD_MUSIC, CLIPS})
 
 
-def _log_hearing(each: Dismissed | TurnChecked, silence: float) -> None:
+def _log_hearing(each: TurnChecked, silence: float) -> None:
     match each:
-        case Dismissed(voice=voice, duration=lasted):
-            logger.info("dismissed a sound of %.2f s holding %.2f s of voice", lasted, voice)
         case TurnChecked(probability=probability, pause=pause, finished=True):
             logger.info(
                 "turn finished (p=%.2f) after %.2f s of silence, %.2f s sooner than the silence rule",
@@ -280,7 +280,7 @@ def _text_stages(language: LanguagePack, echo_filter: OwnWords, orders: DirectOr
 async def _route(
     each: Heard,
     events: ObjectSendStream[Event],
-    utterances: ObjectSendStream[bytes],
+    utterances: ObjectSendStream[bytes | Dismissed],
     silence: float,
     player: Player,
 ) -> None:
@@ -296,8 +296,7 @@ async def _route(
             await utterances.send(pcm)
         case Dismissed():
             player.hear(talking=False)
-            _log_hearing(each, silence)
-            await events.send(SoundDismissed())
+            await utterances.send(each)
         case TurnChecked():
             _log_hearing(each, silence)
         case _:
@@ -901,7 +900,7 @@ type Retune = Callable[[Settings], Awaitable[Settings]]
 @dataclass(frozen=True, slots=True, kw_only=True)
 class _Hearing:
     events: ObjectSendStream[Event]
-    utterances: ObjectSendStream[bytes]
+    utterances: ObjectSendStream[bytes | Dismissed]
     running: _Running
     player: Player
     before: _BeforeTheAgent
@@ -910,6 +909,32 @@ class _Hearing:
 
     async def heard(self, each: Heard) -> None:
         await _route(each, self.events, self.utterances, self.running.settings.end_of_turn.silence, self.player)
+
+    def stops(self, text: str, /) -> bool:
+        match through(self.before.stages, text):
+            case None:
+                return False
+            case str() as words:
+                return self.before.understanding(words).stops
+            case _:
+                return self.before.understanding(text).stops
+
+    async def told(self, rescue: Rescue, /) -> None:
+        match rescue:
+            case Begun(at=at):
+                await self.events.send(SpeechStarted(at=at))
+            case Ended(at=at):
+                await self.events.send(SpeechEnded(at=at))
+            case Said(text=text):
+                logger.info("kept a dismissed sound, since it asks to stop: %r", text)
+                await self.transcribed(text)
+            case Dropped(voice=voice, duration=lasted):
+                logger.info("dismissed a sound of %.2f s holding %.2f s of voice", lasted, voice)
+                await self.events.send(SoundDismissed())
+            case Unheard(duration=lasted):
+                logger.info("dismissed a loud sound of %.2f s holding no voice", lasted)
+            case _:
+                assert_never(rescue)
 
     async def transcribed(self, text: str, /) -> None:
         match through(self.before.stages, text):
@@ -1139,8 +1164,8 @@ class _Flows:
     events_out: MemoryObjectReceiveStream[Event]
     frames_in: MemoryObjectSendStream[Frame]
     frames_out: MemoryObjectReceiveStream[Frame]
-    utterances_in: MemoryObjectSendStream[bytes]
-    utterances_out: MemoryObjectReceiveStream[bytes]
+    utterances_in: MemoryObjectSendStream[bytes | Dismissed]
+    utterances_out: MemoryObjectReceiveStream[bytes | Dismissed]
     tunings_in: MemoryObjectSendStream[Tuning]
     tunings_out: MemoryObjectReceiveStream[Tuning]
     rebuilds_in: MemoryObjectSendStream[Mouth]
@@ -1151,7 +1176,7 @@ class _Flows:
 async def _flows() -> AsyncGenerator[_Flows]:
     events_in, events_out = anyio.create_memory_object_stream[Event](math.inf)
     frames_in, frames_out = anyio.create_memory_object_stream[Frame](math.inf)
-    utterances_in, utterances_out = anyio.create_memory_object_stream[bytes](math.inf)
+    utterances_in, utterances_out = anyio.create_memory_object_stream[bytes | Dismissed](math.inf)
     tunings_in, tunings_out = anyio.create_memory_object_stream[Tuning](math.inf)
     rebuilds_in, rebuilds_out = anyio.create_memory_object_stream[Mouth](math.inf)
     async with (
@@ -1331,6 +1356,7 @@ def _run(tunable: _Tunable, flows: _Flows, settings: Settings) -> None:
         Transcription(recognizer=Recognizing(switch=before.ports.recognizer), rate=RATE, language=language.code),
         flows.utterances_out,
         hearing.transcribed,
+        Rescuing(stops=hearing.stops, tell=hearing.told),
     )
     _ = tasks.start_soon(hold_conversation, tunable.base, flows.events_out, flows.events_in.clone(), flows.rebuilds_out)
     _ = tasks.start_soon(_relay_updates, pipeline.agent, flows.events_in)

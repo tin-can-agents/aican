@@ -1,4 +1,7 @@
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
+
+if TYPE_CHECKING:
+    from aican.features.hearing.abilities.transcribe.domain.rescue import Rescue
 
 
 class Transcript(Protocol):
@@ -18,3 +21,11 @@ class Report(Protocol):
 
 class OwnWords(Protocol):
     def __call__(self, text: str, /) -> bool: ...
+
+
+class Stops(Protocol):
+    def __call__(self, text: str, /) -> bool: ...
+
+
+class Tell(Protocol):
+    async def __call__(self, rescue: Rescue, /) -> None: ...

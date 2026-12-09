@@ -7,10 +7,13 @@ from aican_transcriber.transcript import Transcript
 from anyio.abc import ObjectSendStream
 
 from aican.features.hearing.abilities.transcribe.domain.ports import Report, SpeechRecognizer
+from aican.features.hearing.abilities.transcribe.domain.rescue import Dropped, Ended, Rescue, Said
 from aican.features.hearing.abilities.transcribe.implementation.transcribe import (
+    Rescuing,
     Transcription,
     transcribe_utterances,
 )
+from aican.features.hearing.domain.utterance import Dismissed
 
 pytestmark = pytest.mark.anyio
 
@@ -44,11 +47,41 @@ def reporting_to(sent: ObjectSendStream[str]) -> Report:
     return report
 
 
+async def told_nothing(_rescue: Rescue, /) -> None:
+    pass
+
+
+def stopping_on(words: str) -> Rescuing:
+    return Rescuing(stops=lambda text: text == words, tell=told_nothing)
+
+
 async def reported_by(transcribing: Transcription) -> str:
     sent, received = anyio.create_memory_object_stream[str](1)
     async with sent, received:
-        await transcribe_utterances(transcribing, one_utterance(), reporting_to(sent))
+        await transcribe_utterances(transcribing, one_utterance(), reporting_to(sent), stopping_on("Stop."))
         return received.receive_nowait()
+
+
+SHORT_STOP = Dismissed(voice=0.12, duration=0.8, pcm=bytes(4800), ended=1.5)
+
+
+async def one_dismissed_sound() -> AsyncIterator[bytes | Dismissed]:
+    yield SHORT_STOP
+
+
+async def nothing_reported(_text: str, /) -> None:
+    pass
+
+
+async def told_by(transcribing: Transcription, stopping: str) -> list[Rescue]:
+    told: list[Rescue] = []
+
+    async def tell(rescue: Rescue, /) -> None:
+        told.append(rescue)
+
+    rescuing = Rescuing(stops=lambda text: text == stopping, tell=tell)
+    await transcribe_utterances(transcribing, one_dismissed_sound(), nothing_reported, rescuing)
+    return told
 
 
 async def test_an_utterance_is_reported_as_its_text() -> None:
@@ -67,3 +100,27 @@ async def test_what_is_heard_is_logged_with_its_scores(caplog: pytest.LogCapture
     caplog.set_level("INFO")
     _ = await reported_by(transcription_by(SayingRecognizer("Pause.")))
     assert "heard 'Pause.', scores: 96000 bytes at 48000 Hz in fr" in caplog.text
+
+
+async def test_a_dismissed_sound_heard_as_a_stop_is_told_as_ended_then_said() -> None:
+    assert await told_by(transcription_by(SayingRecognizer("Stop.")), "Stop.") == [
+        Ended(at=1.5),
+        Said(text="Stop."),
+    ]
+
+
+async def test_a_dismissed_sound_heard_as_anything_else_stays_dismissed() -> None:
+    assert await told_by(transcription_by(SayingRecognizer("Merci.")), "Stop.") == [Dropped(voice=0.12, duration=0.8)]
+
+
+async def test_the_recognizer_hears_the_audio_of_the_dismissed_sound() -> None:
+    assert await told_by(transcription_by(EchoingRecognizer()), "4800 48000 fr") == [
+        Ended(at=1.5),
+        Said(text="4800 48000 fr"),
+    ]
+
+
+async def test_what_is_heard_in_a_dismissed_sound_is_logged(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO")
+    _ = await told_by(transcription_by(SayingRecognizer("Stop.")), "Stop.")
+    assert "heard 'Stop.' in a dismissed sound, scores: 4800 bytes at 48000 Hz in fr" in caplog.text

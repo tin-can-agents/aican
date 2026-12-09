@@ -17,6 +17,7 @@ from aican.features.hearing.domain.utterance import (
     needs_turn_check,
     silent_for,
     turn_checked,
+    utterance_audio,
 )
 
 PACKET = 0.02
@@ -375,3 +376,60 @@ def test_a_voice_scored_late_extends_the_voice_of_an_utterance() -> None:
         sounding(loud=False, probable=True, at=0.75),
     )
     assert reduce(lambda state, each: hear(state, each, rules), frames, NOTHING_HEARD).last_voice_at == 0.5
+
+
+def test_a_dismissed_utterance_keeps_its_audio() -> None:
+    state = heard_quarters(quarter(voiced=False, at=0.25, pcm=b"s"), quarter(voiced=True, at=0.5, pcm=b"v"))
+    assert close(state, 2.0, QUARTER, finished=False)[1] == Dismissed(voice=0.25, duration=0.5, pcm=b"sv", ended=0.5)
+
+
+def loud(at: float) -> Frame:
+    return replace(sounding(loud=True, probable=False, at=at), pcm=b"l")
+
+
+def quiet(at: float) -> Frame:
+    return replace(sounding(loud=False, probable=False, at=at), pcm=b"q")
+
+
+def test_a_loud_sound_without_voice_is_dismissed_after_the_silence() -> None:
+    state = heard_quarters(quiet(0.25), loud(0.5), quiet(0.75))
+    assert close(state, 1.25, QUARTER, finished=False)[1] == Dismissed(voice=0.0, duration=0.75, pcm=b"qlq", ended=0.5)
+
+
+def test_a_loud_sound_without_voice_goes_on_at_exactly_the_silence() -> None:
+    assert close(heard_quarters(loud(0.5)), 1.0, QUARTER, finished=False)[1] is None
+
+
+def test_a_loud_sound_without_voice_reaching_the_longest_duration_is_dismissed() -> None:
+    state = heard_quarters(loud(0.25), loud(0.5), loud(0.75), loud(1.0))
+    assert isinstance(close(state, 1.0, QUARTER, finished=False)[1], Dismissed)
+
+
+def test_a_finished_turn_does_not_close_a_loud_sound_without_voice() -> None:
+    assert close(heard_quarters(loud(0.5)), 0.75, QUARTER, finished=True)[1] is None
+
+
+def test_closing_a_loud_sound_empties_it() -> None:
+    assert close(heard_quarters(loud(0.5)), 1.25, QUARTER, finished=False)[0].sound == ()
+
+
+def test_a_loud_sound_once_closed_is_closed_only_once() -> None:
+    state = close(heard_quarters(loud(0.5)), 1.25, QUARTER, finished=False)[0]
+    assert close(state, 1.5, QUARTER, finished=False)[1] is None
+
+
+def test_a_voice_after_a_loud_sound_starts_the_utterance_with_the_sound() -> None:
+    state = heard_quarters(quiet(0.25), loud(0.5), quiet(0.75), quarter(voiced=True, at=1.0, pcm=b"v"))
+    assert utterance_audio(state) == b"qlqv"
+
+
+def test_a_voice_after_a_loud_sound_empties_the_sound() -> None:
+    assert heard_quarters(loud(0.5), quarter(voiced=True, at=0.75)).sound == ()
+
+
+def test_a_quiet_sound_alone_is_no_loud_sound() -> None:
+    assert heard_quarters(quiet(0.25), quiet(0.5)).sound == ()
+
+
+def test_a_loud_sound_starts_with_the_audio_just_before_it() -> None:
+    assert heard_quarters(quiet(0.25), quiet(0.5), quiet(0.75), loud(1.0)).sound == (quiet(0.5), quiet(0.75), loud(1.0))
