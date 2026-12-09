@@ -32,11 +32,11 @@ import tomllib
 with open("pyproject.toml", "rb") as file:
     configuration = tomllib.load(file)["tool"]["pip-licenses"]
 with open(sys.argv[1], encoding="utf-8") as file:
-    found = {entry["Name"]: entry["License"] for entry in json.load(file)}
+    found = {f"{entry["Name"]}:{entry["Version"]}": entry["License"] for entry in json.load(file)}
 allowed = set(configuration["allow-only"].split(";"))
-needless = [name for name in configuration["ignore-packages"] if name not in found or found[name] in allowed]
+needless = [exception for exception in configuration["ignore-packages"] if exception not in found or found[exception] in allowed]
 if needless:
-    sys.exit("Licence exceptions no longer needed: " + ", ".join(needless))
+    sys.exit("Licence exceptions not installed at their version or no longer needed: " + ", ".join(needless))
 ' "$work/licences.json"
 }
 if [ "$#" -eq 0 ]; then
