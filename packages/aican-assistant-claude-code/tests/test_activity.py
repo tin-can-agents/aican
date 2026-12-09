@@ -1,6 +1,7 @@
 import json
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Final, cast
 
 import pytest
 from aican_assistant_claude_code.activity import (
@@ -11,6 +12,8 @@ from aican_assistant_claude_code.activity import (
     Idle,
     News,
     Task,
+    decoded,
+    encoded,
     news_of,
     tell_bridge,
 )
@@ -193,3 +196,47 @@ def test_an_unreadable_hook_input_says_nothing() -> None:
 def test_telling_a_bridge_that_is_not_running_logs_why(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     tell_bridge(tmp_path / "activity.sock", AgentStarted(agent_id="a1", agent_type="Explore"))
     assert "the activity hook could not tell the bridge that agent a1 started, of type 'Explore'" in caplog.text
+
+
+ALL_NEWS: Final = (
+    Busy(),
+    Busy(tasks=(SEARCH_TASK,)),
+    Idle(tasks=()),
+    AgentStarted(agent_id="a1", agent_type="Explore"),
+    AgentFinished(agent_id="a1", agent_type="Explore", last_message="Found it.", tasks=(SEARCH_TASK, WAIT_TASK)),
+    AgentActed(agent_id="a1", action="Read board.py", at=MORNING),
+)
+
+
+@pytest.mark.parametrize("news", ALL_NEWS)
+def test_news_is_read_back_as_it_was_written(news: News) -> None:
+    assert decoded(encoded(news)) == news
+
+
+def test_news_is_written_as_one_json_object_naming_its_kind() -> None:
+    assert json.loads(encoded(Busy())) == {"kind": "busy", "tasks": None}
+
+
+def test_an_agents_action_is_written_with_its_moment_in_iso_format() -> None:
+    acted = cast("dict[str, object]", json.loads(encoded(AgentActed(agent_id="a1", action="Read", at=MORNING))))
+    assert acted["at"] == "2026-11-15T09:00:00+00:00"
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        b"busy",
+        b"[]",
+        b'{"kind": "sleeping"}',
+        b'{"kind": "started"}',
+        b'{"kind": "finished", "agent_id": 1}',
+        b'{"kind": "acted", "agent_id": "a1", "action": "Read"}',
+        b'{"kind": "acted", "agent_id": "a1", "action": "Read", "at": "noon"}',
+    ],
+)
+def test_a_line_that_is_no_news_is_dropped(line: bytes) -> None:
+    assert decoded(line) is None
+
+
+def test_a_hook_input_that_is_not_an_object_says_nothing() -> None:
+    assert news_at("[1]") is None

@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING, Final
 from aican_assistant_claude_code.hook_log import add_log_arguments, log_hook_to
 from aican_assistant_claude_code.hooks import denial, tool_call
 from aican_assistant_claude_code.permissions import served_by
-from aican_assistant_claude_code.settings import default_stop_flag
 
 if TYPE_CHECKING:
     from typing import TextIO
@@ -48,7 +47,7 @@ MAIN_AGENT: Final = frozenset(
 class ToolHookOptions(Namespace):
     def __init__(self) -> None:
         super().__init__()
-        self.stop_flag: Path = default_stop_flag()
+        self.stop_flag: Path = Path()
         self.stop_reason: str = ""
         self.delegation_reason: str = ""
         self.log_file: Path = Path()
@@ -58,7 +57,7 @@ class ToolHookOptions(Namespace):
 
 def tool_hook_options(arguments: list[str] | None) -> ToolHookOptions:
     parser = ArgumentParser(description="Refuse Claude Code's tools after a stop, and the main agent's working tools.")
-    _ = parser.add_argument("--stop-flag", type=Path, help="the file whose presence refuses the tools")
+    _ = parser.add_argument("--stop-flag", type=Path, required=True, help="the file whose presence refuses the tools")
     _ = parser.add_argument(
         "--stop-reason", required=True, help="what Claude is told when a tool is refused after a stop"
     )

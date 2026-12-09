@@ -1,9 +1,11 @@
 import io
 import json
 import logging
+import sys
 from pathlib import Path
 from typing import Final, cast
 
+import anyio
 import pytest
 from aican_assistant_claude_code.spoken_hook import (
     SPEAKING,
@@ -222,19 +224,26 @@ def test_the_hook_takes_its_flags_reasons_and_log_on_the_command_line(tmp_path: 
     }
 
 
+LOG: Final = ("--log-file", "/b.log", "--log-level", "20")
+RESULT: Final = ("--result-reason", RESULT_REASON)
+REQUIRED_BUT_REASON: Final = (*RESULT, *LOG)
+
+
 def test_the_hook_needs_the_reason_it_gives() -> None:
     with pytest.raises(SystemExit):
-        _ = spoken_hook_options(["--result-reason", RESULT_REASON, "--log-file", "/b.log", "--log-level", "20"])
+        _ = spoken_hook_options(["--spoken-flag", "/s", "--result-flag", "/r", *REQUIRED_BUT_REASON])
 
 
 def test_the_hook_needs_the_reason_it_gives_for_a_result() -> None:
     with pytest.raises(SystemExit):
-        _ = spoken_hook_options(["--reason", REASON, "--log-file", "/b.log", "--log-level", "20"])
+        _ = spoken_hook_options(["--spoken-flag", "/s", "--result-flag", "/r", "--reason", REASON, *LOG])
 
 
 def test_the_hook_needs_the_level_of_the_bridges_log() -> None:
     with pytest.raises(SystemExit):
-        _ = spoken_hook_options(["--reason", REASON, "--result-reason", RESULT_REASON, "--log-file", "/b.log"])
+        _ = spoken_hook_options(
+            ["--spoken-flag", "/s", "--result-flag", "/r", "--reason", REASON, *RESULT, "--log-file", "/b.log"]
+        )
 
 
 def test_the_hook_logs_the_event_it_reads_at_debug_level(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
@@ -264,6 +273,35 @@ def test_the_hook_prints_nothing_when_the_turn_may_end(tmp_path: Path, capsys: p
 
 
 def test_the_hook_logs_an_event_it_cannot_read_and_fails(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
-    with pytest.raises(ValueError, match="Invalid JSON"):
+    with pytest.raises(ValueError, match="Expecting value"):
         main(options(tmp_path), event=io.StringIO("not json"))
     assert caplog.messages == ["the spoken hook failed"]
+
+
+async def heavy_modules_loaded_by(module: str) -> str:
+    probe = f"import sys, {module}; print(sorted({{'pydantic', 'platformdirs'}} & sys.modules.keys()))"
+    return (await anyio.run_process([sys.executable, "-c", probe], check=True)).stdout.decode().strip()
+
+
+@pytest.mark.anyio
+async def test_the_hook_starts_without_pydantic_or_platformdirs() -> None:
+    assert await heavy_modules_loaded_by("aican_assistant_claude_code.spoken_hook") == "[]"
+
+
+def test_the_hook_needs_the_spoken_flag(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit):
+        _ = spoken_hook_options(options(tmp_path)[2:])
+
+
+def test_the_hook_needs_the_result_flag(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit):
+        _ = spoken_hook_options([*options(tmp_path)[:2], *options(tmp_path)[4:]])
+
+
+def test_an_event_that_is_not_an_object_is_left_alone(tmp_path: Path) -> None:
+    assert answer_to(tmp_path / "spoken", "[]") == [None]
+
+
+def test_fields_of_another_type_are_taken_as_missing(tmp_path: Path) -> None:
+    event = json.dumps({"hook_event_name": "Stop", "stop_hook_active": "yes", "last_assistant_message": 42})
+    assert answer_to(tmp_path / "spoken", event) == [None]

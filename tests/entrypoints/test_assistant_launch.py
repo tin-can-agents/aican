@@ -2,6 +2,7 @@ import io
 import json
 import logging
 import sys
+import sysconfig
 from pathlib import Path
 from typing import Final
 
@@ -75,7 +76,7 @@ def test_the_assistant_is_handed_its_section_the_accepted_servers_and_the_words_
         "refusals": {"stop": pack.stop_refusal, "delegation": pack.delegation_refusal},
         "log_file": str(tmp_path / "aican.log"),
         "log_level": logging.INFO,
-        "project": "/src/aican",
+        "scripts": sysconfig.get_path("scripts"),
     }
 
 

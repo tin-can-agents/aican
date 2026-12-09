@@ -24,9 +24,9 @@ LAUNCH: Final = Launch(
     refusals=Refusals(stop="Arrêt.", delegation="Délègue."),
     log_file="/var/log/aican.log",
     log_level=10,
-    project="/src/aican",
+    scripts="/src/aican/.venv/bin",
 )
-RUN: Final = ["uv", "run", "--project", "/src/aican", "--frozen", "--quiet"]
+SCRIPTS: Final = "/src/aican/.venv/bin"
 
 type Settings = dict[str, object]
 
@@ -53,8 +53,7 @@ def test_the_tool_hook_refuses_after_a_stop_with_the_bridges_words_and_the_tools
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     assert hook_command(printed(capsys, LAUNCH), "PreToolUse", 0) == [
-        *RUN,
-        "aican-tool-hook",
+        f"{SCRIPTS}/aican-tool-hook",
         "--stop-flag",
         "/run/aican/stop",
         "--stop-reason",
@@ -72,8 +71,7 @@ def test_the_tool_hook_refuses_after_a_stop_with_the_bridges_words_and_the_tools
 
 def test_the_activity_hook_tells_the_socket_of_the_section(capsys: pytest.CaptureFixture[str]) -> None:
     assert hook_command(printed(capsys, LAUNCH), "Stop", 0) == [
-        *RUN,
-        "aican-activity-hook",
+        f"{SCRIPTS}/aican-activity-hook",
         "--socket",
         "/run/aican/activity.sock",
         "--log-file",
@@ -84,8 +82,7 @@ def test_the_activity_hook_tells_the_socket_of_the_section(capsys: pytest.Captur
 
 
 SPOKEN_HOOK: Final = [
-    *RUN,
-    "aican-spoken-hook",
+    f"{SCRIPTS}/aican-spoken-hook",
     "--spoken-flag",
     "/run/aican/spoken",
     "--result-flag",

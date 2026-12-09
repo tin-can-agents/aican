@@ -28,10 +28,10 @@ The [hooks reference](https://code.claude.com/docs/en/hooks.md), read on 2026-12
 
 - A result that comes back from a background task and that Claude only wrote is said one turn later instead of never; the speaker hears it after a short wait.
 - A turn that spoke and then wrote more in the terminal still ends: the hook checks that the turn spoke, not that every word was said.
-- Each `Stop` and each spoken call starts one `uv run` more, as the tool hook does on each call.
+- Each `Stop` and each spoken call starts one process of the hook more, as the tool hook does on each call.
 - The activity hook still tells the bridge `idle` at the first stop, so the hold music may fall before the reply that the block brings.
 - After an interrupt with Escape, Claude Code runs no `Stop`, but the next turn opens with `UserPromptSubmit`: a call made in the interrupted turn does not count for it.
-- Every prompt waits for one more hook, one `uv run`, before Claude Code calls the model.
+- Every prompt waits for one more hook, one process, before Claude Code calls the model.
 - A future Claude Code that runs `Stop` for subagents, or stops giving `last_assistant_message`, makes the hook block a subagent once or never block: the reference is the check to repeat after an upgrade.
 
 ## Alternatives considered

@@ -23,7 +23,7 @@ class Launch:
     refusals: Refusals
     log_file: str
     log_level: int
-    project: str
+    scripts: str
 
 
 def encoded(launch: Launch, /) -> str:

@@ -6,10 +6,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
-from pydantic import BaseModel
-
 from aican_assistant_claude_code.hook_log import add_log_arguments, log_hook_to
-from aican_assistant_claude_code.settings import default_result_flag, default_spoken_flag
+from aican_assistant_claude_code.json_object import flag_in, object_of, optional_text_in, text_in
 
 if TYPE_CHECKING:
     from typing import TextIO
@@ -20,13 +18,26 @@ SPEAKING: Final = frozenset({"mcp__voice__reply", "mcp__voice__play", "mcp__voic
 WORK_ENDS: Final = ("<task-notification>", "<agent-message ")
 
 
-class _TurnEvent(BaseModel):
-    hook_event_name: str = ""
-    tool_name: str = ""
-    agent_id: str | None = None
-    prompt: str = ""
-    stop_hook_active: bool = False
-    last_assistant_message: str | None = None
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _TurnEvent:
+    hook_event_name: str
+    tool_name: str
+    agent_id: str | None
+    prompt: str
+    stop_hook_active: bool
+    last_assistant_message: str | None
+
+
+def _turn_event(event: str) -> _TurnEvent:
+    fields = object_of(event)
+    return _TurnEvent(
+        hook_event_name=text_in(fields, "hook_event_name"),
+        tool_name=text_in(fields, "tool_name"),
+        agent_id=optional_text_in(fields, "agent_id"),
+        prompt=text_in(fields, "prompt"),
+        stop_hook_active=flag_in(fields, "stop_hook_active"),
+        last_assistant_message=optional_text_in(fields, "last_assistant_message"),
+    )
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -38,8 +49,8 @@ class TurnFlags:
 class SpokenHookOptions(Namespace):
     def __init__(self) -> None:
         super().__init__()
-        self.spoken_flag: Path = default_spoken_flag()
-        self.result_flag: Path = default_result_flag()
+        self.spoken_flag: Path = Path()
+        self.result_flag: Path = Path()
         self.reason: str = ""
         self.result_reason: str = ""
         self.log_file: Path = Path()
@@ -50,9 +61,11 @@ def spoken_hook_options(arguments: list[str] | None) -> SpokenHookOptions:
     parser = ArgumentParser(
         description="Refuse once the end of a turn whose text Claude did not say, or that a work's end opened."
     )
-    _ = parser.add_argument("--spoken-flag", type=Path, help="the file whose presence says the turn spoke")
     _ = parser.add_argument(
-        "--result-flag", type=Path, help="the file whose presence says the end of a work opened the turn"
+        "--spoken-flag", type=Path, required=True, help="the file whose presence says the turn spoke"
+    )
+    _ = parser.add_argument(
+        "--result-flag", type=Path, required=True, help="the file whose presence says the end of a work opened the turn"
     )
     _ = parser.add_argument("--reason", required=True, help="what Claude is told when its turn is refused")
     _ = parser.add_argument(
@@ -97,7 +110,7 @@ def _ended(hook: _TurnEvent, *, flags: TurnFlags, reason: str, result_reason: st
 
 
 def spoken_answer(event: str, *, flags: TurnFlags, reason: str, result_reason: str) -> str | None:
-    hook = _TurnEvent.model_validate_json(event)
+    hook = _turn_event(event)
     match hook.hook_event_name:
         case "UserPromptSubmit":
             _marked(flags.spoken, mark=False)

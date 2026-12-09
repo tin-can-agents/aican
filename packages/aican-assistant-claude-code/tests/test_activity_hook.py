@@ -10,7 +10,6 @@ from typing import Final, cast
 import anyio
 import pytest
 from aican_assistant_claude_code.activity_hook import activity_hook_options, main
-from aican_assistant_claude_code.settings import default_activity_socket
 
 PROMPT: Final = json.dumps({"hook_event_name": "UserPromptSubmit", "prompt": "Hello"})
 AGENT_COMMAND: Final = json.dumps(
@@ -43,24 +42,40 @@ def told(home: Path, event: str) -> dict[str, object]:
             return cast("dict[str, object]", json.loads(connection.makefile().readline()))
 
 
-def test_the_hook_tells_the_default_socket() -> None:
-    options = activity_hook_options(["--log-file", "/var/log/bridge.log", "--log-level", "20"])
-    assert options.socket == default_activity_socket()
+def test_the_hook_takes_the_socket_and_the_file_and_the_level_of_the_bridges_log() -> None:
+    options = activity_hook_options(
+        ["--socket", "/run/a.sock", "--log-file", "/var/log/bridge.log", "--log-level", "10"]
+    )
+    assert (options.socket, options.log_file, options.log_level) == (
+        Path("/run/a.sock"),
+        Path("/var/log/bridge.log"),
+        logging.DEBUG,
+    )
 
 
-def test_the_hook_takes_the_file_and_the_level_of_the_bridges_log() -> None:
-    options = activity_hook_options(["--log-file", "/var/log/bridge.log", "--log-level", "10"])
-    assert (options.log_file, options.log_level) == (Path("/var/log/bridge.log"), logging.DEBUG)
+def test_the_hook_needs_the_socket() -> None:
+    with pytest.raises(SystemExit):
+        _ = activity_hook_options(["--log-file", "/var/log/bridge.log", "--log-level", "20"])
 
 
 def test_the_hook_needs_the_log_file() -> None:
     with pytest.raises(SystemExit):
-        _ = activity_hook_options(["--log-level", "20"])
+        _ = activity_hook_options(["--socket", "/run/a.sock", "--log-level", "20"])
 
 
 def test_the_hook_needs_the_level_of_the_log() -> None:
     with pytest.raises(SystemExit):
-        _ = activity_hook_options(["--log-file", "/var/log/bridge.log"])
+        _ = activity_hook_options(["--socket", "/run/a.sock", "--log-file", "/var/log/bridge.log"])
+
+
+async def heavy_modules_loaded_by(module: str) -> str:
+    probe = f"import sys, {module}; print(sorted({{'pydantic', 'platformdirs'}} & sys.modules.keys()))"
+    return (await anyio.run_process([sys.executable, "-c", probe], check=True)).stdout.decode().strip()
+
+
+@pytest.mark.anyio
+async def test_the_hook_starts_without_pydantic_or_platformdirs() -> None:
+    assert await heavy_modules_loaded_by("aican_assistant_claude_code.activity_hook") == "[]"
 
 
 def test_the_hook_tells_the_bridge_that_claude_code_works(tmp_path: Path) -> None:

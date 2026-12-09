@@ -11,7 +11,7 @@ LAUNCH: Final = Launch(
     refusals=Refusals(stop="Stop.", delegation="Delegate."),
     log_file="/var/log/aican.log",
     log_level=10,
-    project="/src/aican",
+    scripts="/src/aican/.venv/bin",
 )
 
 
@@ -24,5 +24,5 @@ def test_a_launch_is_written_as_json_with_its_servers_and_refusals_as_objects() 
         "refusals": {"stop": "Stop.", "delegation": "Delegate."},
         "log_file": "/var/log/aican.log",
         "log_level": 10,
-        "project": "/src/aican",
+        "scripts": "/src/aican/.venv/bin",
     }

@@ -47,12 +47,10 @@ def claude_settings_options(arguments: list[str] | None) -> ClaudeSettingsOption
 def claude_settings(launch: Launch, /) -> Mapping[str, object]:
     claude_code = ClaudeCodeSettings.model_validate(dict(launch.section))
     names = server_names(launch.servers)
-    run = ["uv", "run", "--project", launch.project, "--frozen", "--quiet"]
     log_file = ["--log-file", launch.log_file, "--log-level", str(launch.log_level)]
-    activity = [*run, ACTIVITY_HOOK, "--socket", str(claude_code.activity_socket), *log_file]
+    activity = [f"{launch.scripts}/{ACTIVITY_HOOK}", "--socket", str(claude_code.activity_socket), *log_file]
     tool_hook = [
-        *run,
-        TOOL_HOOK,
+        f"{launch.scripts}/{TOOL_HOOK}",
         "--stop-flag",
         str(claude_code.stop_flag),
         "--stop-reason",
@@ -63,8 +61,7 @@ def claude_settings(launch: Launch, /) -> Mapping[str, object]:
         *(argument for name in names.values() for argument in ("--server", name)),
     ]
     spoken = [
-        *run,
-        SPOKEN_HOOK,
+        f"{launch.scripts}/{SPOKEN_HOOK}",
         "--spoken-flag",
         str(claude_code.spoken_flag),
         "--result-flag",

@@ -1,4 +1,5 @@
 import sys
+import sysconfig
 
 from aican_assistant.launch import Launch, Refusals, Server, encoded
 
@@ -25,6 +26,6 @@ def main(arguments: list[str] | None = None) -> None:
         refusals=Refusals(stop=pack.stop_refusal, delegation=pack.delegation_refusal),
         log_file=str(settings.log_file),
         log_level=level_of(logging_of(settings.log_file, settings.log_retention, settings.logging)),
-        project=str(options.project),
+        scripts=sysconfig.get_path("scripts"),
     )
     _ = sys.stdout.write(encoded(launch))
