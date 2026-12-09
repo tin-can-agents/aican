@@ -14,6 +14,7 @@ from aican_kernel.bus import Bus
 from aican_kernel.events import Failed
 from aican_kernel.problems import Category
 from aican_testing.tool_sound_conformance import ToolSoundConformance
+from aican_tool_sound.entries import Entry
 from aican_tool_sound_pipewire import adapter, command
 from aican_tool_sound_pipewire.adapter import PipeWireToolSoundAdapter
 
@@ -21,7 +22,9 @@ pytestmark = pytest.mark.anyio
 
 PATIENCE = 5.0
 NAME = "aican-tests"
-SINK = json.dumps({"media.class": "Audio/Sink", "node.name": NAME})
+SINK = json.dumps({"media.class": "Audio/Sink", "node.name": f"{NAME}.programs"})
+EVERY_TARGET = {entry.value: f"alsa_output.{entry.value}" for entry in Entry}
+BY_ENTRY = r"""case "$*" in *aican-tests.alarm*) printf '\002\000';; *) printf '\001\000';; esac; exec sleep 60"""
 
 
 def program(directory: Path, script: str) -> str:
@@ -53,13 +56,13 @@ class TestPipeWireConforms(ToolSoundConformance):
         return {"program": program(tmp_path, r"while true; do printf '\001\000'; sleep 0.02; done"), "sink": NAME}
 
 
-async def heard_from(script: str, tmp_path: Path, count: int) -> list[bytes]:
+async def heard_from(script: str, tmp_path: Path, count: int, entry: Entry = Entry.PROGRAMS) -> list[bytes]:
     chunks: list[bytes] = []
     async with PipeWireToolSoundAdapter().opened(
         {"program": program(tmp_path, script), "sink": NAME}, context()
     ) as sound:
         with anyio.fail_after(PATIENCE):
-            async with aclosing(sound.heard()) as stream:
+            async with aclosing(sound.heard(entry)) as stream:
                 async for chunk in stream:
                     chunks.append(chunk)
                     if len(chunks) == count:
@@ -69,6 +72,21 @@ async def heard_from(script: str, tmp_path: Path, count: int) -> list[bytes]:
 
 async def test_what_the_recorder_writes_is_heard(tmp_path: Path) -> None:
     assert await heard_from(r"printf '\001\000\002\000'; exec sleep 60", tmp_path, 1) == [b"\x01\x00\x02\x00"]
+
+
+async def test_each_entry_is_heard_from_the_recorder_of_its_own_output(tmp_path: Path) -> None:
+    heard = (
+        await heard_from(BY_ENTRY, tmp_path, 1, Entry.ALARM),
+        await heard_from(BY_ENTRY, tmp_path, 1, Entry.PROGRAMS),
+    )
+    assert heard == ([b"\x02\x00"], [b"\x01\x00"])
+
+
+async def test_no_recorder_starts_for_an_entry_nobody_hears(tmp_path: Path) -> None:
+    section = {"program": program(tmp_path, f"touch {tmp_path}/started; exec sleep 60"), "sink": NAME}
+    async with PipeWireToolSoundAdapter().opened(section, context()):
+        await anyio.sleep(0.2)
+    assert not (tmp_path / "started").exists()
 
 
 async def test_a_sample_cut_between_two_chunks_is_heard_whole(tmp_path: Path) -> None:
@@ -92,7 +110,7 @@ async def test_nothing_is_told_when_the_adapter_closes_while_the_sound_is_heard(
         ):
 
             async def consume() -> None:
-                heard.extend([chunk async for chunk in sound.heard()])
+                heard.extend([chunk async for chunk in sound.heard(Entry.PROGRAMS)])
 
             _ = tasks.start_soon(consume)
             await anyio.sleep(0.3)
@@ -108,14 +126,15 @@ async def test_a_recorder_that_ends_by_itself_is_told_on_the_bus(
     section = {"program": program(tmp_path, "echo 'no target' >&2; exit 3"), "sink": NAME}
     async with bus.subscribed(Failed) as failures, PipeWireToolSoundAdapter().opened(section, context(bus)) as sound:
         with anyio.fail_after(PATIENCE):
-            assert [chunk async for chunk in sound.heard()] == []
+            assert [chunk async for chunk in sound.heard(Entry.ALARM)] == []
             failure = await failures.receive()
-    assert (failure.brick, failure.problem.category, failure.problem.detail) == (
+    assert (failure.brick, failure.problem.category, failure.problem.message, failure.problem.detail) == (
         "tool_sound",
         Category.STOPPED_WHILE_RUNNING,
+        "the capture of the alarm ended",
         "code 3: no target",
     )
-    assert "ended with code 3: no target" in caplog.text
+    assert "the capture of the alarm ended: code 3: no target" in caplog.text
 
 
 async def test_a_missing_recorder_program_is_told_on_the_bus(tmp_path: Path) -> None:
@@ -123,23 +142,32 @@ async def test_a_missing_recorder_program_is_told_on_the_bus(tmp_path: Path) -> 
     section = {"program": str(tmp_path / "missing"), "sink": NAME}
     async with bus.subscribed(Failed) as failures, PipeWireToolSoundAdapter().opened(section, context(bus)) as sound:
         with anyio.fail_after(PATIENCE):
-            assert [chunk async for chunk in sound.heard()] == []
+            assert [chunk async for chunk in sound.heard(Entry.PROGRAMS)] == []
             failure = await failures.receive()
     assert failure.problem.category is Category.STOPPED_WHILE_RUNNING
 
 
-async def test_a_missing_guard_stops_the_opening(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+async def test_a_missing_guard_is_told_on_the_bus(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr(command, "SETPRIV", str(tmp_path / "missing"))
-    with pytest.raises(OSError, match="No such file"):
-        async with PipeWireToolSoundAdapter().opened({"sink": NAME}, context()):
-            pass
+    bus = Bus(buffer=8)
+    async with (
+        bus.subscribed(Failed) as failures,
+        PipeWireToolSoundAdapter().opened({"sink": NAME}, context(bus)) as sound,
+    ):
+        with anyio.fail_after(PATIENCE):
+            assert [chunk async for chunk in sound.heard(Entry.NOTIFICATION)] == []
+            failure = await failures.receive()
+    assert (failure.problem.category, failure.problem.message) == (
+        Category.COULD_NOT_START,
+        "the capture of the notification could not start",
+    )
 
 
 async def pid_after_closing(tmp_path: Path, script: str) -> int:
     section = {"program": program(tmp_path, f"cd {tmp_path}; {script}"), "sink": NAME}
     async with PipeWireToolSoundAdapter().opened(section, context()) as sound:
         with anyio.fail_after(PATIENCE):
-            async with aclosing(sound.heard()) as stream:
+            async with aclosing(sound.heard(Entry.PROGRAMS)) as stream:
                 _ = await anext(stream)
     return int((tmp_path / "pid").read_text(encoding="utf-8"))
 
@@ -157,12 +185,12 @@ async def test_a_recorder_that_ignores_the_request_to_end_is_killed(
     assert not is_running(await pid_after_closing(tmp_path, script))
 
 
-def test_the_output_programs_are_pointed_at_is_the_one_the_bridge_creates() -> None:
-    assert PipeWireToolSoundAdapter().output({"sink": "mine"}) == "mine"
+def test_the_output_programs_are_pointed_at_is_the_one_the_bridge_creates_for_their_entry() -> None:
+    assert PipeWireToolSoundAdapter().output({"sink": "mine"}, Entry.ALARM) == "mine.alarm"
 
 
-def test_the_output_programs_are_pointed_at_is_the_target_when_there_is_one() -> None:
-    assert PipeWireToolSoundAdapter().output({"target": "alsa_output.usb"}) == "alsa_output.usb"
+def test_the_output_programs_are_pointed_at_is_the_target_of_their_entry_when_there_is_one() -> None:
+    assert PipeWireToolSoundAdapter().output({"targets": EVERY_TARGET}, Entry.ALARM) == "alsa_output.alarm"
 
 
 def test_every_problem_of_a_section_is_told_with_its_key() -> None:
@@ -183,7 +211,7 @@ def test_the_schema_is_that_of_its_settings() -> None:
         "latency",
         "program",
         "sink",
-        "target",
+        "targets",
     ]
 
 
@@ -233,7 +261,7 @@ async def test_a_recorder_that_takes_what_an_output_plays_looks_for_no_orphan(
     _ = (proc / str(bystander.pid) / "cmdline").write_bytes(b"\0".join([b"pw-record", b"-P", SINK.encode()]) + b"\0")
     monkeypatch.setattr(adapter, "PROCESSES", anyio.Path(proc))
     async with bystander:
-        section = {"program": program(tmp_path, "exec sleep 60"), "sink": NAME, "target": "alsa_output.usb"}
+        section = {"program": program(tmp_path, "exec sleep 60"), "sink": NAME, "targets": EVERY_TARGET}
         async with PipeWireToolSoundAdapter().opened(section, context()):
             assert bystander.returncode is None
         bystander.terminate()

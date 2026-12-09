@@ -11,6 +11,7 @@ if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
 
     from aican_kernel.adapter import Context, Schema, Section
+    from aican_tool_sound.entries import Entry
 
 
 @dataclass(frozen=True, slots=True)
@@ -18,7 +19,7 @@ class Sounds(ToolSound):
     chunks: tuple[bytes, ...] = ()
 
     @override
-    async def heard(self) -> AsyncGenerator[bytes]:
+    async def heard(self, _entry: Entry, /) -> AsyncGenerator[bytes]:
         for chunk in self.chunks:
             yield chunk
 
@@ -41,7 +42,7 @@ class NoToolSoundAdapter(ToolSoundAdapter):
         ]
 
     @override
-    def output(self, _section: Section, /) -> str | None:
+    def output(self, _section: Section, _entry: Entry, /) -> str | None:
         return None
 
     @override

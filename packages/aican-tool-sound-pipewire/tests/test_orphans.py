@@ -12,7 +12,9 @@ from anyio.abc import Process
 pytestmark = pytest.mark.anyio
 
 SETTINGS = PipeWireSettings()
-SINK = json.dumps({"media.class": "Audio/Sink", "node.name": "aican"})
+SINK = json.dumps({"media.class": "Audio/Sink", "node.name": "aican.programs"})
+ALARM = json.dumps({"media.class": "Audio/Sink", "node.name": "aican.alarm"})
+TARGETED = PipeWireSettings.model_validate({"targets": {"alarm": "alsa_output.usb"}})
 OTHER = json.dumps({"media.class": "Audio/Sink", "node.name": "another"})
 
 
@@ -23,6 +25,14 @@ def listed(proc: Path, pid: int, *arguments: str) -> None:
 
 def test_a_recorder_that_creates_the_output_of_the_bridge_holds_it() -> None:
     assert holds(["/usr/bin/pw-record", "--rate", "48000", "-P", SINK, "-"], SETTINGS)
+
+
+def test_a_recorder_that_creates_the_output_of_any_entry_holds_it() -> None:
+    assert holds(["pw-record", "-P", ALARM, "-"], SETTINGS)
+
+
+def test_a_recorder_of_an_output_the_bridge_takes_from_elsewhere_holds_nothing_of_the_bridge() -> None:
+    assert not holds(["pw-record", "-P", ALARM, "-"], TARGETED)
 
 
 def test_a_recorder_that_creates_another_output_holds_nothing_of_the_bridge() -> None:
@@ -39,6 +49,10 @@ def test_a_recorder_that_takes_what_an_output_plays_holds_nothing() -> None:
 
 def test_an_argument_that_is_not_json_is_ignored() -> None:
     assert not holds(["pw-record", "--rate", "48000", "[1, 2", "{}", "-"], SETTINGS)
+
+
+def test_a_node_name_that_is_not_a_text_holds_nothing() -> None:
+    assert not holds(["pw-record", "-P", json.dumps({"media.class": "Audio/Sink", "node.name": [1]}), "-"], SETTINGS)
 
 
 def test_a_process_with_no_arguments_holds_nothing() -> None:

@@ -7,11 +7,21 @@ import pytest
 from aican_kernel.adapter import Context, Schema, Section
 from aican_kernel.discovery import Unfit, Unknown
 from aican_kernel.events import Event, Failed, Ready, Starting, Stopped
+from aican_tool_sound.entries import Entry
 from aican_tool_sound.ports import ToolSound, ToolSoundAdapter
 
-from aican.configuration.settings import ToolSoundSettings
+from aican.configuration.settings import ToolSettings, ToolSoundSettings
 from aican.entrypoints import tool_sound
-from aican.entrypoints.tool_sound import adapter_of, entered, section_of, sound_output
+from aican.entrypoints.tool_sound import (
+    KINDS,
+    EntrySound,
+    adapter_of,
+    entered,
+    entries,
+    entry_of,
+    section_of,
+    sound_output,
+)
 
 if TYPE_CHECKING:
     from aican_kernel.problems import Problem
@@ -25,8 +35,8 @@ class Published(list[Event]):
 
 
 class Heard:
-    async def heard(self) -> AsyncGenerator[bytes]:
-        yield b"\x01\x00"
+    async def heard(self, entry: Entry, /) -> AsyncGenerator[bytes]:
+        yield entry.value.encode()
 
 
 class Unopenable:
@@ -49,7 +59,7 @@ class Refusing:
     def problems(self, _section: Section, /) -> list[Problem]:
         return []
 
-    def output(self, _section: Section, /) -> str | None:
+    def output(self, _section: Section, _entry: Entry, /) -> str | None:
         return "refusing"
 
     def opened(self, _section: Section, _context: Context, /) -> AbstractAsyncContextManager[ToolSound]:
@@ -69,17 +79,49 @@ def installed(monkeypatch: pytest.MonkeyPatch, adapter: ToolSoundAdapter | Unfit
     monkeypatch.setattr(tool_sound, "tool_sound_adapter", found)
 
 
-def test_a_launched_tool_plays_to_the_output_the_bridge_creates() -> None:
-    assert sound_output(ToolSoundSettings()) == "aican"
+def tool(channel: str) -> ToolSettings:
+    return ToolSettings.model_validate({"alias": channel, "command": "clock", "channel": channel})
 
 
-def test_a_launched_tool_plays_to_the_output_whose_sound_the_bridge_takes() -> None:
-    settings = ToolSoundSettings.model_validate({"pipewire": {"target": "alsa_output.usb"}})
-    assert sound_output(settings) == "alsa_output.usb"
+def test_a_launched_tool_plays_to_the_output_the_bridge_creates_for_its_channel() -> None:
+    assert sound_output(ToolSoundSettings(), Entry.ALARM) == "aican.alarm"
+
+
+def test_a_launched_tool_plays_to_the_output_whose_sound_the_bridge_takes_for_its_channel() -> None:
+    settings = ToolSoundSettings.model_validate({"pipewire": {"targets": {"programs": "alsa_output.usb"}}})
+    assert sound_output(settings, Entry.PROGRAMS) == "alsa_output.usb"
 
 
 def test_a_launched_tool_is_told_no_output_when_the_bridge_takes_no_sound() -> None:
-    assert sound_output(ToolSoundSettings(adapter="none")) is None
+    assert sound_output(ToolSoundSettings(adapter="none"), Entry.PROGRAMS) is None
+
+
+def test_each_entry_plays_on_the_channel_of_its_name() -> None:
+    assert {entry.value: kind.name.lower() for entry, kind in KINDS.items()} == {
+        "programs": "programs",
+        "alarm": "alarm",
+        "notification": "notification",
+    }
+
+
+def test_a_tool_reaches_the_entry_of_the_channel_it_is_declared_on() -> None:
+    assert entry_of((tool("programs"), tool("alarm")), "alarm") is Entry.ALARM
+
+
+def test_the_programs_entry_is_open_even_without_a_tool() -> None:
+    assert entries(()) == (Entry.PROGRAMS,)
+
+
+def test_an_alarm_or_a_notification_entry_is_open_only_for_a_tool_declared_on_it() -> None:
+    assert entries((tool("notification"), tool("alarm"), tool("alarm"))) == (
+        Entry.PROGRAMS,
+        Entry.ALARM,
+        Entry.NOTIFICATION,
+    )
+
+
+async def test_the_sound_of_an_entry_is_what_the_tool_sound_hears_on_it() -> None:
+    assert [chunk async for chunk in EntrySound(sound=Heard(), entry=Entry.ALARM).heard()] == [b"alarm"]
 
 
 def test_the_section_of_the_adapter_is_its_table() -> None:

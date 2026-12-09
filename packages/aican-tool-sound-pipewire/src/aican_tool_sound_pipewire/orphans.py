@@ -6,6 +6,8 @@ from typing import TYPE_CHECKING, Final, cast
 
 import anyio
 
+from aican_tool_sound_pipewire.command import created
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -27,11 +29,16 @@ def _properties(argument: str) -> dict[str, object]:
     return {str(key): value for key, value in cast("dict[object, object]", parsed).items()}
 
 
+def _named(name: object, sinks: frozenset[str]) -> bool:
+    return isinstance(name, str) and name in sinks
+
+
 def holds(arguments: Sequence[str], settings: PipeWireSettings) -> bool:
     if not arguments or PurePath(arguments[0]).name != PurePath(settings.program).name:
         return False
+    sinks = created(settings)
     return any(
-        properties.get(NAME) == settings.sink and properties.get(CLASS) == SINK
+        _named(properties.get(NAME), sinks) and properties.get(CLASS) == SINK
         for properties in map(_properties, arguments[1:])
     )
 

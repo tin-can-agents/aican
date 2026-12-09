@@ -19,7 +19,7 @@ A player runs as long as it plays, longer than the call that launches it. Checke
 - **It joins the sheet as a launch of its own kind.** A declared `launch` adds the command `launch` to the sheet of the D-Bus source, whose action is a new kind of ADR-036's family, `program-launch`, holding the whole argument list. Its targets are checked by the same pure rule as a desktop launch and put after the declared arguments; nothing else can be added to the command line.
 - **It falls under the consent of ADR-038 unchanged.** The declaration, and so the acceptance, holds the command, and its program counts in the fingerprint as a `command` does.
 - **Started without a shell, through `setsid --fork`.** `aican-serve-tool` runs util-linux's `setsid --fork` with the program, its arguments and the targets, its standard streams kept off the MCP stream. `setsid` starts the program in a session of its own and returns at once, so the program is a child of neither the service nor its event loop: it outlives the service, leaves no zombie, and the call answers without waiting for it to end.
-- **Every launch is told the bridge's output.** Both launches, the desktop entry's through `gio` and the declared command, get `PULSE_SINK` naming the output whose sound the bridge takes. Which variable to set is a pure function of the `serve_tools` domain; the output comes from the settings.
+- **Every launch is told the bridge's output.** Both launches, the desktop entry's through `gio` and the declared command, get `PULSE_SINK` naming the output whose sound the bridge takes for the tool's declared channel (#433). Which variable to set is a pure function of the `serve_tools` domain; the output comes from the settings.
 
 ## Consequences
 
@@ -34,7 +34,7 @@ A player runs as long as it plays, longer than the call that launches it. Checke
 
 ## Alternatives considered
 
-- **A desktop entry written by the user, with `env PULSE_SINK=…` in its `Exec`.** It works without the bridge, but repeats the name of the bridge's output in a file the bridge does not read, out of step when `tool_sound.pipewire.sink` changes, and asks the user to write and keep a desktop entry for each tool.
+- **A desktop entry written by the user, with `env PULSE_SINK=…` in its `Exec`.** It works without the bridge, but repeats the name of the bridge's output in a file the bridge does not read, out of step when `tool_sound.pipewire.sink` or the tool's channel changes, and asks the user to write and keep a desktop entry for each tool.
 - **The `Exec` syntax of the Desktop Entry specification for `launch`, with its field codes.** It would place the targets anywhere and tell files from addresses, but expanding `%f`, `%u`, `%F` and `%U` without GLib means rewriting what `gio` does, such as turning addresses into local files; a list of arguments, followed by the targets, is what an MCP client's configuration already uses for a program.
 - **Keeping the desktop entry as the default and `launch` as an override.** Two launches for one tool would leave the user to guess which one runs; refusing both together says it when the settings load.
 - **Moving the program's stream to the output once it plays, with `pactl move-sink-input` or `pw-metadata`.** ADR-035 keeps the bridge from moving streams: it would have to find the stream of the right program among all of them, and the first second would still play to the default output.

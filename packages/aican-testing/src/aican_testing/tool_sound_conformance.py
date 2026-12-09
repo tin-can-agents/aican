@@ -8,6 +8,7 @@ import pytest
 from aican_kernel.adapter import Context, Section
 from aican_kernel.bus import Bus
 from aican_tool_sound.audio import WIDTH
+from aican_tool_sound.entries import Entry
 
 if TYPE_CHECKING:
     from aican_tool_sound.ports import ToolSoundAdapter
@@ -25,11 +26,11 @@ def nothing_wrong(wrongs: list[str]) -> None:
         raise AssertionError("\n".join(wrongs))
 
 
-async def heard(adapter: ToolSoundAdapter, section: Section) -> list[bytes]:
+async def heard(adapter: ToolSoundAdapter, section: Section, entry: Entry) -> list[bytes]:
     chunks: list[bytes] = []
     async with adapter.opened(section, context()) as sound:
         with anyio.move_on_after(LISTENING):
-            async with aclosing(sound.heard()) as stream:
+            async with aclosing(sound.heard(entry)) as stream:
                 async for chunk in stream:
                     chunks.append(chunk)
                     if len(chunks) == CHUNKS:
@@ -59,8 +60,17 @@ def late(chunks: list[bytes]) -> list[str]:
     return [f"{len(chunks)} chunks heard after the adapter closed"] if chunks else []
 
 
-def unnamed(output: str | None) -> list[str]:
-    return [] if output is None or output else ["the output is named by an empty string"]
+def unnamed(entry: Entry, output: str | None) -> list[str]:
+    return [] if output is None or output else [f"the output of the {entry.value} is named by an empty string"]
+
+
+def shared(outputs: Mapping[Entry, str | None]) -> list[str]:
+    named = [output for output in outputs.values() if output is not None]
+    return [f"two entries share the output {output}" for output in sorted(set(named)) if named.count(output) > 1]
+
+
+def outputs_of(adapter: ToolSoundAdapter, section: Section) -> Mapping[Entry, str | None]:
+    return {entry: adapter.output(section, entry) for entry in Entry}
 
 
 class ToolSoundConformance:
@@ -74,20 +84,28 @@ class ToolSoundConformance:
     ) -> None:
         nothing_wrong(problems(tool_sound_adapter, tool_sound_section))
 
+    @pytest.mark.parametrize("entry", Entry)
     def test_the_output_programs_are_pointed_at_is_named_or_absent(
+        self, tool_sound_adapter: ToolSoundAdapter, tool_sound_section: Section, entry: Entry
+    ) -> None:
+        nothing_wrong(unnamed(entry, tool_sound_adapter.output(tool_sound_section, entry)))
+
+    def test_each_entry_has_an_output_of_its_own(
         self, tool_sound_adapter: ToolSoundAdapter, tool_sound_section: Section
     ) -> None:
-        nothing_wrong(unnamed(tool_sound_adapter.output(tool_sound_section)))
+        nothing_wrong(shared(outputs_of(tool_sound_adapter, tool_sound_section)))
 
+    @pytest.mark.parametrize("entry", Entry)
     async def test_each_chunk_heard_is_whole_samples(
-        self, tool_sound_adapter: ToolSoundAdapter, tool_sound_section: Section
+        self, tool_sound_adapter: ToolSoundAdapter, tool_sound_section: Section, entry: Entry
     ) -> None:
-        nothing_wrong(broken(await heard(tool_sound_adapter, tool_sound_section)))
+        nothing_wrong(broken(await heard(tool_sound_adapter, tool_sound_section, entry)))
 
+    @pytest.mark.parametrize("entry", Entry)
     async def test_nothing_is_heard_once_the_adapter_is_closed(
-        self, tool_sound_adapter: ToolSoundAdapter, tool_sound_section: Section
+        self, tool_sound_adapter: ToolSoundAdapter, tool_sound_section: Section, entry: Entry
     ) -> None:
         async with tool_sound_adapter.opened(tool_sound_section, context()) as sound:
-            stream = sound.heard()
+            stream = sound.heard(entry)
         with anyio.fail_after(LISTENING):
             nothing_wrong(late([chunk async for chunk in stream]))

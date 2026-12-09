@@ -1,13 +1,15 @@
 # ADR-067 — Every sound travels on a channel of its kind, with its priority, its gain and its behaviour during a pause
 
 **Date**: 2026-12-08
-**Status**: proposed
+**Status**: proposed; amended on 2026-12-09 (#433): an entry per channel an outside program reaches, declared with each tool
 
 ## Context
 
 #234: every sound that goes through the bridge should have a kind, and be handled by the rules of its kind. The mix of [ADR-053](ADR-053-every-sound-below-the-voice-goes-down-by-its-priority-in-the-mix-and-pauses-at-nothing.md) had four buses in one table of its domain, the voice, a clip, the tools' sound and the hold music, each with a priority and a flow. A bus had no place for a treatment, such as a gain, and none knew a pause of listening (#122). An alarm and a notification had no kind of their own: a notification was a sentence on the voice. The loudness of the clips and of the hold music was set apart, in `clips.volume` and `hold_music.volume`, and applied by each source before the mix.
 
 The maintainer decided on 2026-11-30 and 2026-12-02, on #234, after Android's audio attributes and notification channels: alarm and notification are two kinds, each with its channel, out of the voice's; the user's settings, not the program, decide how a channel behaves; during a pause of listening an alarm passes, a notification waits for the resume, music pauses and speech pauses. On 2026-12-08 the maintainer settled the order, voice, alarm, notification, clip, programs, hold music; that a clip pauses under a ring or a beep and plays on, that music goes down under them, and that they go down under the voice; and that this change is the core only. The first treatment is a pure gain per channel, as Q1 of #253 decided.
+
+On 2026-11-30 the maintainer also decided that each channel an outside program reaches has its own audio entry, that the channel of each tool is declared in the settings next to the tool, and that only the tools the settings allow may publish on the alarm and notification channels; routing by the stream's `media.role` may come later as a second way in, the declaration staying the reference.
 
 On main, nothing rings or beeps yet: the ring of an alarm and the beep of a notification are asked by #124. A notification's sentence is said at the next pause, as #124 decided on 2026-12-03, and the maintainer decided on 2026-12-08 that it stays on the voice.
 
@@ -19,7 +21,9 @@ On main, nothing rings or beeps yet: the ring of an alarm and the beep of a noti
 - **A behaviour per channel during a pause of listening.** `passes` plays on; `waits` stops where it is, holds down no other channel, and plays on from there once listening resumes, the whole turn waiting with it when it plays in turn, which the mix tells as a pause of what plays in turn; `goes_on_unheard` moves on without being heard nor holding down any other channel. The mix and its player take the pause of listening, which nothing switches on before #122.
 - **A port per channel.** The mix's domain states the port of a channel, `Output`, with `play`, `stop` and `queued`; the player gives one per kind. The bridge's own producers each play through the output of their channel: the voice and the notifications said through the voice's, the clips through the clip's, the hold and startup music through the hold music's, the tools' sound through the programs'. The outputs of the alarm and of the notification are ready for the ring and the beep of #124.
 - **The assistant stops a clip through the port of the assistant.** The contract `aican-assistant` gains the update `ClipStopRequested`, which an adapter sends when the agent asks to stop the clip, and the words of its tool; the Claude Code adapter serves it as `stop_clip`, beside `play`. The ACP adapter serves no tool of the bridge yet: `stop_clip` comes with `play` in #391.
-- **The programs keep one entry.** The tools' sound keeps the single output of ADR-035, whose contract this change leaves alone, and lands on the programs' channel. An entry per channel declared with each tool, the pause of a player over MPRIS when its channel reaches nothing, and voice orders aimed at a channel are left to #433.
+- **An entry per channel an outside program reaches.** The contract `aican-tool-sound` names three entries, `Entry`: `programs`, `alarm` and `notification`, the channels an outside program may reach; the voice, the clip and the hold music stay the bridge's own. The port hears each entry apart, `heard(entry)`, and gives the output a program is pointed at per entry, `output(section, entry)`. The core relays each entry to the channel of its name; the PipeWire adapter of [ADR-035](ADR-035-the-sound-of-the-users-tools-comes-back-through-an-output-the-bridge-creates-and-goes-down-under-every-voice.md) creates one output per entry, named after `tool_sound.pipewire.sink` and the entry, or takes an existing output per entry from `tool_sound.pipewire.targets`.
+- **The channel of a tool is declared with the tool.** `[[tools]]` takes `channel`, `programs` by default, `alarm` or `notification`, and the launches of [ADR-049](ADR-049-a-tool-may-declare-the-command-that-launches-it-and-every-launch-is-told-the-bridges-output.md) are told the output of that channel in `PULSE_SINK`. The declaration is the allowance: the bridge points no tool at the alarm or notification entry unless the tool is declared on it, opens those entries only when a tool is, and still sets the channel's priority itself, as ADR-046 requires; what a program asks, such as a `media.role`, changes nothing. The programs' entry is always open, for a program the user points at it by hand.
+- **Left to #433.** The pause of a player over MPRIS when its channel reaches nothing, and voice orders aimed at a channel.
 
 ## Consequences
 
@@ -27,6 +31,9 @@ On main, nothing rings or beeps yet: the ring of an alarm and the beep of a noti
 - The hold music is lowered in the mix rather than by its source, so a change of its gain no longer rebuilds it, and the startup music, on the same channel, follows it.
 - A channel at a gain other than 1 is ramped in pure Python on every frame it plays, as a channel whose level moves already was as long as it plays, such as the hold music below its full loudness.
 - A notification still says its sentence on the voice, and so keeps the voice's priority and its behaviour during a pause.
+- An alarm clock declared on the alarm channel and launched by the bridge rings over a song played by a tool on the programs' channel. A tool already running, or one started through D-Bus activation, keeps its own output, as ADR-049 says.
+- The bridge cannot stop a program that picks an entry by itself, through `PULSE_SINK` or the desktop's settings: PipeWire lets any client of the user play to any output. Checked on 2026-12-09 with PipeWire 1.0.5: a PulseAudio client's `pipewire.sec.pid`, the process id PipeWire takes from the socket, is that of PipeWire's PulseAudio server, and its `application.process.id` is what the client declares, so no property tells reliably which program plays. Opening the alarm and notification entries only for a declared tool keeps them out of the desktop otherwise.
+- The recorder of an entry starts when the core first hears it, not when the adapter opens, so a recorder that cannot start is a `Failed` problem of the tool sound rather than a failure to open it.
 
 ## Alternatives considered
 
@@ -35,4 +42,7 @@ On main, nothing rings or beeps yet: the ring of an alarm and the beep of a noti
 - **A gain applied by each source, as before**: each source would scale its own sound, and a sound added later to a channel would need its own volume; a treatment of the channel applies to everything on it.
 - **One interface per channel**: six protocols with the same three methods; one port, `Output`, given once per kind, says the same.
 - **Distinct behaviours for a sentence paused and a notification held**: in the mix both stop where they are and play on once listening resumes; two names for one behaviour would be a rule proper to a source.
-- **The routing of `media.role` by WirePlumber**: its role-based policy ships off by default and needs WirePlumber 0.5.4, which the development machine does not have; the declared entry per tool, decided first on #234, comes with the follow-up ticket.
+- **One entry per tool**: a program not declared could still play to it, as to any output, and two tools of one kind would make two sources of one channel the mix already sums; an entry per channel says the same with fewer outputs.
+- **Filtering the streams that reach an entry by their process**: the process a PulseAudio client declares can be anything, and the one PipeWire checks is its PulseAudio server's, as measured above; the filter would hold only for native PipeWire clients.
+- **Every entry always open**: an alarm entry with no tool declared on it would show in the desktop as an output any program could pick, for nothing the bridge expects.
+- **The routing of `media.role` by WirePlumber**: its role-based policy ships off by default and needs WirePlumber 0.5.4, which the development machine does not have; the declared channel per tool, decided first on #234, is the reference.
