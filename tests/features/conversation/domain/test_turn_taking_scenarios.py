@@ -21,6 +21,7 @@ from aican.features.conversation.domain.turn_taking import (
     ClipBackDue,
     ClipStopAsked,
     Command,
+    ConfirmOrder,
     Conversation,
     CutAsked,
     CutOff,
@@ -38,6 +39,7 @@ from aican.features.conversation.domain.turn_taking import (
     NotificationVoiced,
     OrderFailed,
     Ordering,
+    OrderRan,
     Play,
     PlaybackPaused,
     PlaybackResumed,
@@ -542,6 +544,21 @@ def the_speaker_gives_an_unnamed_order_that_sounds_like_a_stop(turn: Turn, words
 @when(parsers.parse('the order "{words}" fails because "{reason}"'), target_fixture="turn")
 def the_order_fails(turn: Turn, words: str, reason: str) -> Turn:
     return after(turn, OrderFailed(text=words, reason=reason, at=SILENT_AT))
+
+
+@when(parsers.parse('the order "{words}" has run'), target_fixture="turn")
+def the_order_has_run(turn: Turn, words: str) -> Turn:
+    return after(turn, OrderRan(text=words, at=SILENT_AT))
+
+
+@then("the bridge confirms the order")
+def the_bridge_confirms_the_order(turn: Turn) -> None:
+    assert ConfirmOrder() in turn.commands
+
+
+@then("the bridge does not confirm the order")
+def the_bridge_does_not_confirm_the_order(turn: Turn) -> None:
+    assert ConfirmOrder() not in turn.commands
 
 
 @then(parsers.parse('the bridge runs the order "{words}"'))

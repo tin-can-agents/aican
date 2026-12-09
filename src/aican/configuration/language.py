@@ -1,7 +1,7 @@
 import re
 import tomllib
 from importlib.resources import files
-from typing import TYPE_CHECKING, Annotated, ClassVar
+from typing import TYPE_CHECKING, Annotated, ClassVar, Final
 
 from pydantic import AfterValidator, BaseModel, ConfigDict
 
@@ -30,6 +30,16 @@ def _a_pattern(pattern: str) -> str:
         message = f"{pattern!r} is not a regular expression: {error}"
         raise ValueError(message) from error
     return pattern
+
+
+CHANNELS: Final = frozenset({"programs", "alarm", "notification"})
+
+
+def _every_channel(channels: dict[str, tuple[str, ...]]) -> dict[str, tuple[str, ...]]:
+    if channels.keys() != CHANNELS:
+        message = f"the channels named are {', '.join(sorted(CHANNELS))}, not {', '.join(sorted(channels))}"
+        raise ValueError(message)
+    return channels
 
 
 class PhrasingWording(_Strict):
@@ -66,6 +76,7 @@ class LanguagePack(_Strict):
     new_session: str
     voice_starting: str
     voice_ready: str
+    order_done: str
     reply_tool_description: str
     reply_text_description: str
     end_tool_description: str
@@ -79,6 +90,7 @@ class LanguagePack(_Strict):
     hallucination_prefixes: tuple[str, ...]
     approvals: frozenset[str]
     orders: dict[str, tuple[str, ...]]
+    channels: Annotated[dict[str, tuple[str, ...]], AfterValidator(_every_channel)]
     phrasing: PhrasingWording | None = None
     instructions: str
 

@@ -13,6 +13,7 @@ from aican.features.conversation.abilities.hold_conversation.domain.news import 
 from aican.features.conversation.abilities.hold_conversation.domain.ports import (
     Acknowledgement,
     NotificationVoice,
+    OrderConfirmation,
     Voice,
     VoiceLostWarning,
     VoiceStartingNotice,
@@ -221,6 +222,17 @@ def no_starting_notice() -> tuple[str, bytes] | None:
     return None
 
 
+CONFIRMATION_CLIP = b"\x0e\x00" * 480
+
+
+def confirmed() -> tuple[str, bytes] | None:
+    return ("Done.", CONFIRMATION_CLIP)
+
+
+def no_confirmation_ready() -> tuple[str, bytes] | None:
+    return None
+
+
 type Hear = Callable[[bytes], Awaitable[None]]
 
 
@@ -271,12 +283,14 @@ class Voices:
     ready: bool = True
     starting: VoiceStartingNotice = starting_noticed
     notification: NotificationVoice = notification_voiced
+    confirmation: OrderConfirmation = confirmed
 
 
 SPOKEN = Voices()
 WARNED = Voices(warning=warned)
 LOADING = Voices(ready=False)
 LOADING_UNRECORDED = Voices(ready=False, starting=no_starting_notice)
+UNCONFIRMED = Voices(confirmation=no_confirmation_ready)
 
 
 NOT_RUNNING = "Player is not running"
@@ -375,6 +389,7 @@ async def talking(
         news=NEWS,
         notification_voice=voices.notification,
         orders=orders,
+        order_done=voices.confirmation,
         voice_ready=voices.ready,
         voice_starting=voices.starting,
         startup_music=FakeMusic(played=played_in, sound=STARTUP_MUSIC, fading=STARTUP_FADE) if music else None,
@@ -622,6 +637,29 @@ async def test_an_order_run_is_logged(caplog: pytest.LogCaptureFixture) -> None:
         await talk.say.send(order("Player pause."))
         await talk.orders.obeyed.wait()
     assert "ran the order 'Player pause.'" in caplog.text
+
+
+async def test_an_order_that_ran_is_confirmed_aloud() -> None:
+    async with talking() as talk:
+        await talk.say.send(order("Player pause."))
+        said = await talk.said.receive()
+    assert said == ("Done.", 0.0)
+
+
+async def test_an_order_that_ran_is_confirmed_in_the_logs(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO")
+    async with talking() as talk:
+        await talk.say.send(order("Player pause."))
+        _ = await talk.said.receive()
+    assert "confirmed the order with 'Done.'" in caplog.text
+
+
+async def test_an_order_with_no_confirmation_ready_is_not_confirmed(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO")
+    async with talking(voices=UNCONFIRMED) as talk:
+        await talk.say.send(order("Player pause."))
+        await anyio.wait_all_tasks_blocked()
+    assert "no confirmation of an order is ready" in caplog.text
 
 
 async def test_an_order_that_failed_reaches_the_assistant_with_what_failed() -> None:

@@ -8,6 +8,7 @@ refused_tool = "طلب المساعد استخدام {tool}، وهي ليست م
 new_session = "هذه محادثة جديدة: لم أتمكن من استئناف المحادثة السابقة."
 voice_starting = "جارٍ تشغيل مُركِّب الصوت."
 voice_ready = "جاهز للبدء."
+order_done = "تم."
 reply_tool_description = "قول رد بصوت عالٍ في سماعة المستخدم"
 reply_text_description = "النص الذي سيُقال، مكتوب للأذن"
 end_tool_description = "قول وداعًا بصوت عالٍ ثم إنهاء الجلسة الصوتية كلها: الجسر وجلسة Claude Code هذه"
@@ -74,8 +75,15 @@ neutral_question_acknowledgements = [
 ]
 
 [orders]
-stop = ["(أوقف|اوقف) {name}"]
+stop = ["(أوقف|اوقف) {name}", "(أوقف|اوقف) {channel}"]
 quit = ["(أغلق|اغلق) {name}"]
+HassMediaPause = ["(أوقف|اوقف) {channel} مؤقتا"]
+HassMediaUnpause = ["(استأنف|استانف) {channel}"]
+
+[channels]
+programs = ["الموسيقى"]
+alarm = ["المنبه"]
+notification = ["الإشعار", "الإشعارات"]
 
 [announcements]
 at_work = [

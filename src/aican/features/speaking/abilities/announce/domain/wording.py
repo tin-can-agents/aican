@@ -10,6 +10,7 @@ class Wording:
     many_at_work: str
     voice_lost: str
     voice_starting: str
+    order_done: str
 
 
 def sentence_for(wording: Wording, at_work: int) -> str | None:
@@ -20,4 +21,4 @@ def sentence_for(wording: Wording, at_work: int) -> str | None:
 
 
 def every_sentence(wording: Wording) -> tuple[str, ...]:
-    return (*wording.at_work, wording.many_at_work, wording.voice_lost, wording.voice_starting)
+    return (*wording.at_work, wording.many_at_work, wording.voice_lost, wording.voice_starting, wording.order_done)

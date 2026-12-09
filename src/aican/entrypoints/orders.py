@@ -97,12 +97,17 @@ async def watched(
 
 
 def vocabulary_of(
-    language: str, sentences: Mapping[str, tuple[str, ...]], tools: tuple[ToolCommands, ...]
+    language: str,
+    sentences: Mapping[str, tuple[str, ...]],
+    channels: Mapping[str, tuple[str, ...]],
+    tools: tuple[ToolCommands, ...],
 ) -> Vocabulary | None:
     names = tuple(Named(alias=each.alias, domains=each.domains) for each in names_of(tools))
     if not any(each.domains for each in names):
         return None
-    return Vocabulary(language=language, sentences=sentences, domains=standard_domains(), names=names)
+    return Vocabulary(
+        language=language, sentences=sentences, domains=standard_domains(), names=names, channels=channels
+    )
 
 
 @asynccontextmanager
@@ -133,7 +138,11 @@ class Recognizing:
 
     def __call__(self, text: str, /) -> Intent | None:
         heard = self.switch.current(text)
-        return None if heard is None else Intent(name=heard.name, tool=heard.tool, slots=heard.slots)
+        return (
+            None
+            if heard is None
+            else Intent(name=heard.name, tool=heard.tool, channel=heard.channel, slots=heard.slots)
+        )
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

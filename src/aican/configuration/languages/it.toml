@@ -8,6 +8,7 @@ refused_tool = "L'assistente ha chiesto di usare {tool}, che non è tra gli stru
 new_session = "È una nuova conversazione: non ho potuto riprendere quella precedente."
 voice_starting = "Avvio del sintetizzatore vocale in corso."
 voice_ready = "Pronto a partire."
+order_done = "Fatto."
 reply_tool_description = "Dire una risposta ad alta voce nelle cuffie dell'utente"
 reply_text_description = "Il testo da dire, scritto per l'orecchio"
 end_tool_description = "Salutare ad alta voce e poi chiudere tutta la sessione vocale: il ponte e questa sessione di Claude Code"
@@ -77,8 +78,15 @@ neutral_question_acknowledgements = [
 ]
 
 [orders]
-stop = ["(ferma|stoppa) {name}", "{name} stop"]
+stop = ["(ferma|stoppa) {name}", "{name} stop", "(ferma|stoppa) [il |la |le |l']{channel}"]
 quit = ["(chiudi|esci da) {name}"]
+HassMediaPause = ["metti in pausa [il |la |le |l']{channel}"]
+HassMediaUnpause = ["riprendi [il |la |le |l']{channel}"]
+
+[channels]
+programs = ["musica"]
+alarm = ["sveglia", "allarme"]
+notification = ["notifica", "notifiche"]
 
 [announcements]
 at_work = [

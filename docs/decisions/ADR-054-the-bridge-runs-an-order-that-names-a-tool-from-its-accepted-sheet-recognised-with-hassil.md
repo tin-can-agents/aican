@@ -1,7 +1,7 @@
 # ADR-054 — The bridge runs an order that names a tool from its accepted sheet, recognised with hassil
 
 **Date**: 2026-11-30
-**Status**: proposed, builds on [ADR-036](ADR-036-command-sheets-are-mcp-tool-listings-drawn-up-from-machine-readable-sources-only.md) for the sheets, [ADR-037](ADR-037-a-short-word-cuts-what-the-bridge-plays-unless-it-approves.md) for the stop route, [ADR-038](ADR-038-each-declared-tool-is-accepted-or-refused-in-the-terminal-before-the-voice-session-opens.md) for what was accepted and [ADR-040](ADR-040-an-application-on-d-bus-is-described-by-the-files-it-publishes-and-served-by-the-bridge.md) for D-Bus calls; amended on 2026-12-06 (#322): the recognition of orders is the last text stage before the agent, of the shape of [ADR-034](ADR-034-the-bridge-drops-its-own-sentences-heard-back-in-the-transcripts.md); amended on 2026-12-06 (#329): the grammar is an adapter in a package of its own, built only when a tool follows a standard
+**Status**: proposed, builds on [ADR-036](ADR-036-command-sheets-are-mcp-tool-listings-drawn-up-from-machine-readable-sources-only.md) for the sheets, [ADR-037](ADR-037-a-short-word-cuts-what-the-bridge-plays-unless-it-approves.md) for the stop route, [ADR-038](ADR-038-each-declared-tool-is-accepted-or-refused-in-the-terminal-before-the-voice-session-opens.md) for what was accepted and [ADR-040](ADR-040-an-application-on-d-bus-is-described-by-the-files-it-publishes-and-served-by-the-bridge.md) for D-Bus calls; amended on 2026-12-06 (#322): the recognition of orders is the last text stage before the agent, of the shape of [ADR-034](ADR-034-the-bridge-drops-its-own-sentences-heard-back-in-the-transcripts.md); amended on 2026-12-06 (#329): the grammar is an adapter in a package of its own, built only when a tool follows a standard; amended on 2026-12-09 (#433): an order that ran is confirmed by a short sentence, and an order may name a channel instead of a tool
 
 ## Context
 
@@ -12,7 +12,7 @@ The maintainer decided on 2026-11-30:
 - No spoken confirmation for an order that cannot be undone: naming the tool and a settled turn are enough.
 - The basic vocabulary comes from Home Assistant: the templates of `home-assistant-intents`, matched with `hassil`.
 - The first version covers D-Bus tools only.
-- Success is silent. A failure goes back to the assistant as the speaker's request, with what failed; the bridge says no failure sentence of its own, whether the tool is not running, the order cannot run, or the call fails.
+- Success is silent. Amended by the maintainer on 2026-12-09: every order or setting that ran is confirmed by a short sentence of the bridge. A failure goes back to the assistant as the speaker's request, with what failed; the bridge says no failure sentence of its own, whether the tool is not running, the order cannot run, or the call fails.
 - An order that names a tool wins over the stop route.
 - No code proper to one tool, VLC included.
 
@@ -23,6 +23,9 @@ The maintainer decided on 2026-11-30:
 - **The standards are data keyed by interface.** One table per standard D-Bus interface maps an intent to a command of that interface and says whether it can be undone, from the standard alone. A command outside every table cannot be undone.
 - **The recognition is the last text stage, turn taking decides, the shell runs.** `DirectOrders` is a text stage of the shape of ADR-034, after the filters: words that are no order pass unchanged, and a recognised order, runnable or not, named or not, is its reply. The composition root turns that reply into the verdict that `Transcribed` carries: whether the words are an order, named or not. The stage decides no timing. An order said alone runs once the turn settles, through `RunOrder`; it is never forwarded, so the stop flag of ADR-037 is not raised. A failure comes back as `OrderFailed`, which forwards the words with the reason, carried to the assistant as the `order_failed` attribute of the channel message.
 
+- **An order that ran is confirmed.** Once the call succeeds, the shell tells turn taking `OrderRan`, and turn taking asks `ConfirmOrder`: the bridge says the language pack's `order_done`, voiced in advance with the announcements, as an interjection. A failure is not confirmed; it reaches the assistant as before.
+- **An order may name a channel instead of a tool** (#433). The `Grammar` port's vocabulary names the channels an outside program reaches in the words of the language pack's `[channels]`, and an intent heard carries the channel it names; the language pack's `[orders]` gives the sentences that name a channel, for the standard pause and resume and for `stop`, added to Home Assistant's. A sentence that names both a tool and a channel is an order to the tool. It is aimed among the tools declared on the channel, as an order without a name is among the tools that play. For turn taking it is named: it runs once the turn settles and wins over the stop route.
+
 ## Consequences
 
 - An order to a running player costs the end of the turn and one D-Bus call instead of a turn of the assistant.
@@ -31,6 +34,8 @@ The maintainer decided on 2026-11-30:
 - Several languages of Home Assistant read « stop <name> » as a pause; the pack's own `stop` sentences win, so the maintainer's meaning holds.
 - The words a filter drops never reach the recognition of orders, so the bridge's own sentence « pause » heard back does not pause a player.
 - Not yet done: orders without a name, which need to know which players are running and which played last; the `undoable` setting per tool and per command; reloading the sheets while the bridge runs; the end-to-end test with Navidrome.
+
+- An order costs a short sentence of the bridge after it ran, which tells the speaker it was understood without a turn of the assistant.
 
 ## Alternatives considered
 

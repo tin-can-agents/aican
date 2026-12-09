@@ -59,6 +59,9 @@ class Spoken:
     def voice_starting(self) -> tuple[str, bytes] | None:
         return self._clip(self.announcements.wording.voice_starting)
 
+    def order_done(self) -> tuple[str, bytes] | None:
+        return self._clip(self.announcements.wording.order_done)
+
     def _clip(self, sentence: str) -> tuple[str, bytes] | None:
         pcm = self.announcements.voices.get(self.fingerprint, {}).get(sentence)
         return None if pcm is None else (sentence, pcm)

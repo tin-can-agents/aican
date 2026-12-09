@@ -1,7 +1,7 @@
 from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager, nullcontext
 from dataclasses import dataclass, field
-from typing import override
+from typing import Final, override
 
 import anyio
 import pytest
@@ -136,7 +136,11 @@ class WatchAdapter(Described, ToolWatchAdapter):
 
 class Heard:
     def __call__(self, text: str, /) -> HeardIntent | None:
-        return HeardIntent(name="HassMediaPause", tool="Player", slots=()) if text == "pause Player" else None
+        return (
+            HeardIntent(channel=None, name="HassMediaPause", tool="Player", slots=())
+            if text == "pause Player"
+            else None
+        )
 
 
 class Built:
@@ -151,8 +155,11 @@ class FakeGrammarAdapter(Described, GrammarAdapter):
         yield Built()
 
 
+CHANNEL_WORDS: Final = {"programs": ("music",), "alarm": ("alarm",)}
+
+
 def vocabulary() -> Vocabulary:
-    found = vocabulary_of("en", {}, TOOLS)
+    found = vocabulary_of("en", {}, CHANNEL_WORDS, TOOLS)
     assert found is not None
     return found
 
@@ -206,7 +213,11 @@ def test_tools_with_no_command_on_the_bus_are_not_watched() -> None:
 
 
 def test_no_vocabulary_is_made_when_no_tool_follows_a_standard() -> None:
-    assert (vocabulary_of("en", {}, ()), vocabulary_of("en", {}, BARE)) == (None, None)
+    assert (vocabulary_of("en", {}, CHANNEL_WORDS, ()), vocabulary_of("en", {}, CHANNEL_WORDS, BARE)) == (None, None)
+
+
+def test_the_vocabulary_names_the_channels_in_the_words_of_the_language() -> None:
+    assert vocabulary().channels == CHANNEL_WORDS
 
 
 def test_the_vocabulary_names_the_tools_with_their_domains() -> None:
@@ -236,7 +247,7 @@ async def heard(texts: Mapping[str, bool]) -> list[Intent | None]:
 async def test_orders_are_heard_once_a_grammar_is_in_place() -> None:
     assert await heard({"pause Player ": False, "pause Player": True, "hello": True}) == [
         None,
-        Intent(name="HassMediaPause", tool="Player", slots=()),
+        Intent(channel=None, name="HassMediaPause", tool="Player", slots=()),
         None,
     ]
 

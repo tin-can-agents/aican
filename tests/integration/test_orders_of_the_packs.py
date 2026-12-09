@@ -22,8 +22,9 @@ def hassil() -> GrammarAdapter:
 
 
 async def heard(language: Language, names: tuple[Named, ...], text: str) -> Intent | None:
+    pack = language_pack(language)
     vocabulary = Vocabulary(
-        language=language, sentences=language_pack(language).orders, domains=standard_domains(), names=names
+        language=language, sentences=pack.orders, domains=standard_domains(), names=names, channels=pack.channels
     )
     async with hassil().opened({}, context("grammar")) as grammar:
         return grammar.built(vocabulary)(text)
@@ -53,7 +54,7 @@ SAID: Final[tuple[tuple[Language, str, str], ...]] = (
 
 @pytest.mark.parametrize(("language", "text", "intent"), SAID)
 async def test_the_orders_of_every_language_pack_are_heard(language: Language, text: str, intent: str) -> None:
-    assert await heard(language, NAMED, text) == Intent(name=intent, tool="Player", slots=())
+    assert await heard(language, NAMED, text) == Intent(channel=None, name=intent, tool="Player", slots=())
 
 
 FRENCH_DEVICES: Final = (
@@ -73,4 +74,29 @@ ARTICLES_FR: Final = (
 
 @pytest.mark.parametrize(("text", "intent", "tool"), ARTICLES_FR)
 async def test_a_french_order_takes_an_optional_article_before_the_name(text: str, intent: str, tool: str) -> None:
-    assert await heard("fr", FRENCH_DEVICES, text) == Intent(name=intent, tool=tool, slots=())
+    assert await heard("fr", FRENCH_DEVICES, text) == Intent(channel=None, name=intent, tool=tool, slots=())
+
+
+ON_A_CHANNEL: Final[tuple[tuple[Language, str, str, str], ...]] = (
+    ("fr", "pause la musique", "HassMediaPause", "programs"),
+    ("fr", "mets la musique en pause", "HassMediaPause", "programs"),
+    ("fr", "reprends la musique", "HassMediaUnpause", "programs"),
+    ("fr", "arrête l'alarme", "stop", "alarm"),
+    ("fr", "arrête la notification", "stop", "notification"),
+    ("en", "pause the music", "HassMediaPause", "programs"),
+    ("en", "stop the alarm", "stop", "alarm"),
+    ("de", "stoppe den Wecker", "stop", "alarm"),
+    ("es", "para la alarma", "stop", "alarm"),
+    ("it", "ferma la sveglia", "stop", "alarm"),
+    ("nl", "stop de wekker", "stop", "alarm"),
+    ("pt", "pare o alarme", "stop", "alarm"),
+    ("ar", "أوقف المنبه", "stop", "alarm"),
+    ("hi", "अलार्म रोको", "stop", "alarm"),
+)
+
+
+@pytest.mark.parametrize(("language", "text", "intent", "channel"), ON_A_CHANNEL)
+async def test_an_order_of_every_language_pack_may_name_a_channel(
+    language: Language, text: str, intent: str, channel: str
+) -> None:
+    assert await heard(language, NAMED, text) == Intent(name=intent, tool=None, channel=channel, slots=())

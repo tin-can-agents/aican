@@ -8,6 +8,7 @@ refused_tool = "सहायक ने {tool} इस्तेमाल करन
 new_session = "यह एक नई बातचीत है: मैं पिछली बातचीत फिर से शुरू नहीं कर सका।"
 voice_starting = "आवाज़ सिंथेसाइज़र शुरू हो रहा है।"
 voice_ready = "शुरू करने के लिए तैयार।"
+order_done = "हो गया।"
 reply_tool_description = "उपयोगकर्ता के हेडसेट में जवाब ज़ोर से बोलना"
 reply_text_description = "बोला जाने वाला पाठ, कान के लिए लिखा हुआ"
 end_tool_description = "ज़ोर से अलविदा कहना, फिर पूरा वॉइस सत्र खत्म करना: ब्रिज और यह Claude Code सत्र"
@@ -70,8 +71,15 @@ neutral_question_acknowledgements = [
 ]
 
 [orders]
-stop = ["{name} (रोको|रोकें)"]
+stop = ["{name} (रोको|रोकें)", "{channel} (रोको|रोकें)"]
 quit = ["{name} (बंद करो|बंद करें)"]
+HassMediaPause = ["{channel} (पॉज़ करो|पॉज़ करें)"]
+HassMediaUnpause = ["{channel} (फिर से चलाओ|फिर से चलाएं)"]
+
+[channels]
+programs = ["संगीत"]
+alarm = ["अलार्म"]
+notification = ["सूचना", "सूचनाएं"]
 
 [announcements]
 at_work = [
