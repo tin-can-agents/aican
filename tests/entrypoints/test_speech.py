@@ -1,3 +1,4 @@
+from collections import defaultdict
 from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass, field
@@ -125,6 +126,7 @@ MUMBLE = {
 
 
 FRENCH = language_pack("fr")
+PROMPTLY = 1.0
 DRAINING = Draining(port="speech_synthesis", after=60.0)
 
 
@@ -329,6 +331,7 @@ async def test_nothing_is_prepared_when_a_voice_is_said_ready_before_the_greetin
 @dataclass(slots=True)
 class Engines:
     closed: list[str] = field(default_factory=list)
+    gone: defaultdict[str, anyio.Event] = field(default_factory=lambda: defaultdict(anyio.Event))
 
     def opened(self, fingerprint: str) -> Callable[[Publish], AbstractAsyncContextManager[Synthesis]]:
         return partial(self._opened, fingerprint)
@@ -340,6 +343,11 @@ class Engines:
             yield Engine(fingerprint)
         finally:
             self.closed.append(fingerprint)
+            self.gone[fingerprint].set()
+
+    async def left(self, fingerprint: str) -> None:
+        with anyio.fail_after(PROMPTLY):
+            await self.gone[fingerprint].wait()
 
 
 @asynccontextmanager
@@ -361,9 +369,11 @@ class Rebuilds:
 @dataclass(frozen=True, slots=True)
 class StuckOn:
     fingerprint: str
+    reached: anyio.Event = field(default_factory=anyio.Event)
 
     async def __call__(self, voice: Voice, /, *, live: str) -> None:
         if voice.fingerprint == self.fingerprint != live:
+            self.reached.set()
             await anyio.sleep_forever()
 
 
@@ -408,7 +418,7 @@ async def test_a_voice_replaced_by_a_reload_leaves_once_the_conversation_takes_t
         _ = await revoiced.revoicing.tried(revoiced.engines.opened("second"), revoiced.published, tasks)
         await revoiced.rebuilds.told.wait()
         revoiced.superseded.due()()
-        await anyio.wait_all_tasks_blocked()
+        await revoiced.engines.left("first")
         assert (revoiced.engines.closed, revoiced.revoicing.voices.engine.fingerprint) == (["first"], "second")
 
 
@@ -423,7 +433,7 @@ async def test_a_voice_with_the_running_fingerprint_leaves_the_old_one_once_take
     async with revoicing_from("first") as (revoiced, tasks):
         _ = await revoiced.revoicing.tried(revoiced.engines.opened("first"), revoiced.published, tasks)
         revoiced.superseded.due()()
-        await anyio.wait_all_tasks_blocked()
+        await revoiced.engines.left("first")
         assert revoiced.engines.closed == ["first"]
 
 
@@ -434,13 +444,14 @@ async def test_a_voice_that_cannot_speak_is_refused_and_the_running_one_stays() 
 
 
 async def test_a_newer_reload_drops_the_voice_still_voicing_its_clips() -> None:
+    stuck = StuckOn("second")
     async with revoicing_from("first") as (revoiced, tasks):
-        async with revoiced.revoicing.voices.following(StuckOn("second")):
+        async with revoiced.revoicing.voices.following(stuck):
             _ = await revoiced.revoicing.tried(revoiced.engines.opened("second"), revoiced.published, tasks)
-            await anyio.wait_all_tasks_blocked()
+            await stuck.reached.wait()
             _ = await revoiced.revoicing.tried(revoiced.engines.opened("third"), revoiced.published, tasks)
             await revoiced.rebuilds.told.wait()
-        await anyio.wait_all_tasks_blocked()
+        await revoiced.engines.left("second")
         assert (revoiced.engines.closed, revoiced.revoicing.voices.engine.fingerprint) == (["second"], "third")
 
 
