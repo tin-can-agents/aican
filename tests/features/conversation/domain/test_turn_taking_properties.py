@@ -10,6 +10,7 @@ from aican.features.conversation.domain.turn_taking import (
     AgentsChanged,
     Announce,
     AnswerLasted,
+    Aside,
     Asked,
     AssistantBusy,
     AssistantIdle,
@@ -17,6 +18,8 @@ from aican.features.conversation.domain.turn_taking import (
     AwaitHold,
     AwaitSilence,
     CancelSynthesis,
+    ClipBackDue,
+    ClipStopAsked,
     Command,
     Conversation,
     CutAsked,
@@ -37,6 +40,7 @@ from aican.features.conversation.domain.turn_taking import (
     PlaybackResumed,
     Rebuilt,
     Reconfigured,
+    Recording,
     RefuseTools,
     RunOrder,
     SayNotification,
@@ -52,6 +56,7 @@ from aican.features.conversation.domain.turn_taking import (
     TakeRebuilt,
     Tell,
     Transcribed,
+    TurnOver,
     Voiced,
     VoiceDetected,
     VoiceLoading,
@@ -63,8 +68,9 @@ from aican.features.conversation.domain.turn_taking import (
 
 TICKETS = st.integers(min_value=0, max_value=2)
 MOMENTS = st.floats(min_value=0.0, max_value=100.0)
+SAID = st.text(min_size=1) | st.builds(Recording, name=st.just("song"), path=st.just("/music/song.ogg"))
 EVENTS: st.SearchStrategy[Event] = st.one_of(
-    st.builds(Asked, sentences=st.lists(st.text(min_size=1), max_size=3).map(tuple), ending=st.booleans()),
+    st.builds(Asked, sentences=st.lists(SAID, max_size=3).map(tuple), ending=st.booleans()),
     st.builds(AssistantBusy, at=MOMENTS),
     st.builds(AssistantIdle),
     st.builds(Voiced, ticket=TICKETS, pcm=st.just(b""), duration=st.floats(min_value=0.0, max_value=5.0), at=MOMENTS),
@@ -106,6 +112,9 @@ EVENTS: st.SearchStrategy[Event] = st.one_of(
     st.builds(OrderFailed, text=st.text(), reason=st.text(min_size=1), at=MOMENTS),
     st.builds(VoiceLoading),
     st.builds(VoiceReady, sentences=st.lists(st.text(min_size=1), max_size=2).map(tuple)),
+    st.builds(TurnOver),
+    st.builds(ClipBackDue, ticket=TICKETS, at=MOMENTS),
+    st.builds(ClipStopAsked, at=MOMENTS),
 )
 RECONFIGURATIONS = st.builds(Reconfigured, settle=MOMENTS, hold_music_delay=MOMENTS, unanswered_after=MOMENTS)
 START = new_conversation(
@@ -115,7 +124,9 @@ START = new_conversation(
     hold_music_delay=0.0,
     unanswered_after=0.0,
 )
+LOADING = replace(START, voice_ready=False)
 FLAGS = [field.name for field in fields(Conversation) if field.type is bool]
+ASIDE_FLAGS = [field.name for field in fields(Aside) if field.type is bool]
 
 
 def commands_from(start: Conversation, events: list[Event]) -> tuple[Command, ...]:
@@ -157,11 +168,23 @@ def test_a_synthesis_ticket_is_never_reused(events: list[Event]) -> None:
     assert reused_tickets(commands_of(events)) == []
 
 
-def states_of(events: list[Event]) -> list[Conversation]:
+def states_from(start: Conversation, events: list[Event]) -> list[Conversation]:
     def advance(states: list[Conversation], event: Event) -> list[Conversation]:
         return [*states, step(states[-1], event)[0]]
 
-    return reduce(advance, events, [START])
+    return reduce(advance, events, [start])
+
+
+def states_of(events: list[Event]) -> list[Conversation]:
+    return states_from(START, events)
+
+
+def not_booleans(states: list[Conversation]) -> list[tuple[str, object]]:
+    conversation: list[tuple[str, object]] = [(name, getattr(state, name)) for state in states for name in FLAGS]
+    aside: list[tuple[str, object]] = [
+        (name, getattr(state.aside, name)) for state in states if state.aside for name in ASIDE_FLAGS
+    ]
+    return [(name, value) for name, value in (*conversation, *aside) if not isinstance(value, bool)]
 
 
 def wait_tickets(commands: tuple[Command, ...]) -> list[int]:
@@ -172,14 +195,18 @@ def test_the_flags_of_the_conversation_are_its_boolean_fields() -> None:
     assert len(FLAGS) == 14
 
 
+def test_a_clip_set_aside_has_one_flag() -> None:
+    assert ASIDE_FLAGS == ["answering"]
+
+
 @given(st.lists(EVENTS, max_size=50))
 def test_every_flag_of_the_conversation_stays_a_boolean(events: list[Event]) -> None:
-    assert [
-        (name, getattr(state, name))
-        for state in states_of(events)
-        for name in FLAGS
-        if not isinstance(getattr(state, name), bool)
-    ] == []
+    assert not_booleans(states_of(events)) == []
+
+
+@given(st.lists(EVENTS, max_size=50))
+def test_every_flag_stays_a_boolean_from_a_voice_still_loading(events: list[Event]) -> None:
+    assert not_booleans(states_from(LOADING, events)) == []
 
 
 @given(st.lists(EVENTS, max_size=50))
@@ -251,13 +278,17 @@ def ended_by(event: Event, ticket: int) -> bool:
     return isinstance(event, Synthesized | SynthesisFailed) and event.ticket == ticket
 
 
+def arriving(state: Conversation) -> set[int]:
+    aside = None if state.aside is None else state.aside.streaming
+    return {synthesis.ticket for synthesis in (state.synthesizing, aside) if synthesis is not None}
+
+
 def orphaned(state: Conversation, event: Event) -> list[int]:
     before = state.synthesizing
     later, commands = step(state, event)
     if before is None or ended_by(event, before.ticket) or CancelSynthesis(ticket=before.ticket) in commands:
         return []
-    kept = later.synthesizing is not None and later.synthesizing.ticket == before.ticket
-    return [] if kept else [before.ticket]
+    return [] if before.ticket in arriving(later) else [before.ticket]
 
 
 def dropped_without_cancel(events: list[Event]) -> list[int]:
@@ -440,3 +471,13 @@ def heard_and_taken(commands: tuple[Command, ...]) -> list[Command]:
 @given(st.lists(EVENTS.filter(lambda event: not isinstance(event, VoiceReady)), max_size=50))
 def test_nothing_heard_is_taken_before_the_voice_is_ready(events: list[Event]) -> None:
     assert heard_and_taken(commands_from(UNREADY, events)) == []
+
+
+@given(st.lists(EVENTS, max_size=50))
+def test_words_heard_and_not_yet_forwarded_are_still_being_heard(events: list[Event]) -> None:
+    assert [state for state in states_of(events) if state.heard and not state.hearing] == []
+
+
+@given(st.lists(EVENTS, max_size=50))
+def test_a_silence_is_awaited_only_after_words_heard(events: list[Event]) -> None:
+    assert [state for state in states_of(events) if state.settling is not None and not state.heard] == []

@@ -1323,8 +1323,7 @@ def _step(state: Conversation, event: Event) -> Step:
 
 
 def _ready_to_come_back(state: Conversation, aside: Aside) -> bool:
-    heard = state.hearing or state.utterances or state.settling is not None or state.heard
-    return not (aside.answering or heard or unspoken(state))
+    return not (aside.answering or state.hearing or state.utterances or unspoken(state))
 
 
 def _await_clip_back(state: Conversation, commands: tuple[Command, ...]) -> Step:
