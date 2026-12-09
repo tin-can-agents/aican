@@ -1295,6 +1295,44 @@ def claude_is_playing_the_recording_then(name: str, seconds: float, sentence: st
     return whole_voice(asked, ticket=synthesizing_ticket(asked), pcm=RECORDED, duration=seconds, at=0.0)
 
 
+@given(
+    parsers.parse(
+        'the assistant is playing the recording "{name}" for {seconds:g} s, then a silent sentence, then "{sentence}"'
+    ),
+    target_fixture="turn",
+)
+def claude_is_playing_the_recording_then_a_silent_sentence(name: str, seconds: float, sentence: str) -> Turn:
+    asked = after(
+        Turn(
+            state=new_conversation(
+                voice_ready=True, settle=0.0, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0
+            )
+        ),
+        Asked(sentences=(recording(name), "...", sentence), ending=False),
+    )
+    clip = whole_voice(asked, ticket=synthesizing_ticket(asked), pcm=RECORDED, duration=seconds, at=0.0)
+    return whole_voice(clip, ticket=synthesizing_ticket(clip), pcm=b"", duration=0.0, at=0.0)
+
+
+@given(
+    parsers.parse(
+        'the assistant is replying "{first}" for {seconds:g} s, then the silent recording "{name}", then "{sentence}"'
+    ),
+    target_fixture="turn",
+)
+def claude_is_replying_then_a_silent_recording(first: str, seconds: float, name: str, sentence: str) -> Turn:
+    asked = after(
+        Turn(
+            state=new_conversation(
+                voice_ready=True, settle=0.0, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0
+            )
+        ),
+        Asked(sentences=(first, recording(name), sentence), ending=False),
+    )
+    said = whole_voice(asked, ticket=synthesizing_ticket(asked), pcm=b"voice", duration=seconds, at=0.0)
+    return whole_voice(said, ticket=synthesizing_ticket(said), pcm=b"", duration=0.0, at=0.0)
+
+
 def clip_backs(turn: Turn) -> tuple[AwaitClipBack, ...]:
     return tuple(command for command in turn.commands if isinstance(command, AwaitClipBack))
 
