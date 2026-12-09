@@ -242,12 +242,15 @@ async def test_a_server_that_cannot_start_is_said_on_the_bus() -> None:
 
 
 async def test_a_server_that_already_answers_is_not_started(monkeypatch: pytest.MonkeyPatch) -> None:
+    probed = anyio.Event()
+
     async def answers(*_asked: object) -> bool:
+        probed.set()
         return True
 
     monkeypatch.setattr("aican_speech_openai.adapter.health_answers", answers)
     local = Recorded()
     section = {**LOCAL_AND_UNANSWERED, "health": "/health"}
     async with OpenAISpeechAdapter(local=local).opened(section, context(Told())):
-        await anyio.wait_all_tasks_blocked()
+        await probed.wait()
     assert local.asked == ["release"]

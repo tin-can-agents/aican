@@ -96,13 +96,15 @@ def test_every_setting_is_described() -> None:
 
 async def test_the_transport_opened_carries_the_voice_with_the_settings_given() -> None:
     accesses: list[Access] = []
+    connected = anyio.Event()
 
     async def connection(access: Access, session: Callable[[Client], Awaitable[None]]) -> None:
         accesses.append(access)
+        connected.set()
         await session(EndlessClient())
 
     async with MumbleTransportAdapter(connecting=connection).opened(SECTION, context()) as transport:
-        await anyio.wait_all_tasks_blocked()
+        await connected.wait()
         assert isinstance(transport, Mumble)
     assert [
         (access.host, access.port, access.username, access.password, access.server_certificate) for access in accesses
