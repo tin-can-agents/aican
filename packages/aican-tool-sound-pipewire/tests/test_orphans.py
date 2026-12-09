@@ -12,6 +12,7 @@ from anyio.abc import ByteReceiveStream, Process
 pytestmark = pytest.mark.anyio
 
 PATIENCE = 5.0
+POLL = 0.001
 SETTINGS = PipeWireSettings()
 SINK = json.dumps({"media.class": "Audio/Sink", "node.name": "aican.programs"})
 ALARM = json.dumps({"media.class": "Audio/Sink", "node.name": "aican.alarm"})
@@ -85,7 +86,7 @@ async def test_a_process_that_left_while_the_list_was_read_is_skipped(tmp_path: 
 async def ended_and_reaped(process: Process, *, grace: float) -> None:
     async with anyio.create_task_group() as tasks:
         _ = tasks.start_soon(process.wait)
-        await ended(process.pid, grace=grace)
+        await ended(process.pid, grace=grace, poll=POLL)
 
 
 async def test_a_process_is_asked_to_end_and_gone() -> None:
@@ -113,4 +114,4 @@ async def test_ending_a_process_that_is_already_gone_is_harmless() -> None:
     process = await anyio.open_process(["true"])
     async with process:
         _ = await process.wait()
-    await ended(process.pid, grace=0.1)
+    await ended(process.pid, grace=0.1, poll=POLL)

@@ -16,7 +16,6 @@ if TYPE_CHECKING:
 NAME: Final = "node.name"
 CLASS: Final = "media.class"
 SINK: Final = "Audio/Sink"
-POLL: Final = 0.05
 
 
 def _properties(argument: str) -> dict[str, object]:
@@ -76,10 +75,10 @@ def _signal(pid: int, number: signal.Signals) -> None:
         return
 
 
-async def ended(pid: int, grace: float) -> None:
+async def ended(pid: int, *, grace: float, poll: float) -> None:
     _signal(pid, signal.SIGTERM)
-    for _ in range(max(1, round(grace / POLL))):
+    for _ in range(max(1, round(grace / poll))):
         if not _alive(pid):
             return
-        await anyio.sleep(POLL)
+        await anyio.sleep(poll)
     _signal(pid, signal.SIGKILL)

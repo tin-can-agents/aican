@@ -264,6 +264,7 @@ async def test_a_recorder_that_holds_the_output_of_the_bridge_is_stopped_and_rep
     (proc / str(orphan.pid)).mkdir(parents=True)
     _ = (proc / str(orphan.pid) / "cmdline").write_bytes(b"\0".join([b"pw-record", b"-P", SINK.encode(), b"-"]) + b"\0")
     monkeypatch.setattr(adapter, "PROCESSES", anyio.Path(proc))
+    monkeypatch.setattr(adapter, "POLL", 0.001)
     async with orphan, anyio.create_task_group() as tasks:
         _ = tasks.start_soon(orphan.wait)
         section = {"program": program(tmp_path, "exec sleep 60"), "sink": NAME}
