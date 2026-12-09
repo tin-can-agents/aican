@@ -18,8 +18,14 @@ class Confirmations:
     by_order: Mapping[str, Confirmation]
 
 
+def _confirmation(confirmations: Confirmations, order: str | None) -> Confirmation | None:
+    if order is None:
+        return None
+    return confirmations.by_order.get(order)
+
+
 def confirmation_for(confirmations: Confirmations, order: str | None, channel: str | None, *, at_limit: bool) -> str:
-    confirmation = None if order is None else confirmations.by_order.get(order)
+    confirmation = _confirmation(confirmations, order)
     if confirmation is None:
         return confirmations.general
     if at_limit:

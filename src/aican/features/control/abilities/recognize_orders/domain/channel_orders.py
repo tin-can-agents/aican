@@ -34,7 +34,7 @@ def aimed_on_channel(
     tools: tuple[ToolCommands, ...],
     channels: Mapping[str, frozenset[str]],
 ) -> Aimed | Unaimed:
-    aliases = channels.get(order.channel, frozenset())
+    aliases = channels.get(order.channel)
     if not aliases:
         return Unaimed(intent=order.intent, reason=f"no tool is declared on the {order.channel} channel")
     unnamed = Unnamed(intent=order.intent, slots=order.slots)
