@@ -57,6 +57,8 @@ uv run prek install
 
 They check each commit, each commit message and each push. The test suite and the environments of the packages run in the CI only.
 
+Run it once, from the main checkout, never from a short-lived worktree: every worktree shares the hooks of `.git/hooks/`, which call `prek` through the absolute path of the venv that installed them, and once that worktree is removed they fall back to a `prek` that is not on the `PATH` outside `uv run` and fail with `prek: not found`.
+
 ### 4. Check that everything passes
 
 ```bash
