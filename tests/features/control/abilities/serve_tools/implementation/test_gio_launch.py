@@ -79,7 +79,7 @@ async def test_a_launch_failing_silently_gives_gios_exit_code(tmp_path: Path) ->
 
 async def test_a_gio_that_never_ends_fails_in_time(tmp_path: Path) -> None:
     gio = program(tmp_path, "time.sleep(30)")
-    assert await GioLaunch(environment={}, timeout=0.2, program=gio).launch(SONG) == Failed(
+    assert await GioLaunch(environment={}, timeout=0.02, program=gio).launch(SONG) == Failed(
         reason="gio did not answer in time"
     )
 

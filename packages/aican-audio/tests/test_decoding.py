@@ -183,7 +183,9 @@ def test_a_stream_is_decoded_as_mono_pcm_at_the_rate_asked(served: str) -> None:
 
 
 def test_a_stream_that_never_answers_ends_as_unreadable_once_its_timeout_has_passed(silent_server: str) -> None:
-    assert isinstance(list(StreamDecoder(timeout=0.2, unreadable=unreadable)(silent_server, RATE))[-1], AudioUnreadable)
+    assert isinstance(
+        list(StreamDecoder(timeout=0.02, unreadable=unreadable)(silent_server, RATE))[-1], AudioUnreadable
+    )
 
 
 def test_a_stream_that_cannot_be_reached_ends_as_unreadable_too() -> None:

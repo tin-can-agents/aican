@@ -74,7 +74,7 @@ async def test_a_cobra_tool_that_outlasts_its_time_has_no_command(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _ = installed(tmp_path, COBRA_BINARY, monkeypatch)
-    source = Cobra(timeout=0.05, depth=2, largest=100, run=endless)
+    source = Cobra(timeout=0.01, depth=2, largest=100, run=endless)
     with anyio.fail_after(10):
         assert await source.commands(GH) == failed("cobra", "no completion answer")
 

@@ -60,7 +60,7 @@ async def test_an_unreachable_bus_says_so(tmp_path: Path) -> None:
 async def test_a_bus_that_does_not_answer_fails_in_time(tmp_path: Path) -> None:
     path = tmp_path / "silent"
     async with await anyio.create_unix_listener(path):
-        outcome = await BusNames(timeout=0.2, address=f"unix:path={path}").presence(NAME)
+        outcome = await BusNames(timeout=0.02, address=f"unix:path={path}").presence(NAME)
     assert outcome == Failed(reason="the session bus did not answer in time")
 
 
@@ -118,8 +118,8 @@ async def test_a_name_taken_while_waiting_is_claimed(bus: str) -> None:
 
 async def test_a_name_nobody_takes_in_time_fails(bus: str) -> None:
     async with owner(bus, "org.example.Other"):
-        outcome = await BusNames(timeout=0.2, address=bus).claimed(NAME)
-    assert outcome == Failed(reason=f"{NAME} was not taken within 0.2 s: the program cannot be driven")
+        outcome = await BusNames(timeout=0.02, address=bus).claimed(NAME)
+    assert outcome == Failed(reason=f"{NAME} was not taken within 0.02 s: the program cannot be driven")
 
 
 async def test_a_claim_on_an_unreachable_bus_says_so(tmp_path: Path) -> None:

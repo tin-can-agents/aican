@@ -99,5 +99,5 @@ async def test_a_setsid_that_fails_gives_its_exit_code(tmp_path: Path) -> None:
 
 async def test_a_setsid_that_never_ends_fails_in_time(tmp_path: Path) -> None:
     setsid = program(tmp_path / "setsid", "time.sleep(30)")
-    outcome = await ProgramStart(timeout=0.2, environment=SINK, program=setsid).start(started(recording(tmp_path)))
+    outcome = await ProgramStart(timeout=0.02, environment=SINK, program=setsid).start(started(recording(tmp_path)))
     assert outcome == Failed(reason="setsid did not answer in time")
