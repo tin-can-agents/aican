@@ -55,7 +55,7 @@ uv refuses package versions published less than ten days ago (`exclude-newer` in
 uv run prek install
 ```
 
-They check each commit, each commit message and each push.
+They check each commit, each commit message and each push. The test suite and the environments of the packages run in the CI only.
 
 ### 4. Check that everything passes
 
@@ -120,7 +120,8 @@ With `transport.listened` empty, the bridge listens to everyone on the server an
 | Command | Role |
 | --- | --- |
 | `uv run prek run --all-files` | Runs the commit checks over every file: Ruff, basedpyright, the architecture rules, the spelling and the hygiene of the files |
-| `uv run prek run --all-files --hook-stage pre-push` | Runs every check of a push, the tests and each package in its own environment included, as the CI does |
+| `uv run prek run --all-files --hook-stage pre-push` | Runs every check of a push: the commit checks and uv audit |
+| `scripts/package-environments.sh packages/aican-audio/` | Runs one package alone in its own environment, with its deptry, its tests and the licences; without a folder, every package and the whole workspace, as the CI does |
 | `uv run pytest` | Runs the whole test suite with its coverage |
 | `uv run pytest tests/features/conversation --no-cov` | Runs only the tests concerned while working |
 | `uv run mutmut run` | Injects faults into the domains of the core to check that the tests catch them |
