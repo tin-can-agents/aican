@@ -62,6 +62,9 @@ ANSWER = json.dumps(
 )
 
 
+POLL = 0.005
+
+
 @pytest.fixture
 def served(tmp_path: Path) -> Iterator[Section]:
     answer = tmp_path / "rest" / "getRandomSongs"
@@ -69,7 +72,7 @@ def served(tmp_path: Path) -> Iterator[Section]:
     _ = answer.write_text(ANSWER, encoding="utf-8")
     handler = partial(SimpleHTTPRequestHandler, directory=str(tmp_path))
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": POLL}, daemon=True)
         thread.start()
         yield {
             "url": f"http://127.0.0.1:{server.server_address[1]}",
