@@ -41,9 +41,14 @@ class HassilGrammar:
         )
 
 
+def _context(intent: str, domains: Mapping[str, str]) -> dict[str, object]:
+    domain = domains.get(intent)
+    return {} if domain is None else {"requires_context": {"domain": [domain]}}
+
+
 def _own(sentences: Mapping[str, tuple[str, ...]], domains: Mapping[str, str]) -> dict[str, list[object]]:
     return {
-        intent: [{"sentences": list(each), "requires_context": {"domain": [domains[intent]]}, "metadata": {OWN: True}}]
+        intent: [{"sentences": list(each), **_context(intent, domains), "metadata": {OWN: True}}]
         for intent, each in sentences.items()
         if each
     }

@@ -7,17 +7,24 @@ from aican_grammar.ports import Grammar, GrammarAdapter, Recognizer
 from aican_grammar.vocabulary import Intent, Vocabulary
 from aican_kernel.adapter import Context, Schema, Section
 from aican_kernel.problems import Problem
-from aican_testing.grammar_conformance import EXPECTED, ON_A_CHANNEL, GrammarConformance, unfilled, unlike
+from aican_testing.grammar_conformance import (
+    EXPECTED,
+    OF_NO_DOMAIN,
+    ON_A_CHANNEL,
+    GrammarConformance,
+    unfilled,
+    unlike,
+)
 
 
-class TwoSentences:
+class ThreeSentences:
     def __call__(self, text: str, /) -> Intent | None:
-        return {"stop Player": EXPECTED, "stop the alarm": ON_A_CHANNEL}.get(text)
+        return {"stop Player": EXPECTED, "stop the alarm": ON_A_CHANNEL, "speak louder": OF_NO_DOMAIN}.get(text)
 
 
 class Fixed:
     def built(self, _vocabulary: Vocabulary, /) -> Recognizer:
-        return TwoSentences()
+        return ThreeSentences()
 
 
 class FakeAdapter(GrammarAdapter):

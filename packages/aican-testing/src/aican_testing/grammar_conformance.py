@@ -12,13 +12,14 @@ if TYPE_CHECKING:
 BRICK: Final = "grammar"
 VOCABULARY: Final = Vocabulary(
     language="en",
-    sentences={"stop": ("stop {name}", "stop [the] {channel}")},
+    sentences={"stop": ("stop {name}", "stop [the] {channel}"), "speak_louder": ("speak louder",)},
     domains={"stop": "media_player"},
     names=(Named(alias="Player", domains=("media_player",)),),
     channels={"alarm": ("alarm",)},
 )
 EXPECTED: Final = Intent(name="stop", tool="Player", channel=None, slots=())
 ON_A_CHANNEL: Final = Intent(name="stop", tool=None, channel="alarm", slots=())
+OF_NO_DOMAIN: Final = Intent(name="speak_louder", tool=None, channel=None, slots=())
 
 
 async def heard(adapter: GrammarAdapter, section: Section, text: str) -> Intent | None:
@@ -62,3 +63,8 @@ class GrammarConformance:
         self, grammar_adapter: GrammarAdapter, grammar_section: Section
     ) -> None:
         nothing_wrong(unlike(await heard(grammar_adapter, grammar_section, "tell me a story"), None))
+
+    async def test_a_sentence_of_an_intent_of_no_domain_is_heard_without_a_tool(
+        self, grammar_adapter: GrammarAdapter, grammar_section: Section
+    ) -> None:
+        nothing_wrong(unlike(await heard(grammar_adapter, grammar_section, "speak louder"), OF_NO_DOMAIN))

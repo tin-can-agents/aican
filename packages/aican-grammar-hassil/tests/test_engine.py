@@ -9,6 +9,7 @@ OWN: Final = {
     "stop": ("stop {name}", "stop [the] {channel}"),
     "quit": ("quit {name}",),
     "HassMediaPause": ("hush [the] {channel}",),
+    "speak_louder": ("speak louder",),
     "empty": (),
 }
 CHANNELS: Final = {"programs": ("music",), "alarm": ("alarm", "alarm clock")}
@@ -47,6 +48,15 @@ def test_a_number_heard_comes_with_its_slot() -> None:
 
 def test_an_own_sentence_adds_an_intent() -> None:
     assert heard("en", "stop Player") == Intent(channel=None, name="stop", tool="Player", slots=())
+
+
+def test_an_own_sentence_of_an_intent_of_no_domain_is_heard_without_a_tool() -> None:
+    assert heard("en", "speak louder") == Intent(name="speak_louder", tool=None, channel=None, slots=())
+
+
+def test_an_own_sentence_of_an_intent_of_no_domain_is_heard_when_no_tool_is_named() -> None:
+    grammar = hassil_grammar(Vocabulary(language="en", sentences=OWN, domains=DOMAINS, names=(), channels=CHANNELS))
+    assert grammar("speak louder") == Intent(name="speak_louder", tool=None, channel=None, slots=())
 
 
 def test_an_own_sentence_may_name_a_channel_instead_of_a_tool() -> None:
