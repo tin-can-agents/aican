@@ -16,7 +16,6 @@ from aican.configuration.sections import (
     overlaid,
     problems_of,
     report,
-    settings_schema,
     validated,
 )
 from aican.configuration.settings import Settings
@@ -146,24 +145,24 @@ def _properties(schema: dict[str, JsonValue]) -> dict[str, JsonValue]:
     return cast("dict[str, JsonValue]", schema["properties"])
 
 
-def test_the_schema_assembles_the_schema_of_every_section() -> None:
-    assert list(_properties(settings_schema())) == list(Settings.model_fields)
+def test_the_schema_assembles_the_schema_of_every_section(schema: dict[str, JsonValue]) -> None:
+    assert list(_properties(schema)) == list(Settings.model_fields)
 
 
-def test_the_schema_of_a_section_is_its_owners() -> None:
+def test_the_schema_of_a_section_is_its_owners(schema: dict[str, JsonValue]) -> None:
     owner = next(each for each in OWNED if each.name == "voice_activity")
-    assert _properties(settings_schema())["voice_activity"] == {
+    assert _properties(schema)["voice_activity"] == {
         key: value for key, value in owner.schema.items() if key not in {"$defs", "title"}
     }
 
 
-def test_the_schema_gathers_the_definitions_of_every_section() -> None:
-    definitions = cast("dict[str, JsonValue]", settings_schema()["$defs"])
+def test_the_schema_gathers_the_definitions_of_every_section(schema: dict[str, JsonValue]) -> None:
+    definitions = cast("dict[str, JsonValue]", schema["$defs"])
     assert {"TransportSettings", "VoiceActivitySettings", "AcknowledgementSettings"} <= definitions.keys()
 
 
-def _properties_of(definition: str) -> dict[str, JsonValue]:
-    definitions = cast("dict[str, dict[str, JsonValue]]", settings_schema()["$defs"])
+def _properties_of(schema: dict[str, JsonValue], definition: str) -> dict[str, JsonValue]:
+    definitions = cast("dict[str, dict[str, JsonValue]]", schema["$defs"])
     return cast("dict[str, JsonValue]", definitions[definition]["properties"])
 
 
@@ -176,34 +175,36 @@ def _properties_of(definition: str) -> dict[str, JsonValue]:
         ("SpeechRecognitionSettings", "faster_whisper"),
     ],
 )
-def test_the_schema_holds_the_table_of_every_adapter_installed(definition: str, adapter: str) -> None:
-    assert adapter in _properties_of(definition)
+def test_the_schema_holds_the_table_of_every_adapter_installed(
+    schema: dict[str, JsonValue], definition: str, adapter: str
+) -> None:
+    assert adapter in _properties_of(schema, definition)
 
 
-def _transport_properties() -> dict[str, JsonValue]:
-    definitions = cast("dict[str, dict[str, JsonValue]]", settings_schema()["$defs"])
+def _transport_properties(schema: dict[str, JsonValue]) -> dict[str, JsonValue]:
+    definitions = cast("dict[str, dict[str, JsonValue]]", schema["$defs"])
     return cast("dict[str, JsonValue]", definitions["TransportSettings"]["properties"])
 
 
-def test_the_schema_of_the_transport_holds_the_keys_every_transport_shares() -> None:
-    assert {"adapter", "listened", "distrusted"} <= _transport_properties().keys()
+def test_the_schema_of_the_transport_holds_the_keys_every_transport_shares(schema: dict[str, JsonValue]) -> None:
+    assert {"adapter", "listened", "distrusted"} <= _transport_properties(schema).keys()
 
 
-def test_the_schema_of_the_transport_holds_the_section_of_every_adapter_installed() -> None:
-    assert {"mumble", "loopback"} <= _transport_properties().keys()
+def test_the_schema_of_the_transport_holds_the_section_of_every_adapter_installed(schema: dict[str, JsonValue]) -> None:
+    assert {"mumble", "loopback"} <= _transport_properties(schema).keys()
 
 
-def test_the_schema_of_an_adapters_section_is_its_own() -> None:
-    mumble = cast("dict[str, dict[str, JsonValue]]", _transport_properties()["mumble"])
+def test_the_schema_of_an_adapters_section_is_its_own(schema: dict[str, JsonValue]) -> None:
+    mumble = cast("dict[str, dict[str, JsonValue]]", _transport_properties(schema)["mumble"])
     assert "host" in mumble["properties"]
 
 
-def test_the_schema_requires_the_sections_that_must_be_given() -> None:
-    assert settings_schema()["required"] == ["transport"]
+def test_the_schema_requires_the_sections_that_must_be_given(schema: dict[str, JsonValue]) -> None:
+    assert schema["required"] == ["transport"]
 
 
-def test_the_schema_refuses_a_section_it_does_not_know() -> None:
-    assert settings_schema()["additionalProperties"] is False
+def test_the_schema_refuses_a_section_it_does_not_know(schema: dict[str, JsonValue]) -> None:
+    assert schema["additionalProperties"] is False
 
 
 def test_every_section_is_checked_when_none_is_wrong() -> None:
@@ -250,8 +251,8 @@ def test_the_environment_reaches_the_table_of_an_adapter(monkeypatch: pytest.Mon
     assert settings.tool_sound.tables() == {"pipewire": {"sink": "call"}}
 
 
-def test_the_schema_of_a_step_documents_every_adapter_installed() -> None:
-    definitions = cast("dict[str, dict[str, JsonValue]]", settings_schema()["$defs"])
+def test_the_schema_of_a_step_documents_every_adapter_installed(schema: dict[str, JsonValue]) -> None:
+    definitions = cast("dict[str, dict[str, JsonValue]]", schema["$defs"])
     assert sorted(cast("dict[str, JsonValue]", definitions["ToolSoundSettings"]["properties"])) == [
         "adapter",
         "held",
@@ -275,8 +276,8 @@ def test_a_speech_adapter_that_is_not_installed_is_reported_with_the_ones_that_a
     assert wrong == (problem("adapter", "no adapter named no-such-adapter is installed; installed: openai"),)
 
 
-def test_the_schema_of_the_speech_synthesis_documents_its_adapter() -> None:
-    definitions = cast("dict[str, dict[str, JsonValue]]", settings_schema()["$defs"])
+def test_the_schema_of_the_speech_synthesis_documents_its_adapter(schema: dict[str, JsonValue]) -> None:
+    definitions = cast("dict[str, dict[str, JsonValue]]", schema["$defs"])
     assert sorted(cast("dict[str, JsonValue]", definitions["SpeechSynthesisSettings"]["properties"])) == [
         "adapter",
         "cache_directory",
@@ -318,8 +319,8 @@ def test_the_clips_source_is_checked_by_its_adapter() -> None:
     )
 
 
-def test_the_schema_of_the_hold_music_documents_every_adapter_installed() -> None:
-    definitions = cast("dict[str, dict[str, JsonValue]]", settings_schema()["$defs"])
+def test_the_schema_of_the_hold_music_documents_every_adapter_installed(schema: dict[str, JsonValue]) -> None:
+    definitions = cast("dict[str, dict[str, JsonValue]]", schema["$defs"])
     assert sorted(cast("dict[str, JsonValue]", definitions["HoldMusicSettings"]["properties"])) == [
         "adapter",
         "delay",
@@ -334,8 +335,8 @@ def test_the_schema_of_the_hold_music_documents_every_adapter_installed() -> Non
     ]
 
 
-def test_the_schema_of_the_startup_music_documents_every_adapter_installed() -> None:
-    definitions = cast("dict[str, dict[str, JsonValue]]", settings_schema()["$defs"])
+def test_the_schema_of_the_startup_music_documents_every_adapter_installed(schema: dict[str, JsonValue]) -> None:
+    definitions = cast("dict[str, dict[str, JsonValue]]", schema["$defs"])
     assert sorted(cast("dict[str, JsonValue]", definitions["StartupMusicSettings"]["properties"])) == [
         "adapter",
         "file",
@@ -346,6 +347,6 @@ def test_the_schema_of_the_startup_music_documents_every_adapter_installed() -> 
     ]
 
 
-def test_the_schema_of_the_clips_source_documents_every_adapter_installed() -> None:
-    definitions = cast("dict[str, dict[str, JsonValue]]", settings_schema()["$defs"])
+def test_the_schema_of_the_clips_source_documents_every_adapter_installed(schema: dict[str, JsonValue]) -> None:
+    definitions = cast("dict[str, dict[str, JsonValue]]", schema["$defs"])
     assert "folder" in cast("dict[str, JsonValue]", definitions["ClipsSourceSettings"]["properties"])

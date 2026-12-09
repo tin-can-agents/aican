@@ -10,7 +10,7 @@ from aican_tool_sound.settings import SCHEMA as TOOL_SOUND_SCHEMA
 from platformdirs import user_cache_path, user_data_path, user_runtime_path, user_state_path
 from pydantic import JsonValue, ValidationError
 
-from aican.configuration.sections import load_settings, settings_schema
+from aican.configuration.sections import load_settings
 from aican.configuration.settings import (
     LANGUAGES,
     AcknowledgementSettings,
@@ -1155,8 +1155,10 @@ def _properties(schema: dict[str, JsonValue]) -> list[tuple[str, dict[str, JsonV
     ]
 
 
-def test_every_setting_is_described_in_the_schema_its_documentation_is_generated_from() -> None:
-    undescribed = [name for name, value in _properties(settings_schema()) if "description" not in value]
+def test_every_setting_is_described_in_the_schema_its_documentation_is_generated_from(
+    schema: dict[str, JsonValue],
+) -> None:
+    undescribed = [name for name, value in _properties(schema) if "description" not in value]
     assert undescribed == []
 
 
@@ -1164,8 +1166,8 @@ def _machine_paths_in(text: str) -> list[str]:
     return [str(path) for path in (Path.home(), user_runtime_path()) if str(path) in text]
 
 
-def test_the_schema_gives_no_default_path_of_the_machine_it_is_generated_on() -> None:
-    assert _machine_paths_in(json.dumps(settings_schema())) == []
+def test_the_schema_gives_no_default_path_of_the_machine_it_is_generated_on(schema: dict[str, JsonValue]) -> None:
+    assert _machine_paths_in(json.dumps(schema)) == []
 
 
 def _titles(value: JsonValue) -> list[str]:
@@ -1179,8 +1181,8 @@ def _titles(value: JsonValue) -> list[str]:
             return []
 
 
-def test_the_schema_titles_only_the_settings_so_that_each_description_shows() -> None:
-    assert _titles(settings_schema()) == ["aican settings"]
+def test_the_schema_titles_only_the_settings_so_that_each_description_shows(schema: dict[str, JsonValue]) -> None:
+    assert _titles(schema) == ["aican settings"]
 
 
 def recording_of(tmp_path: Path, section: str) -> RecordingSettings:
