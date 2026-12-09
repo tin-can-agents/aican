@@ -52,12 +52,15 @@ uv refuses package versions published less than ten days ago (`exclude-newer` in
 ### 3. Install the git hooks
 
 ```bash
-uv run prek install
+uv tool install prek==0.5.11
+prek install
 ```
 
 They check each commit, each commit message and each push. The test suite and the environments of the packages run in the CI only.
 
-Run it once, from the main checkout, never from a short-lived worktree: every worktree shares the hooks of `.git/hooks/`, which call `prek` through the absolute path of the venv that installed them, and once that worktree is removed they fall back to a `prek` that is not on the `PATH` outside `uv run` and fail with `prek: not found`.
+The first command installs prek once as a global tool, at the version locked in `uv.lock`. Run the second once, from the main checkout, never from a short-lived worktree: every worktree shares the hooks of `.git/hooks/`, and each hook keeps the absolute path of the `prek` that installed it. The global `prek` needs no venv and works in every worktree, whereas a `uv run prek install` from a worktree would point the hooks at a venv that disappears with it, and they would fail with `prek: not found`.
+
+`~/.local/bin` must be on the `PATH`, because some hooks run their tool through `uv run`. The global version follows `uv.lock`: after each upgrade of prek, run `uv tool install --force prek==<version>` with the new version ([ADR-008](docs/decisions/ADR-008-dev-tools-from-uv-and-official-hooks-pinned-with-their-version.md)).
 
 ### 4. Check that everything passes
 
