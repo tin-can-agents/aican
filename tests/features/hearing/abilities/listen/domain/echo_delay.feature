@@ -19,6 +19,12 @@ Feature: The delay of the echo, followed as it changes
       When the bridge estimates 0.91 s with a strength of 0.3
       Then the echo is followed at 0.91 s
 
+    Scenario: Two trusted estimates exactly the agreement apart move the delay
+      Given the echo is followed at 0.68 s
+      And the bridge estimated 0.1 s with a strength of 0.3
+      When the bridge estimates 0.13 s with a strength of 0.3
+      Then the echo is followed at 0.13 s
+
     Scenario: Two trusted estimates that disagree leave the delay where it is
       Given the echo is followed at 0.68 s
       And the bridge estimated 0.9 s with a strength of 0.3
@@ -46,6 +52,12 @@ Feature: The delay of the echo, followed as it changes
       When the bridge estimates 0.9 s with a strength of 0.05
       Then the echo is followed at 0.68 s
 
+    Scenario: Estimates exactly as strong as needed are trusted
+      Given the echo is followed at 0.68 s
+      And the bridge estimated 0.9 s with a strength of 0.1
+      When the bridge estimates 0.9 s with a strength of 0.1
+      Then the echo is followed at 0.9 s
+
     Scenario: Estimates on the far edge of the range are not trusted
       Given the echo is followed at 0.68 s
       And the bridge estimated 1.99 s with a strength of 0.3
@@ -56,6 +68,18 @@ Feature: The delay of the echo, followed as it changes
       Given the echo is followed at 0.68 s
       And the bridge estimated 0.01 s with a strength of 0.3
       When the bridge estimates 0.01 s with a strength of 0.3
+      Then the echo is followed at 0.68 s
+
+    Scenario: Estimates as close to the far end of the range as the agreement are not trusted
+      Given the echo is followed at 0.68 s
+      And the bridge estimated 1.97 s with a strength of 0.3
+      When the bridge estimates 1.97 s with a strength of 0.3
+      Then the echo is followed at 0.68 s
+
+    Scenario: Estimates as close to the near end of the range as the agreement are not trusted
+      Given the echo is followed at 0.68 s
+      And the bridge estimated 0.03 s with a strength of 0.3
+      When the bridge estimates 0.03 s with a strength of 0.3
       Then the echo is followed at 0.68 s
 
     Scenario: Nothing to estimate leaves the delay where it is
