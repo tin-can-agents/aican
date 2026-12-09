@@ -37,8 +37,8 @@ class Rank:
 
 RANKS: Final[Mapping[Kind, Rank]] = {
     Kind.VOICE: Rank(priority=6, flow=Flow.IN_TURN),
-    Kind.ALARM: Rank(priority=5, flow=Flow.AT_ONCE),
-    Kind.NOTIFICATION: Rank(priority=4, flow=Flow.AT_ONCE),
+    Kind.ALARM: Rank(priority=5, flow=Flow.LIVE),
+    Kind.NOTIFICATION: Rank(priority=4, flow=Flow.LIVE),
     Kind.CLIP: Rank(priority=3, flow=Flow.IN_TURN),
     Kind.PROGRAMS: Rank(priority=2, flow=Flow.LIVE),
     Kind.HOLD_MUSIC: Rank(priority=1, flow=Flow.AT_ONCE),
