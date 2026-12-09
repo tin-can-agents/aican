@@ -5,6 +5,7 @@ from aican.features.control.abilities.recognize_orders.domain.direct_orders impo
     Aim,
     Command,
     Intent,
+    LevelOrder,
     Named,
     NotAnOrder,
     OnChannel,
@@ -13,6 +14,8 @@ from aican.features.control.abilities.recognize_orders.domain.direct_orders impo
     ToolCommands,
     Unnamed,
     Unrunnable,
+    level_intents,
+    level_order,
     names_of,
     recognized,
     standard_intent,
@@ -265,3 +268,24 @@ def test_a_command_of_a_standard_without_an_intent_is_of_no_known_order() -> Non
 
 def test_a_command_outside_every_standard_is_of_no_known_order() -> None:
     assert standard_intent("org.example.Clock.Ring") is None
+
+
+def test_speaking_louder_moves_the_voice_up() -> None:
+    assert level_order("speak_louder") == LevelOrder(intent="speak_louder", channel="voice", louder=True)
+
+
+def test_speaking_softer_moves_the_voice_down() -> None:
+    assert level_order("speak_softer") == LevelOrder(intent="speak_softer", channel="voice", louder=False)
+
+
+def test_an_order_to_a_tool_is_no_order_of_level() -> None:
+    assert level_order("HassMediaPause") is None
+
+
+def test_the_orders_of_level_are_speaking_louder_and_softer() -> None:
+    assert level_intents() == {"speak_louder", "speak_softer"}
+
+
+def test_an_order_of_level_heard_with_a_channel_still_aims_at_its_own() -> None:
+    heard = Intent(name="speak_louder", tool=None, channel="programs", slots=())
+    assert recognized("speak louder", heard, ()) == OnChannel(intent="speak_louder", channel="voice", slots=())

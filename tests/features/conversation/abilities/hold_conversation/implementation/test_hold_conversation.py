@@ -226,11 +226,12 @@ def no_starting_notice() -> tuple[str, bytes] | None:
 CONFIRMATION_CLIP = b"\x0e\x00" * 480
 
 
-def confirmed(order: str | None, channel: str | None, /) -> tuple[str, bytes] | None:
-    return (f"{order} of the {channel} done.", CONFIRMATION_CLIP)
+def confirmed(order: str | None, channel: str | None, /, *, at_limit: bool) -> tuple[str, bytes] | None:
+    return (f"{order} of the {channel} {'at its limit' if at_limit else 'done'}.", CONFIRMATION_CLIP)
 
 
-def no_confirmation_ready(_order: str | None, _channel: str | None, /) -> tuple[str, bytes] | None:
+def no_confirmation_ready(_order: str | None, _channel: str | None, /, *, at_limit: bool) -> tuple[str, bytes] | None:
+    del at_limit
     return None
 
 
@@ -297,7 +298,8 @@ UNCONFIRMED = Voices(confirmation=no_confirmation_ready)
 NOT_RUNNING = "Player is not running"
 
 
-PAUSED_THE_MUSIC = OrderDone(order="HassMediaPause", channel="programs")
+PAUSED_THE_MUSIC = OrderDone(order="HassMediaPause", channel="programs", at_limit=False)
+LOUDEST = OrderDone(order="speak_louder", channel="voice", at_limit=True)
 
 
 @dataclass(frozen=True)
@@ -308,7 +310,9 @@ class FakeOrders:
     async def run(self, words: str, /) -> OrderDone | str:
         self.ran.append(words)
         self.obeyed.set()
-        return NOT_RUNNING if words.startswith("Broken") else PAUSED_THE_MUSIC
+        if words.startswith("Broken"):
+            return NOT_RUNNING
+        return LOUDEST if words.startswith("Louder") else PAUSED_THE_MUSIC
 
 
 @dataclass(frozen=True)
@@ -648,6 +652,13 @@ async def test_an_order_that_ran_is_confirmed_aloud_with_what_it_did() -> None:
         await talk.say.send(order("Pause the music."))
         said = await talk.said.receive()
     assert said == ("HassMediaPause of the programs done.", 0.0)
+
+
+async def test_an_order_that_met_its_bound_is_confirmed_aloud_as_such() -> None:
+    async with talking() as talk:
+        await talk.say.send(order("Louder, please."))
+        said = await talk.said.receive()
+    assert said == ("speak_louder of the voice at its limit.", 0.0)
 
 
 async def test_an_order_that_ran_is_confirmed_in_the_logs(caplog: pytest.LogCaptureFixture) -> None:

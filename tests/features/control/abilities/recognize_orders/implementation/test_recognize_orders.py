@@ -6,6 +6,7 @@ import pytest
 from aican.features.control.abilities.recognize_orders.domain.direct_orders import (
     Command,
     Intent,
+    LimitReached,
     NotAnOrder,
     OnChannel,
     Order,
@@ -79,6 +80,16 @@ class Bus:
         return self.answer
 
 
+@dataclass(slots=True)
+class Levels:
+    moves: bool
+    asked: list[tuple[str, bool]] = field(default_factory=list[tuple[str, bool]])
+
+    def __call__(self, channel: str, /, *, louder: bool) -> bool:
+        self.asked.append((channel, louder))
+        return self.moves
+
+
 def grammar_of(intent: Intent | None) -> Grammar:
     return FixedGrammar(intent)
 
@@ -94,6 +105,7 @@ def orders(intent: Intent | None, bus: Bus | None = None) -> DirectOrders:
         bus=bus or Bus(answer=Done(value=None)),
         players=nothing_runs,
         channels={},
+        levels=Levels(moves=True),
     )
 
 
@@ -193,7 +205,9 @@ class Players:
 
 
 def unnamed_orders(players: Players, bus: Bus) -> DirectOrders:
-    return DirectOrders(grammar=grammar_of(None), tools=TOOLS, bus=bus, players=players, channels={})
+    return DirectOrders(
+        grammar=grammar_of(None), tools=TOOLS, bus=bus, players=players, channels={}, levels=Levels(moves=True)
+    )
 
 
 async def paused_then_resumed(answer: Outcome) -> list[object]:
@@ -322,7 +336,9 @@ CHANNELS: Final = {"programs": frozenset({"Player"})}
 
 
 def channel_orders(players: Players, bus: Bus) -> DirectOrders:
-    return DirectOrders(grammar=grammar_of(None), tools=TOOLS, bus=bus, players=players, channels=CHANNELS)
+    return DirectOrders(
+        grammar=grammar_of(None), tools=TOOLS, bus=bus, players=players, channels=CHANNELS, levels=Levels(moves=True)
+    )
 
 
 def test_as_a_text_stage_an_order_aimed_at_a_channel_is_its_reply() -> None:
@@ -358,3 +374,52 @@ async def test_a_voice_resume_resumes_what_an_order_aimed_at_a_channel_paused() 
     players.running = PAUSED
     _ = await direct.run_unnamed(RESUME)
     assert bus.received == [MethodCall(action=PAUSE, values=()), MethodCall(action=PLAY, values=())]
+
+
+LOUDER_VOICE: Final = OnChannel(intent="speak_louder", channel="voice", slots=())
+SOFTER_VOICE: Final = OnChannel(intent="speak_softer", channel="voice", slots=())
+
+
+def level_orders(levels: Levels, bus: Bus) -> DirectOrders:
+    return DirectOrders(
+        grammar=grammar_of(None), tools=TOOLS, bus=bus, players=nothing_runs, channels={}, levels=levels
+    )
+
+
+async def test_an_order_to_speak_louder_makes_its_channel_louder() -> None:
+    levels = Levels(moves=True)
+    _ = await level_orders(levels, Bus(answer=Done(value=None))).run_on_channel(LOUDER_VOICE)
+    assert levels.asked == [("voice", True)]
+
+
+async def test_an_order_to_speak_softer_makes_its_channel_softer() -> None:
+    levels = Levels(moves=True)
+    _ = await level_orders(levels, Bus(answer=Done(value=None))).run_on_channel(SOFTER_VOICE)
+    assert levels.asked == [("voice", False)]
+
+
+async def test_an_order_of_level_that_moved_its_channel_has_no_failure() -> None:
+    assert await level_orders(Levels(moves=True), Bus(answer=Done(value=None))).run_on_channel(LOUDER_VOICE) is None
+
+
+async def test_an_order_of_level_at_a_bound_says_that_it_reached_its_limit() -> None:
+    direct = level_orders(Levels(moves=False), Bus(answer=Done(value=None)))
+    assert await direct.run_on_channel(LOUDER_VOICE) == LimitReached(intent="speak_louder", channel="voice")
+
+
+async def test_an_order_of_level_reaches_no_tool() -> None:
+    bus = Bus(answer=Done(value=None))
+    _ = await level_orders(Levels(moves=True), bus).run_on_channel(LOUDER_VOICE)
+    assert bus.received == []
+
+
+async def test_an_order_of_level_that_moved_is_logged(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO")
+    _ = await level_orders(Levels(moves=True), Bus(answer=Done(value=None))).run_on_channel(LOUDER_VOICE)
+    assert caplog.messages == ["direct order: speak_louder moved the voice channel"]
+
+
+async def test_an_order_of_level_at_a_bound_is_logged(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO")
+    _ = await level_orders(Levels(moves=False), Bus(answer=Done(value=None))).run_on_channel(LOUDER_VOICE)
+    assert caplog.messages == ["direct order: speak_louder left the voice channel at its limit"]

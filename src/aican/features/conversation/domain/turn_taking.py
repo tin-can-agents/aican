@@ -189,6 +189,7 @@ class OrderFailed:
 class OrderDone:
     order: str | None
     channel: str | None
+    at_limit: bool
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

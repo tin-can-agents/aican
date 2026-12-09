@@ -16,6 +16,7 @@ from aican.entrypoints.adapters import adapter_of, context_of, section_of
 from aican.entrypoints.lifecycle import Cut, published
 from aican.features.control.abilities.recognize_orders.domain.direct_orders import (
     Intent,
+    level_intents,
     names_of,
     standard_domains,
 )
@@ -103,7 +104,8 @@ def vocabulary_of(
     tools: tuple[ToolCommands, ...],
 ) -> Vocabulary | None:
     names = tuple(Named(alias=each.alias, domains=each.domains) for each in names_of(tools))
-    if not any(each.domains for each in names):
+    worded = any(sentences.get(intent) for intent in level_intents())
+    if not worded and not any(each.domains for each in names):
         return None
     return Vocabulary(
         language=language, sentences=sentences, domains=standard_domains(), names=names, channels=channels

@@ -36,7 +36,12 @@ from aican.entrypoints.orders import (
     watched,
     watched_tools,
 )
-from aican.features.control.abilities.recognize_orders.domain.direct_orders import Command, Intent, ToolCommands
+from aican.features.control.abilities.recognize_orders.domain.direct_orders import (
+    Command,
+    Intent,
+    ToolCommands,
+    standard_domains,
+)
 from aican.features.control.abilities.take_orders.domain.orders import Notification
 from aican.features.control.abilities.watch_tools.implementation.tool_watch import ToolWatch
 from aican.features.control.domain.action import DbusMethod, DbusProperty
@@ -212,8 +217,26 @@ def test_tools_with_no_command_on_the_bus_are_not_watched() -> None:
     assert (watched_tools(()), watched_tools(BARE)) == (None, None)
 
 
-def test_no_vocabulary_is_made_when_no_tool_follows_a_standard() -> None:
+def test_no_vocabulary_is_made_when_no_tool_follows_a_standard_and_no_order_of_level_is_worded() -> None:
     assert (vocabulary_of("en", {}, CHANNEL_WORDS, ()), vocabulary_of("en", {}, CHANNEL_WORDS, BARE)) == (None, None)
+
+
+def test_a_vocabulary_is_made_for_the_orders_of_level_even_without_a_tool() -> None:
+    assert vocabulary_of("en", {"speak_louder": ("speak louder",)}, CHANNEL_WORDS, ()) == Vocabulary(
+        language="en",
+        sentences={"speak_louder": ("speak louder",)},
+        domains=standard_domains(),
+        names=(),
+        channels=CHANNEL_WORDS,
+    )
+
+
+def test_an_order_of_level_with_no_sentence_makes_no_vocabulary_without_a_tool() -> None:
+    assert vocabulary_of("en", {"speak_louder": ()}, CHANNEL_WORDS, ()) is None
+
+
+def test_a_sentence_of_a_tool_order_makes_no_vocabulary_without_a_tool() -> None:
+    assert vocabulary_of("en", {"stop": ("stop {name}",)}, CHANNEL_WORDS, ()) is None
 
 
 def test_the_vocabulary_names_the_channels_in_the_words_of_the_language() -> None:

@@ -43,3 +43,20 @@ Feature: Orders aimed at a channel
       Given the radio plays
       When the speaker pauses the notifications
       Then the order reaches no tool, because no tool is declared on the notification channel
+
+  Rule: Speaking louder or softer is an order aimed at the voice's channel
+    The speaker may ask the bridge to speak louder or softer, « parle plus fort », without naming a channel:
+    the order aims at the voice's channel, the bridge's own, whatever tool is declared, even when none is.
+
+    Scenario: Speaking louder aims at the voice's channel
+      When the bridge is asked to speak louder
+      Then the order makes the voice's channel louder
+
+    Scenario: Speaking softer aims at the voice's channel
+      When the bridge is asked to speak softer
+      Then the order makes the voice's channel softer
+
+    Scenario: Speaking louder needs no tool declared
+      Given no tool is declared
+      When the bridge is asked to speak louder
+      Then the order makes the voice's channel louder

@@ -83,6 +83,8 @@ stop = ["stop {name}", "{name} stop", "stop [de |het ]{channel}"]
 quit = ["(sluit|beëindig) {name} [af]"]
 HassMediaPause = ["pauzeer [de |het ]{channel}"]
 HassMediaUnpause = ["hervat [de |het ]{channel}"]
+speak_louder = ["praat harder", "spreek harder", "spreek luider"]
+speak_softer = ["praat zachter", "spreek zachter", "spreek stiller"]
 
 [confirmations]
 general = "Gedaan."
@@ -110,6 +112,14 @@ on_channel = { programs = "Muziek gestopt.", alarm = "Wekker gestopt.", notifica
 
 [confirmations.orders.quit]
 sentence = "Gesloten."
+
+[confirmations.orders.speak_louder]
+sentence = "Stem harder."
+at_limit = "De stem staat al op het hardst."
+
+[confirmations.orders.speak_softer]
+sentence = "Stem zachter."
+at_limit = "De stem staat al op het zachtst."
 
 [channels]
 programs = ["muziek"]

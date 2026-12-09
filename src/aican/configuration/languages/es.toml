@@ -84,6 +84,8 @@ stop = ["(para|detén) {name}", "{name} para", "(para|detén) [el |la |los |las 
 quit = ["(cierra|sal de) {name}"]
 HassMediaPause = ["pausa [el |la |los |las ]{channel}", "pon [el |la |los |las ]{channel} en pausa"]
 HassMediaUnpause = ["reanuda [el |la |los |las ]{channel}"]
+speak_louder = ["habla más alto", "habla más fuerte", "hable más alto"]
+speak_softer = ["habla más bajo", "habla más suave", "hable más bajo"]
 
 [confirmations]
 general = "Hecho."
@@ -111,6 +113,14 @@ on_channel = { programs = "Música detenida.", alarm = "Alarma detenida.", notif
 
 [confirmations.orders.quit]
 sentence = "Cerrado."
+
+[confirmations.orders.speak_louder]
+sentence = "Voz más alta."
+at_limit = "La voz ya está al máximo."
+
+[confirmations.orders.speak_softer]
+sentence = "Voz más baja."
+at_limit = "La voz ya está al mínimo."
 
 [channels]
 programs = ["música"]

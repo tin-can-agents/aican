@@ -74,6 +74,8 @@ stop = ["{name} (रोको|रोकें)", "{channel} (रोको|रो
 quit = ["{name} (बंद करो|बंद करें)"]
 HassMediaPause = ["{channel} (पॉज़ करो|पॉज़ करें)"]
 HassMediaUnpause = ["{channel} (फिर से चलाओ|फिर से चलाएं)"]
+speak_louder = ["(ज़ोर|जोर) से (बोलो|बोलें)", "और (ज़ोर|जोर) से (बोलो|बोलें)"]
+speak_softer = ["धीरे (बोलो|बोलें)", "और धीरे (बोलो|बोलें)"]
 
 [confirmations]
 general = "हो गया।"
@@ -101,6 +103,14 @@ on_channel = { programs = "संगीत रोका गया।", alarm = "
 
 [confirmations.orders.quit]
 sentence = "बंद किया गया।"
+
+[confirmations.orders.speak_louder]
+sentence = "आवाज़ तेज़ की गई।"
+at_limit = "आवाज़ पहले से सबसे तेज़ है।"
+
+[confirmations.orders.speak_softer]
+sentence = "आवाज़ धीमी की गई।"
+at_limit = "आवाज़ पहले से सबसे धीमी है।"
 
 [channels]
 programs = ["संगीत"]

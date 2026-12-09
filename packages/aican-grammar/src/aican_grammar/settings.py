@@ -9,8 +9,9 @@ SCHEMA: Final[Schema] = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "title": "grammar",
     "description": (
-        "What recognises the words of an order to your tools. None is built when no declared tool follows a "
-        "standard. The settings of one adapter live in the table named after it, which only that adapter reads."
+        "What recognises the words of an order to your tools or to the bridge's own voice. None is built when no "
+        "declared tool follows a standard and the language pack words no order to the bridge. The settings of one "
+        "adapter live in the table named after it, which only that adapter reads."
     ),
     "type": "object",
     "properties": {

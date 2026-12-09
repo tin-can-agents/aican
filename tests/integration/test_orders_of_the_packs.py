@@ -100,3 +100,38 @@ async def test_an_order_of_every_language_pack_may_name_a_channel(
     language: Language, text: str, intent: str, channel: str
 ) -> None:
     assert await heard(language, NAMED, text) == Intent(name=intent, tool=None, channel=channel, slots=())
+
+
+OF_LEVEL: Final[tuple[tuple[Language, str, str], ...]] = (
+    ("fr", "Parle plus fort.", "speak_louder"),
+    ("fr", "Parle moins fort.", "speak_softer"),
+    ("en", "Speak louder.", "speak_louder"),
+    ("en", "Speak softer.", "speak_softer"),
+    ("de", "Sprich lauter.", "speak_louder"),
+    ("de", "Sprich leiser.", "speak_softer"),
+    ("es", "Habla más alto.", "speak_louder"),
+    ("es", "Habla más bajo.", "speak_softer"),
+    ("it", "Parla più forte.", "speak_louder"),
+    ("it", "Parla più piano.", "speak_softer"),
+    ("nl", "Praat harder.", "speak_louder"),
+    ("nl", "Praat zachter.", "speak_softer"),
+    ("pt", "Fala mais alto.", "speak_louder"),
+    ("pt", "Fala mais baixo.", "speak_softer"),
+    ("ar", "تكلم بصوت أعلى", "speak_louder"),
+    ("ar", "تكلم بصوت أخفض", "speak_softer"),
+    ("hi", "ज़ोर से बोलो", "speak_louder"),
+    ("hi", "धीरे बोलो", "speak_softer"),
+)
+
+
+@pytest.mark.parametrize(("language", "text", "intent"), OF_LEVEL)
+async def test_every_language_pack_asks_the_bridge_to_speak_louder_or_softer_without_a_tool(
+    language: Language, text: str, intent: str
+) -> None:
+    assert await heard(language, (), text) == Intent(name=intent, tool=None, channel=None, slots=())
+
+
+@pytest.mark.parametrize("language", ["fr", "en"])
+async def test_turning_the_volume_up_is_no_order_to_the_voice(language: Language) -> None:
+    said = {"fr": "monte le volume", "en": "turn the volume up"}[language]
+    assert await heard(language, NAMED, said) is None

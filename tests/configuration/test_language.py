@@ -12,7 +12,7 @@ from aican.configuration.language import (
     parse_language_pack,
 )
 from aican.configuration.settings import Language, UnderstandingSettings
-from aican.features.control.abilities.recognize_orders.domain.direct_orders import standard_domains
+from aican.features.control.abilities.recognize_orders.domain.direct_orders import level_intents, standard_domains
 from aican.features.speaking.abilities.mix.domain.channels import Kind
 
 LANGUAGES: Final[tuple[Language, ...]] = ("ar", "de", "en", "es", "fr", "hi", "it", "nl", "pt")
@@ -124,8 +124,38 @@ def test_every_language_confirms_an_order_of_no_known_type(language: Language) -
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
-def test_every_language_confirms_each_standard_order_by_what_it_did(language: Language) -> None:
-    assert sorted(language_pack(language).confirmations.orders) == sorted(standard_domains())
+def test_every_language_confirms_each_standard_order_and_order_of_level_by_what_it_did(language: Language) -> None:
+    assert sorted(language_pack(language).confirmations.orders) == sorted({*standard_domains(), *level_intents()})
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_every_language_asks_the_bridge_to_speak_louder_and_softer_without_a_name(language: Language) -> None:
+    orders = language_pack(language).orders
+    sentences = (*orders["speak_louder"], *orders["speak_softer"])
+    assert [each for each in sentences if "{name}" in each or "{channel}" in each] == []
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_every_language_says_when_the_voice_is_already_at_its_bound(language: Language) -> None:
+    orders = language_pack(language).confirmations.orders
+    assert all(orders[intent].at_limit for intent in level_intents())
+
+
+def test_french_asks_the_bridge_to_speak_louder_and_softer() -> None:
+    orders = language_pack("fr").orders
+    assert ("parle plus fort" in orders["speak_louder"], "parle moins fort" in orders["speak_softer"]) == (True, True)
+
+
+def test_french_says_what_an_order_of_level_did() -> None:
+    orders = language_pack("fr").confirmations.orders
+    assert (orders["speak_louder"].sentence, orders["speak_softer"].sentence) == (
+        "Voix plus forte.",
+        "Voix moins forte.",
+    )
+
+
+def test_a_confirmation_says_nothing_of_a_bound_unless_the_pack_gives_it() -> None:
+    assert parse_language_pack(MINIMAL_PACK, instructions="").confirmations.orders["HassMediaPause"].at_limit is None
 
 
 @pytest.mark.parametrize("language", LANGUAGES)

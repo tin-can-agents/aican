@@ -7,6 +7,7 @@ from aican.features.control.abilities.recognize_orders.domain.channel_orders imp
     remembered_on_channel,
 )
 from aican.features.control.abilities.recognize_orders.domain.direct_orders import (
+    LimitReached,
     NotAnOrder,
     OnChannel,
     Order,
@@ -14,6 +15,7 @@ from aican.features.control.abilities.recognize_orders.domain.direct_orders impo
     ToolCommands,
     Unnamed,
     Unrunnable,
+    level_order,
     recognized,
 )
 from aican.features.control.abilities.recognize_orders.domain.hushes import HUSH, UNHUSH, on_channel
@@ -29,7 +31,7 @@ from aican.features.control.domain.ports import Done, Failed
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from aican.features.control.abilities.recognize_orders.domain.ports import Grammar, Players
+    from aican.features.control.abilities.recognize_orders.domain.ports import Grammar, Levels, Players
     from aican.features.control.domain.ports import Bus, Outcome
     from aican.features.control.domain.running import Running
 
@@ -43,6 +45,7 @@ class DirectOrders:
     bus: Bus
     players: Players
     channels: Mapping[str, frozenset[str]]
+    levels: Levels
     paused: frozenset[str] = frozenset()
     hushed: frozenset[str] = frozenset()
 
@@ -102,7 +105,10 @@ class DirectOrders:
         self.paused, failure = await self._aimed(unnamed, self.players(), self.paused, "direct order")
         return failure
 
-    async def run_on_channel(self, order: OnChannel) -> str | None:
+    async def run_on_channel(self, order: OnChannel) -> str | LimitReached | None:
+        level = level_order(order.intent)
+        if level is not None:
+            return self._leveled(order, louder=level.louder)
         aim = aimed_on_channel(order, self.players(), self.paused, self.tools, self.channels)
         if isinstance(aim, Unaimed):
             logger.info(
@@ -118,6 +124,13 @@ class DirectOrders:
         )
         self.paused = remembered_on_channel(order, self.paused, done)
         return failure
+
+    def _leveled(self, order: OnChannel, *, louder: bool) -> LimitReached | None:
+        if self.levels(order.channel, louder=louder):
+            logger.info("direct order: %s moved the %s channel", order.intent, order.channel)
+            return None
+        logger.info("direct order: %s left the %s channel at its limit", order.intent, order.channel)
+        return LimitReached(intent=order.intent, channel=order.channel)
 
     async def hush(self, aliases: frozenset[str], /, *, hushed: bool) -> None:
         unnamed = HUSH if hushed else UNHUSH

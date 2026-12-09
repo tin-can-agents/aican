@@ -89,6 +89,8 @@ stop = ["stop [the] {name}", "{name} stop", "stop [the] {channel}"]
 quit = ["quit [the] {name}", "close [the] {name}", "{name} quit"]
 HassMediaPause = ["pause [the] {channel}"]
 HassMediaUnpause = ["(resume|unpause) [the] {channel}"]
+speak_louder = ["speak louder", "speak up", "talk louder", "speak a bit louder"]
+speak_softer = ["speak softer", "speak more quietly", "talk softer", "speak a bit softer"]
 
 [confirmations]
 general = "Done."
@@ -116,6 +118,14 @@ on_channel = { programs = "Music stopped.", alarm = "Alarm stopped.", notificati
 
 [confirmations.orders.quit]
 sentence = "Closed."
+
+[confirmations.orders.speak_louder]
+sentence = "Voice louder."
+at_limit = "The voice is already at its loudest."
+
+[confirmations.orders.speak_softer]
+sentence = "Voice softer."
+at_limit = "The voice is already at its softest."
 
 [channels]
 programs = ["music"]

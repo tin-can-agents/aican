@@ -57,6 +57,7 @@ from aican.entrypoints.transport import carry, with_pauses
 from aican.entrypoints.understanding import Scoring, opened_scores
 from aican.features.control.abilities.recognize_orders.domain.direct_orders import (
     Command,
+    LimitReached,
     NotAnOrder,
     OnChannel,
     Order,
@@ -126,7 +127,7 @@ from aican.features.speaking.abilities.announce.domain.wording import Wording
 from aican.features.speaking.abilities.announce.implementation.announce import Announcements
 from aican.features.speaking.abilities.mix.domain.channels import Kind, Pausing, Treatment, channels
 from aican.features.speaking.abilities.mix.domain.ducking import DuckingRules
-from aican.features.speaking.abilities.mix.domain.levels import FIXED, Trim
+from aican.features.speaking.abilities.mix.domain.levels import FIXED, Direction, Trim
 from aican.features.speaking.abilities.mix.domain.mixing import Mix, empty_mix
 from aican.features.speaking.abilities.mix.implementation.player import Outlet, Player
 from aican.features.speaking.abilities.play_clip.implementation.clip_file import ClipStream
@@ -418,7 +419,7 @@ def _wording(language: LanguagePack) -> Wording:
         confirmations=Confirmations(
             general=language.confirmations.general,
             by_order={
-                order: Confirmation(sentence=each.sentence, on_channel=each.on_channel)
+                order: Confirmation(sentence=each.sentence, on_channel=each.on_channel, at_limit=each.at_limit)
                 for order, each in language.confirmations.orders.items()
             },
         ),
@@ -1070,7 +1071,17 @@ async def _open_grammar(local: _Local, settings: Settings, language: LanguagePac
     return await switched_to(local.grammar, opening, "orders are heard by their titles only, the grammar is off")
 
 
-def _direct_orders(local: _Local, settings: Settings) -> DirectOrders:
+@dataclass(slots=True, kw_only=True)
+class _Levels:
+    player: Player | None
+
+    def __call__(self, channel: str, /, *, louder: bool) -> bool:
+        if self.player is None:
+            return False
+        return self.player.trim(Kind[channel.upper()], Direction.LOUDER if louder else Direction.SOFTER)
+
+
+def _direct_orders(local: _Local, settings: Settings, levels: _Levels) -> DirectOrders:
     tools = local.tools
     logger.info("direct orders: %d tools with %d accepted commands", len(tools), sum(len(t.commands) for t in tools))
     return DirectOrders(
@@ -1079,7 +1090,18 @@ def _direct_orders(local: _Local, settings: Settings) -> DirectOrders:
         bus=Calling(local.calls),
         players=Players(switch=local.watch),
         channels=channel_aliases(settings.tools),
+        levels=levels,
     )
+
+
+def _on_channel(order: OnChannel, outcome: str | LimitReached | None) -> OrderDone | str:
+    match outcome:
+        case str():
+            return outcome
+        case LimitReached():
+            return OrderDone(order=order.intent, channel=order.channel, at_limit=True)
+        case None:
+            return OrderDone(order=order.intent, channel=order.channel, at_limit=False)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -1094,17 +1116,16 @@ class _RunningOrders:
                 return reason
             case Unnamed() as unnamed:
                 failure = await self.direct.run_unnamed(unnamed)
-                return failure or OrderDone(order=unnamed.intent, channel=None)
+                return failure or OrderDone(order=unnamed.intent, channel=None, at_limit=False)
             case OnChannel() as on_channel:
-                failure = await self.direct.run_on_channel(on_channel)
-                return failure or OrderDone(order=on_channel.intent, channel=on_channel.channel)
+                return _on_channel(on_channel, await self.direct.run_on_channel(on_channel))
             case NotAnOrder():
                 return "the words are no longer an order the bridge recognises"
 
     async def _outcome(self, order: Order) -> OrderDone | str:
         match await self.direct.run(order):
             case Done():
-                return OrderDone(order=standard_intent(order.command), channel=None)
+                return OrderDone(order=standard_intent(order.command), channel=None, at_limit=False)
             case Failed(reason=reason):
                 return reason
 
@@ -1253,6 +1274,7 @@ async def _flows() -> AsyncGenerator[_Flows]:
 class _Entered:
     local: _Local
     orders: DirectOrders
+    levels: _Levels
     recording: _Recorded
     tool_sound: ToolSound | None
     input_processing: Processing
@@ -1276,7 +1298,8 @@ async def _entered(
     settings = running.settings
     scores, understanding = await _entered_understanding(adapters, settings, language, bus)
     local = await _entered_local(adapters, events, running, language, bus)
-    orders = _direct_orders(local, settings)
+    levels = _Levels(player=None)
+    orders = _direct_orders(local, settings, levels)
     recording = _Recorded(
         switch=await adapters.enter_async_context(
             switched(opened_recording(settings.recording, bus.publish), _draining(settings, "recording"))
@@ -1314,6 +1337,7 @@ async def _entered(
     return _Entered(
         local=local,
         orders=orders,
+        levels=levels,
         recording=recording,
         tool_sound=tool_sound,
         input_processing=input_processing,
@@ -1438,6 +1462,7 @@ async def converse(
             hushes=_told_hushes(flows.hushes_in),
             mix=_mix(settings, RATE),
         )
+        entered.levels.player = player
         superseded = Retirements()
         pipeline = _Pipeline(
             transport=wiring.transport,
