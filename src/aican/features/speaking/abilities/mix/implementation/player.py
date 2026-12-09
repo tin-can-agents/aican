@@ -3,10 +3,12 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from aican.features.speaking.abilities.mix.domain.channels import UNTREATED, Flow, Kind, channels
+from aican.features.speaking.abilities.mix.domain.levels import AtLimit
 from aican.features.speaking.abilities.mix.domain.mixing import (
     Mix,
     ahead,
     empty_mix,
+    gain,
     hear,
     hushed,
     left,
@@ -16,6 +18,7 @@ from aican.features.speaking.abilities.mix.domain.mixing import (
     retuned,
     set_aside,
     stop,
+    trimmed,
     turn_paused,
 )
 from aican.features.speaking.abilities.mix.domain.played import Pause, Played
@@ -25,6 +28,7 @@ if TYPE_CHECKING:
 
     from aican.features.speaking.abilities.mix.domain.channels import Channel
     from aican.features.speaking.abilities.mix.domain.ducking import DuckingRules
+    from aican.features.speaking.abilities.mix.domain.levels import Direction
     from aican.features.speaking.abilities.mix.domain.ports import Hushes, Pauses, Reference
 
 logger = logging.getLogger(__name__)
@@ -76,6 +80,22 @@ class Player:
 
     def retune(self, *, channels: Mapping[Kind, Channel], ducking: DuckingRules, held: int) -> None:
         self.mix = retuned(self.mix, channels=channels, ducking=ducking, held=held)
+
+    def trim(self, kind: Kind, direction: Direction) -> bool:
+        moved = trimmed(self.mix, kind, direction)
+        if isinstance(moved, AtLimit):
+            logger.info(
+                "%s already at its %s, %.1f dB from its settings",
+                kind.name.lower(),
+                moved.bound.name.lower(),
+                moved.offset,
+            )
+            return False
+        self.mix = moved
+        logger.info(
+            "%s at %.1f dB from its settings, gain %.3f", kind.name.lower(), moved.offsets[kind], gain(moved, kind)
+        )
+        return True
 
     def __call__(self, size: int, due: float, /) -> bytes:
         pcm, self.mix = pull(self.mix, size)

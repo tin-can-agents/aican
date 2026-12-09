@@ -15,3 +15,7 @@ class Players(Protocol):
 
 class Hushing(Protocol):
     async def hush(self, aliases: frozenset[str], /, *, hushed: bool) -> None: ...
+
+
+class Levels(Protocol):
+    def __call__(self, channel: str, /, *, louder: bool) -> bool: ...

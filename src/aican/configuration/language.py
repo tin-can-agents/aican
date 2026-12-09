@@ -56,6 +56,7 @@ def _channels_only(on_channel: dict[str, str]) -> dict[str, str]:
 class OrderConfirmation(_Strict):
     sentence: str
     on_channel: Annotated[dict[str, str], AfterValidator(_channels_only)] = {}
+    at_limit: str | None = None
 
 
 class ConfirmationWording(_Strict):

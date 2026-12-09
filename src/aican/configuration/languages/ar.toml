@@ -78,6 +78,8 @@ stop = ["(أوقف|اوقف) {name}", "(أوقف|اوقف) {channel}"]
 quit = ["(أغلق|اغلق) {name}"]
 HassMediaPause = ["(أوقف|اوقف) {channel} مؤقتا"]
 HassMediaUnpause = ["(استأنف|استانف) {channel}"]
+speak_louder = ["(تكلم|تحدث) بصوت (أعلى|اعلى)", "(ارفع|إرفع) صوتك"]
+speak_softer = ["(تكلم|تحدث) بصوت (أخفض|اخفض|أهدأ)", "(اخفض|إخفض) صوتك"]
 
 [confirmations]
 general = "تم."
@@ -105,6 +107,14 @@ on_channel = { programs = "تم إيقاف الموسيقى.", alarm = "تم إ�
 
 [confirmations.orders.quit]
 sentence = "تم الإغلاق."
+
+[confirmations.orders.speak_louder]
+sentence = "صوت أعلى."
+at_limit = "الصوت في أعلى مستوى بالفعل."
+
+[confirmations.orders.speak_softer]
+sentence = "صوت أخفض."
+at_limit = "الصوت في أدنى مستوى بالفعل."
 
 [channels]
 programs = ["الموسيقى"]

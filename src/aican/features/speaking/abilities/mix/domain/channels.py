@@ -2,6 +2,8 @@ from dataclasses import dataclass
 from enum import Enum, auto
 from typing import TYPE_CHECKING, Final
 
+from aican.features.speaking.abilities.mix.domain.levels import FIXED, Trim
+
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
@@ -49,6 +51,7 @@ RANKS: Final[Mapping[Kind, Rank]] = {
 class Treatment:
     gain: float
     pausing: Pausing
+    trim: Trim
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -57,15 +60,22 @@ class Channel:
     flow: Flow
     gain: float
     pausing: Pausing
+    trim: Trim
 
 
-UNTREATED: Final[Mapping[Kind, Treatment]] = {kind: Treatment(gain=UNITY, pausing=Pausing.PASSES) for kind in Kind}
+UNTREATED: Final[Mapping[Kind, Treatment]] = {
+    kind: Treatment(gain=UNITY, pausing=Pausing.PASSES, trim=FIXED) for kind in Kind
+}
 
 
 def channels(treatments: Mapping[Kind, Treatment]) -> Mapping[Kind, Channel]:
     return {
         kind: Channel(
-            priority=rank.priority, flow=rank.flow, gain=treatments[kind].gain, pausing=treatments[kind].pausing
+            priority=rank.priority,
+            flow=rank.flow,
+            gain=treatments[kind].gain,
+            pausing=treatments[kind].pausing,
+            trim=treatments[kind].trim,
         )
         for kind, rank in RANKS.items()
     }

@@ -9,6 +9,7 @@ from aican_tool_sound.entries import Entry
 from aican.entrypoints.tool_sound import KINDS, EntrySound
 from aican.features.speaking.abilities.mix.domain.channels import Kind, Pausing, Treatment, channels
 from aican.features.speaking.abilities.mix.domain.ducking import DuckingRules
+from aican.features.speaking.abilities.mix.domain.levels import FIXED
 from aican.features.speaking.abilities.mix.domain.mixing import empty_mix
 from aican.features.speaking.abilities.mix.implementation.player import Player
 from aican.features.speaking.abilities.relay_tools.implementation.relay_tools import relay_tools
@@ -23,12 +24,12 @@ FRAME: Final = 4
 FRAMES: Final = 8
 RULES: Final = DuckingRules(lowered=0.3, drop=1, fade=10**9, quiet=0, rise=1)
 TREATMENTS: Final = {
-    Kind.VOICE: Treatment(gain=1.0, pausing=Pausing.WAITS),
-    Kind.ALARM: Treatment(gain=1.0, pausing=Pausing.PASSES),
-    Kind.NOTIFICATION: Treatment(gain=1.0, pausing=Pausing.WAITS),
-    Kind.CLIP: Treatment(gain=1.0, pausing=Pausing.WAITS),
-    Kind.PROGRAMS: Treatment(gain=1.0, pausing=Pausing.GOES_ON_UNHEARD),
-    Kind.HOLD_MUSIC: Treatment(gain=1.0, pausing=Pausing.WAITS),
+    Kind.VOICE: Treatment(gain=1.0, pausing=Pausing.WAITS, trim=FIXED),
+    Kind.ALARM: Treatment(gain=1.0, pausing=Pausing.PASSES, trim=FIXED),
+    Kind.NOTIFICATION: Treatment(gain=1.0, pausing=Pausing.WAITS, trim=FIXED),
+    Kind.CLIP: Treatment(gain=1.0, pausing=Pausing.WAITS, trim=FIXED),
+    Kind.PROGRAMS: Treatment(gain=1.0, pausing=Pausing.GOES_ON_UNHEARD, trim=FIXED),
+    Kind.HOLD_MUSIC: Treatment(gain=1.0, pausing=Pausing.WAITS, trim=FIXED),
 }
 
 

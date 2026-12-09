@@ -8,7 +8,14 @@ from aican.features.control.abilities.recognize_orders.domain.channel_orders imp
     aimed_on_channel,
     remembered_on_channel,
 )
-from aican.features.control.abilities.recognize_orders.domain.direct_orders import Command, OnChannel, ToolCommands
+from aican.features.control.abilities.recognize_orders.domain.direct_orders import (
+    Command,
+    Intent,
+    OnChannel,
+    Recognition,
+    ToolCommands,
+    recognized,
+)
 from aican.features.control.abilities.recognize_orders.domain.unnamed_orders import Aimed, Unaimed
 from aican.features.control.domain.action import DbusMethod
 from aican.features.control.domain.running import Running
@@ -148,3 +155,31 @@ def reason_of(scene: Scene) -> str | None:
 @then(parsers.parse("the order reaches no tool, because {reason}"))
 def no_tool(scene: Scene, reason: str) -> None:
     assert reason_of(scene) == reason
+
+
+LEVELS = {"louder": "speak_louder", "softer": "speak_softer"}
+SAID = {"speak_louder": "speak louder", "speak_softer": "speak softer"}
+
+
+def heard(intent: str, tools: tuple[ToolCommands, ...]) -> Recognition:
+    return recognized(SAID[intent], Intent(name=intent, tool=None, channel=None, slots=()), tools)
+
+
+@pytest.fixture
+def declared() -> tuple[ToolCommands, ...]:
+    return TOOLS
+
+
+@given("no tool is declared", target_fixture="declared")
+def nothing_declared() -> tuple[ToolCommands, ...]:
+    return ()
+
+
+@when(parsers.parse("the bridge is asked to speak {level}"), target_fixture="recognition")
+def asks_to_speak(declared: tuple[ToolCommands, ...], level: str) -> Recognition:
+    return heard(LEVELS[level], declared)
+
+
+@then(parsers.parse("the order makes the voice's channel {level}"))
+def voice_channel(recognition: Recognition, level: str) -> None:
+    assert recognition == OnChannel(intent=LEVELS[level], channel="voice", slots=())

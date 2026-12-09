@@ -280,7 +280,7 @@ def _say_voice_starting(mouth: Mouth) -> Interjected | None:
 
 
 def _confirm_order(mouth: Mouth, order: ConfirmOrder) -> Interjected | None:
-    clip = mouth.order_done(order.done.order, order.done.channel)
+    clip = mouth.order_done(order.done.order, order.done.channel, at_limit=order.done.at_limit)
     if clip is None:
         logger.info("no confirmation of an order is ready: it is recorded once the voice is ready")
         return None

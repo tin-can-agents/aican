@@ -1,7 +1,7 @@
 # ADR-063 — Each port has a contract package, and adapters are packages found through their entry points
 
 **Date**: 2026-12-06, revised 2026-12-08
-**Status**: accepted
+**Status**: accepted; amended on 2026-12-09 (#252): the grammar is also built when the language pack words an order to the bridge's own channel
 
 ## Context
 
@@ -128,7 +128,7 @@ Provisional: the future mixing console (#253) may move where the music is played
 
 - **Three ports.** `aican-local-control` (group `aican.local_controls`, section `[local_control]`), how the user's programs reach the bridge; `aican-tool-watch` (`aican.tool_watches`, `[tool_watch]`), which of the declared tools run and are active; `aican-grammar` (`aican.grammars`, `[grammar]`), how the words of an order are recognised. Their adapters are `aican-local-control-dbus` and `-none`, `aican-tool-watch-dbus` and `aican-grammar-hassil`.
 - **What stays in the core.** The decisions: what a notification may say and for how long (`local_control.notifications`, a shared key the core reads at each call, so a reload applies without rebuilding the adapter), the state of the watched tools, and the recognition of orders from the accepted sheets. The local control and the tool watch are served through a `serve` method, which is handed what to call and says when it listens; the grammar builds a recognizer from the vocabulary of the declared tools.
-- **Only what is used runs.** The tool watch opens only when a declared tool has an accepted D-Bus command, and the grammar only when one follows a standard, so with no declared tool the bridge opens no session bus connection for the tools and builds no grammar. The local control is chosen by its own setting, whatever the tools: the user's programs reach the bridge without any declared tool.
+- **Only what is used runs.** The tool watch opens only when a declared tool has an accepted D-Bus command, and the grammar only when one follows a standard or the language pack words an order to the bridge's own channel, so with no declared tool the bridge opens no session bus connection for the tools; it still builds the grammar, since every pack words speaking louder and softer. The local control is chosen by its own setting, whatever the tools: the user's programs reach the bridge without any declared tool.
 - **Reload and availability.** A change of the adapter or of its table opens a new one behind the generic switch of the lifecycle and then leaves the old one; one that cannot start leaves the running section. `Ready` follows the opening, and `Failed` the real operation that failed: the name already owned, or the bus gone. Nothing polls.
 
 ### Input processing and echo filter (#327)

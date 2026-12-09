@@ -109,6 +109,8 @@ stop = ["(arrête|stoppe|stop) [le |la |l']{name}", "{name} stop", "(arrête|sto
 quit = ["(quitte|ferme) [le |la |l']{name}"]
 HassMediaPause = ["pause [le |la |les |l']{channel}", "(mets|met) [le |la |les |l']{channel} en pause"]
 HassMediaUnpause = ["(reprends|relance|remets) [le |la |les |l']{channel}"]
+speak_louder = ["parle plus fort", "parle un peu plus fort", "parlez plus fort"]
+speak_softer = ["parle moins fort", "parle un peu moins fort", "parlez moins fort"]
 
 [confirmations]
 general = "C'est fait."
@@ -136,6 +138,14 @@ on_channel = { programs = "Musique arrêtée.", alarm = "Alarme arrêtée.", not
 
 [confirmations.orders.quit]
 sentence = "Fermé."
+
+[confirmations.orders.speak_louder]
+sentence = "Voix plus forte."
+at_limit = "Voix déjà au plus fort."
+
+[confirmations.orders.speak_softer]
+sentence = "Voix moins forte."
+at_limit = "Voix déjà au plus bas."
 
 [channels]
 programs = ["musique"]

@@ -59,6 +59,7 @@ from pydantic import (
     Field,
     JsonValue,
     NonNegativeFloat,
+    NonPositiveFloat,
     PositiveFloat,
     PositiveInt,
     model_validator,
@@ -406,8 +407,29 @@ class ChannelSettings(Section):
     )
 
 
+class VoiceChannelSettings(ChannelSettings):
+    reloadable: ClassVar[frozenset[str]] = frozenset({"gain", "during_pause", "step", "ceiling", "floor"})
+    step: PositiveFloat = Field(
+        description=(
+            "The decibels each spoken order to speak louder or softer moves the voice by, from the gain set here."
+        ),
+    )
+    ceiling: NonNegativeFloat = Field(
+        description=(
+            "The most decibels above the gain set here that spoken orders may raise the voice to; an order past "
+            "it is refused and the voice stays. What was asked is kept in memory only, until the bridge stops."
+        ),
+    )
+    floor: NonPositiveFloat = Field(
+        description=(
+            "The most decibels below the gain set here, as a negative number, that spoken orders may lower the "
+            "voice to; an order past it is refused and the voice stays."
+        ),
+    )
+
+
 CHANNEL_DEFAULTS: dict[str, dict[str, object]] = {
-    "voice": {"gain": 1.0, "during_pause": "waits"},
+    "voice": {"gain": 1.0, "during_pause": "waits", "step": 3.0, "ceiling": 6.0, "floor": -12.0},
     "alarm": {"gain": 1.0, "during_pause": "passes"},
     "notification": {"gain": 1.0, "during_pause": "waits"},
     "clip": {"gain": 1.0, "during_pause": "waits"},
@@ -434,8 +456,8 @@ def _default_channel(name: str) -> ChannelSettings:
 
 class ChannelsSettings(Section):
     reloadable: ClassVar[frozenset[str]] = frozenset(CHANNEL_DEFAULTS)
-    voice: ChannelSettings = Field(
-        default=_default_channel("voice"),
+    voice: VoiceChannelSettings = Field(
+        default=VoiceChannelSettings.model_validate(CHANNEL_DEFAULTS["voice"]),
         description=(
             "The voice: the speaker's and the assistant's, the acknowledgements, the announcements and the "
             "notifications said; it waits during a pause by default."

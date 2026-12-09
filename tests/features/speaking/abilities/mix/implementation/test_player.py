@@ -5,6 +5,7 @@ import pytest
 
 from aican.features.speaking.abilities.mix.domain.channels import UNTREATED, Kind, Pausing, Treatment, channels
 from aican.features.speaking.abilities.mix.domain.ducking import DuckingRules
+from aican.features.speaking.abilities.mix.domain.levels import FIXED, Direction, Trim
 from aican.features.speaking.abilities.mix.domain.mixing import empty_mix
 from aican.features.speaking.abilities.mix.domain.played import Pause, Played
 from aican.features.speaking.abilities.mix.domain.ports import Hushes, Pauses, Reference
@@ -254,7 +255,7 @@ def test_a_resumption_of_what_plays_in_turn_is_logged(caplog: pytest.LogCaptureF
 
 
 def waiting_player() -> Player:
-    treatments = {**UNTREATED, Kind.VOICE: Treatment(gain=1.0, pausing=Pausing.WAITS)}
+    treatments = {**UNTREATED, Kind.VOICE: Treatment(gain=1.0, pausing=Pausing.WAITS, trim=FIXED)}
     player = Player(clock=lambda: 0.0, mix=empty_mix(channels=channels(treatments), ducking=None, held=None))
     player.play(Kind.VOICE, samples(1, 2))
     return player
@@ -287,7 +288,7 @@ def test_listening_resumed_is_logged(caplog: pytest.LogCaptureFixture) -> None:
 
 def test_a_retuned_player_plays_at_the_new_gains() -> None:
     player = Player(clock=lambda: 0.0)
-    louder = channels({**UNTREATED, Kind.VOICE: Treatment(gain=2.0, pausing=Pausing.PASSES)})
+    louder = channels({**UNTREATED, Kind.VOICE: Treatment(gain=2.0, pausing=Pausing.PASSES, trim=FIXED)})
     player.retune(channels=louder, ducking=PAUSING, held=FRAME)
     player.play(Kind.VOICE, samples(1, 2))
     assert player(FRAME, DUE) == samples(2, 4)
@@ -376,3 +377,41 @@ def test_a_player_told_of_no_hush_still_plays() -> None:
     player.play(Kind.PROGRAMS, samples(*([100] * 20)))
     player.hear(talking=True)
     assert len(pulled(player, 3)) == 3
+
+
+def player_that_may_go_louder_by(step: float) -> Player:
+    trimmed = Treatment(gain=1.0, pausing=Pausing.PASSES, trim=Trim(step=step, ceiling=step, floor=-step))
+    player = Player(clock=lambda: 0.0)
+    player.retune(channels=channels({**UNTREATED, Kind.VOICE: trimmed}), ducking=PAUSING, held=FRAME)
+    return player
+
+
+def test_a_player_made_louder_plays_its_voice_louder() -> None:
+    player = player_that_may_go_louder_by(20.0)
+    _ = player.trim(Kind.VOICE, Direction.LOUDER)
+    player.play(Kind.VOICE, samples(1, 2))
+    assert player(FRAME, DUE) == samples(10, 20)
+
+
+def test_a_player_made_louder_says_that_it_moved() -> None:
+    assert player_that_may_go_louder_by(20.0).trim(Kind.VOICE, Direction.LOUDER)
+
+
+def test_a_player_at_its_ceiling_says_that_it_did_not_move() -> None:
+    player = player_that_may_go_louder_by(20.0)
+    _ = player.trim(Kind.VOICE, Direction.LOUDER)
+    assert not player.trim(Kind.VOICE, Direction.LOUDER)
+
+
+def test_a_player_made_louder_logs_the_new_gain(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO")
+    _ = player_that_may_go_louder_by(20.0).trim(Kind.VOICE, Direction.LOUDER)
+    assert "voice at 20.0 dB from its settings, gain 10.000" in caplog.text
+
+
+def test_a_player_at_its_ceiling_logs_it(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO")
+    player = player_that_may_go_louder_by(20.0)
+    _ = player.trim(Kind.VOICE, Direction.LOUDER)
+    _ = player.trim(Kind.VOICE, Direction.LOUDER)
+    assert "voice already at its ceiling, 20.0 dB from its settings" in caplog.text

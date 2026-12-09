@@ -6,6 +6,14 @@ from typing import TYPE_CHECKING, Final
 from aican.features.speaking.abilities.mix.domain.channels import Channel, Flow, Kind, Pausing
 from aican.features.speaking.abilities.mix.domain.ducking import FULL, Ducking, DuckingRules, duck, unducked
 from aican.features.speaking.abilities.mix.domain.ducking import heard as ducking_heard
+from aican.features.speaking.abilities.mix.domain.levels import (
+    AS_SET,
+    AtLimit,
+    Direction,
+    amplified,
+    bounded,
+    stepped,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -39,6 +47,7 @@ class Mix:
     held: int | None
     listening_paused: bool
     aside: frozenset[Kind]
+    offsets: Mapping[Kind, float]
 
 
 NO_SOUND: Final = Sound(pcm=b"", position=0, start=0)
@@ -69,6 +78,7 @@ def empty_mix(*, channels: Mapping[Kind, Channel], ducking: DuckingRules | None,
         held=held,
         listening_paused=False,
         aside=frozenset(),
+        offsets=dict.fromkeys(channels, AS_SET),
     )
 
 
@@ -208,8 +218,12 @@ def _level(levels: Mapping[Kind, Ducking], kind: Kind) -> float:
     return FULL if ducking is None else ducking.level
 
 
+def gain(mix: Mix, kind: Kind) -> float:
+    return amplified(mix.channels[kind].gain, mix.offsets[kind])
+
+
 def _gained(mix: Mix, levels: Mapping[Kind, Ducking], kind: Kind) -> float:
-    return mix.channels[kind].gain * _level(levels, kind)
+    return gain(mix, kind) * _level(levels, kind)
 
 
 def _silenced(mix: Mix, kind: Kind, before: Mapping[Kind, Ducking], after: Mapping[Kind, Ducking]) -> bool:
@@ -270,7 +284,15 @@ def retuned(mix: Mix, *, channels: Mapping[Kind, Channel], ducking: DuckingRules
         channels=channels,
         levels={kind: replace(each, rules=_rules_of(channels[kind], ducking)) for kind, each in mix.levels.items()},
         held=held,
+        offsets={kind: bounded(offset, channels[kind].trim) for kind, offset in mix.offsets.items()},
     )
+
+
+def trimmed(mix: Mix, kind: Kind, direction: Direction) -> Mix | AtLimit:
+    moved = stepped(mix.offsets[kind], direction, mix.channels[kind].trim)
+    if isinstance(moved, AtLimit):
+        return moved
+    return replace(mix, offsets={**mix.offsets, kind: moved})
 
 
 def _turn_waits(mix: Mix, kind: Kind, sound: Sound) -> bool:

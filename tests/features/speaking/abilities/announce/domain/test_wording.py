@@ -8,7 +8,9 @@ WORDING = Wording(
     voice_starting="The voice is starting.",
     confirmations=Confirmations(
         general="Done.",
-        by_order={"HassMediaPause": Confirmation(sentence="Paused.", on_channel={"programs": "Music paused."})},
+        by_order={
+            "HassMediaPause": Confirmation(sentence="Paused.", on_channel={"programs": "Music paused."}, at_limit=None)
+        },
     ),
 )
 

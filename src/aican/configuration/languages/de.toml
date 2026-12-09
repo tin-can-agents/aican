@@ -81,6 +81,8 @@ stop = ["(stopp|stoppe|halte) {name} [an]", "{name} stopp", "(stopp|stoppe|halte
 quit = ["(beende|schließe) {name}"]
 HassMediaPause = ["pausiere [die |den |das ]{channel}"]
 HassMediaUnpause = ["setze [die |den |das ]{channel} fort"]
+speak_louder = ["sprich lauter", "sprich bitte lauter", "rede lauter"]
+speak_softer = ["sprich leiser", "sprich bitte leiser", "rede leiser"]
 
 [confirmations]
 general = "Erledigt."
@@ -108,6 +110,14 @@ on_channel = { programs = "Musik gestoppt.", alarm = "Alarm gestoppt.", notifica
 
 [confirmations.orders.quit]
 sentence = "Beendet."
+
+[confirmations.orders.speak_louder]
+sentence = "Stimme lauter."
+at_limit = "Die Stimme ist schon am lautesten."
+
+[confirmations.orders.speak_softer]
+sentence = "Stimme leiser."
+at_limit = "Die Stimme ist schon am leisesten."
 
 [channels]
 programs = ["Musik"]

@@ -33,6 +33,23 @@ Feature: Confirming an order that ran
       When a next has run
       Then the bridge says "Done."
 
+  Rule: An order that met a bound says so
+    An order that moves a level, such as speaking louder, says what it did, and a sentence of its own when
+    the level was already at its bound and stayed there. Here the pack says « Voice louder. » once the voice
+    is louder, and « The voice is at its loudest. » when it already was.
+
+    Scenario: Speaking louder confirms that the voice is louder
+      When a louder of the voice has run
+      Then the bridge says "Voice louder."
+
+    Scenario: Speaking louder at the ceiling says that the voice is at its loudest
+      When a louder of the voice has met its bound
+      Then the bridge says "The voice is at its loudest."
+
+    Scenario: An order that met a bound the pack gives no sentence for is confirmed by the general sentence
+      When a pause of the programs has met its bound
+      Then the bridge says "Done."
+
   Rule: Every confirmation is voiced in advance
 
     Scenario: Every sentence of the confirmations is among the sentences voiced at startup

@@ -72,6 +72,20 @@ STANDARDS: Final = (
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class LevelOrder:
+    intent: str
+    channel: str
+    louder: bool
+
+
+VOICE: Final = "voice"
+LEVEL_ORDERS: Final = (
+    LevelOrder(intent="speak_louder", channel=VOICE, louder=True),
+    LevelOrder(intent="speak_softer", channel=VOICE, louder=False),
+)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Command:
     name: str
     title: str
@@ -127,6 +141,12 @@ class OnChannel:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class LimitReached:
+    intent: str
+    channel: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class NotAnOrder:
     pass
 
@@ -140,6 +160,14 @@ def words_of(text: str) -> str:
 
 def _standard_orders() -> dict[str | None, tuple[Standard, StandardOrder]]:
     return {order.intent: (standard, order) for standard in STANDARDS for order in standard.orders if order.intent}
+
+
+def level_order(intent: str) -> LevelOrder | None:
+    return next((order for order in LEVEL_ORDERS if order.intent == intent), None)
+
+
+def level_intents() -> frozenset[str]:
+    return frozenset(order.intent for order in LEVEL_ORDERS)
 
 
 def standard_order(intent: str) -> StandardOrder | None:
@@ -229,6 +257,9 @@ def recognized(text: str, intent: Intent | None, tools: tuple[ToolCommands, ...]
         return NotAnOrder()
     if intent.tool is not None:
         return named_order(intent, intent.tool, tools)
+    level = level_order(intent.name)
+    if level is not None:
+        return OnChannel(intent=intent.name, channel=level.channel, slots=intent.slots)
     if intent.channel is not None:
         return OnChannel(intent=intent.name, channel=intent.channel, slots=intent.slots)
     return _unnamed(intent, tools)
