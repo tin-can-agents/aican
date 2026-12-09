@@ -660,6 +660,11 @@ def claudes_voice_stops(turn: Turn) -> None:
     assert StopPlaying(heard_at=SPEAKING_AT) in turn.commands
 
 
+@then(parsers.parse("the assistant's voice stops from {at:g} s"))
+def claudes_voice_stops_from(turn: Turn, at: float) -> None:
+    assert StopPlaying(heard_at=at) in turn.commands
+
+
 @then("the assistant's voice plays")
 def claudes_voice_plays(turn: Turn) -> None:
     assert Play(pcm=b"voice", clip=False) in turn.commands
