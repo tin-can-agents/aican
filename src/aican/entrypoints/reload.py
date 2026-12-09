@@ -1,40 +1,42 @@
 import os
 import signal
-import sys
-from argparse import ArgumentParser
-from typing import TYPE_CHECKING, Final, assert_never
+from typing import TYPE_CHECKING, assert_never
 
+import click
 from platformdirs import user_runtime_path
 
 from aican.configuration.settings import APP_NAME
+from aican.libraries.console.console import console, said
 from aican.libraries.pid_file.pid_file import Absent, Running, Stale, Unnamed, holder
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-PID_FILE: Final = user_runtime_path(APP_NAME) / "bridge.pid"
+
+def pid_file() -> Path:
+    return user_runtime_path(APP_NAME) / "bridge.pid"
 
 
-def main(arguments: list[str] | None = None, *, pid_file: Path = PID_FILE) -> None:
-    parser = ArgumentParser(
-        description=f"Ask the running bridge to reload its settings, sending SIGHUP to the process {pid_file} names."
+@click.command(
+    help=(
+        "Ask the running bridge to reload its settings, by sending SIGHUP to the process that its PID file, "
+        "in the user's runtime directory, names. The bridge's log says what changed."
     )
-    _ = parser.parse_args(arguments)
-    found = holder(pid_file)
+)
+def reload() -> None:
+    found = holder(pid_file())
     match found:
         case Running(pid=pid):
             os.kill(pid, signal.SIGHUP)
-            _ = sys.stdout.write(
-                f"asked the bridge, process {pid}, to reload its settings; its log says what changed\n"
-            )
+            said([f"asked the bridge, process {pid}, to reload its settings; its log says what changed"], console())
         case Absent(path=path):
             message = f"no bridge runs: no PID file at {path}"
-            raise SystemExit(message)
+            raise click.ClickException(message)
         case Stale(path=path):
             message = f"no bridge runs: {path} was left by a bridge that has ended"
-            raise SystemExit(message)
+            raise click.ClickException(message)
         case Unnamed():
             message = "the bridge is still starting: try again in a moment"
-            raise SystemExit(message)
+            raise click.ClickException(message)
         case _:
             assert_never(found)

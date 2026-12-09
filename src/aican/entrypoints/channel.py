@@ -27,7 +27,7 @@ from aican.entrypoints.error_reporting import reporting_errors
 from aican.entrypoints.hangup import ending_on_termination, reload_on
 from aican.entrypoints.lifecycle import published, watching
 from aican.entrypoints.logs import configure_logging, run_logged
-from aican.entrypoints.reload import PID_FILE
+from aican.entrypoints.reload import pid_file as bridge_pid_file
 from aican.entrypoints.speech import SPEECH_SYNTHESIS
 from aican.entrypoints.transport import TRANSPORT, opened_transport
 from aican.entrypoints.voice import AssistantSide, Retune, Wiring, converse
@@ -88,9 +88,9 @@ class _Logged:
 def _log_pid_file(outcome: Written | Taken) -> None:
     match outcome:
         case Written(path=path):
-            logger.info("process %d written to %s, where aican-reload finds it", os.getpid(), path)
+            logger.info("process %d written to %s, where aican settings reload finds it", os.getpid(), path)
         case Taken(path=path):
-            logger.warning("%s is held by another bridge: aican-reload reaches that one, not this one", path)
+            logger.warning("%s is held by another bridge: aican settings reload reaches that one, not this one", path)
         case _:
             assert_never(outcome)
 
@@ -201,7 +201,7 @@ async def serve(settings: Settings, language: LanguagePack, reloading: _Reloadin
 async def _serve_reloading(
     settings: Settings, language: LanguagePack, path: Path, file: dict[str, object], rewatch: Callable[[float], None]
 ) -> None:
-    with anyio.open_signal_receiver(signal.SIGHUP) as hangups, written(PID_FILE) as pid_file:
+    with anyio.open_signal_receiver(signal.SIGHUP) as hangups, written(bridge_pid_file()) as pid_file:
         _log_pid_file(pid_file)
         configuration = Configuration(path=path, loaded=Loaded(settings=settings, file=file))
         async with ending_on_termination():

@@ -8,8 +8,9 @@ from typing import Final
 import anyio
 import pytest
 from anyio.abc import Process
+from click.testing import CliRunner, Result
 
-from aican.entrypoints.reload import main
+from aican.entrypoints.reload import reload
 
 BRIDGE: Final = """
 import signal
@@ -24,6 +25,14 @@ with written(Path(sys.argv[1])):
     print(signal.Signals(signal.sigwait({signal.SIGHUP})).name, flush=True)
 """
 PATIENCE: Final = 10.0
+
+
+def pid_file(runtime: Path) -> Path:
+    return runtime / "aican" / "bridge.pid"
+
+
+def reloaded(runtime: Path) -> Result:
+    return CliRunner().invoke(reload, [], env={"XDG_RUNTIME_DIR": str(runtime)})
 
 
 @asynccontextmanager
@@ -42,30 +51,28 @@ async def told(bridge: Process) -> str:
 
 @pytest.mark.anyio
 async def test_the_running_bridge_is_sent_a_hangup(tmp_path: Path) -> None:
-    path = tmp_path / "bridge.pid"
-    async with running_bridge(path) as bridge:
-        main([], pid_file=path)
+    async with running_bridge(pid_file(tmp_path)) as bridge:
+        _ = reloaded(tmp_path)
         assert await told(bridge) == "SIGHUP\n"
 
 
 @pytest.mark.anyio
-async def test_the_bridge_reached_is_named(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    path = tmp_path / "bridge.pid"
-    async with running_bridge(path) as bridge:
-        main([], pid_file=path)
-        assert f"process {bridge.pid}" in capsys.readouterr().out
+async def test_the_bridge_reached_is_named(tmp_path: Path) -> None:
+    async with running_bridge(pid_file(tmp_path)) as bridge:
+        assert f"process {bridge.pid}" in reloaded(tmp_path).output
 
 
 def test_no_bridge_is_reached_without_a_pid_file(tmp_path: Path) -> None:
-    with pytest.raises(SystemExit, match="no bridge runs: no PID file at"):
-        main([], pid_file=tmp_path / "bridge.pid")
+    result = reloaded(tmp_path)
+    assert (result.exit_code, f"no bridge runs: no PID file at {pid_file(tmp_path)}" in result.output) == (1, True)
 
 
 def test_no_bridge_is_reached_through_a_pid_file_left_by_one_that_ended(tmp_path: Path) -> None:
-    path = tmp_path / "bridge.pid"
+    path = pid_file(tmp_path)
+    path.parent.mkdir()
     _ = path.write_text("4242\n", encoding="utf-8")
-    with pytest.raises(SystemExit, match="left by a bridge that has ended"):
-        main([], pid_file=path)
+    result = reloaded(tmp_path)
+    assert (result.exit_code, "left by a bridge that has ended" in result.output) == (1, True)
 
 
 @contextmanager
@@ -76,6 +83,8 @@ def locked(path: Path) -> Generator[None]:
 
 
 def test_a_bridge_still_starting_is_asked_to_be_waited_for(tmp_path: Path) -> None:
-    path = tmp_path / "bridge.pid"
-    with locked(path), pytest.raises(SystemExit, match="still starting"):
-        main([], pid_file=path)
+    path = pid_file(tmp_path)
+    path.parent.mkdir()
+    with locked(path):
+        result = reloaded(tmp_path)
+    assert (result.exit_code, "still starting" in result.output) == (1, True)

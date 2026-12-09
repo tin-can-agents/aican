@@ -19,7 +19,7 @@ flowchart LR
         tools["Any program that plays sound,<br/>such as a music player"]
         output["Aican outputs, one per entry<br/>programs, alarm, notification<br/>pw-record, PipeWire outputs<br/>the bridge creates and removes"]
         programs["Your own programs,<br/>such as a systemd timer"]
-        reload["aican-reload"]
+        reload["aican settings reload"]
         pidfile[("PID file")]
         config[("config.toml")]
     end
@@ -177,7 +177,7 @@ sequenceDiagram
         Note over bridge: the voice stops, the rest of the reply is dropped
         bridge->>claude: channel message, marked as an interruption
     end
-    opt you change the voice and run aican-reload
+    opt you change the voice and run aican settings reload
         bridge->>voxtral: one sentence in the new voice
         alt refused, such as a model Voxtral does not serve
             Note over bridge: the running voice stays, the log says why

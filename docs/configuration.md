@@ -75,14 +75,14 @@ args = ["--yes", "@agentclientprotocol/claude-agent-acp@0.115.1"]
 environment = { CLAUDE_AGENT_ACP_PROTOCOL = "v1" }
 ```
 
-Start the bridge alone with that file, `scripts/with-cuda.sh uv run --extra cuda aican-channel --config <file>`, from the folder the agent works in, after `aican-authorize`: not through `claude-voice.sh`, which starts its own Claude Code. The bridge declares the accepted tools' MCP servers to the agent and answers its permission requests itself: a tool of an accepted server, or an accepted command alone or with arguments and without any shell operator, is granted; anything else is refused, and the bridge says so, naming the tool, so that you can declare and accept it in the terminal. Nothing is granted by voice. Stopped and started again, the bridge reloads the agent's last session from the agent's own disk, whose id it keeps in `session_file`, and says none of the replayed history; when there is none to reload, or the agent cannot reload it, a new session starts and the bridge says so once the voice is ready. Work in progress when the bridge stops is lost with the agent's process. The agent's subagents, which `claude-agent-acp` announces as child sessions, are the board's agents, with their latest action and their last message, never said aloud; the agent's own tool calls are not on the board. In this trial, every message of the agent itself is said, and it gets neither the voice instructions nor the `reply`, `end_session`, `board` and `play` tools: they still come with the Claude Code channel.
+Start the bridge alone with that file, `scripts/with-cuda.sh uv run --extra cuda aican-channel --config <file>`, from the folder the agent works in, after `aican tools allow`: not through `claude-voice.sh`, which starts its own Claude Code. The bridge declares the accepted tools' MCP servers to the agent and answers its permission requests itself: a tool of an accepted server, or an accepted command alone or with arguments and without any shell operator, is granted; anything else is refused, and the bridge says so, naming the tool, so that you can declare and accept it in the terminal. Nothing is granted by voice. Stopped and started again, the bridge reloads the agent's last session from the agent's own disk, whose id it keeps in `session_file`, and says none of the replayed history; when there is none to reload, or the agent cannot reload it, a new session starts and the bridge says so once the voice is ready. Work in progress when the bridge stops is lost with the agent's process. The agent's subagents, which `claude-agent-acp` announces as child sessions, are the board's agents, with their latest action and their last message, never said aloud; the agent's own tool calls are not on the board. In this trial, every message of the agent itself is said, and it gets neither the voice instructions nor the `reply`, `end_session`, `board` and `play` tools: they still come with the Claude Code channel.
 
 ## Reload the settings
 
 Most settings change while the bridge runs, without restarting it or the Claude Code session ([ADR-045](decisions/ADR-045-the-bridge-reloads-its-free-settings-on-sighup.md), [ADR-047](decisions/ADR-047-a-reload-rebuilds-the-voice-the-music-and-the-files-between-turns.md)). Edit `config.toml`, then:
 
 ```bash
-uv run aican-reload
+uv run aican settings reload
 ```
 
 It sends `SIGHUP`, the standard signal for a reload, to the bridge named by its PID file, `$XDG_RUNTIME_DIR/aican/bridge.pid`, which the bridge writes at start and removes when it ends; `kill -HUP` on that process does the same, but not `pkill -HUP`, which also reaches `uv`. Saving the file does nothing by itself: a file is read only when you ask, never half written. The bridge reads it again in the background and validates it whole; a file that cannot be read, is not TOML or holds an invalid value keeps the running settings, and the log says why. Otherwise these apply from the next frame, utterance or wait, while the conversation goes on:
@@ -113,27 +113,30 @@ Every other setting that changed is named in the log as needing a restart, and k
 
 ## Authorize your tools
 
-Each tool of `[[tools]]` is accepted or refused once, in the terminal, before the voice session opens, never by voice ([ADR-038](decisions/ADR-038-each-declared-tool-is-accepted-or-refused-in-the-terminal-before-the-voice-session-opens.md)). The launcher's first step is `aican-authorize`, which asks about every declared tool neither accepted nor refused, one question each, answered `y` or `n`:
+Each tool of `[[tools]]` is accepted or refused once, in the terminal, before the voice session opens, never by voice ([ADR-038](decisions/ADR-038-each-declared-tool-is-accepted-or-refused-in-the-terminal-before-the-voice-session-opens.md)). The launcher's first step is `aican tools allow`, which, in a terminal, asks about every declared tool neither accepted nor refused, one question each, answered `y` or `n`; without a terminal it decides nothing. Named tools are allowed or refused at once, without a question, and `aican tools list` shows each tool and its state, allowed, refused or pending:
 
 ```bash
-uv run aican-authorize
-uv run aican-authorize --alias chrono
+uv run aican tools allow
+uv run aican tools allow chrono
+uv run aican tools deny chrono
+uv run aican tools list
 ```
 
 - Accepting a tool lets Claude and the bridge run it, and draws up its command sheet by running its description protocol; a tool declared only by its D-Bus name is never run nor started, its sheet comes from the descriptions it links, or else from its D-Bus introspection. Refusing it, or leaving it unanswered, runs nothing and draws up no sheet. A choice is kept and not asked about again.
-- With `--alias`, the named tools are asked about again whatever was chosen: that is how a refusal is undone, or an acceptance withdrawn.
+- Naming a tool to `allow` or `deny` decides it again whatever was chosen: that is how a refusal is undone, or an acceptance withdrawn.
 - At each start, a tool removed from `[[tools]]` loses its sheet and its access. An accepted tool declared another way is asked about again.
-- When the file of an accepted tool's program changes, its sheet is drawn up again and compared with the commands accepted: the same commands, or fewer, ask nothing; a new command, or one whose parameters changed, is asked about, and refusing it refuses the tool. Drawing up the new sheet runs the new version under the earlier acceptance. The linked descriptions of a tool and its desktop entry are read at each start and count as its program: a change in them is compared the same way. A link that cannot be read, such as during a network failure, keeps the accepted sheet, and the start says why; pin a commit in the link to freeze a description. A console script whose package was upgraded, or a server started through `uvx`, `npx` or an interpreter, keeps the same file: run `aican-sheets` after upgrading it.
+- When the file of an accepted tool's program changes, its sheet is drawn up again and compared with the commands accepted: the same commands, or fewer, ask nothing; a new command, or one whose parameters changed, is asked about, and refusing it refuses the tool. Drawing up the new sheet runs the new version under the earlier acceptance. The linked descriptions of a tool and its desktop entry are read at each start and count as its program: a change in them is compared the same way. A link that cannot be read, such as during a network failure, keeps the accepted sheet, and the start says why; pin a commit in the link to freeze a description. A console script whose package was upgraded, or a server started through `uvx`, `npx` or an interpreter, keeps the same file: run `aican tools refresh` after upgrading it.
 - The choices are kept in `authorizations.state.json`, next to the sheets: for each tool, accepted or refused, the declaration, the fingerprint of its program and the commands accepted with their parameters, tools with no sheet included.
 - In a voice session, an accepted tool's MCP server is added to the session as `tool-<alias>`, letters and digits between dashes, and allowed whole, so Claude uses it with no prompt and the tool hook lets the main agent call it directly, even after a stop ([ADR-051](decisions/ADR-051-a-stop-spares-the-tools-of-the-users-applications.md)); an accepted tool with a `dbus` name and no `mcp` server gets the bridge's own service under that name, `aican-serve-tool --alias <alias>`, which serves its accepted commands ([below](#an-application-on-d-bus)); an accepted `command` made of letters, digits and `._+/-` is allowed to Claude's agents through `Bash`. Nothing is written to your own Claude Code settings: `aican-claude-settings` generates them for the session.
 
 ## Command sheets
 
-A command sheet lists what the bridge may later run on one of your tools by itself, without a turn of Claude's (#130). It is drawn up when the tool is accepted. `aican-sheets` draws up again the sheet of every accepted tool, or only of those named with `--alias`, says for each where its sheet went and which sources it tried, and asks in the terminal about any new or changed command; a tool that is not accepted is never run:
+A command sheet lists what the bridge may later run on one of your tools by itself, without a turn of Claude's (#130). It is drawn up when the tool is accepted. `aican tools refresh` draws up again the sheet of every accepted tool, or only of those named, says for each where its sheet went and which sources it tried, and asks about any new or changed command when it runs in a terminal. `--accept-new` or `--refuse-new` answers beforehand; without either and without a terminal, nothing new is allowed and such a tool is out of reach until it is accepted again. A tool that is not accepted is never run:
 
 ```bash
-uv run aican-sheets
-uv run aican-sheets --alias VLC --alias chrono
+uv run aican tools refresh
+uv run aican tools refresh VLC chrono
+uv run aican tools refresh --accept-new chrono
 ```
 
 No language model takes part: each source reads a description the tool itself publishes in a standard format ([ADR-036](decisions/ADR-036-command-sheets-are-mcp-tool-listings-drawn-up-from-machine-readable-sources-only.md)).

@@ -9,7 +9,7 @@ from aican.entrypoints.arguments import serve_tool_options
 from aican.entrypoints.lifecycle import Draining, switched
 from aican.entrypoints.orders import TOOL_CALLS, Calling, opened_tool_calls
 from aican.entrypoints.tool_sound import entry_of, sound_output
-from aican.entrypoints.tools import accepted_commands, chosen_tools
+from aican.entrypoints.tools import accepted_commands, declared_tool
 from aican.features.control.abilities.serve_tools.implementation.bus_names import BusNames
 from aican.features.control.abilities.serve_tools.implementation.gio_launch import GioLaunch
 from aican.features.control.abilities.serve_tools.implementation.one_instance import OneInstance
@@ -36,7 +36,9 @@ async def _unheard(_event: Event, /) -> None:
 async def server_for(arguments: list[str] | None) -> AsyncGenerator[Server[object]]:
     options = serve_tool_options(arguments)
     settings = load_settings(options.config)
-    (tool,) = chosen_tools(settings, [options.alias])
+    tool = declared_tool(settings, options.alias)
+    if tool is None:
+        sys.exit(f"not declared in [[tools]]: {options.alias}")
     if tool.dbus is None:
         sys.exit(f"{tool.alias} has no dbus name: aican-serve-tool serves only an application on D-Bus")
     timeout = settings.command_sheets.dbus.timeout

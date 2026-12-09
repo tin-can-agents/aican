@@ -13,7 +13,8 @@ from aican.configuration.language import language_pack
 from aican.configuration.sections import load_settings
 from aican.entrypoints.assistant import accepted_tools
 from aican.entrypoints.assistant_launch import main
-from aican.entrypoints.authorize import main as authorize
+from aican.entrypoints.command_line import aican
+from aican.libraries.console.invocation import Terminal
 
 TRANSPORT: Final = """
 [transport]
@@ -37,6 +38,7 @@ def start() -> str:
 
 server.run()
 """
+QUIET: Final = Terminal(incoming=io.StringIO(), outgoing=io.StringIO())
 
 
 def configured(home: Path) -> list[str]:
@@ -58,7 +60,7 @@ def configured(home: Path) -> list[str]:
     )
     _ = config.write_text("\n".join(lines), encoding="utf-8")
     arguments = ["--config", str(config)]
-    authorize(arguments, answers=io.StringIO("y\n"))
+    aican.main([*arguments, "tools", "allow", "chrono"], obj=QUIET, standalone_mode=False)
     return arguments
 
 

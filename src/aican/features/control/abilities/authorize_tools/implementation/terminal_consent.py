@@ -69,3 +69,23 @@ class TerminalConsent:
             _ = self.outgoing.write("Answer yes or no: ")
             _ = self.outgoing.flush()
         return None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Unanswered:
+    def ask(self, _question: Question, /) -> Decision | None:
+        return None
+
+
+def consent_of(incoming: TextIO, outgoing: TextIO) -> TerminalConsent | Unanswered:
+    if incoming.isatty():
+        return TerminalConsent(incoming=incoming, outgoing=outgoing)
+    return Unanswered()
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Given:
+    decision: Decision
+
+    def ask(self, _question: Question, /) -> Decision | None:
+        return self.decision

@@ -1,8 +1,11 @@
+from dataclasses import replace
+
 from aican.features.control.abilities.authorize_tools.domain.authorization import (
     acceptance,
     declaration_of,
     refusal,
     signature,
+    state_of,
     step_for,
     stored_declaration,
 )
@@ -111,3 +114,19 @@ def test_a_refused_tool_declared_another_way_stays_refused() -> None:
 
 def test_an_accepted_tool_whose_program_is_no_longer_found_is_checked_again() -> None:
     assert step_for(CHRONO, acceptance(CHRONO, "sha256:1", ()), None) == "recheck"
+
+
+def test_a_tool_accepted_as_declared_is_allowed() -> None:
+    assert state_of(CHRONO, acceptance(CHRONO, None, ())) == "allowed"
+
+
+def test_a_refused_tool_stays_refused_whatever_its_declaration() -> None:
+    assert state_of(replace(CHRONO, command="chrono"), refusal(CHRONO)) == "refused"
+
+
+def test_a_tool_never_chosen_is_pending() -> None:
+    assert state_of(CHRONO, None) == "pending"
+
+
+def test_a_tool_accepted_as_declared_another_way_is_pending() -> None:
+    assert state_of(replace(CHRONO, command="chrono"), acceptance(CHRONO, None, ())) == "pending"

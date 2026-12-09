@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 project="$(cd "$(dirname "$0")/.." && pwd)"
-uv run --project "$project" --frozen --quiet aican-authorize
+uv run --project "$project" --frozen --quiet aican tools allow
 environment_file="${XDG_CONFIG_HOME:-$HOME/.config}/aican/environment"
 environment='{}'
 if [[ -f "$environment_file" ]]; then

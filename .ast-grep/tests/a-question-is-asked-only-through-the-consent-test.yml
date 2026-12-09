@@ -1,0 +1,29 @@
+id: a-question-is-asked-only-through-the-consent
+valid:
+  - |
+    consent = consent_of(sys.stdin, sys.stderr)
+  - |
+    from click import command, option
+  - |
+    from rich.console import Console
+  - |
+    line = incoming.readline()
+invalid:
+  - |
+    answer = click.prompt("Accept chrono?")
+  - |
+    accepted = click.confirm("Accept chrono?")
+  - |
+    from click import confirm
+  - |
+    from click import prompt
+  - |
+    from rich.prompt import Confirm
+  - |
+    import rich.prompt
+  - |
+    answer = input("Accept chrono? ")
+  - |
+    import getpass
+  - |
+    secret = getpass.getpass()

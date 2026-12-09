@@ -36,6 +36,7 @@ dependencies = [
     "aican-turn-detector>=0.1,<1",
     "aican-voice-detector>=0.1,<1",
     "anyio>=4.15.1",
+    "click>=8.5.1",
     "dbus-fast>=5.2.0",
     "httpx>=0.28.1",
     "mcp-types>=2.3.0",
@@ -43,15 +44,14 @@ dependencies = [
     "platformdirs>=4.14.0",
     "pydantic-settings>=2.16.2",
     "pydantic>=2.14.2",
+    "rich>=15.0.0",
 ]
 
 [project.scripts]
+aican = "aican.entrypoints.command_line:aican"
 aican-channel = "aican.entrypoints.channel:main"
 aican-assistant-launch = "aican.entrypoints.assistant_launch:main"
-aican-sheets = "aican.entrypoints.sheets:main"
-aican-authorize = "aican.entrypoints.authorize:main"
 aican-serve-tool = "aican.entrypoints.serve_tool:main"
-aican-reload = "aican.entrypoints.reload:main"
 
 [project.urls]
 Repository = "https://github.com/tin-can-agents/aican"
