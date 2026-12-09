@@ -87,7 +87,7 @@ async def test_a_server_that_exits_at_once_fails(tmp_path: Path) -> None:
 
 async def test_a_server_that_never_answers_fails_in_time(tmp_path: Path) -> None:
     with anyio.fail_after(PATIENCE):
-        attempt = await McpStdio(timeout=0.3, errlog=sys.stderr).commands(
+        attempt = await McpStdio(timeout=0.02, errlog=sys.stderr).commands(
             server(tmp_path, "import sys\nsys.stdin.read()")
         )
     assert attempt == failed("mcp", "no answer in time")

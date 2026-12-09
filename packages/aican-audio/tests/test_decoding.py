@@ -157,12 +157,15 @@ def test_a_stream_that_cannot_be_reached_ends_its_frames_as_unreadable() -> None
     assert isinstance(list(decode_audio("http://127.0.0.1:9/radio.mp3", RATE, unreadable))[-1], AudioUnreadable)
 
 
+POLL = 0.005
+
+
 @pytest.fixture
 def served(tmp_path: Path) -> Iterator[str]:
     _ = written(tmp_path / "radio.wav", 44100, 1.0)
     handler = partial(SimpleHTTPRequestHandler, directory=str(tmp_path))
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": POLL}, daemon=True)
         thread.start()
         yield f"http://127.0.0.1:{server.server_address[1]}/radio.wav"
         server.shutdown()
@@ -180,7 +183,9 @@ def test_a_stream_is_decoded_as_mono_pcm_at_the_rate_asked(served: str) -> None:
 
 
 def test_a_stream_that_never_answers_ends_as_unreadable_once_its_timeout_has_passed(silent_server: str) -> None:
-    assert isinstance(list(StreamDecoder(timeout=0.2, unreadable=unreadable)(silent_server, RATE))[-1], AudioUnreadable)
+    assert isinstance(
+        list(StreamDecoder(timeout=0.02, unreadable=unreadable)(silent_server, RATE))[-1], AudioUnreadable
+    )
 
 
 def test_a_stream_that_cannot_be_reached_ends_as_unreadable_too() -> None:

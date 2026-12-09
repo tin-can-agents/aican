@@ -68,6 +68,7 @@ ANNOUNCEMENT_CLIP = b"\x06\x00" * 480
 RECORDED = b"\x07\x00" * 4800
 WARNING_CLIP = b"\x08\x00" * 480
 SOUND_DURATION = 0.1
+HORIZON = 1.0
 REBUILT_SOUND = b"\x09\x00" * 4800
 LATEST_SOUND = b"\x0a\x00" * 4800
 
@@ -84,6 +85,17 @@ class StreamedSpeaker:
 
     def set_aside(self, *, aside: bool) -> None:
         self.played.send_nowait(SET_ASIDE if aside else BROUGHT_BACK)
+
+
+@dataclass
+class Waits:
+    asked: list[float] = field(default_factory=list[float])
+
+    async def __call__(self, seconds: float, /) -> None:
+        self.asked.append(seconds)
+        if seconds > HORIZON:
+            await anyio.sleep_forever()
+        await anyio.lowlevel.checkpoint()
 
 
 @dataclass(frozen=True)
@@ -312,6 +324,7 @@ class Talk:
     orders: FakeOrders
     mouth: Mouth
     rebuild: MemoryObjectSendStream[Mouth]
+    waits: Waits
 
 
 @asynccontextmanager
@@ -336,6 +349,7 @@ async def talking(
     reports: list[Report] = []
     assistant = FakeAssistant(prompts=forwarded_in, told=told_in, closed=left_in, started=anyio.current_time())
     hold_music = FakeMusic(played=played_in)
+    waits = Waits()
 
     mouth = Mouth(
         voice=voices.voice,
@@ -345,6 +359,7 @@ async def talking(
         assistant=assistant,
         rate=48000,
         clock=lambda: 0.0,
+        sleep=waits,
         acknowledgement=acknowledgement,
         understood=understood,
         announcement=announced,
@@ -402,6 +417,7 @@ async def talking(
             orders=orders,
             mouth=mouth,
             rebuild=rebuild,
+            waits=waits,
         )
         tasks.cancel_scope.cancel()
 
@@ -680,7 +696,6 @@ async def test_an_assistant_done_without_hold_music_stops_nothing(caplog: pytest
         await talk.say.send(Asked(sentences=("Looking.",), ending=False))
         await talk.say.send(AssistantBusy(at=0.0))
         _ = await talk.played.receive()
-        await anyio.sleep(SOUND_DURATION * 3)
         await talk.say.send(AssistantIdle())
         await wait_all_tasks_blocked()
     assert "hold music stopped" not in caplog.text
@@ -741,7 +756,6 @@ async def test_without_hold_music_claude_at_work_stays_silent() -> None:
         await talk.say.send(Asked(sentences=("Looking.",), ending=False))
         await talk.say.send(AssistantBusy(at=0.0))
         _ = await talk.played.receive()
-        await anyio.sleep(SOUND_DURATION)
         await wait_all_tasks_blocked()
         await talk.say.send(Asked(sentences=("Hello.",), ending=False))
         played = await talk.played.receive()
@@ -752,8 +766,8 @@ async def test_a_goodbye_closes_the_session_once_its_voice_has_played() -> None:
     async with talking() as talk:
         await talk.say.send(Asked(sentences=("See you tomorrow.",), ending=True))
         played = await talk.played.receive()
-        waited = await talk.left.receive()
-    assert (played, waited >= SOUND_DURATION) == (SOUND, True)
+        _ = await talk.left.receive()
+    assert (played, SOUND_DURATION in talk.waits.asked) == (SOUND, True)
 
 
 async def test_the_silence_already_kept_since_the_end_of_the_voice_is_not_waited_again() -> None:

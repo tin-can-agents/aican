@@ -161,11 +161,16 @@ async def chosen_launch(home: Path, monkeypatch: pytest.MonkeyPatch, bus: str, d
     return await anyio.to_thread.run_sync(chosen, launched(home, monkeypatch, declared), "y\n")
 
 
-async def told(home: Path, arguments: list[str]) -> str:
+async def told(home: Path, bus: str, arguments: list[str]) -> str:
     heard: list[str] = []
-    async with anyio.create_task_group() as tasks:
-        _ = tasks.start_soon(_launch, arguments)
-        heard.append(await anyio.Path(home / "record").read_text(encoding="utf-8"))
+    player = await MessageBus(bus_address=bus).connect()
+    try:
+        async with anyio.create_task_group() as tasks:
+            _ = tasks.start_soon(_launch, arguments)
+            heard.append(await anyio.Path(home / "record").read_text(encoding="utf-8"))
+            _ = await player.request_name("org.mpris.MediaPlayer2.vlc")
+    finally:
+        player.disconnect()
     return heard[0]
 
 
@@ -174,7 +179,7 @@ async def test_a_declared_launch_runs_its_program_toward_the_output_of_the_progr
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, bus: str
 ) -> None:
     arguments = await chosen_launch(tmp_path, monkeypatch, bus)
-    assert await told(tmp_path, arguments) == repr(
+    assert await told(tmp_path, bus, arguments) == repr(
         [["--control", "dbus", "https://example.org/radio.ogg"], "call.programs"]
     )
 
@@ -184,7 +189,7 @@ async def test_a_tool_declared_on_the_alarm_channel_is_launched_toward_the_outpu
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, bus: str
 ) -> None:
     arguments = await chosen_launch(tmp_path, monkeypatch, bus, 'channel = "alarm"\n')
-    assert await told(tmp_path, arguments) == repr(
+    assert await told(tmp_path, bus, arguments) == repr(
         [["--control", "dbus", "https://example.org/radio.ogg"], "call.alarm"]
     )
 

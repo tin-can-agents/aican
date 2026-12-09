@@ -1107,6 +1107,7 @@ def _base_mouth(settings: Settings, kit: _Kit) -> Mouth:
         ),
         rate=RATE,
         clock=anyio.current_time,
+        sleep=anyio.sleep,
         acknowledgement=Acknowledged(switch=before.acknowledging, route_of=before.route_of, voice=engine.fingerprint),
         understood=_interpreting(before.understanding),
         announcement=spoken,

@@ -1,16 +1,18 @@
 import json
 import os
-import subprocess
 from pathlib import Path
+from typing import cast
 
 import anyio
 import pytest
 from aican_tool_sound_pipewire.orphans import ended, holds, orphans
 from aican_tool_sound_pipewire.settings import PipeWireSettings
-from anyio.abc import Process
+from anyio.abc import ByteReceiveStream, Process
 
 pytestmark = pytest.mark.anyio
 
+PATIENCE = 5.0
+POLL = 0.001
 SETTINGS = PipeWireSettings()
 SINK = json.dumps({"media.class": "Audio/Sink", "node.name": "aican.programs"})
 ALARM = json.dumps({"media.class": "Audio/Sink", "node.name": "aican.alarm"})
@@ -84,7 +86,7 @@ async def test_a_process_that_left_while_the_list_was_read_is_skipped(tmp_path: 
 async def ended_and_reaped(process: Process, *, grace: float) -> None:
     async with anyio.create_task_group() as tasks:
         _ = tasks.start_soon(process.wait)
-        await ended(process.pid, grace=grace)
+        await ended(process.pid, grace=grace, poll=POLL)
 
 
 async def test_a_process_is_asked_to_end_and_gone() -> None:
@@ -94,12 +96,17 @@ async def test_a_process_is_asked_to_end_and_gone() -> None:
     assert process.returncode is not None
 
 
+async def deaf_to_the_request(process: Process) -> None:
+    with anyio.fail_after(PATIENCE):
+        _ = await cast("ByteReceiveStream", process.stdout).receive()
+
+
 async def test_a_process_that_ignores_the_request_is_killed() -> None:
-    script = "trap '' TERM; while true; do sleep 0.05; done"
-    process = await anyio.open_process(["sh", "-c", script], stdout=subprocess.DEVNULL)
+    script = "trap '' TERM; echo deaf; while true; do sleep 0.05; done"
+    process = await anyio.open_process(["sh", "-c", script])
     async with process:
-        await anyio.sleep(0.2)
-        await ended_and_reaped(process, grace=0.2)
+        await deaf_to_the_request(process)
+        await ended_and_reaped(process, grace=0.01)
     assert process.returncode is not None
 
 
@@ -107,4 +114,4 @@ async def test_ending_a_process_that_is_already_gone_is_harmless() -> None:
     process = await anyio.open_process(["true"])
     async with process:
         _ = await process.wait()
-    await ended(process.pid, grace=0.1)
+    await ended(process.pid, grace=0.1, poll=POLL)

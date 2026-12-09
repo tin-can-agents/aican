@@ -65,7 +65,7 @@ def test_a_run_without_crash_logs_no_error(tmp_path: Path, caplog: pytest.LogCap
     assert errors(caplog) == []
 
 
-WAIT = 0.1
+WAIT = 0.01
 
 
 def block(seconds: float) -> None:
@@ -87,7 +87,7 @@ async def blocked_then_resumed(_rewatch: Callable[[float], None]) -> None:
 
 
 async def smooth(_rewatch: Callable[[float], None]) -> None:
-    await anyio.sleep(WAIT * 3)
+    await anyio.sleep(WAIT * 2)
 
 
 async def blocked_after_a_longer_wait(rewatch: Callable[[float], None]) -> None:
@@ -107,7 +107,7 @@ async def test_a_blocked_loop_is_logged_as_a_warning_once_it_resumes(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     await run_watched(tmp_path / "aican.crash", blocked_then_resumed)
-    assert warnings_of(caplog) == ["the bridge was blocked for over 0.1 s:"]
+    assert warnings_of(caplog) == ["the bridge was blocked for over 0.01 s:"]
 
 
 @pytest.mark.anyio
@@ -141,4 +141,4 @@ async def test_a_hang_is_logged_with_the_wait_given_while_running(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     await run_watched(tmp_path / "aican.crash", blocked_after_a_wait_of_twice_as_long)
-    assert warnings_of(caplog) == ["the bridge was blocked for over 0.2 s:"]
+    assert warnings_of(caplog) == ["the bridge was blocked for over 0.02 s:"]

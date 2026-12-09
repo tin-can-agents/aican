@@ -142,6 +142,7 @@ async def test_an_adapter_announced_that_cannot_start_still_says_it_stopped() ->
 PORT = "speech_recognition"
 PATIENT = Draining(port=PORT, after=60.0)
 HURRIED = Draining(port=PORT, after=0.01)
+PAST_THE_DELAY = 0.02
 
 
 async def test_a_switch_gives_the_adapter_entered() -> None:
@@ -294,7 +295,7 @@ async def test_past_the_delay_a_call_under_way_is_cut_and_the_old_adapter_leaves
     async with switched(adapters.opened("first"), HURRIED) as switch, anyio.create_task_group() as tasks:
         await under_way(switch, work, tasks)
         await switch.switch(adapters.opened("second"))
-        await anyio.sleep(0.05)
+        await adapters.left("first")
         assert (work.outcomes, adapters.log) == ([Cut(port=PORT)], ["enter first", "enter second", "exit first"])
 
 
@@ -305,7 +306,7 @@ async def test_a_call_cut_past_the_delay_is_logged_as_a_warning_naming_the_port(
     async with switched(adapters.opened("first"), HURRIED) as switch, anyio.create_task_group() as tasks:
         await under_way(switch, work, tasks)
         await switch.switch(adapters.opened("second"))
-        await anyio.sleep(0.05)
+        await adapters.left("first")
     assert [(record.levelname, record.getMessage()) for record in caplog.records] == [
         (
             "WARNING",
@@ -319,7 +320,7 @@ async def test_a_held_adapter_stays_open_past_the_delay_after_a_switch() -> None
     async with switched(adapters.opened("first"), HURRIED) as switch:
         held = switch.held()
         await switch.switch(adapters.opened("second"))
-        await anyio.sleep(0.05)
+        await anyio.sleep(PAST_THE_DELAY)
         assert (held.port, adapters.log) == ("first", ["enter first", "enter second"])
 
 
@@ -349,10 +350,10 @@ async def test_the_delay_starts_once_the_last_hold_is_released() -> None:
         held = switch.held()
         await under_way(switch, work, tasks)
         await switch.switch(adapters.opened("second"))
-        await anyio.sleep(0.05)
+        await anyio.sleep(PAST_THE_DELAY)
         uncut = list(work.outcomes)
         held.released()
-        await anyio.sleep(0.05)
+        await adapters.left("first")
         assert (uncut, work.outcomes) == ([], [Cut(port=PORT)])
 
 

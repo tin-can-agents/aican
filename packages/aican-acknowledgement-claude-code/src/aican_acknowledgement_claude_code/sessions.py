@@ -41,6 +41,7 @@ class ClaudeCodeSetup:
     warm_up: str
     turns: int
     timeout: float
+    warm_up_timeout: float
     retry: float
     grace: float
 
@@ -171,7 +172,7 @@ async def warmed_session(setup: ClaudeCodeSetup, directory: str, environment: Ma
         process=process,
         stdin=cast("ByteSendStream", process.stdin),
         lines=BufferedByteReceiveStream(cast("ByteReceiveStream", process.stdout)),
-        timeout=setup.timeout,
+        timeout=setup.warm_up_timeout,
         grace=setup.grace,
     )
     try:
@@ -183,6 +184,7 @@ async def warmed_session(setup: ClaudeCodeSetup, directory: str, environment: Ma
         await session.close()
         return None
     session.turns = 0
+    session.timeout = setup.timeout
     logger.info("a Claude Code session on %s is warm after %.2f s", setup.model, anyio.current_time() - started)
     return session
 

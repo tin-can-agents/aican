@@ -181,7 +181,7 @@ async def test_an_application_that_never_answers_fails_in_time(bus: str) -> None
     service = await MessageBus(bus_address=bus).connect()
     service.add_message_handler(silent)
     _ = await service.request_name(VLC)
-    attempt = await DbusIntrospection(timeout=0.2, largest=64, address=bus).commands(
+    attempt = await DbusIntrospection(timeout=0.02, largest=64, address=bus).commands(
         Tool(
             alias="VLC", dbus=VLC, command=None, mcp=None, dbus_path=None, dbus_description=(), desktop=None, launch=()
         )

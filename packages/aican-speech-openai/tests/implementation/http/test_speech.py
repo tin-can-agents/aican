@@ -28,8 +28,8 @@ SAMPLES = np.array([1000, -1000], dtype=np.int16).tobytes()
 OTHER_SAMPLES = np.array([500, -500], dtype=np.int16).tobytes()
 TENTH_OF_A_SECOND_AT_24_KHZ = bytes(4800)
 WHOLE_TIMEOUT = 120.0
-SHORT_TIMEOUT = 0.1
-LONGER_THAN_THE_SHORT_TIMEOUT = 0.3
+SHORT_TIMEOUT = 0.02
+LONGER_THAN_THE_SHORT_TIMEOUT = 0.04
 LONG_TIMEOUT = 10.0
 
 
@@ -354,10 +354,9 @@ def accepting_but_silent() -> Generator[str]:
         yield url_of(server)
 
 
-async def held_before(*chunks: bytes) -> AsyncIterator[bytes]:
-    await anyio.sleep(LONGER_THAN_THE_SHORT_TIMEOUT)
-    for chunk in chunks:
-        yield chunk
+async def held_forever() -> AsyncIterator[bytes]:
+    await anyio.sleep_forever()
+    yield SAMPLES
 
 
 async def pausing_after(first: bytes, then: bytes) -> AsyncIterator[bytes]:
@@ -410,7 +409,7 @@ async def test_a_server_that_accepts_but_never_answers_gives_up_the_sentence_aft
 
 
 async def test_a_server_that_answers_without_audio_gives_up_the_sentence_after_the_first_audio_timeout() -> None:
-    speech = replace(engine(answering_with(held_before(SAMPLES))), first_audio_timeout=SHORT_TIMEOUT)
+    speech = replace(engine(answering_with(held_forever())), first_audio_timeout=SHORT_TIMEOUT)
     with anyio.fail_after(LONG_TIMEOUT):
         assert isinstance(await streamed(speech), SynthesisFailed)
 

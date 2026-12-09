@@ -56,12 +56,20 @@ async def heard_after_a_discard(section: Section, count: int) -> list[Frame]:
     return frames_only([first, *rest])
 
 
+FRAMES_TO_OVERFLOW = 3
+
+
+async def let_the_device_turn(times: int) -> None:
+    for _ in range(times):
+        await anyio.lowlevel.checkpoint()
+
+
 async def received_after_a_pause(section: Section) -> Received:
     async with LoopbackTransportAdapter().opened(section, context()) as transport:
         with anyio.fail_after(PATIENCE):
             async with aclosing(transport.carry(Recorded())) as items:
                 _ = await anext(items)
-                await anyio.sleep(0.05)
+                await let_the_device_turn(FRAMES_TO_OVERFLOW)
                 return await anext(items)
 
 

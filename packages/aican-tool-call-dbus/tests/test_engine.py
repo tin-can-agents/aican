@@ -126,7 +126,7 @@ async def test_an_application_that_never_answers_fails_in_time(bus: str) -> None
     service = await MessageBus(bus_address=bus).connect()
     service.add_message_handler(silent)
     _ = await service.request_name(VLC)
-    outcome = await SessionBus(timeout=0.2, address=bus).read(VOLUME)
+    outcome = await SessionBus(timeout=0.02, address=bus).read(VOLUME)
     service.disconnect()
     assert outcome == Failed(reason="no answer in time")
 

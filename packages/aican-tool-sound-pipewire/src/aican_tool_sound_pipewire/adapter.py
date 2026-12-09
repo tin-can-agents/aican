@@ -27,6 +27,7 @@ logger = logging.getLogger(__name__)
 
 PROCESSES: Final = anyio.Path("/proc")
 GRACE: Final = 1.0
+POLL: Final = 0.05
 LAST_WORD: Final = 1.0
 
 
@@ -132,7 +133,7 @@ class PipeWireToolSoundAdapter:
         if created(settings):
             for pid in await orphans(PROCESSES, settings, os.getuid()):
                 logger.warning("stopping the orphaned recorder %d, which holds an output of the bridge", pid)
-                await ended(pid, GRACE)
+                await ended(pid, grace=GRACE, poll=POLL)
         recorders = Recorders(settings=settings, context=context)
         try:
             yield recorders

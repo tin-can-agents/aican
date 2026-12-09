@@ -28,7 +28,7 @@ FRAME = Frame(pcm=TWENTY_MS, at=2.5, position=0, speaker=Speaker(id="someone", n
 PLAYED = Played(pcm=TWENTY_MS, at=2.0)
 SETTINGS = InputProcessingSettings(adapter="livekit", reference_delay=0.45, jitter=0.02)
 RETUNED = InputProcessingSettings(
-    adapter="livekit", reference_delay=0.3, jitter=0.0, follow=DelayFollowingSettings(every=0.01)
+    adapter="livekit", reference_delay=0.3, jitter=0.0, follow=DelayFollowingSettings(every=0.001)
 )
 
 DRAINING = Draining(port="input_processing", after=60.0)
@@ -166,18 +166,46 @@ async def test_a_new_stream_delay_reaches_the_follower_of_the_processor_switched
         assert chosen.processing.alignment.delay == pytest.approx(0.58)
 
 
+PATIENCE = 5.0
+A_FEW_ESTIMATES = RETUNED.follow.every * 5
+
+
+ESTIMATES_TO_MOVE = 2
+
+
+@dataclass
+class Asked:
+    after: int
+    reached: anyio.Event = field(default_factory=anyio.Event)
+    calls: int = 0
+
+    def __call__(self, heard: bytes, played: bytes, /) -> Estimate | None:
+        self.calls += 1
+        if self.calls == self.after:
+            anyio.from_thread.run_sync(self.reached.set)
+        return Same()(heard, played)
+
+
+async def followed_until(chosen: Processing, asked: Asked) -> None:
+    with anyio.fail_after(PATIENCE):
+        async with anyio.create_task_group() as tasks:
+            _ = tasks.start_soon(chosen.follow)
+            await asked.reached.wait()
+            tasks.cancel_scope.cancel()
+
+
 async def test_the_follower_moves_the_reference_while_it_runs() -> None:
-    async with processing(Subtracting(), RETUNED) as chosen:
+    asked = Asked(after=ESTIMATES_TO_MOVE + 1)
+    async with processing(Subtracting(estimator=asked), RETUNED) as chosen:
         _ = kept_through(chosen)
         _ = await heard_through(chosen)
-        with anyio.move_on_after(0.2):
-            await chosen.follow()
+        await followed_until(chosen, asked)
         assert chosen.processing.alignment.delay == pytest.approx(0.67)
 
 
 async def test_following_nothing_estimates_nothing() -> None:
     async with processing(FIXED, RETUNED) as chosen:
-        with anyio.move_on_after(0.05):
+        with anyio.move_on_after(A_FEW_ESTIMATES):
             await chosen.follow()
         assert chosen.processing.alignment.delay == 0.3
 

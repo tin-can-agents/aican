@@ -37,6 +37,7 @@ def claude_code_setup(settings: ClaudeCodeSettings, prompt: str, warm_up: str) -
         warm_up=warm_up,
         turns=settings.turns,
         timeout=settings.timeout,
+        warm_up_timeout=settings.warm_up_timeout,
         retry=settings.retry,
         grace=GRACE,
     )

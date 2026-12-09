@@ -1,8 +1,10 @@
+import os
 import stat
 from pathlib import Path
 
 import anyio
 import pytest
+from anyio.streams.memory import MemoryObjectSendStream
 
 from aican.features.control.abilities.describe_tools.implementation.probe import (
     LARGEST_ANSWER,
@@ -34,13 +36,31 @@ async def test_a_missing_program_gives_no_answer(tmp_path: Path) -> None:
     assert await probe([str(tmp_path / "missing")], environment={}) is None
 
 
+async def heard_once_cancelled(
+    child_output: Path, scope: anyio.CancelScope, heard: MemoryObjectSendStream[bytes]
+) -> None:
+    async with heard, await anyio.open_file(child_output, "rb") as output:
+        scope.cancel()
+        await heard.send(await output.read())
+
+
+async def left_by_a_cancelled_probe(tool: str, child_output: Path) -> bytes:
+    scope = anyio.CancelScope()
+    sending, receiving = anyio.create_memory_object_stream[bytes](1)
+    async with anyio.create_task_group() as tasks:
+        _ = tasks.start_soon(heard_once_cancelled, child_output, scope, sending)
+        with scope:
+            _ = await probe([tool], environment={})
+    with receiving:
+        return receiving.receive_nowait()
+
+
 async def test_a_cancelled_program_is_killed_with_its_children(tmp_path: Path) -> None:
-    witness = tmp_path / "witness"
-    tool = program(tmp_path, f"(sleep 0.3; touch {witness}) & sleep 30")
-    with anyio.move_on_after(0.1):
-        _ = await probe([tool], environment={})
-    await anyio.sleep(0.5)
-    assert not witness.exists()
+    child_output = tmp_path / "child-output"
+    os.mkfifo(child_output)
+    tool = program(tmp_path, f"(sleep 30; echo survived) > {child_output} & sleep 30")
+    with anyio.fail_after(PATIENCE):
+        assert await left_by_a_cancelled_probe(tool, child_output) == b""
 
 
 async def test_an_answer_larger_than_a_mebibyte_is_refused(tmp_path: Path) -> None:
