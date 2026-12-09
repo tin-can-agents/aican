@@ -925,6 +925,14 @@ Feature: Turn taking
       When the speaker starts talking at 6 s
       Then the assistant's voice is not stopped
 
+    Scenario: A clip paused again before it resumes moves by its whole pause
+      Given the assistant is playing the recording "sample.wav"
+      And the clip paused under the speaker at 1 s
+      And the clip paused under the speaker at 2 s
+      And the clip resumed at 4 s
+      When the speaker asks to stop with "Stop."
+      Then the assistant's voice stops when the stop is understood
+
     Scenario: A clip that resumes without having paused moves nothing
       Given the assistant is playing the recording "sample.wav"
       And the clip resumed at 4 s
@@ -1012,6 +1020,28 @@ Feature: Turn taking
       And the assistant's turn was over
       When the wait for the clip ends at 5.5 s
       Then the clip is not brought back
+
+    Scenario: A clip whose wait ends while the answer is still said waits again for its end
+      Given the assistant is playing the recording "sample.wav" for 10 s
+      And the speaker started talking
+      And the speaker said "Louder."
+      And the speaker stayed silent
+      And the assistant replied "Sure."
+      And the assistant's voice for "Sure." was ready
+      And the assistant's turn was over
+      When the wait for the clip ends at 5.5 s
+      Then the clip comes back at 6 s
+
+    Scenario: The clip waits while the speaker begins new words
+      Given the assistant is playing the recording "sample.wav" for 10 s
+      And the speaker started talking
+      And the speaker said "Louder."
+      And the speaker stayed silent
+      And the assistant replied "Sure."
+      And the assistant's voice for "Sure." was ready
+      And the speaker began some words
+      When the assistant's turn is over
+      Then the clip does not come back yet
 
     Scenario: The sentence that waited for the clip is said after the rest of the clip
       Given the assistant is playing the recording "sample.wav" for 10 s, then "Nice."

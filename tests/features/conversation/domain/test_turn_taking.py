@@ -6,6 +6,7 @@ from aican.features.conversation.domain.turn_taking import (
     AssistantBusy,
     AssistantIdle,
     AwaitAnswer,
+    AwaitClipBack,
     AwaitHold,
     AwaitSilence,
     CancelSynthesis,
@@ -20,10 +21,15 @@ from aican.features.conversation.domain.turn_taking import (
     Interjected,
     Leave,
     NotificationAsked,
+    OrderFailed,
+    Ordering,
     Play,
     PlaybackPaused,
+    PlaybackResumed,
+    Rebuilt,
     Recording,
     Scheduled,
+    SetClipAside,
     SilenceLasted,
     SoundDismissed,
     SpeechEnded,
@@ -33,13 +39,18 @@ from aican.features.conversation.domain.turn_taking import (
     StopHoldMusic,
     StopPlaying,
     Streaming,
+    Synthesis,
     SynthesisFailed,
     Synthesize,
     Synthesized,
+    TakeRebuilt,
     Transcribed,
+    TurnOver,
     Voiced,
     VoiceDetected,
+    VoiceLoading,
     VoiceNotification,
+    VoiceReady,
     WarnVoiceLost,
     new_conversation,
     step,
@@ -907,3 +918,319 @@ def test_a_sentence_already_arriving_after_a_clip_set_aside_goes_on_arriving_in_
         (Scheduled(sentence=CLIP, ends_at=10.0),),
         Streaming(ticket=1, sentence=FIRST, ends_at=11.0),
     )
+
+
+def ordered(text: str, *, at: float) -> Transcribed:
+    return Transcribed(
+        ordered=Ordering.NAMED, text=text, at=at, noise=False, stops=False, answered=False, approving=False
+    )
+
+
+AN_ORDER_RAN = (ordered("Pause the music.", at=5.0), SilenceLasted(ticket=0, at=5.0))
+WORDS_AFTER = (plain_words("Hello.", at=6.0), SilenceLasted(ticket=1, at=6.0))
+FORWARDED_ALONE = Forward(text="Hello.", interrupted=False, acknowledging=True, pieces=1, failure=None)
+
+
+def test_words_after_an_order_reach_the_assistant_alone() -> None:
+    assert FORWARDED_ALONE in commands_of(*AN_ORDER_RAN, *WORDS_AFTER)
+
+
+def test_words_after_an_order_said_over_a_reply_do_not_reach_the_assistant_as_an_interruption() -> None:
+    assert FORWARDED_ALONE in commands_of(
+        Asked(sentences=(FIRST,), ending=False), *HEARD, VoiceDetected(at=1.0), *AN_ORDER_RAN, *WORDS_AFTER
+    )
+
+
+def test_the_same_silence_ending_twice_after_an_order_runs_nothing_more() -> None:
+    assert last_commands(*AN_ORDER_RAN, SilenceLasted(ticket=0, at=5.0)) == ()
+
+
+def test_a_rebuilt_voice_is_taken_at_once_after_an_order_ran() -> None:
+    assert last_commands(*AN_ORDER_RAN, Rebuilt()) == (TakeRebuilt(),)
+
+
+def test_an_order_that_ran_leaves_the_conversation_neither_hearing_nor_ordering() -> None:
+    ran = state_after(*AN_ORDER_RAN)
+    assert (ran.hearing, ran.ordering) == (False, False)
+
+
+def test_a_failed_order_reaches_the_assistant_and_waits_for_its_answer() -> None:
+    assert step(
+        new_conversation(
+            voice_ready=True, settle=0.0, hold_music_delay=0.0, unanswered=(FIRST,), unanswered_after=10.0
+        ),
+        OrderFailed(text="Pause the music.", reason="no player", at=5.0),
+    )[1] == (
+        Forward(text="Pause the music.", interrupted=False, acknowledging=False, pieces=1, failure="no player"),
+        AwaitHold(ticket=0, after=0.0),
+        AwaitAnswer(ticket=1, after=10.0),
+    )
+
+
+def test_an_order_said_while_the_bridge_interjects_does_not_stop_what_it_plays() -> None:
+    commands = last_commands(
+        Asked(sentences=(FIRST,), ending=False),
+        *voice(ticket=0, pcm=SOUND, duration=3.0, at=0.0),
+        Interjected(duration=5.0, at=1.0),
+        ordered("Pause the music.", at=5.0),
+    )
+    assert not any(isinstance(command, StopPlaying) for command in commands)
+
+
+def test_a_voice_ready_is_no_longer_loading() -> None:
+    loading = step(
+        new_conversation(voice_ready=False, settle=0.0, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0),
+        VoiceLoading(),
+    )[0]
+    assert step(loading, VoiceReady(sentences=()))[0].loading is False
+
+
+A_CLIP_PLAYS = (Asked(sentences=(CLIP,), ending=False), *voice(ticket=0, pcm=SOUND, duration=10.0, at=0.0))
+WORDS_OVER_THE_CLIP = (VoiceDetected(at=1.0), plain_words("Louder.", at=5.0), SilenceLasted(ticket=0, at=5.0))
+
+
+def answering(*events: Event) -> bool | None:
+    aside = state_after(*events).aside
+    return None if aside is None else aside.answering
+
+
+def test_a_clip_set_aside_waits_for_no_answer_yet() -> None:
+    assert answering(*A_CLIP_PLAYS, VoiceDetected(at=1.0)) is False
+
+
+def test_a_clip_set_aside_waits_no_longer_for_an_answer_once_the_turn_is_over() -> None:
+    assert answering(*A_CLIP_PLAYS, *WORDS_OVER_THE_CLIP, TurnOver()) is False
+
+
+def test_a_clip_set_aside_waits_no_longer_for_an_assistant_gone_idle() -> None:
+    assert answering(*A_CLIP_PLAYS, *WORDS_OVER_THE_CLIP, AssistantIdle()) is False
+
+
+def test_a_clip_set_aside_comes_back_once_the_assistant_is_idle() -> None:
+    assert last_commands(*A_CLIP_PLAYS, *WORDS_OVER_THE_CLIP, AssistantIdle()) == (AwaitClipBack(ticket=2, until=1.0),)
+
+
+def unanswered_over_a_clip() -> Conversation:
+    start = new_conversation(
+        voice_ready=True, settle=0.0, hold_music_delay=0.0, unanswered=(SECOND,), unanswered_after=10.0
+    )
+    return reduce(lambda state, event: step(state, event)[0], (*A_CLIP_PLAYS, *WORDS_OVER_THE_CLIP), start)
+
+
+def test_a_clip_set_aside_waits_no_longer_for_an_assistant_that_does_not_answer() -> None:
+    aside = step(unanswered_over_a_clip(), AnswerLasted(ticket=2))[0].aside
+    assert aside is not None
+    assert aside.answering is False
+
+
+def test_a_stop_said_over_a_clip_set_aside_leaves_nothing_to_bring_back() -> None:
+    stop = Transcribed(ordered=None, text="Stop.", at=5.0, noise=False, stops=True, answered=False, approving=False)
+    assert state_after(*A_CLIP_PLAYS, VoiceDetected(at=1.0), stop).aside is None
+
+
+def test_a_cut_by_a_program_leaves_no_clip_to_bring_back() -> None:
+    assert state_after(*A_CLIP_PLAYS, VoiceDetected(at=1.0), CutAsked(at=5.0)).aside is None
+
+
+def test_a_stop_said_over_a_clip_set_aside_still_arriving_abandons_its_reading() -> None:
+    stop = Transcribed(ordered=None, text="Stop.", at=5.0, noise=False, stops=True, answered=False, approving=False)
+    assert CancelSynthesis(ticket=0) in last_commands(*ARRIVING, stop)
+
+
+def test_a_reply_asked_while_a_clip_set_aside_still_arrives_waits_for_the_speaker() -> None:
+    assert unspoken(state_after(*ARRIVING, Asked(sentences=(FIRST,), ending=False))) == (FIRST,)
+
+
+SECOND_CLIP = Recording(name="b.wav", path="/clips/b.wav")
+
+
+def heard_whole(ticket: int, duration: float, at: float) -> tuple[Event, Event]:
+    return voice(ticket=ticket, pcm=SOUND, duration=duration, at=at)
+
+
+def test_a_clip_paused_before_the_speaker_talks_over_it_comes_back_from_its_pause() -> None:
+    noise = Transcribed(ordered=None, text="", at=5.0, noise=True, stops=False, answered=False, approving=False)
+    assert last_commands(*A_CLIP_PLAYS, PlaybackPaused(at=1.0), VoiceDetected(at=3.0), noise) == (
+        AwaitClipBack(ticket=0, until=1.0),
+    )
+
+
+def test_a_clip_set_aside_takes_with_it_the_sentence_being_made_after_it() -> None:
+    assert last_commands(
+        Asked(sentences=(CLIP, FIRST), ending=False), *heard_whole(0, 10.0, 0.0), VoiceDetected(at=1.0)
+    ) == (CancelSynthesis(ticket=1), SetClipAside(aside=True))
+
+
+def test_a_clip_set_aside_still_arriving_goes_on_arriving() -> None:
+    assert last_commands(
+        Asked(sentences=(CLIP,), ending=False), piece(0, at=0.0, duration=5.0), VoiceDetected(at=1.0)
+    ) == (SetClipAside(aside=True),)
+
+
+def test_the_sentences_after_a_clip_set_aside_wait_for_it_alone() -> None:
+    assert (
+        unspoken(
+            state_after(
+                Asked(sentences=(CLIP, FIRST, SECOND), ending=False),
+                *heard_whole(0, 10.0, 0.0),
+                *WORDS_OVER_THE_CLIP,
+                Asked(sentences=("Sure.",), ending=False),
+                *heard_whole(2, 1.0, 5.0),
+            )
+        )
+        == ()
+    )
+
+
+def test_the_hold_music_awaited_before_a_clip_is_set_aside_does_not_start() -> None:
+    assert last_commands(AssistantBusy(at=0.0), *A_CLIP_PLAYS, VoiceDetected(at=1.0), HoldLasted(ticket=1)) == ()
+
+
+def test_a_clip_paused_and_set_aside_leaves_the_answer_said_from_its_time() -> None:
+    assert Spoken(sentence="Sure.", at=5.0) in commands_of(
+        *A_CLIP_PLAYS,
+        PlaybackPaused(at=1.0),
+        VoiceDetected(at=3.0),
+        plain_words("Louder.", at=5.0),
+        SilenceLasted(ticket=0, at=5.0),
+        Asked(sentences=("Sure.",), ending=False),
+        *heard_whole(1, 1.0, 5.0),
+    )
+
+
+ANSWERED_OVER_THE_CLIP = (
+    *WORDS_OVER_THE_CLIP,
+    Asked(sentences=("Sure.",), ending=False),
+    *heard_whole(1, 1.0, 5.0),
+    TurnOver(),
+)
+
+
+def test_a_clip_whose_wait_ends_too_early_is_awaited_again_under_a_new_ticket() -> None:
+    assert last_commands(*A_CLIP_PLAYS, *ANSWERED_OVER_THE_CLIP, ClipBackDue(ticket=3, at=5.5)) == (
+        AwaitClipBack(ticket=4, until=6.0),
+    )
+
+
+def test_a_clip_brought_back_still_arriving_goes_on_arriving_moved_by_its_wait() -> None:
+    arriving = (Asked(sentences=(CLIP,), ending=False), piece(0, at=0.0, duration=5.0))
+    back = state_after(*arriving, *ANSWERED_OVER_THE_CLIP, ClipBackDue(ticket=3, at=6.0))
+    assert (back.synthesizing, back.aside) == (Synthesis(ticket=0, sentence=CLIP, ends_at=10.0), None)
+
+
+def test_a_clip_brought_back_moves_with_the_pause_of_the_mix_until_it_resumes() -> None:
+    stop = Transcribed(ordered=None, text="Stop.", at=16.0, noise=False, stops=True, answered=False, approving=False)
+    assert StopPlaying(heard_at=16.0) in last_commands(
+        *A_CLIP_PLAYS, *ANSWERED_OVER_THE_CLIP, ClipBackDue(ticket=3, at=6.0), PlaybackResumed(at=8.0), stop
+    )
+
+
+def test_a_clip_stopped_while_still_arriving_lets_the_next_sentence_be_made() -> None:
+    assert last_commands(
+        Asked(sentences=(CLIP, FIRST), ending=False), piece(0, at=0.0, duration=3.0), ClipStopAsked(at=1.0)
+    ) == (CancelSynthesis(ticket=0), StopClip(), Synthesize(ticket=1, sentence=FIRST))
+
+
+def test_the_sentence_arriving_after_a_stopped_clip_ends_without_waiting_for_the_clip() -> None:
+    stopped = state_after(
+        Asked(sentences=(CLIP, FIRST), ending=False),
+        *heard_whole(0, 10.0, 0.0),
+        piece(1, at=0.5, duration=1.0),
+        ClipStopAsked(at=2.0),
+    )
+    assert stopped.synthesizing == Synthesis(ticket=1, sentence=FIRST, ends_at=3.0)
+
+
+def test_a_clip_stopped_while_set_aside_leaves_what_followed_it_to_come_back_at_once() -> None:
+    aside = state_after(
+        Asked(sentences=(CLIP, FIRST), ending=False),
+        *heard_whole(0, 10.0, 0.0),
+        *heard_whole(1, 1.0, 0.5),
+        VoiceDetected(at=1.0),
+        ClipStopAsked(at=2.0),
+    ).aside
+    assert aside is not None
+    assert aside.playing == (Scheduled(sentence=FIRST, ends_at=2.0),)
+
+
+def test_a_clip_stopped_while_set_aside_leaves_the_sentence_arriving_after_it_alone() -> None:
+    history = converse(
+        Asked(sentences=(CLIP, FIRST), ending=False),
+        *heard_whole(0, 10.0, 0.0),
+        piece(1, at=0.5, duration=1.0),
+        VoiceDetected(at=1.0),
+    )
+    stopped, commands = step(history[0], ClipStopAsked(at=2.0))
+    assert stopped.aside is not None
+    assert (stopped.aside.streaming, commands) == (Streaming(ticket=1, sentence=FIRST, ends_at=11.0), (StopClip(),))
+
+
+def test_a_clip_stopped_while_set_aside_and_still_arriving_is_no_longer_awaited() -> None:
+    aside = state_after(*ARRIVING, ClipStopAsked(at=2.0)).aside
+    assert aside is not None
+    assert aside.streaming is None
+
+
+def test_stopping_a_clip_while_the_sentence_before_it_still_plays_stops_the_clip_only() -> None:
+    stopped = state_after(
+        Asked(sentences=(FIRST, CLIP, SECOND), ending=False),
+        *heard_whole(0, 1.0, 0.0),
+        *heard_whole(1, 10.0, 0.1),
+        *heard_whole(2, 1.0, 0.2),
+        ClipStopAsked(at=0.5),
+    )
+    assert stopped.playing == (Scheduled(sentence=FIRST, ends_at=1.0), Scheduled(sentence=SECOND, ends_at=1.5))
+
+
+def test_a_clip_set_aside_after_another_one_takes_only_itself_aside() -> None:
+    aside = state_after(
+        Asked(sentences=(CLIP, SECOND_CLIP), ending=False),
+        *heard_whole(0, 2.0, 0.0),
+        *heard_whole(1, 10.0, 0.1),
+        VoiceDetected(at=3.0),
+    ).aside
+    assert aside is not None
+    assert aside.playing == (Scheduled(sentence=SECOND_CLIP, ends_at=12.0),)
+
+
+def test_a_clip_set_aside_still_arriving_after_a_sentence_takes_nothing_played_aside() -> None:
+    aside = state_after(
+        Asked(sentences=(FIRST, CLIP), ending=False),
+        *heard_whole(0, 1.0, 0.0),
+        piece(1, at=0.1, duration=5.0),
+        VoiceDetected(at=1.5),
+    ).aside
+    assert aside is not None
+    assert aside.playing == ()
+
+
+def test_the_bridge_s_interjection_moves_with_a_pause_of_the_mix() -> None:
+    assert Spoken(sentence=FIRST, at=6.0) in last_commands(
+        Asked(sentences=(CLIP,), ending=False),
+        *heard_whole(0, 3.0, 0.0),
+        Interjected(duration=1.0, at=0.5),
+        PlaybackPaused(at=1.0),
+        PlaybackResumed(at=3.0),
+        Asked(sentences=(FIRST,), ending=False),
+        Voiced(ticket=1, pcm=SOUND, duration=1.0, at=3.5),
+    )
+
+
+def test_the_speaker_talking_once_the_answer_over_a_paused_clip_has_ended_stops_nothing() -> None:
+    assert (
+        last_commands(
+            *A_CLIP_PLAYS,
+            PlaybackPaused(at=1.0),
+            VoiceDetected(at=3.0),
+            plain_words("Louder.", at=5.0),
+            SilenceLasted(ticket=0, at=5.0),
+            Asked(sentences=("Sure.",), ending=False),
+            *heard_whole(1, 1.0, 5.0),
+            VoiceDetected(at=8.0),
+        )
+        == ()
+    )
+
+
+def test_a_cut_by_a_program_leaves_nothing_waiting_to_be_said() -> None:
+    assert unspoken(state_after(Asked(sentences=(FIRST, SECOND), ending=False), CutAsked(at=1.0))) == ()
