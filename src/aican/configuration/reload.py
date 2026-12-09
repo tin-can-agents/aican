@@ -3,6 +3,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Final, cast
 
 from aican_assistant.discovery import assistant_adapter
+from aican_kernel.discovery import installed_entry_points
 from pydantic import BaseModel, ValidationError
 
 from aican.configuration.sections import Refused, report, validated
@@ -59,6 +60,7 @@ def read_settings(config_file: Path) -> Loaded | Unreadable:
         return Unreadable(reason=f"cannot read {config_file}: {error.strerror}")
     except tomllib.TOMLDecodeError as error:
         return Unreadable(reason=f"{config_file} is not valid TOML: {error}")
+    installed_entry_points.cache_clear()
     match validated(file):
         case Refused() as refused:
             return Unreadable(reason=report(refused).replace("\n", " "))
