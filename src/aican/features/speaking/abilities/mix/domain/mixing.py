@@ -8,7 +8,7 @@ from aican.features.speaking.abilities.mix.domain.ducking import FULL, Ducking, 
 from aican.features.speaking.abilities.mix.domain.ducking import heard as ducking_heard
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Mapping, Sequence
 
 PEAK: Final = 32767
 TROUGH: Final = -32768
@@ -167,18 +167,18 @@ def _after(sound: Sound, size: int) -> Sound:
     return replace(sound, position=min(len(sound.pcm), sound.position + size - lead), start=sound.start - lead)
 
 
-def _ramped(window: array[int], start: float, end: float) -> array[int]:
+def _ramped(window: array[int], start: float, end: float) -> Sequence[int]:
     if start == end == FULL:
         return window
     count = len(window)
-    return array("h", (round(sample * (start + (end - start) * index / count)) for index, sample in enumerate(window)))
+    return [round(sample * (start + (end - start) * index / count)) for index, sample in enumerate(window)]
 
 
 def _clipped(*column: int) -> int:
     return max(TROUGH, min(PEAK, sum(column)))
 
 
-def _summed(windows: list[array[int]]) -> bytes:
+def _summed(windows: list[Sequence[int]]) -> bytes:
     return array("h", (_clipped(*column) for column in zip_longest(*windows, fillvalue=0))).tobytes()
 
 
