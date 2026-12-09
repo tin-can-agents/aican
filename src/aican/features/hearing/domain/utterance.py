@@ -85,7 +85,7 @@ def _credited(frames: tuple[Frame, ...], frame: Frame, lag: float) -> tuple[Fram
 
 def _on_voice(state: Listening, start: tuple[Frame, ...], frame: Frame) -> Listening:
     utterance = (*start, frame)
-    last = max((each.at for each in utterance if is_voiced(each)), default=state.last_voice_at)
+    last = max(each.at for each in utterance if is_voiced(each))
     return replace(state, utterance=utterance, sound=(), preroll=(), last_voice_at=last)
 
 
@@ -113,7 +113,6 @@ def _lagging(state: Listening, frame: Frame, rules: UtteranceRules) -> Listening
         state,
         utterance=_credited(state.utterance, frame, rules.voice_lag),
         sound=_credited(state.sound, frame, rules.voice_lag),
-        preroll=_credited(state.preroll, frame, rules.voice_lag),
         recent=_credited(state.recent, frame, rules.voice_lag),
     )
 

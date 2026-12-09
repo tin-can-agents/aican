@@ -13,6 +13,7 @@ from aican.features.hearing.domain.utterance import (
     UtteranceRules,
     close,
     hear,
+    utterance_audio,
 )
 
 RULES = UtteranceRules(
@@ -63,3 +64,21 @@ def test_a_sound_never_scored_as_voice_never_makes_an_utterance_whatever_the_lag
 ) -> None:
     rules = replace(RULES, voice_lag=lag)
     assert kept_utterances(unscored_frames(loudness), rules) == []
+
+
+def quiet_then_loud(quiet: int) -> list[Frame]:
+    return [
+        *(Frame(pcm=b"q", loud=False, probable=False, at=(index + 1) * 0.02, duration=0.02) for index in range(quiet)),
+        Frame(pcm=b"l", loud=True, probable=False, at=(quiet + 1) * 0.02, duration=0.02),
+    ]
+
+
+def voice_after_a_dismissed_sound(quiet: int) -> Listening:
+    heard = reduce(lambda state, frame: hear(state, frame, RULES), quiet_then_loud(quiet), NOTHING_HEARD)
+    dismissed = close(heard, 10.0, RULES, finished=False)[0]
+    return hear(dismissed, Frame(pcm=b"v", loud=True, probable=True, at=11.0, duration=0.02), RULES)
+
+
+@given(st.integers(min_value=1, max_value=30))
+def test_the_audio_before_a_dismissed_sound_never_opens_the_next_utterance(quiet: int) -> None:
+    assert utterance_audio(voice_after_a_dismissed_sound(quiet)) == b"v"
