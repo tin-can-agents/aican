@@ -1,3 +1,4 @@
+from collections import defaultdict
 from collections.abc import AsyncGenerator
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass, field
@@ -33,9 +34,13 @@ class Published(list[Event]):
         self.append(event)
 
 
+PROMPTLY = 1.0
+
+
 @dataclass(slots=True)
 class Adapters:
     log: list[str] = field(default_factory=list)
+    gone: defaultdict[str, anyio.Event] = field(default_factory=lambda: defaultdict(anyio.Event))
 
     @asynccontextmanager
     async def opened(self, name: str) -> AsyncGenerator[str]:
@@ -44,6 +49,11 @@ class Adapters:
             yield name
         finally:
             self.log.append(f"exit {name}")
+            self.gone[name].set()
+
+    async def left(self, name: str) -> None:
+        with anyio.fail_after(PROMPTLY):
+            await self.gone[name].wait()
 
 
 class BrokenError(RuntimeError):
@@ -149,7 +159,7 @@ async def test_a_switch_takes_the_new_adapter() -> None:
 async def entered_then_switched(adapters: Adapters) -> None:
     async with switched(adapters.opened("first"), PATIENT) as switch:
         await switch.switch(adapters.opened("second"))
-        await anyio.wait_all_tasks_blocked()
+        await adapters.left("first")
         adapters.log.append("switched")
 
 
@@ -176,23 +186,27 @@ async def test_a_standby_handed_over_takes_the_place_and_the_idle_old_adapter_le
     adapters = Adapters()
     async with switched(adapters.opened("first"), PATIENT) as switch:
         (await switch.standby(adapters.opened("second"))).hand_over()
-        await anyio.wait_all_tasks_blocked()
+        await adapters.left("first")
         assert (switch.current, adapters.log) == ("second", ["enter first", "enter second", "exit first"])
 
 
 @dataclass(slots=True)
 class Work:
+    begun: anyio.Event = field(default_factory=anyio.Event)
     done: anyio.Event = field(default_factory=anyio.Event)
+    ended: anyio.Event = field(default_factory=anyio.Event)
     reached: list[str] = field(default_factory=list)
     outcomes: list[str | Cut] = field(default_factory=list)
 
     async def __call__(self, port: str) -> str:
         self.reached.append(port)
+        self.begun.set()
         await self.done.wait()
         return f"done by {port}"
 
     async def run(self, switch: Switched[str]) -> None:
         self.outcomes.append(await switch.call(self))
+        self.ended.set()
 
     async def failing(self, port: str) -> str:
         _ = await self(port)
@@ -216,7 +230,7 @@ async def instant(port: str) -> str:
 
 async def under_way(switch: Switched[str], work: Work, tasks: TaskGroup) -> None:
     _ = tasks.start_soon(work.run, switch)
-    await anyio.wait_all_tasks_blocked()
+    await work.begun.wait()
 
 
 async def test_a_call_reaches_the_running_adapter_and_gives_its_result() -> None:
@@ -241,7 +255,7 @@ async def test_a_call_under_way_ends_on_the_old_adapter_while_new_calls_reach_th
         await switch.switch(adapters.opened("second"))
         later = await switch.call(instant)
         work.done.set()
-        await anyio.wait_all_tasks_blocked()
+        await work.ended.wait()
         assert (work.outcomes, later) == (["done by first"], "done by second")
 
 
@@ -251,7 +265,7 @@ async def test_the_old_adapter_leaves_as_soon_as_its_last_call_ends() -> None:
         await under_way(switch, work, tasks)
         await switch.switch(adapters.opened("second"))
         work.done.set()
-        await anyio.wait_all_tasks_blocked()
+        await adapters.left("first")
         assert adapters.log == ["enter first", "enter second", "exit first"]
 
 
@@ -259,10 +273,10 @@ async def test_the_old_adapter_leaves_once_its_last_call_fails() -> None:
     adapters, work = Adapters(), Work()
     async with switched(adapters.opened("first"), PATIENT) as switch, anyio.create_task_group() as tasks:
         _ = tasks.start_soon(work.failed, switch)
-        await anyio.wait_all_tasks_blocked()
+        await work.begun.wait()
         await switch.switch(adapters.opened("second"))
         work.done.set()
-        await anyio.wait_all_tasks_blocked()
+        await adapters.left("first")
         assert (work.outcomes, adapters.log) == (["failed"], ["enter first", "enter second", "exit first"])
 
 
@@ -272,7 +286,6 @@ async def test_the_old_adapter_leaves_once_its_last_call_is_cancelled_by_its_cal
         await under_way(switch, work, tasks)
         await switch.switch(adapters.opened("second"))
         tasks.cancel_scope.cancel()
-    await anyio.wait_all_tasks_blocked()
     assert (adapters.log[:3], work.outcomes) == (["enter first", "enter second", "exit first"], [])
 
 
@@ -316,7 +329,7 @@ async def test_a_held_adapter_leaves_once_released_when_nothing_runs_on_it() -> 
         held = switch.held()
         await switch.switch(adapters.opened("second"))
         held.released()
-        await anyio.wait_all_tasks_blocked()
+        await adapters.left("first")
         assert adapters.log == ["enter first", "enter second", "exit first"]
 
 
@@ -368,7 +381,7 @@ async def test_the_retirements_due_release_every_adapter_held_until_then() -> No
         _ = retirements.held(switch)
         await switch.switch(adapters.opened("third"))
         due()
-        await anyio.wait_all_tasks_blocked()
+        await adapters.left("first")
         assert (held, sorted(adapters.log)) == (
             "first",
             ["enter first", "enter second", "enter third", "exit first"],
@@ -380,7 +393,7 @@ async def test_a_standby_that_is_dropped_leaves_and_the_running_adapter_stays() 
     async with switched(adapters.opened("first"), PATIENT) as switch:
         standby = await switch.standby(adapters.opened("second"))
         standby.drop()
-        await anyio.wait_all_tasks_blocked()
+        await adapters.left("second")
         assert (switch.current, adapters.log) == ("first", ["enter first", "enter second", "exit second"])
 
 
@@ -412,16 +425,16 @@ async def test_a_watch_ignores_the_failure_of_another_brick() -> None:
 async def test_a_watch_is_ready_once_its_brick_is() -> None:
     bus = Bus(buffer=8)
     async with watching(bus, BRICK) as watch:
-        await told_to(bus, Ready(brick=BRICK))
-        assert (watch.ready, await watch.is_ready(), await watch.settled()) == (True, True, True)
+        await bus.publish(Ready(brick=BRICK))
+        assert (await watch.settled(), watch.ready, await watch.is_ready()) == (True, True, True)
 
 
 async def test_a_watch_is_not_ready_once_its_brick_failed() -> None:
     bus = Bus(buffer=8)
     problem = Problem(category=Category.RECOVERING, message="down", detail="refused")
     async with watching(bus, BRICK) as watch:
-        await told_to(bus, Failed(brick=BRICK, problem=problem))
-        assert (watch.ready, await watch.is_ready(), await watch.settled()) == (False, False, False)
+        await bus.publish(Failed(brick=BRICK, problem=problem))
+        assert (await watch.settled(), watch.ready, await watch.is_ready()) == (False, False, False)
 
 
 async def test_a_watch_that_waits_wakes_when_its_brick_is_ready() -> None:
@@ -474,6 +487,7 @@ class Voice:
     says: tuple[Event, ...]
     log: list[str] = field(default_factory=list)
     publish: Publish | None = None
+    gone: anyio.Event = field(default_factory=anyio.Event)
 
     def opened(self, publish: Publish) -> AbstractAsyncContextManager[str]:
         self.publish = publish
@@ -487,6 +501,11 @@ class Voice:
             yield "new"
         finally:
             self.log.append("exit new")
+            self.gone.set()
+
+    async def left(self) -> None:
+        with anyio.fail_after(PROMPTLY):
+            await self.gone.wait()
 
 
 STARTING = Starting(brick=BRICK)
@@ -498,7 +517,7 @@ async def test_a_new_voice_that_cannot_speak_leaves_and_the_running_one_stays() 
     adapters, voice, events = Adapters(), Voice((STARTING, MUTE)), Published()
     async with switched(adapters.opened("old"), PATIENT) as switch:
         outcome = await tried(switch, voice.opened, events)
-        await anyio.wait_all_tasks_blocked()
+        await voice.left()
         assert (outcome, switch.current, voice.log) == (Refusal(reason="no voice: refused"), "old", ["exit new"])
     assert events == [STARTING]
 
@@ -530,7 +549,7 @@ async def test_a_new_voice_that_is_dropped_never_says_it_was_ready() -> None:
         outcome = await tried(switch, voice.opened, events)
         assert isinstance(outcome, Tried)
         outcome.drop()
-        await anyio.wait_all_tasks_blocked()
+        await voice.left()
         assert (switch.current, voice.log, list(events)) == ("old", ["exit new"], [])
 
 
