@@ -128,8 +128,10 @@ class Adapted:
             found = cast("Mapping[str, object]", found).get(step) if isinstance(found, dict) else None
         return self._default() if found is None else self.model.model_validate(found)
 
-    def _of(self, key: str, adapter: str, tables: dict[str, object]) -> tuple[Problem, ...]:
-        match self.find(adapter):
+    def _of(
+        self, key: str, adapter: str, found: Adapter[object] | Unknown | Unfit, tables: dict[str, object]
+    ) -> tuple[Problem, ...]:
+        match found:
             case Unknown(known=known):
                 return (
                     _problem(
@@ -143,7 +145,7 @@ class Adapted:
                         f"{self.prefix}{key}", f"{adapter} is registered as {value}, which does not fill this step"
                     ),
                 )
-            case found:
+            case usable:
                 table = tables.get(adapter, {})
                 if not isinstance(table, dict):
                     return (_problem(f"{self.prefix}{adapter}", "must be a table"),)
@@ -154,15 +156,18 @@ class Adapted:
                         if problem.detail
                         else f"{self.prefix}{adapter}",
                     )
-                    for problem in found.problems(cast("Mapping[str, object]", table))
+                    for problem in usable.problems(cast("Mapping[str, object]", table))
                 )
 
     def problems(self, values: Mapping[str, object]) -> tuple[Problem, ...]:
         chosen = self.chosen(values)
         tables = chosen.tables()
         used = dict.fromkeys((chosen.adapter, *chosen.beside()), "fallback") | {chosen.adapter: "adapter"}
-        own = tuple(problem for adapter, key in used.items() for problem in self._of(key, adapter, tables))
-        if isinstance(self.find(chosen.adapter), Unknown | Unfit):
+        found = {adapter: self.find(adapter) for adapter in used}
+        own = tuple(
+            problem for adapter, key in used.items() for problem in self._of(key, adapter, found[adapter], tables)
+        )
+        if isinstance(found[chosen.adapter], Unknown | Unfit):
             return own
         strays = tuple(
             _problem(f"{self.prefix}{key}", f"not a section of the adapter chosen, {chosen.adapter}")

@@ -8,8 +8,10 @@ from aican_encoder.discovery import encoder_adapter
 from aican_encoder.ports import Encoder, EncoderAdapter, Scores
 from aican_kernel.adapter import Context
 from aican_kernel.bus import Bus
+from pydantic import JsonValue
 
 from aican.configuration.language import language_pack
+from aican.configuration.sections import settings_schema
 from aican.configuration.settings import Language, UnderstandingSettings
 from aican.features.speaking.abilities.acknowledge.domain.kinds import fallback
 from aican.features.understanding.abilities.understand.implementation.understand import Understanding
@@ -52,3 +54,8 @@ def route_of(encoder: Encoder) -> Callable[[Language, str], str]:
         return fallback(words) if meaning.route is None else routes[meaning.route].name
 
     return route
+
+
+@pytest.fixture(scope="session")
+def schema() -> dict[str, JsonValue]:
+    return settings_schema()
