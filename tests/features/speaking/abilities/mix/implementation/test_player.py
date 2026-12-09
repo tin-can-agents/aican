@@ -7,7 +7,7 @@ from aican.features.speaking.abilities.mix.domain.channels import UNTREATED, Kin
 from aican.features.speaking.abilities.mix.domain.ducking import DuckingRules
 from aican.features.speaking.abilities.mix.domain.mixing import empty_mix
 from aican.features.speaking.abilities.mix.domain.played import Pause, Played
-from aican.features.speaking.abilities.mix.domain.ports import Pauses, Reference
+from aican.features.speaking.abilities.mix.domain.ports import Hushes, Pauses, Reference
 from aican.features.speaking.abilities.mix.implementation.player import Player
 
 CHANNELS = channels(UNTREATED)
@@ -319,3 +319,60 @@ def test_a_clip_brought_back_is_logged(caplog: pytest.LogCaptureFixture) -> None
     caplog.set_level("INFO")
     Player(clock=lambda: 0.0).set_aside(Kind.CLIP, aside=False)
     assert "clip brought back" in caplog.text
+
+
+@dataclass
+class RecordedHushes:
+    told: list[frozenset[Kind]] = field(default_factory=list[frozenset[Kind]])
+
+    def __call__(self, hushed: frozenset[Kind], /) -> None:
+        self.told.append(hushed)
+
+
+SILENCING = DuckingRules(lowered=0.0, drop=1, fade=1, quiet=0, rise=1)
+LIVE = frozenset({Kind.ALARM, Kind.NOTIFICATION, Kind.PROGRAMS})
+
+
+def programs_player(hushes: Hushes) -> Player:
+    player = Player(clock=lambda: 0.0, hushes=hushes, mix=empty_mix(channels=CHANNELS, ducking=SILENCING, held=None))
+    player.play(Kind.PROGRAMS, samples(*([100] * 20)))
+    return player
+
+
+def test_the_player_tells_when_a_live_channel_is_hushed() -> None:
+    hushes = RecordedHushes()
+    player = programs_player(hushes)
+    player.hear(talking=True)
+    _ = pulled(player, 2)
+    assert hushes.told == [LIVE]
+
+
+def test_the_player_tells_when_a_hushed_channel_is_heard_again() -> None:
+    hushes = RecordedHushes()
+    player = programs_player(hushes)
+    player.hear(talking=True)
+    _ = pulled(player, 2)
+    player.hear(talking=False)
+    _ = pulled(player, 2)
+    assert hushes.told == [LIVE, frozenset()]
+
+
+def test_the_player_tells_no_hush_while_every_live_channel_is_heard() -> None:
+    hushes = RecordedHushes()
+    _ = pulled(programs_player(hushes), 3)
+    assert hushes.told == []
+
+
+def test_a_hushed_channel_is_logged(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO")
+    player = programs_player(RecordedHushes())
+    player.hear(talking=True)
+    _ = pulled(player, 2)
+    assert "hushed: alarm, notification, programs" in caplog.text
+
+
+def test_a_player_told_of_no_hush_still_plays() -> None:
+    player = Player(clock=lambda: 0.0, mix=empty_mix(channels=CHANNELS, ducking=SILENCING, held=None))
+    player.play(Kind.PROGRAMS, samples(*([100] * 20)))
+    player.hear(talking=True)
+    assert len(pulled(player, 3)) == 3

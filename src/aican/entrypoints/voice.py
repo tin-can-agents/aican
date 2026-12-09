@@ -50,7 +50,7 @@ from aican.entrypoints.orders import (
 from aican.entrypoints.recording import RECORDING, opened_recording
 from aican.entrypoints.speech import SPEECH_SYNTHESIS, Revoicing, Voices, opened_speech, voice_of, voice_streamed
 from aican.entrypoints.telemetry import opened_telemetry, told
-from aican.entrypoints.tool_sound import KINDS, EntrySound, entries
+from aican.entrypoints.tool_sound import KINDS, EntrySound, channel_aliases, entries
 from aican.entrypoints.tool_sound import entered as tool_sound_entered
 from aican.entrypoints.tools import accepted_commands, declared_tools
 from aican.entrypoints.transport import carry, with_pauses
@@ -63,6 +63,7 @@ from aican.features.control.abilities.recognize_orders.domain.direct_orders impo
     Unnamed,
     Unrunnable,
 )
+from aican.features.control.abilities.recognize_orders.implementation.follow_hushes import follow_hushes
 from aican.features.control.abilities.recognize_orders.implementation.recognize_orders import DirectOrders
 from aican.features.control.abilities.take_orders.implementation.take_orders import TakenOrders
 from aican.features.control.domain.ports import Done, Failed
@@ -174,7 +175,7 @@ if TYPE_CHECKING:
     from aican.features.speaking.abilities.hold_music.implementation.hold_music import HoldMusic
     from aican.features.speaking.abilities.mix.domain.channels import Channel
     from aican.features.speaking.abilities.mix.domain.played import Pause, Played
-    from aican.features.speaking.abilities.mix.domain.ports import Pauses, Reference
+    from aican.features.speaking.abilities.mix.domain.ports import Hushes, Pauses, Reference
     from aican.features.understanding.abilities.understand.domain.ports import Flag
 
 logger = logging.getLogger(__name__)
@@ -1130,6 +1131,13 @@ def _base_mouth(settings: Settings, kit: _Kit) -> Mouth:
     )
 
 
+def _told_hushes(hushes: MemoryObjectSendStream[frozenset[str]]) -> Hushes:
+    def tell(hushed: frozenset[Kind], /) -> None:
+        hushes.send_nowait(frozenset(kind.name.lower() for kind in hushed))
+
+    return tell
+
+
 def _told_pauses(events: MemoryObjectSendStream[Event]) -> Pauses:
     def tell(pause: Pause, /) -> None:
         events.send_nowait(PlaybackPaused(at=pause.at) if pause.paused else PlaybackResumed(at=pause.at))
@@ -1174,6 +1182,8 @@ class _Flows:
     tunings_out: MemoryObjectReceiveStream[Tuning]
     rebuilds_in: MemoryObjectSendStream[Mouth]
     rebuilds_out: MemoryObjectReceiveStream[Mouth]
+    hushes_in: MemoryObjectSendStream[frozenset[str]]
+    hushes_out: MemoryObjectReceiveStream[frozenset[str]]
 
 
 @asynccontextmanager
@@ -1183,6 +1193,7 @@ async def _flows() -> AsyncGenerator[_Flows]:
     utterances_in, utterances_out = anyio.create_memory_object_stream[bytes | Dismissed](math.inf)
     tunings_in, tunings_out = anyio.create_memory_object_stream[Tuning](math.inf)
     rebuilds_in, rebuilds_out = anyio.create_memory_object_stream[Mouth](math.inf)
+    hushes_in, hushes_out = anyio.create_memory_object_stream[frozenset[str]](math.inf)
     async with (
         events_in,
         events_out,
@@ -1194,6 +1205,8 @@ async def _flows() -> AsyncGenerator[_Flows]:
         tunings_out,
         rebuilds_in,
         rebuilds_out,
+        hushes_in,
+        hushes_out,
     ):
         yield _Flows(
             events_in=events_in,
@@ -1206,6 +1219,8 @@ async def _flows() -> AsyncGenerator[_Flows]:
             tunings_out=tunings_out,
             rebuilds_in=rebuilds_in,
             rebuilds_out=rebuilds_out,
+            hushes_in=hushes_in,
+            hushes_out=hushes_out,
         )
 
 
@@ -1395,6 +1410,7 @@ async def converse(
             clock=anyio.current_time,
             reference=_reference_loop(entered.input_processing, entered.recording),
             pauses=_told_pauses(flows.events_in),
+            hushes=_told_hushes(flows.hushes_in),
             mix=_mix(settings, RATE),
         )
         superseded = Retirements()
@@ -1431,6 +1447,7 @@ async def converse(
 
         _run(tunable, flows, settings)
         _fed_into_the_mix(tasks, pipeline.audio_out)
+        _ = tasks.start_soon(follow_hushes, flows.hushes_out, entered.orders, channel_aliases(settings.tools))
         _ = tasks.start_soon(_rebuilt_into_the_mouth, readies, tunable)
         await _open_listeners(sides.local, settings, bus)
         _ = tasks.start_soon(_greet, tunable, greeting)

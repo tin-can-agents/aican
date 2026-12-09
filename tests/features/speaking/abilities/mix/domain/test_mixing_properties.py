@@ -3,11 +3,13 @@ from array import array
 from hypothesis import given
 from hypothesis import strategies as st
 
-from aican.features.speaking.abilities.mix.domain.channels import UNTREATED, Kind, Pausing, Treatment, channels
+from aican.features.speaking.abilities.mix.domain.channels import UNTREATED, Flow, Kind, Pausing, Treatment, channels
 from aican.features.speaking.abilities.mix.domain.ducking import DuckingRules
 from aican.features.speaking.abilities.mix.domain.mixing import (
     Mix,
     empty_mix,
+    hushed,
+    pause_listening,
     pull,
     queue,
     queued,
@@ -121,3 +123,12 @@ def test_every_frame_is_pulled_whole_whatever_the_gains_of_the_channels(
 ) -> None:
     frame, _ = pull(treated_mix_of(treatments, sounds), size)
     assert len(frame) in {0, size}
+
+
+ANY_LAYER = st.sampled_from(list(Kind))
+
+
+@given(sounds=st.lists(st.tuples(ANY_LAYER, SOUND)), size=FRAME, paused=st.booleans())
+def test_only_a_live_channel_is_ever_hushed(*, sounds: list[tuple[Kind, bytes]], size: int, paused: bool) -> None:
+    _, mix = pull(pause_listening(mix_of(sounds), paused=paused), size)
+    assert all(mix.channels[kind].flow is Flow.LIVE for kind in hushed(mix))

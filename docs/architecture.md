@@ -36,6 +36,7 @@ flowchart LR
     output["Aican outputs<br/>PipeWire, one per entry"] -->|"raw PCM, one stream per entry"| relay -->|"programs, alarm or notification channel"| player
     programs["Your programs"] -->|"Cut, Announce"| orders -->|"cut, notification of a known kind"| turns
     turns -->|"what a program did, in fixed sentences"| channel
+    player -->|"live channels hushed or heard again"| stages
     whisper -->|"text"| stages -->|"words, an order, or noise"| turns
     whisper -->|"a dismissed sound's text"| stages -->|"stop or not"| understanding
     turns -->|"sentences said, from when"| stages

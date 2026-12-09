@@ -41,7 +41,7 @@ Game and mobile audio engines solve the same problem with the same words: a bus 
 - A sentence the assistant had already queued in the mix behind the clip, in the last seconds the clip is read ahead, stays before what answers the speaker, since a channel holds one sound at a time.
 - The speaker's voice over a clip no longer cuts it, as ADR-032 said, and a noise no longer plays it again from its start. Words said over a clip reach the assistant, whose answer waits for the end of the clip.
 - A clip paused by a sound the bridge keeps taking for the speaker's voice, such as loudspeakers in the room, stays paused until a stop.
-- The tools' sound still goes on unheard at nothing: pausing the player over MPRIS needs the stream heard on the bridge's output tied to the bus name of the player that plays it, left to a later change of #223.
+- The tools' sound goes on unheard at nothing in the mix; the tools declared on its channel are paused over MPRIS instead (#433), with no stream tied to its player.
 - Every layer below the voice is ramped in pure Python on each frame where its level moves; a layer at full level is summed as it is.
 - `math` is no longer imported by any domain, so it leaves the reviewed modules of `DOMAIN_STANDARD_LIBRARY`.
 

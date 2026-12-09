@@ -11,6 +11,7 @@ from aican.features.speaking.abilities.mix.domain.mixing import (
     Mix,
     empty_mix,
     hear,
+    hushed,
     pause_listening,
     pull,
     queue,
@@ -34,7 +35,12 @@ KINDS = {
     "programs": Kind.PROGRAMS,
     "hold music": Kind.HOLD_MUSIC,
 }
-PAUSINGS = {"passes": Pausing.PASSES, "waits": Pausing.WAITS, "go on unheard": Pausing.GOES_ON_UNHEARD}
+PAUSINGS = {
+    "passes": Pausing.PASSES,
+    "waits": Pausing.WAITS,
+    "wait": Pausing.WAITS,
+    "go on unheard": Pausing.GOES_ON_UNHEARD,
+}
 
 
 def samples(seconds: float) -> int:
@@ -296,3 +302,14 @@ def bridge_silent(mix: Mix) -> None:
 @then(parsers.parse("the bridge has said {seconds:g} s"))
 def bridge_said(mix: Mix, seconds: float) -> None:
     assert played(mix, Kind.VOICE) == pytest.approx(seconds, abs=1.5 / RATE)
+
+
+@then(parsers.parse("the {channel} are hushed"))
+def channel_hushed(mix: Mix, channel: str) -> None:
+    assert KINDS[channel] in hushed(mix)
+
+
+@then(parsers.parse("the {channel} are not hushed"))
+@then(parsers.parse("the {channel} is not hushed"))
+def channel_not_hushed(mix: Mix, channel: str) -> None:
+    assert KINDS[channel] not in hushed(mix)

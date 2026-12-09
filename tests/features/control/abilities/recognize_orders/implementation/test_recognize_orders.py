@@ -241,3 +241,70 @@ async def test_an_unnamed_order_a_tool_cannot_run_says_why() -> None:
     assert await unnamed_orders(Players(PLAYING), bus).run_unnamed(NEXT) == (
         f"Player: Player has no accepted command {PLAYER}.Next"
     )
+
+
+ON_THE_CHANNEL: Final = frozenset({"Player"})
+ELSEWHERE: Final = frozenset({"Clock"})
+
+
+async def hushed_then_heard(players: Players, bus: Bus, aliases: frozenset[str]) -> list[object]:
+    direct = unnamed_orders(players, bus)
+    await direct.hush(aliases, hushed=True)
+    players.running = PAUSED
+    await direct.hush(aliases, hushed=False)
+    return bus.received
+
+
+async def test_a_hushed_channel_pauses_its_tools_that_play() -> None:
+    bus = Bus(answer=Done(value=None))
+    await unnamed_orders(Players(PLAYING), bus).hush(ON_THE_CHANNEL, hushed=True)
+    assert bus.received == [MethodCall(action=PAUSE, values=())]
+
+
+async def test_a_hushed_channel_leaves_the_tools_of_other_channels_alone() -> None:
+    bus = Bus(answer=Done(value=None))
+    await unnamed_orders(Players(PLAYING), bus).hush(ELSEWHERE, hushed=True)
+    assert bus.received == []
+
+
+async def test_a_channel_heard_again_resumes_what_its_hush_paused() -> None:
+    assert await hushed_then_heard(Players(PLAYING), Bus(answer=Done(value=None)), ON_THE_CHANNEL) == [
+        MethodCall(action=PAUSE, values=()),
+        MethodCall(action=PLAY, values=()),
+    ]
+
+
+async def test_a_channel_heard_again_leaves_a_tool_paused_by_a_voice_order() -> None:
+    players = Players(PLAYING)
+    bus = Bus(answer=Done(value=None))
+    direct = unnamed_orders(players, bus)
+    _ = await direct.run_unnamed(PAUSE_ALL)
+    players.running = PAUSED
+    await direct.hush(ON_THE_CHANNEL, hushed=False)
+    assert bus.received == [MethodCall(action=PAUSE, values=())]
+
+
+async def test_a_voice_resume_leaves_a_tool_paused_by_a_hush() -> None:
+    players = Players(PLAYING)
+    direct = unnamed_orders(players, Bus(answer=Done(value=None)))
+    await direct.hush(ON_THE_CHANNEL, hushed=True)
+    players.running = PAUSED
+    assert await direct.run_unnamed(RESUME) == "the bridge paused no tool that is still paused"
+
+
+async def test_a_hush_is_logged(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO")
+    await unnamed_orders(Players(PLAYING), Bus(answer=Done(value=None))).hush(ON_THE_CHANNEL, hushed=True)
+    assert caplog.messages[-1] == "hushed channel: HassMediaPause reached org.mpris.MediaPlayer2.player"
+
+
+async def test_a_hush_that_reaches_no_tool_is_logged(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO")
+    await unnamed_orders(Players(PAUSED), Bus(answer=Done(value=None))).hush(ON_THE_CHANNEL, hushed=True)
+    assert caplog.messages[-1] == "hushed channel: HassMediaPause reaches no tool: no tool is active"
+
+
+async def test_a_hush_that_fails_is_logged(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO")
+    await unnamed_orders(Players(PLAYING), Bus(answer=Failed(reason="refused"))).hush(ON_THE_CHANNEL, hushed=True)
+    assert caplog.messages[-1] == "hushed channel: HassMediaPause failed: Player: refused"
