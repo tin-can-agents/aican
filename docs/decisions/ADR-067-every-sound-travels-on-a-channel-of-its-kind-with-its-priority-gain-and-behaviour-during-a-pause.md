@@ -1,7 +1,7 @@
 # ADR-067 — Every sound travels on a channel of its kind, with its priority, its gain and its behaviour during a pause
 
 **Date**: 2026-12-08
-**Status**: proposed; amended on 2026-12-09 (#433): an entry per channel an outside program reaches, declared with each tool, and the alarm and the notification live; amended on 2026-12-09 (#290): the channels are cut to 16 bits once, after their sum; amended on 2026-12-09 (#439): the hold music alone goes on unheard during a pause by default, the programs wait
+**Status**: accepted; amended on 2026-12-09 (#433): an entry per channel an outside program reaches, declared with each tool, and the alarm and the notification live; amended on 2026-12-09 (#290): the channels are cut to 16 bits once, after their sum; amended on 2026-12-09 (#439): the hold music alone goes on unheard during a pause by default, the programs wait
 
 ## Context
 
