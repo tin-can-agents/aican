@@ -3958,6 +3958,7 @@ extend-ignore-re = ["«[^»]*»"]
 
 [tool.typos.default.extend-words]
 Hass = "Hass"
+certifi = "certifi"
 
 [tool.typos.default.extend-identifiers]
 inports = "inports"
@@ -3968,49 +3969,11 @@ check-file = false
 
 [tool.pip-licenses]
 from = "mixed"
-allow-only = "0BSD;3-Clause BSD License;Apache-2.0 OR BSD-2-Clause;Apache-2.0 OR BSD-3-Clause;BSD License;BSD-2-Clause;BSD-3-Clause;ISC;ISC License (ISCL);MIT;MIT License;MIT-0;PSF-2.0"
+allow-only = "0BSD;3-Clause BSD License;Apache 2.0 License;Apache Software License;Apache-2.0;Apache-2.0 AND BSD-2-Clause;Apache-2.0 AND CNRI-Python;Apache-2.0 OR BSD-2-Clause;Apache-2.0 OR BSD-3-Clause;BSD License;BSD-2-Clause;BSD-3-Clause;BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0;ISC;ISC License (ISCL);MIT;MIT License;MIT-0;PSF-2.0"
 ignore-packages = [
-    "Cython",
-    "agent-client-protocol",
-    "aiofiles",
-    "certifi",
-    "flatbuffers",
-    "googleapis-common-protos",
-    "grpcio",
-    "hassil",
-    "hf-xet",
-    "home-assistant-intents",
-    "huggingface_hub",
-    "livekit",
-    "numpy",
-    "opentelemetry-api",
-    "opentelemetry-distro",
-    "opentelemetry-exporter-http-transport",
-    "opentelemetry-exporter-otlp",
-    "opentelemetry-exporter-otlp-common",
-    "opentelemetry-exporter-otlp-json-common",
-    "opentelemetry-exporter-otlp-json-file",
-    "opentelemetry-exporter-otlp-proto-common",
-    "opentelemetry-exporter-otlp-proto-grpc",
-    "opentelemetry-exporter-otlp-proto-http",
-    "opentelemetry-exporter-prometheus",
-    "opentelemetry-instrumentation",
-    "opentelemetry-instrumentation-logging",
-    "opentelemetry-instrumentation-system-metrics",
-    "opentelemetry-proto",
-    "opentelemetry-proto-json",
-    "opentelemetry-sdk",
-    "opentelemetry-semantic-conventions",
-    "prometheus_client",
-    "pyroomacoustics",
-    "python-multipart",
-    "regex",
-    "requests",
-    "safetensors",
-    "soxr",
-    "tenacity",
-    "tokenizers",
-    "tqdm",
-    "transformers",
-    "types-protobuf",
+    "agent-client-protocol:1.1.0",
+    "certifi:2026.11.20",
+    "pyroomacoustics:0.10.1",
+    "soxr:1.1.0",
+    "tqdm:4.70.1",
 ]

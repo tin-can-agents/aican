@@ -29,7 +29,7 @@
 14. **Names and layout, Python's standard ones.** A package is `aican-<port>-<adapter>`, its module `aican_<port>_<adapter>`, in `packages/<package>/src` with its tests in `packages/<package>/tests`; its entry points are in the group `aican.<port>s`. No namespace package. The kernel is `aican-kernel`, the contract of a port `aican-<port>`, the testing package `aican-testing`, and a shared package named after what it holds, as decision 6 says.
 15. **Development tools** are in one `dev` group, at the root.
 16. **Transitive imports are forbidden:** every package declares what it imports (deptry's DEP003).
-17. **Licences.** Every package declares its licence, MIT for ours, and ships its text, linked from the root's `LICENSE`. pip-licenses checks an allow-list in CI (#316); Apache-2.0 is flagged and accepted case by case.
+17. **Licences.** Every package declares its licence, MIT for ours, and ships its text, linked from the root's `LICENSE`. pip-licenses checks an allow-list in CI (#316), which holds the permissive licences, Apache-2.0 included, and the few exceptions pinned to their version, as [ADR-041](ADR-041-only-the-adapters-that-declare-a-tool-import-it.md) lists them.
 18. **Publication.** Everything stays in this repository until the release on PyPI (#17); a publication strategy of its own (core, contracts, adapters the user picks, a light default) is to be thought again then.
 19. **`requires-python`** has the same floor for every package, Python 3.14, except the vLLM server.
 
