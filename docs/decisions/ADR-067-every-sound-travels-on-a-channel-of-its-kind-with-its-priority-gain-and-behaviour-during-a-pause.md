@@ -1,7 +1,7 @@
 # ADR-067 — Every sound travels on a channel of its kind, with its priority, its gain and its behaviour during a pause
 
 **Date**: 2026-12-08
-**Status**: proposed; amended on 2026-12-09 (#433): an entry per channel an outside program reaches, declared with each tool
+**Status**: proposed; amended on 2026-12-09 (#433): an entry per channel an outside program reaches, declared with each tool, and the alarm and the notification live
 
 ## Context
 
@@ -15,7 +15,7 @@ On main, nothing rings or beeps yet: the ring of an alarm and the beep of a noti
 
 ## Decision
 
-- **A channel is a value of the mix's domain.** Its kind is one of six, `VOICE`, `ALARM`, `NOTIFICATION`, `CLIP`, `PROGRAMS` and `HOLD_MUSIC`. Its priority and its flow come from one table of the domain, `RANKS`, which replaces `BUSES`, in that order of priority; the alarm and the notification play at once, as the hold music does. Its gain and its behaviour during a pause come from the settings. The mix holds its channels, and its rules read only from them: adding a kind is a line of the table and a section of the settings.
+- **A channel is a value of the mix's domain.** Its kind is one of six, `VOICE`, `ALARM`, `NOTIFICATION`, `CLIP`, `PROGRAMS` and `HOLD_MUSIC`. Its priority and its flow come from one table of the domain, `RANKS`, which replaces `BUSES`, in that order of priority; the alarm and the notification are live, as the programs are: they carry what an outside program plays into its entry, so they play at once, hold only their latest sound and go on whatever happens, rather than wait at nothing and fall behind what is captured. The maintainer decided it on 2026-12-09. Its gain and its behaviour during a pause come from the settings. The mix holds its channels, and its rules read only from them: adding a kind is a line of the table and a section of the settings.
 - **The bridge sets the priority and the flow; the settings set the treatment.** No setting moves a channel's priority, as ADR-046 requires. Each channel has a section `[channels.<channel>]`, with `gain` and `during_pause`, reloaded on SIGHUP and applied from the next frame, the sound already queued included.
 - **A gain per channel, in the mix.** The domain multiplies each channel by its gain and its level of ducking as it sums them. `clips.volume` and `hold_music.volume` become the gains of the clip's and the hold music's channels, and the old keys are refused with a message naming the new ones. The voice's `speech_synthesis.gain` and its effects stay in the speech adapter, for #253.
 - **A behaviour per channel during a pause of listening.** `passes` plays on; `waits` stops where it is, holds down no other channel, and plays on from there once listening resumes, the whole turn waiting with it when it plays in turn, which the mix tells as a pause of what plays in turn; `goes_on_unheard` moves on without being heard nor holding down any other channel. The mix and its player take the pause of listening, which nothing switches on before #122.

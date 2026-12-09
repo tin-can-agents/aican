@@ -35,13 +35,17 @@ def test_the_voice_and_the_clip_play_in_turn() -> None:
     assert {kind for kind, rank in RANKS.items() if rank.flow is Flow.IN_TURN} == {Kind.VOICE, Kind.CLIP}
 
 
-def test_only_the_programs_are_live() -> None:
-    assert {kind for kind, rank in RANKS.items() if rank.flow is Flow.LIVE} == {Kind.PROGRAMS}
+def test_the_channels_an_outside_program_reaches_are_live() -> None:
+    assert {kind for kind, rank in RANKS.items() if rank.flow is Flow.LIVE} == {
+        Kind.ALARM,
+        Kind.NOTIFICATION,
+        Kind.PROGRAMS,
+    }
 
 
 def test_a_channel_takes_its_rank_and_its_treatment() -> None:
     assert channels({**UNTREATED, Kind.ALARM: MUTED})[Kind.ALARM] == Channel(
-        priority=5, flow=Flow.AT_ONCE, gain=0.0, pausing=Pausing.WAITS
+        priority=5, flow=Flow.LIVE, gain=0.0, pausing=Pausing.WAITS
     )
 
 

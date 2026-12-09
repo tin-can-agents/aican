@@ -7,6 +7,7 @@ from aican.features.speaking.abilities.mix.domain.mixing import (
     Mix,
     empty_mix,
     hear,
+    left,
     pause_listening,
     pull,
     queue,
@@ -431,3 +432,23 @@ def test_stopping_the_voice_keeps_the_hold_music_waiting_in_no_turn() -> None:
 def test_the_bridge_s_voice_ducks_a_clip_set_aside() -> None:
     mix = set_aside(ducked_mix((Kind.CLIP, samples(*([100] * 20)))), Kind.CLIP, aside=True)
     assert pull(queue(mix, Kind.VOICE, samples(0, 0)), len(samples(1, 2)))[1].levels[Kind.CLIP].level < 1.0
+
+
+HELD = len(samples(1, 2))
+SILENCED = DuckingRules(lowered=0.0, drop=1, fade=1, quiet=0, rise=1)
+
+
+def captured_under_the_voice(kind: Kind, chunks: int) -> Mix:
+    mix = queue(empty_mix(channels=CHANNELS, ducking=SILENCED, held=HELD), Kind.VOICE, samples(*([1] * chunks)))
+    for _ in range(chunks):
+        mix = queue(mix, kind, samples(7))
+        _, mix = pull(mix, len(samples(1)))
+    return mix
+
+
+def test_an_alarm_held_at_nothing_under_the_voice_keeps_no_more_than_its_bound() -> None:
+    assert left(captured_under_the_voice(Kind.ALARM, 20), Kind.ALARM) <= HELD
+
+
+def test_a_notification_held_at_nothing_under_the_voice_keeps_no_more_than_its_bound() -> None:
+    assert left(captured_under_the_voice(Kind.NOTIFICATION, 20), Kind.NOTIFICATION) <= HELD
