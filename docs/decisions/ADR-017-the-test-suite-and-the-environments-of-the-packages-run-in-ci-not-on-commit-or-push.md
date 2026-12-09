@@ -1,6 +1,6 @@
 # ADR-017 — The test suite and the environments of the packages run in CI, not on commit or push
 
-**Date**: 2026-11-13, revised 2026-12-09
+**Date**: 2026-11-13, revised 2026-12-09 and 2026-12-10
 **Status**: accepted
 
 ## Context
@@ -15,11 +15,15 @@ The environments of the packages also failed a push for a reason of the machine 
 
 The same day the suite was run again and again across pytest-xdist workers, in a random order given by pytest-randomly, with 24 then 4 workers, on that loaded machine. Three tests failed only under load, and one branch was covered only by chance; each was fixed rather than excluded: the activity listener's tests spoke before the socket listened, the PipeWire test stopped a daemon already reaped, the sheet tests gave their MCP server less patience than the MCP source's own tests, and the PipeWire pump woke with no cycle queued only when a stop happened to land between two cycles, which a test now brings about on purpose.
 
+In the CI, the `packages` job ran as a matrix of one job per folder: `workspace` and each of the 55 members, 56 jobs per run. On the three runs of `Checks` on `main` at 16:35, 16:39 and 17:10 UTC on 2026-12-09, nothing else running, these jobs took 12 to 71 s each and 1052 to 1233 s together; the script itself, `scripts/package-environments.sh`, took 313 s for every folder on average over the three runs, 4 to 12 s per member, and the system packages 43 s. The rest, about 70 %, was each job's own setup: a runner, the checkout, setup-uv and its cache. GitHub runs a bounded number of jobs at once for the whole account, so when five to seven pull requests were pushed within the same minute, on 2026-12-09 around 15:11 UTC, these jobs queued behind each other: a job of the run of 15:11:28 waited 408 s for a runner, and its `checks` turned green 496 s after the run started, while its `tests` job had ended at 215 s. The maintainer asked for fewer jobs, each member still in its own environment and each failure still named.
+
 ## Decision
 
-- **No test runs at commit or push.** The `pytest` and `package-environments` hooks are removed from the prek configuration. The CI runs them on every pull request, in the merge queue and on `main`: the `tests` job runs the whole suite with 100 % branch coverage, the `packages` job runs `scripts/package-environments.sh` as a matrix over `workspace` and every member, licences included.
+- **No test runs at commit or push.** The `pytest` and `package-environments` hooks are removed from the prek configuration. The CI runs them on every pull request, in the merge queue and on `main`: the `tests` job runs the whole suite with 100 % branch coverage, the `packages` job runs `scripts/package-environments.sh`, licences included, as a matrix of six jobs: `workspace` alone, and the members in five lots.
 - **A push runs the commit checks again**, on the files it pushes, and `uv audit`, which stays at push only; commitizen stays at the commit message.
 - **Between commits and before a push**, developers and agents run the tests concerned, with `uv run pytest <paths> --no-cov`, and, for a package whose dependencies, layout or tests changed, `scripts/package-environments.sh packages/<member>/`.
+- **The lots are drawn up at each run** by `scripts/package-lots.sh 5`, from the members uv lists with `uv workspace list --paths`, sorted by path and dealt in turn to each lot, so a new member joins a lot without any change, and the lots stay within one member of each other. The member durations are close, 4 to 12 s, so dealing them by count balances the lots as well as weighing them would, without a record of durations to keep.
+- **A lot tests each member in turn, in its own environment**: given several folders, `scripts/package-environments.sh` runs itself once per folder, each in a fresh environment and temporary folder, goes on after a failure, and ends by naming every folder that failed, `2 of 11 failed: packages/… packages/…`, and fails the job. Stopping at the first failure would hide the others until a second run; each member's output starts with its name, so its log stays easy to find.
 - `uv run prek run --all-files --hook-stage pre-push` runs every hook of a push; `uv run pytest -n 4` runs the whole suite with its coverage across four pytest-xdist workers, as the CI does, and `scripts/package-environments.sh` every environment.
 - **A test shares nothing with another**: no fixed file, port, socket, process or name outside its own `tmp_path`, and no order; it waits on a sign that what it needs is ready, never on time. A test that fails only in parallel is fixed, never excluded from the workers.
 
@@ -29,6 +33,8 @@ The same day the suite was run again and again across pytest-xdist workers, in a
 - A pushed branch may fail its tests, its coverage or a member's environment; the CI reports it on the pull request, and the merge queue keeps it from `main`. A failure shows minutes after the push, on a public branch, rather than before it.
 - A commit in the middle of history can fail its tests, as before. The tests concerned, run between commits, make it rare.
 - The coverage threshold is checked by the CI only: a run of the tests concerned measures no coverage.
+- A run of `Checks` has 17 jobs rather than 67, so a run waits less for a runner when several pull requests push at once. A lot lasts its members' scripts, about 53 to 71 s by the durations of 2026-12-09, plus one setup and the system packages of its members, still below the `tests` job, which sets the length of a run.
+- A failing member turns its whole lot red; the job's log and its last line name the member. The five lots are a number written in `checks.yml`, to raise if a lot comes to outlast the `tests` job as members are added.
 - `git push --no-verify` is no longer the way to skip a slow suite, since a push no longer runs one.
 
 ## Alternatives considered
@@ -40,4 +46,9 @@ The same day the suite was run again and again across pytest-xdist workers, in a
 - **pytest-testmon to run the tests a change concerns**: the most used tool for it, MIT, maintained, 2.4.2 on 2026-12-08. It selects against the `.testmondata` of the last run in the same checkout, not against the pushed range, so each new worktree, as agents use, runs the whole suite at its first push; it tracks Python files only, while the architecture tests read `pyproject.toml`, the alint and ast-grep rules and the layout, and pytest-bdd reads the `.feature` files; and it records nothing while coverage runs, so the suite would need a second configuration without coverage.
 - **The tests and the environments of the members a change touches and of their dependents**, from the graph of the uv workspace: uv offers no command that lists the members a change affects, so it would be a script of our own mapping paths to members and walking `uv tree --invert`; a change of the kernel, of a contract or of the testing package concerns nearly every member and the core, whose tests are most of the suite, so the slow cases would stay slow, and the coverage threshold, global, could not be checked on a part.
 - **The environments of the changed members only**, with the hook passing its files: the same script of our own, and a change of a shared member still concerns most of them.
+- **One job per member**, as until 2026-12-10: the most precise report, but 56 setups per run for 313 s of work, and a queue of several minutes whenever a few pull requests push at once.
+- **Every member in a single job**: the fewest setups, but about 360 s in series, longer than the `tests` job, so the run would last longer even without a queue.
+- **Lots weighed by the duration of each member**: closer lots, but it needs durations recorded and kept up to date, while dealing by count keeps the lots within a few seconds of each other.
+- **A larger runner**: GitHub's larger runners are paid, and the time lost was in setup and queue, not in the scripts, which a larger machine would not shorten much.
+- **A cache of the members' environments**: uv's cache, restored by setup-uv, already spares the downloads; caching the environments themselves would save part of the sync but not the setup of each job nor the queue, and would add a key to keep right.
 - **Rely on CI only for every check**: the commit checks take seconds and catch most mistakes before a commit, so they stay.

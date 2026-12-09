@@ -2,6 +2,22 @@
 set -euo pipefail
 project="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$project"
+if [ "$#" -eq 0 ]; then
+  mapfile -t members < <(uv workspace list --paths | grep --invert-match --line-regexp --fixed-strings "$project" | sort)
+  set -- workspace "${members[@]#"$project/"}"
+fi
+if [ "$#" -gt 1 ]; then
+  failed=()
+  for folder in "$@"; do
+    "$project/scripts/$(basename "$0")" "$folder" || failed+=("${folder%/}")
+  done
+  if [ "${#failed[@]}" -gt 0 ]; then
+    echo "${#failed[@]} of $# failed: ${failed[*]}" >&2
+    exit 1
+  fi
+  echo "all $# passed"
+  exit 0
+fi
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 environment="$work/environment"
@@ -39,23 +55,17 @@ if needless:
     sys.exit("Licence exceptions not installed at their version or no longer needed: " + ", ".join(needless))
 ' "$work/licences.json"
 }
-if [ "$#" -eq 0 ]; then
-  set -- workspace packages/*/
-fi
-for folder in "$@"; do
-  folder="${folder%/}"
-  rm -rf "$environment"
-  if [ "$folder" = workspace ]; then
-    echo "workspace: every member with every extra but cuda, without the development tools"
-    in_environment "${sync[@]}" --quiet --all-packages --exact --no-dev --all-extras --no-extra cuda
-    licences
-    exceptions_still_needed
-    continue
-  fi
-  package="$(basename "$folder")"
-  echo "$package: its own dependencies only"
-  in_environment "${sync[@]}" --quiet --package "$package" --exact
-  with_tools deptry "$folder/src" --config "$folder/pyproject.toml"
-  with_tools pytest "$folder/tests" --no-cov --quiet -p no:cacheprovider
+folder="${1%/}"
+if [ "$folder" = workspace ]; then
+  echo "workspace: every member with every extra but cuda, without the development tools"
+  in_environment "${sync[@]}" --quiet --all-packages --exact --no-dev --all-extras --no-extra cuda
   licences
-done
+  exceptions_still_needed
+  exit 0
+fi
+package="$(basename "$folder")"
+echo "$package: its own dependencies only"
+in_environment "${sync[@]}" --quiet --package "$package" --exact
+with_tools deptry "$folder/src" --config "$folder/pyproject.toml"
+with_tools pytest "$folder/tests" --no-cov --quiet -p no:cacheprovider
+licences

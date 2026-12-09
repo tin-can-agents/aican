@@ -100,30 +100,36 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     outputs:
-      folders: ${{ steps.list.outputs.folders }}
+      lots: ${{ steps.lots.outputs.lots }}
     steps:
       - *checkout
-      - id: list
-        run: echo "folders=$(printf '%s\n' workspace packages/*/ | jq --raw-input --slurp --compact-output 'split("\n") | map(select(. != ""))')" >> "$GITHUB_OUTPUT"
+      - *setup-uv
+      - id: lots
+        run: echo "lots=$(scripts/package-lots.sh 5)" >> "$GITHUB_OUTPUT"
 
   packages:
     needs: members
+    name: packages (${{ matrix.name }})
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        folder: ${{ fromJSON(needs.members.outputs.folders) }}
+        include: ${{ fromJSON(needs.members.outputs.lots) }}
     steps:
       - *checkout
       - *setup-uv
-      - if: matrix.folder != 'workspace'
+      - if: matrix.name != 'workspace'
         env:
-          FOLDER: ${{ matrix.folder }}
-        run: scripts/system-packages.sh --install "$FOLDER"
+          FOLDERS: ${{ matrix.folders }}
+        run: |
+          read -ra folders <<< "$FOLDERS"
+          scripts/system-packages.sh --install "${folders[@]}"
       - env:
-          FOLDER: ${{ matrix.folder }}
-        run: scripts/package-environments.sh "$FOLDER"
+          FOLDERS: ${{ matrix.folders }}
+        run: |
+          read -ra folders <<< "$FOLDERS"
+          scripts/package-environments.sh "${folders[@]}"
 
   tests:
     runs-on: ubuntu-26.04
