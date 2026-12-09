@@ -1,7 +1,7 @@
 import logging
 from collections.abc import Mapping
 from contextlib import AbstractAsyncContextManager, nullcontext
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Final, override
 
@@ -189,9 +189,13 @@ async def test_the_sentence_is_recognized_by_the_recognizer_the_switch_holds_now
     assert (transcript.text, transcript.scores) == ("hello", f"4 bytes at {RATE} Hz in fr")
 
 
+@dataclass(frozen=True, slots=True)
 class Hanging(Words):
+    reached: anyio.Event = field(default_factory=anyio.Event)
+
     @override
     async def recognize(self, pcm: bytes, *, rate: int, language: str) -> Transcript:
+        self.reached.set()
         await anyio.sleep_forever()
         return await super().recognize(pcm, rate=rate, language=language)
 
@@ -199,8 +203,9 @@ class Hanging(Words):
 async def recognized_while_replaced() -> list[Transcript]:
     transcripts: list[Transcript] = []
     hurried = Draining(port="speech_recognition", after=0.01)
+    hanging = Hanging("never")
     async with (
-        switched(nullcontext[Transcriber](Hanging("never")), hurried) as switch,
+        switched(nullcontext[Transcriber](hanging), hurried) as switch,
         anyio.create_task_group() as tasks,
     ):
 
@@ -208,7 +213,7 @@ async def recognized_while_replaced() -> list[Transcript]:
             transcripts.append(await Recognizing(switch=switch).recognize(bytes(4), rate=RATE, language="fr"))
 
         _ = tasks.start_soon(recognized)
-        await anyio.wait_all_tasks_blocked()
+        await hanging.reached.wait()
         await switch.switch(recognizing(Words("hello")))
     return transcripts
 

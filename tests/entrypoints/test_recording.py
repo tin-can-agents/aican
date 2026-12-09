@@ -54,7 +54,6 @@ async def test_a_recording_that_keeps_nothing_plugs_nothing_in() -> None:
 async def running_tasks_while_recording(settings: RecordingSettings) -> int:
     before = len(anyio.get_running_tasks())
     async with opened_recording(settings, Bus(buffer=8).publish):
-        await anyio.wait_all_tasks_blocked()
         return len(anyio.get_running_tasks()) - before
 
 

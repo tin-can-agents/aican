@@ -10,6 +10,7 @@ from aican_testing.conformance import (
     DRAIN_AFTER,
     AdapterConformance,
     Recorded,
+    Settled,
     context,
     left_behind,
     lifecycle_published,
@@ -18,6 +19,8 @@ from aican_testing.conformance import (
     problems,
     ready_again,
     recording,
+    said_its_first_word,
+    said_nothing,
     shared,
     slow,
     undescribed,
@@ -89,6 +92,10 @@ class TestAQuietAdapterConforms(AdapterConformance):
     def section(self) -> Section:
         return {}
 
+    @pytest.fixture
+    def settled(self) -> Settled:
+        return said_nothing
+
 
 TROUBLE = Problem(category=Category.RECOVERING, message="not yet", detail="/health")
 
@@ -128,6 +135,20 @@ async def test_events_recorded_are_kept_in_order() -> None:
     assert told.events == [Ready(brick="voice"), Stopped(brick="voice")]
 
 
+@pytest.mark.anyio
+async def test_an_adapter_that_said_it_is_ready_has_said_its_first_word() -> None:
+    told = Recorded()
+    await told(Ready(brick="voice"))
+    await said_its_first_word(told)
+
+
+@pytest.mark.anyio
+async def test_an_adapter_that_said_only_starting_has_not_said_its_first_word() -> None:
+    told = Recorded()
+    await told(Starting(brick="voice"))
+    assert not told.spoke.is_set()
+
+
 def test_a_leaving_longer_than_the_drain_delay_is_found() -> None:
     assert slow(DRAIN_AFTER + 1.0) == [
         f"leaving the adapter took {DRAIN_AFTER + 1.0:.1f} s, longer than the drain delay of {DRAIN_AFTER} s"
@@ -148,11 +169,12 @@ async def leaving_a_task(tasks: TaskGroup) -> AsyncGenerator[object]:
 async def test_a_task_an_adapter_leaves_running_is_found() -> None:
     wrongs: list[str] = []
     async with anyio.create_task_group() as tasks:
-        wrongs = await left_behind(leaving_a_task(tasks))
+        wrongs = await left_behind(leaving_a_task(tasks), said_nothing(Recorded()))
         tasks.cancel_scope.cancel()
     assert wrongs == ["the adapter left 1 tasks behind"]
 
 
 @pytest.mark.anyio
 async def test_an_adapter_that_leaves_in_time_and_cleanly_is_not_found_wanting() -> None:
-    assert await left_behind(Scripted({}).opened({}, recording(Recorded()))) == []
+    told = Recorded()
+    assert await left_behind(Scripted({}).opened({}, recording(told)), said_nothing(told)) == []

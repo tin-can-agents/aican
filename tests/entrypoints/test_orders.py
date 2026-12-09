@@ -292,9 +292,13 @@ async def carried_by(calls: ports.ToolCalls, asked: Callable[[Calling], Awaitabl
         return await asked(Calling(switch))
 
 
+@dataclass(slots=True)
 class Hanging(Calls):
+    reached: anyio.Event = field(default_factory=anyio.Event)
+
     @override
     async def call(self, method: ports.Method, values: tuple[object, ...], /) -> ports.Outcome:
+        self.reached.set()
         await anyio.sleep_forever()
         return await super().call(method, values)
 
@@ -302,14 +306,14 @@ class Hanging(Calls):
 async def called_while_replaced() -> list[Outcome]:
     outcomes: list[Outcome] = []
     hurried = Draining(port="tool_calls", after=0.01)
-    hanging = nullcontext[ports.ToolCalls](Hanging(ports.Done(value=None)))
-    async with switched(hanging, hurried) as switch, anyio.create_task_group() as tasks:
+    hanging = Hanging(ports.Done(value=None))
+    async with switched(nullcontext[ports.ToolCalls](hanging), hurried) as switch, anyio.create_task_group() as tasks:
 
         async def called() -> None:
             outcomes.append(await Calling(switch).call(MethodCall(action=SEEK, values=(5,))))
 
         _ = tasks.start_soon(called)
-        await anyio.wait_all_tasks_blocked()
+        await hanging.reached.wait()
         await switch.switch(nullcontext[ports.ToolCalls](Calls(ports.Done(value=None))))
     return outcomes
 

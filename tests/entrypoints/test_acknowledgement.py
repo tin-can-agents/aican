@@ -95,12 +95,16 @@ async def said(opening: Opening) -> Clip | None:
         return await Acknowledged(switch=switch, route_of=no_route, voice="first")("The repository is clean.")
 
 
+@dataclass(slots=True)
 class Hanging:
+    reached: anyio.Event = field(default_factory=anyio.Event)
+
     def anticipate(self, _request: Request, /) -> None: ...
 
     def said(self, _sentence: str, /) -> None: ...
 
     async def __call__(self, request: Request, /) -> Clip | None:
+        self.reached.set()
         await anyio.sleep_forever()
         return (request.words, SOUND)
 
@@ -108,14 +112,14 @@ class Hanging:
 async def said_while_replaced() -> list[Clip | None]:
     clips: list[Clip | None] = []
     hurried = Draining(port="acknowledgement", after=0.01)
-    hanging = nullcontext[Acknowledgement](Hanging())
-    async with switched(hanging, hurried) as switch, anyio.create_task_group() as tasks:
+    hanging = Hanging()
+    async with switched(nullcontext[Acknowledgement](hanging), hurried) as switch, anyio.create_task_group() as tasks:
 
         async def acknowledged() -> None:
             clips.append(await Acknowledged(switch=switch, route_of=no_route, voice="first")("Done."))
 
         _ = tasks.start_soon(acknowledged)
-        await anyio.wait_all_tasks_blocked()
+        await hanging.reached.wait()
         await switch.switch(nullcontext[Acknowledgement](Hanging()))
     return clips
 

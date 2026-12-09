@@ -2,7 +2,7 @@ import pytest
 from aican_echo_filter_none.adapter import NoEchoFilterAdapter
 from aican_echo_filter_none.domain.unfiltered import Unfiltered
 from aican_kernel.adapter import Section
-from aican_testing.conformance import AdapterConformance, context
+from aican_testing.conformance import AdapterConformance, Settled, context, said_nothing
 from aican_testing.echo_filter_conformance import EchoFilterConformance
 
 pytestmark = pytest.mark.anyio
@@ -22,6 +22,10 @@ class TestNoEchoFilterConforms(EchoFilterConformance, AdapterConformance):
     @pytest.fixture
     def adapter(self, echo_filter_adapter: NoEchoFilterAdapter) -> NoEchoFilterAdapter:
         return echo_filter_adapter
+
+    @pytest.fixture
+    def settled(self) -> Settled:
+        return said_nothing
 
     @pytest.fixture
     def section(self, echo_filter_section: Section) -> Section:

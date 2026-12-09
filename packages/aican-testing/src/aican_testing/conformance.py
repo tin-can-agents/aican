@@ -15,6 +15,7 @@ if TYPE_CHECKING:
 
 BRICK: Final = "conformance"
 DRAIN_AFTER: Final = 30.0
+FIRST_WORD_WITHIN: Final = 5.0
 
 
 def context(brick: str) -> Context:
@@ -53,9 +54,24 @@ def not_a_probability(values: list[float]) -> list[str]:
 class Recorded:
     def __init__(self) -> None:
         self.events: list[Event] = []
+        self.spoke: anyio.Event = anyio.Event()
 
     async def __call__(self, event: Event, /) -> None:
         self.events.append(event)
+        if isinstance(event, Ready | Failed):
+            self.spoke.set()
+
+
+type Settled = Callable[[Recorded], Awaitable[None]]
+
+
+async def said_nothing(_told: Recorded) -> None:
+    await anyio.lowlevel.checkpoint()
+
+
+async def said_its_first_word(told: Recorded) -> None:
+    with anyio.fail_after(FIRST_WORD_WITHIN):
+        await told.spoke.wait()
 
 
 def recording(told: Recorded) -> Context:
@@ -97,13 +113,12 @@ def lingering(left: frozenset[int]) -> list[str]:
     return [f"the adapter left {len(left)} tasks behind"] * bool(left)
 
 
-async def left_behind(opening: AbstractAsyncContextManager[object]) -> list[str]:
+async def left_behind(opening: AbstractAsyncContextManager[object], settled: Awaitable[None]) -> list[str]:
     before = running()
     async with opening:
-        await anyio.wait_all_tasks_blocked()
+        await settled
         leaving = anyio.current_time()
     took = anyio.current_time() - leaving
-    await anyio.wait_all_tasks_blocked()
     return slow(took) + lingering(running() - before)
 
 
@@ -111,19 +126,19 @@ class AdapterConformance:
     pytestmark: ClassVar[list[pytest.MarkDecorator]] = [pytest.mark.anyio]
 
     async def test_the_adapter_publishes_neither_starting_nor_stopped(
-        self, adapter: Adapter[object], section: Section
+        self, adapter: Adapter[object], section: Section, settled: Settled
     ) -> None:
         told = Recorded()
         async with adapter.opened(section, recording(told)):
-            await anyio.wait_all_tasks_blocked()
+            await settled(told)
         nothing_wrong(lifecycle_published(told.events))
 
     async def test_the_adapter_says_it_is_ready_once_per_return_from_a_failure(
-        self, adapter: Adapter[object], section: Section
+        self, adapter: Adapter[object], section: Section, settled: Settled
     ) -> None:
         told = Recorded()
         async with adapter.opened(section, recording(told)):
-            await anyio.wait_all_tasks_blocked()
+            await settled(told)
         nothing_wrong(ready_again(told.events))
 
     async def test_two_openings_at_once_share_nothing(self, adapter: Adapter[object], section: Section) -> None:
@@ -134,6 +149,7 @@ class AdapterConformance:
             nothing_wrong(shared(first, second))
 
     async def test_leaving_ends_within_the_drain_delay_and_leaves_no_task_behind(
-        self, adapter: Adapter[object], section: Section
+        self, adapter: Adapter[object], section: Section, settled: Settled
     ) -> None:
-        nothing_wrong(await left_behind(adapter.opened(section, recording(Recorded()))))
+        told = Recorded()
+        nothing_wrong(await left_behind(adapter.opened(section, recording(told)), settled(told)))
