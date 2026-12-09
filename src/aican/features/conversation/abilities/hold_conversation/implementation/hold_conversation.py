@@ -107,6 +107,7 @@ class Mouth:
     assistant: Assistant
     rate: int
     clock: Callable[[], float]
+    sleep: Callable[[float], Awaitable[None]]
     acknowledgement: Acknowledgement
     understood: Interpreter
     announcement: Announcement
@@ -284,22 +285,22 @@ def _warn_voice_lost(mouth: Mouth) -> Interjected | None:
 
 async def _await_silence(mouth: Mouth, emit: ObjectSendStream[Event], order: AwaitSilence) -> None:
     wait = order.lasting if order.until is None else order.until - mouth.clock()
-    await anyio.sleep(max(0.0, wait))
+    await mouth.sleep(max(0.0, wait))
     await emit.send(SilenceLasted(ticket=order.ticket, at=mouth.clock()))
 
 
-async def _await_hold(emit: ObjectSendStream[Event], order: AwaitHold) -> None:
-    await anyio.sleep(order.after)
+async def _await_hold(mouth: Mouth, emit: ObjectSendStream[Event], order: AwaitHold) -> None:
+    await mouth.sleep(order.after)
     await emit.send(HoldLasted(ticket=order.ticket))
 
 
-async def _await_answer(emit: ObjectSendStream[Event], order: AwaitAnswer) -> None:
-    await anyio.sleep(order.after)
+async def _await_answer(mouth: Mouth, emit: ObjectSendStream[Event], order: AwaitAnswer) -> None:
+    await mouth.sleep(order.after)
     await emit.send(AnswerLasted(ticket=order.ticket))
 
 
-async def _await_expiry(emit: ObjectSendStream[Event], order: AwaitExpiry) -> None:
-    await anyio.sleep(order.after)
+async def _await_expiry(mouth: Mouth, emit: ObjectSendStream[Event], order: AwaitExpiry) -> None:
+    await mouth.sleep(order.after)
     await emit.send(NotificationExpired(ticket=order.ticket))
 
 
@@ -317,7 +318,7 @@ async def _voice_notification(
 
 
 async def _await_clip_back(mouth: Mouth, emit: ObjectSendStream[Event], order: AwaitClipBack) -> None:
-    await anyio.sleep(max(0.0, order.until - mouth.clock()))
+    await mouth.sleep(max(0.0, order.until - mouth.clock()))
     await emit.send(ClipBackDue(ticket=order.ticket, at=mouth.clock()))
 
 
@@ -333,7 +334,7 @@ def _set_clip_aside(mouth: Mouth, command: SetClipAside | StopClip) -> None:
 
 
 async def _leave(mouth: Mouth, order: Leave) -> None:
-    await anyio.sleep(max(0.0, order.until - mouth.clock()))
+    await mouth.sleep(max(0.0, order.until - mouth.clock()))
     logger.info("leaving: the goodbye has been said")
     await mouth.assistant.close()
 
@@ -390,11 +391,11 @@ async def _later(
         case AwaitSilence():
             await _await_silence(mouth, emit, command)
         case AwaitHold():
-            await _await_hold(emit, command)
+            await _await_hold(mouth, emit, command)
         case AwaitAnswer():
-            await _await_answer(emit, command)
+            await _await_answer(mouth, emit, command)
         case AwaitExpiry():
-            await _await_expiry(emit, command)
+            await _await_expiry(mouth, emit, command)
         case Leave():
             await _leave(mouth, command)
         case _:
