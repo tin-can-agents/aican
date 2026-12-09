@@ -1,23 +1,31 @@
 import logging
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, cast
 
 import anyio
 from aican_kernel.adapter import Context
 from aican_kernel.discovery import Unfit, Unknown
 from aican_tool_sound.discovery import tool_sound_adapter
+from aican_tool_sound.entries import Entry
 
 from aican.entrypoints.lifecycle import published
+from aican.features.speaking.abilities.mix.domain.channels import Kind
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import AsyncGenerator, Mapping, Sequence
     from contextlib import AsyncExitStack
 
     from aican_kernel.adapter import Publish
     from aican_tool_sound.ports import ToolSound, ToolSoundAdapter
 
-    from aican.configuration.settings import ToolSoundSettings
+    from aican.configuration.settings import ToolSettings, ToolSoundSettings
 
 TOOL_SOUND: Final = "tool_sound"
+KINDS: Final[Mapping[Entry, Kind]] = {
+    Entry.PROGRAMS: Kind.PROGRAMS,
+    Entry.ALARM: Kind.ALARM,
+    Entry.NOTIFICATION: Kind.NOTIFICATION,
+}
 
 logger = logging.getLogger(__name__)
 
@@ -35,8 +43,26 @@ def section_of(settings: ToolSoundSettings) -> Mapping[str, object]:
     return cast("Mapping[str, object]", settings.tables().get(settings.adapter, {}))
 
 
-def sound_output(settings: ToolSoundSettings) -> str | None:
-    return adapter_of(settings).output(section_of(settings))
+def sound_output(settings: ToolSoundSettings, entry: Entry) -> str | None:
+    return adapter_of(settings).output(section_of(settings), entry)
+
+
+def entry_of(tools: Sequence[ToolSettings], alias: str) -> Entry:
+    return next(Entry(tool.channel) for tool in tools if tool.alias == alias)
+
+
+def entries(tools: Sequence[ToolSettings]) -> tuple[Entry, ...]:
+    declared = {Entry.PROGRAMS} | {Entry(tool.channel) for tool in tools}
+    return tuple(entry for entry in Entry if entry in declared)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class EntrySound:
+    sound: ToolSound
+    entry: Entry
+
+    def heard(self) -> AsyncGenerator[bytes]:
+        return self.sound.heard(self.entry)
 
 
 async def entered(stack: AsyncExitStack, settings: ToolSoundSettings, publish: Publish) -> ToolSound | None:

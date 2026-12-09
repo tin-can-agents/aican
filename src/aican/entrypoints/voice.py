@@ -50,6 +50,7 @@ from aican.entrypoints.orders import (
 from aican.entrypoints.recording import RECORDING, opened_recording
 from aican.entrypoints.speech import SPEECH_SYNTHESIS, Revoicing, Voices, opened_speech, voice_of, voice_streamed
 from aican.entrypoints.telemetry import opened_telemetry, told
+from aican.entrypoints.tool_sound import KINDS, EntrySound, entries
 from aican.entrypoints.tool_sound import entered as tool_sound_entered
 from aican.entrypoints.tools import accepted_commands, declared_tools
 from aican.entrypoints.transport import carry, with_pauses
@@ -139,6 +140,7 @@ if TYPE_CHECKING:
     from aican_speech.ports import Synthesis
     from aican_telemetry_sink.ports import Telemetry as Sink
     from aican_tool_call.ports import ToolCalls
+    from aican_tool_sound.entries import Entry
     from aican_tool_sound.ports import ToolSound
     from aican_transcriber.ports import Transcriber
     from aican_transport.ports import Transport
@@ -522,6 +524,7 @@ class _AudioOut:
     hold_music: Switched[HoldMusic | None]
     startup_music: HoldMusic | None
     tool_sound: ToolSound | None
+    entries: tuple[Entry, ...]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -1293,6 +1296,7 @@ async def _entered_audio_out(
         ),
         startup_music=await adapters.enter_async_context(_startup_music_opening(settings, music, bus)),
         tool_sound=tool_sound,
+        entries=entries(settings.tools),
     )
 
 
@@ -1337,7 +1341,9 @@ def _run(tunable: _Tunable, flows: _Flows, settings: Settings) -> None:
 
 def _fed_into_the_mix(tasks: TaskGroup, audio_out: _AudioOut) -> None:
     if audio_out.tool_sound is not None:
-        _ = tasks.start_soon(relay_tools, audio_out.tool_sound, audio_out.player.output(Kind.PROGRAMS))
+        for entry in audio_out.entries:
+            sound = EntrySound(sound=audio_out.tool_sound, entry=entry)
+            _ = tasks.start_soon(relay_tools, sound, audio_out.player.output(KINDS[entry]))
 
 
 async def converse(

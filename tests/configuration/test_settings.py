@@ -5,6 +5,7 @@ from typing import Final, cast
 
 import pytest
 from aican_testing.conformance import DRAIN_AFTER
+from aican_tool_sound.entries import Entry
 from aican_tool_sound.settings import SCHEMA as TOOL_SOUND_SCHEMA
 from platformdirs import user_cache_path, user_data_path, user_runtime_path, user_state_path
 from pydantic import JsonValue, ValidationError
@@ -878,8 +879,8 @@ def test_the_tools_sound_is_held_for_a_fifth_of_a_second_by_default(config_file:
 
 
 def test_an_existing_output_is_designated_in_the_adapters_section(tmp_path: Path) -> None:
-    section = 'adapter = "pipewire"\n[tool_sound.pipewire]\ntarget = "alsa_output.usb"\n'
-    assert tool_sound_of(tmp_path, section).tables() == {"pipewire": {"target": "alsa_output.usb"}}
+    section = 'adapter = "pipewire"\n[tool_sound.pipewire.targets]\nprograms = "alsa_output.usb"\n'
+    assert tool_sound_of(tmp_path, section).tables() == {"pipewire": {"targets": {"programs": "alsa_output.usb"}}}
 
 
 def test_the_tools_sound_can_be_left_out(tmp_path: Path) -> None:
@@ -1061,6 +1062,26 @@ launch = ["cvlc", "--control", "dbus"]
 
 def test_a_d_bus_tool_may_declare_the_command_it_is_launched_with(tmp_path: Path) -> None:
     assert load_settings(with_tools(tmp_path, LAUNCHED_VLC)).tools[0].launch == ("cvlc", "--control", "dbus")
+
+
+def test_a_tool_plays_on_the_programs_channel_by_default() -> None:
+    assert ToolSettings(alias="VLC", dbus="org.mpris.MediaPlayer2.vlc").channel == "programs"
+
+
+@pytest.mark.parametrize("channel", ["programs", "alarm", "notification"])
+def test_a_tool_may_be_declared_on_a_channel_an_outside_program_reaches(channel: str) -> None:
+    assert ToolSettings.model_validate({"alias": "Clock", "command": "clock", "channel": channel}).channel == channel
+
+
+@pytest.mark.parametrize("channel", ["voice", "clip", "hold_music", "music"])
+def test_a_tool_cannot_be_declared_on_a_channel_of_the_bridge_or_one_that_does_not_exist(channel: str) -> None:
+    with pytest.raises(ValidationError):
+        _ = ToolSettings.model_validate({"alias": "Clock", "command": "clock", "channel": channel})
+
+
+def test_the_channels_a_tool_may_be_declared_on_are_the_entries_of_the_tool_sound() -> None:
+    channel = cast("dict[str, dict[str, object]]", ToolSettings.model_json_schema()["properties"])["channel"]
+    assert channel["enum"] == [entry.value for entry in Entry]
 
 
 def test_a_tool_has_no_launch_command_by_default() -> None:

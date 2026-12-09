@@ -127,7 +127,7 @@ def test_the_service_answers_on_stdio_named_after_the_tool(tmp_path: Path, monke
     assert named_over_stdio(chosen(configured(tmp_path, monkeypatch), "y\n")) == "VLC"
 
 
-def launched(home: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+def launched(home: Path, monkeypatch: pytest.MonkeyPatch, declared: str) -> list[str]:
     spec = home / "org.mpris.MediaPlayer2.Player.xml"
     _ = spec.write_text(PLAYER, encoding="utf-8")
     programs = home / "bin"
@@ -141,7 +141,7 @@ def launched(home: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
     monkeypatch.setenv("PATH", f"{programs}:{os.environ['PATH']}")
     tool = (
         '[[tools]]\nalias = "VLC"\ndbus = "org.mpris.MediaPlayer2.vlc"\ndbus_path = "/org/mpris/MediaPlayer2"\n'
-        f'dbus_description = ["{spec}"]\nlaunch = ["fake-player", "--control", "dbus"]\n'
+        f'dbus_description = ["{spec}"]\nlaunch = ["fake-player", "--control", "dbus"]\n{declared}'
     )
     config = home / "config.toml"
     sheets = f'[command_sheets]\ndirectory = "{home / "sheets"}"\n[command_sheets.dbus]\ntimeout = 0.5\n'
@@ -156,21 +156,37 @@ async def _launch(arguments: list[str]) -> str:
     return content.text if isinstance(content, types.TextContent) else ""
 
 
-async def chosen_launch(home: Path, monkeypatch: pytest.MonkeyPatch, bus: str) -> list[str]:
+async def chosen_launch(home: Path, monkeypatch: pytest.MonkeyPatch, bus: str, declared: str = "") -> list[str]:
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", bus)
-    return await anyio.to_thread.run_sync(chosen, launched(home, monkeypatch), "y\n")
+    return await anyio.to_thread.run_sync(chosen, launched(home, monkeypatch, declared), "y\n")
 
 
-@pytest.mark.anyio
-async def test_a_declared_launch_runs_its_program_toward_the_bridge_output(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, bus: str
-) -> None:
-    arguments = await chosen_launch(tmp_path, monkeypatch, bus)
+async def told(home: Path, arguments: list[str]) -> str:
     heard: list[str] = []
     async with anyio.create_task_group() as tasks:
         _ = tasks.start_soon(_launch, arguments)
-        heard.append(await anyio.Path(tmp_path / "record").read_text(encoding="utf-8"))
-    assert heard[0] == repr([["--control", "dbus", "https://example.org/radio.ogg"], "call"])
+        heard.append(await anyio.Path(home / "record").read_text(encoding="utf-8"))
+    return heard[0]
+
+
+@pytest.mark.anyio
+async def test_a_declared_launch_runs_its_program_toward_the_output_of_the_programs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, bus: str
+) -> None:
+    arguments = await chosen_launch(tmp_path, monkeypatch, bus)
+    assert await told(tmp_path, arguments) == repr(
+        [["--control", "dbus", "https://example.org/radio.ogg"], "call.programs"]
+    )
+
+
+@pytest.mark.anyio
+async def test_a_tool_declared_on_the_alarm_channel_is_launched_toward_the_output_of_the_alarm(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, bus: str
+) -> None:
+    arguments = await chosen_launch(tmp_path, monkeypatch, bus, 'channel = "alarm"\n')
+    assert await told(tmp_path, arguments) == repr(
+        [["--control", "dbus", "https://example.org/radio.ogg"], "call.alarm"]
+    )
 
 
 @pytest.mark.anyio

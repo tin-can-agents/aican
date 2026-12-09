@@ -708,6 +708,7 @@ type BusName = Annotated[str, Field(pattern=r"^[A-Za-z_][\w-]*(\.[A-Za-z_][\w-]*
 type ObjectPath = Annotated[str, Field(pattern=r"^/([A-Za-z0-9_]+(/[A-Za-z0-9_]+)*)?$", max_length=255)]
 type DescriptionLink = Annotated[str, Field(pattern=r"^(https://[^\s]+|/.+|~.*)$")]
 type SheetSource = Literal["mcp", "dbus", "cobra", "argcomplete"]
+ToolChannel = Literal["programs", "alarm", "notification"]
 
 
 def _a_desktop_file_id(desktop: str) -> str:
@@ -769,7 +770,15 @@ class ToolSettings(Section):
         description=(
             'The program and arguments that launch the application, such as `["cvlc", "--control", "dbus"]`, '
             "instead of its desktop entry: run without a shell, followed by the paths or addresses given, and told "
-            "the bridge's output in `PULSE_SINK`."
+            "the output of its channel in `PULSE_SINK`."
+        ),
+    )
+    channel: ToolChannel = Field(
+        default="programs",
+        description=(
+            "The channel of the mix the tool's sound plays on: `programs`, the default, `alarm` or `notification`. "
+            "Its launches are told the output of that channel, and only the tools declared on the alarm or the "
+            "notification channel are pointed at theirs; the bridge, not the tool, sets the channel's priority."
         ),
     )
 
