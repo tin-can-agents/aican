@@ -30,7 +30,7 @@ SETUP: Final = ClaudeCodeSetup(
     warm_up="Hello.",
     turns=2,
     timeout=5.0,
-    retry=0.05,
+    retry=0.005,
     grace=5.0,
 )
 FAKE: Final = """
@@ -59,9 +59,11 @@ for line in sys.stdin:
         print("not json", flush=True)
     failed = words == "error"
     result = {{"type": "result", "subtype": "success", "is_error": failed, "result": "Heard " + words}}
-    print(json.dumps(result), flush=True)
     if "leaves" in {flags!r}:
+        os.close(0)
+        print(json.dumps(result), flush=True)
         sys.exit(0)
+    print(json.dumps(result), flush=True)
 if "linger" in {flags!r}:
     time.sleep(60)
 """
@@ -217,7 +219,7 @@ async def test_an_error_gives_no_phrase_and_the_next_session_takes_over(tmp_path
 
 
 async def test_a_turn_longer_than_the_timeout_gives_no_phrase(tmp_path: Path) -> None:
-    assert await asked(replace(fake_claude(tmp_path), timeout=0.5, grace=0.1), "slow") == [None]
+    assert await asked(replace(fake_claude(tmp_path), timeout=0.1, grace=0.01), "slow") == [None]
 
 
 async def test_a_session_that_dies_gives_no_phrase(tmp_path: Path) -> None:
@@ -226,7 +228,6 @@ async def test_a_session_that_dies_gives_no_phrase(tmp_path: Path) -> None:
 
 async def test_a_session_that_ended_while_waiting_gives_no_phrase(tmp_path: Path) -> None:
     async with phrasing_by(fake_claude(tmp_path, flags=frozenset({"leaves"}))) as phrasing:
-        await anyio.sleep(0.2)
         assert await phrasing("Where are we?") is None
 
 
@@ -235,7 +236,7 @@ async def test_a_session_that_writes_garbage_gives_no_phrase(tmp_path: Path) -> 
 
 
 async def test_a_session_that_ignores_the_end_of_its_input_is_killed(tmp_path: Path) -> None:
-    setup = replace(fake_claude(tmp_path, flags=frozenset({"linger"})), grace=0.1)
+    setup = replace(fake_claude(tmp_path, flags=frozenset({"linger"})), grace=0.01)
     with anyio.fail_after(PATIENCE):
         assert await asked(setup, "Where are we?") == ["Heard Where are we?"]
 
