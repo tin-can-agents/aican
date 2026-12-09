@@ -28,6 +28,7 @@ SETTINGS_RULES = UtteranceRules(
     preroll=0.3,
     barge_in=0.5,
     barge_window=1.0,
+    voice_lag=0.2,
     short_pause=None,
     unfinished_silence=None,
 )
@@ -35,7 +36,7 @@ RULES = replace(SETTINGS_RULES, shortest_voice=0.2, preroll=0.1, barge_in=0.1)
 
 
 def frame(*, voiced: bool, at: float) -> Frame:
-    return Frame(pcm=bytes(PACKET_BYTES), voiced=voiced, at=at, duration=PACKET)
+    return Frame(pcm=bytes(PACKET_BYTES), loud=voiced, probable=voiced, at=at, duration=PACKET)
 
 
 def listen(*runs: tuple[bool, int], rules: UtteranceRules = RULES) -> tuple[Listening, float]:
@@ -142,13 +143,14 @@ QUARTER = UtteranceRules(
     preroll=0.5,
     barge_in=0.5,
     barge_window=1.0,
+    voice_lag=0.0,
     short_pause=None,
     unfinished_silence=None,
 )
 
 
 def quarter(*, voiced: bool, at: float, pcm: bytes = b"\x01\x00") -> Frame:
-    return Frame(pcm=pcm, voiced=voiced, at=at, duration=0.25)
+    return Frame(pcm=pcm, loud=voiced, probable=voiced, at=at, duration=0.25)
 
 
 def quarters(*moments: float, voiced: bool, pcm: bytes = b"\x01\x00") -> tuple[Frame, ...]:
@@ -312,3 +314,64 @@ def test_a_pause_of_exactly_the_short_pause_calls_for_a_turn_check() -> None:
     assert needs_turn_check(
         heard_quarters(quarter(voiced=True, at=1.0)), 1.25, replace(SETTINGS_RULES, short_pause=0.25)
     )
+
+
+def sounding(*, loud: bool, probable: bool, at: float) -> Frame:
+    return Frame(pcm=b"\x01\x00", loud=loud, probable=probable, at=at, duration=0.25)
+
+
+def scored_late(*, lag: float) -> Listening:
+    rules = replace(QUARTER, voice_lag=lag)
+    frames = (
+        sounding(loud=True, probable=False, at=0.25),
+        sounding(loud=True, probable=False, at=0.5),
+        sounding(loud=False, probable=True, at=0.75),
+    )
+    return reduce(lambda state, each: hear(state, each, rules), frames, NOTHING_HEARD)
+
+
+def voice_of(state: Listening) -> float:
+    return dismissed_voice(close(state, 5.0, replace(QUARTER, shortest_voice=1.0), finished=True)[1])
+
+
+def test_a_loud_sound_scored_as_voice_within_the_lag_counts_as_voice() -> None:
+    assert voice_of(scored_late(lag=0.75)) == 0.5
+
+
+def test_a_loud_sound_scored_as_voice_exactly_the_lag_later_does_not_count_as_voice() -> None:
+    assert voice_of(scored_late(lag=0.5)) == 0.25
+
+
+def test_without_a_lag_a_later_score_gives_no_voice() -> None:
+    assert scored_late(lag=0.0).utterance == ()
+
+
+def test_a_loud_sound_scored_as_voice_later_starts_the_utterance_with_the_sound() -> None:
+    assert len(scored_late(lag=0.75).utterance) == 3
+
+
+def test_the_voice_scored_late_ends_at_the_last_loud_sound() -> None:
+    assert scored_late(lag=0.75).last_voice_at == 0.5
+
+
+def test_a_loud_sound_never_scored_as_voice_is_no_utterance() -> None:
+    frames = (sounding(loud=True, probable=False, at=0.25), sounding(loud=False, probable=False, at=0.5))
+    assert reduce(lambda state, each: hear(state, each, QUARTER), frames, NOTHING_HEARD).utterance == ()
+
+
+def test_a_quiet_sound_scored_as_voice_is_no_utterance() -> None:
+    assert hear(NOTHING_HEARD, sounding(loud=False, probable=True, at=0.25), QUARTER).utterance == ()
+
+
+def test_a_voice_scored_late_counts_towards_an_interruption() -> None:
+    assert is_speaking(scored_late(lag=0.75), QUARTER)
+
+
+def test_a_voice_scored_late_extends_the_voice_of_an_utterance() -> None:
+    rules = replace(QUARTER, voice_lag=0.75)
+    frames = (
+        sounding(loud=True, probable=True, at=0.25),
+        sounding(loud=True, probable=False, at=0.5),
+        sounding(loud=False, probable=True, at=0.75),
+    )
+    assert reduce(lambda state, each: hear(state, each, rules), frames, NOTHING_HEARD).last_voice_at == 0.5

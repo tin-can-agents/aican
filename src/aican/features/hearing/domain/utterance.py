@@ -1,11 +1,12 @@
 from dataclasses import dataclass, replace
-from itertools import accumulate
+from itertools import accumulate, takewhile
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Frame:
     pcm: bytes
-    voiced: bool
+    loud: bool
+    probable: bool
     at: float
     duration: float
 
@@ -18,6 +19,7 @@ class UtteranceRules:
     preroll: float
     barge_in: float
     barge_window: float
+    voice_lag: float
     short_pause: float | None
     unfinished_silence: float | None
 
@@ -50,12 +52,16 @@ class Listening:
 NOTHING_HEARD = Listening(utterance=(), preroll=(), recent=(), last_voice_at=None, checked_at=None, unfinished_at=None)
 
 
+def is_voiced(frame: Frame) -> bool:
+    return frame.loud and frame.probable
+
+
 def _duration(frames: tuple[Frame, ...]) -> float:
     return sum(frame.duration for frame in frames)
 
 
 def _voice_duration(frames: tuple[Frame, ...]) -> float:
-    return sum(frame.duration for frame in frames if frame.voiced)
+    return sum(frame.duration for frame in frames if is_voiced(frame))
 
 
 def _latest(frames: tuple[Frame, ...], at_least: float) -> tuple[Frame, ...]:
@@ -64,14 +70,23 @@ def _latest(frames: tuple[Frame, ...], at_least: float) -> tuple[Frame, ...]:
     return frames[len(frames) - kept :]
 
 
-def _on_voice(state: Listening, frame: Frame) -> Listening:
-    start = state.utterance or state.preroll
-    return replace(state, utterance=(*start, frame), preroll=(), last_voice_at=frame.at)
+def _credited(frames: tuple[Frame, ...], frame: Frame, lag: float) -> tuple[Frame, ...]:
+    if not frame.probable:
+        return frames
+    lagging = len(tuple(takewhile(lambda each: frame.at - each.at < lag, reversed(frames))))
+    cut = len(frames) - lagging
+    return (*frames[:cut], *(replace(each, probable=True) for each in frames[cut:]))
 
 
-def _on_silence(state: Listening, frame: Frame, rules: UtteranceRules) -> Listening:
-    if state.utterance:
-        return replace(state, utterance=(*state.utterance, frame))
+def _on_voice(state: Listening, start: tuple[Frame, ...], frame: Frame) -> Listening:
+    utterance = (*start, frame)
+    last = max((each.at for each in utterance if is_voiced(each)), default=state.last_voice_at)
+    return replace(state, utterance=utterance, preroll=(), last_voice_at=last)
+
+
+def _without_voice(state: Listening, frame: Frame, rules: UtteranceRules) -> Listening:
+    if any(is_voiced(each) for each in (*state.preroll, frame)):
+        return _on_voice(state, state.preroll, frame)
     return replace(state, preroll=_latest((*state.preroll, frame), rules.preroll))
 
 
@@ -79,9 +94,21 @@ def _within(frames: tuple[Frame, ...], now: float, window: float) -> tuple[Frame
     return tuple(frame for frame in frames if now - frame.at < window)
 
 
+def _lagging(state: Listening, frame: Frame, rules: UtteranceRules) -> Listening:
+    return replace(
+        state,
+        utterance=_credited(state.utterance, frame, rules.voice_lag),
+        preroll=_credited(state.preroll, frame, rules.voice_lag),
+        recent=_credited(state.recent, frame, rules.voice_lag),
+    )
+
+
 def hear(state: Listening, frame: Frame, rules: UtteranceRules) -> Listening:
-    remembered = replace(state, recent=_within((*state.recent, frame), frame.at, rules.barge_window))
-    return _on_voice(remembered, frame) if frame.voiced else _on_silence(remembered, frame, rules)
+    credited = _lagging(state, frame, rules)
+    remembered = replace(credited, recent=_within((*credited.recent, frame), frame.at, rules.barge_window))
+    if remembered.utterance:
+        return _on_voice(remembered, remembered.utterance, frame)
+    return _without_voice(remembered, frame, rules)
 
 
 def is_speaking(state: Listening, rules: UtteranceRules) -> bool:
@@ -121,7 +148,7 @@ def close(state: Listening, now: float, rules: UtteranceRules, *, finished: bool
         return state, None
     voice = _voice_duration(state.utterance)
     closing = (
-        Kept(pcm=utterance_audio(state), ended=max(frame.at for frame in state.utterance if frame.voiced))
+        Kept(pcm=utterance_audio(state), ended=max(frame.at for frame in state.utterance if is_voiced(frame)))
         if voice >= rules.shortest_voice
         else Dismissed(voice=voice, duration=_duration(state.utterance))
     )

@@ -21,6 +21,7 @@ RULES = UtteranceRules(
     preroll=0.3,
     barge_in=0.5,
     barge_window=1.0,
+    voice_lag=0.2,
     short_pause=None,
     unfinished_silence=None,
 )
@@ -30,11 +31,11 @@ type Result = tuple[Listening, tuple[Heard, ...]]
 
 
 def voiced(at: float) -> Frame:
-    return Frame(pcm=b"v", voiced=True, at=at, duration=0.125)
+    return Frame(pcm=b"v", loud=True, probable=True, at=at, duration=0.125)
 
 
 def silent(at: float) -> Frame:
-    return Frame(pcm=b"s", voiced=False, at=at, duration=0.125)
+    return Frame(pcm=b"s", loud=False, probable=False, at=at, duration=0.125)
 
 
 def voice_from_one_second(count: int) -> list[Frame]:

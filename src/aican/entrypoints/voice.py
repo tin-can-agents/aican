@@ -215,6 +215,7 @@ def _rules(settings: Settings, turn: TurnDetector) -> UtteranceRules:
         preroll=voice_activity.preroll,
         barge_in=voice_activity.barge_in,
         barge_window=voice_activity.barge_window,
+        voice_lag=voice_activity.voice_lag,
         short_pause=turn.short_pause,
         unfinished_silence=turn.unfinished_silence,
     )

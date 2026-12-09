@@ -404,6 +404,10 @@ def test_a_shortest_voice_as_long_as_the_barge_in_is_accepted() -> None:
     assert VoiceActivitySettings(shortest_voice=0.5, barge_in=0.5).shortest_voice == 0.5
 
 
+def test_by_default_a_voice_scored_within_a_fifth_of_a_second_counts_from_its_loudness() -> None:
+    assert VoiceActivitySettings().voice_lag == 0.2
+
+
 def test_silero_detects_the_voice_by_default(config_file: Path) -> None:
     assert load_settings(config_file).voice_activity.adapter == "silero"
 

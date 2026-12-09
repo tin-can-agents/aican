@@ -42,6 +42,7 @@ RULES = UtteranceRules(
     preroll=0.3,
     barge_in=0.5,
     barge_window=1.0,
+    voice_lag=0.2,
     short_pause=None,
     unfinished_silence=None,
 )
@@ -212,6 +213,37 @@ def test_a_sound_too_short_to_be_an_utterance_is_reported_as_dismissed() -> None
         VoiceStarted,
         Dismissed,
     ]
+
+
+LOUD_PACKET = (8000).to_bytes(2, "little", signed=True) * (PACKET_BYTES // 2)
+WORD_VOICING = Voicing(volume_threshold=500.0, probability=0.5)
+
+
+@dataclass
+class LaggingDetector:
+    scores: list[float]
+
+    def __call__(self, _pcm: bytes, /) -> float:
+        return self.scores.pop(0) if self.scores else 0.0
+
+
+def short_word_ticks() -> list[Tick]:
+    packets = [LOUD_PACKET] * 6 + [bytes(PACKET_BYTES)] * 60
+    return [(Received(pcm=pcm, at=index * 0.02), index * 0.02) for index, pcm in enumerate(packets)]
+
+
+def short_word(lag: float) -> tuple[Heard, ...]:
+    detector = LaggingDetector(scores=[0.0] * 6 + [1.0] * 2)
+    rules = replace(RULES, voice_lag=lag)
+    return heard(short_word_ticks(), Ears(detector=detector, voicing=WORD_VOICING, rules=rules, rate=RATE))
+
+
+def test_a_short_word_scored_as_voice_just_after_its_loudness_is_heard() -> None:
+    assert [type(each) for each in short_word(0.2)] == [VoiceStarted, Dismissed]
+
+
+def test_a_short_word_scored_as_voice_after_the_lag_is_not_heard() -> None:
+    assert short_word(0.0) == ()
 
 
 def ears_judging(probability: float) -> Ears:
