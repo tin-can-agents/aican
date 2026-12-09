@@ -278,13 +278,17 @@ def ended_by(event: Event, ticket: int) -> bool:
     return isinstance(event, Synthesized | SynthesisFailed) and event.ticket == ticket
 
 
+def arriving(state: Conversation) -> set[int]:
+    aside = None if state.aside is None else state.aside.streaming
+    return {synthesis.ticket for synthesis in (state.synthesizing, aside) if synthesis is not None}
+
+
 def orphaned(state: Conversation, event: Event) -> list[int]:
     before = state.synthesizing
     later, commands = step(state, event)
     if before is None or ended_by(event, before.ticket) or CancelSynthesis(ticket=before.ticket) in commands:
         return []
-    kept = later.synthesizing is not None and later.synthesizing.ticket == before.ticket
-    return [] if kept else [before.ticket]
+    return [] if before.ticket in arriving(later) else [before.ticket]
 
 
 def dropped_without_cancel(events: list[Event]) -> list[int]:
