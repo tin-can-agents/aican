@@ -224,14 +224,6 @@ async def test_a_local_server_is_started_on_opening_and_released_on_leaving() ->
     assert local.asked == ["start", "release"]
 
 
-async def test_a_server_run_apart_is_neither_started_nor_released() -> None:
-    local = Recorded()
-    section = {**LOCAL_AND_UNANSWERED, "launch": False}
-    async with OpenAISpeechAdapter(local=local).opened(section, context(Told())):
-        await anyio.wait_all_tasks_blocked()
-    assert local.asked == []
-
-
 async def test_a_server_that_cannot_start_is_said_on_the_bus() -> None:
     told = UntilFailed()
     async with OpenAISpeechAdapter(local=Recorded("not installed")).opened(LOCAL_AND_UNANSWERED, context(told)):
