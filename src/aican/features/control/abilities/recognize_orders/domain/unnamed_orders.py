@@ -64,10 +64,16 @@ def _on(order: Order, name: str) -> Order:
 def aimed(
     unnamed: Unnamed, running: tuple[Running, ...], paused: frozenset[str], tools: tuple[ToolCommands, ...]
 ) -> Aimed | Unaimed:
-    targets = _targets(_aim(unnamed.intent), running, paused)
+    return aimed_as(unnamed, _aim(unnamed.intent), running, paused, tools)
+
+
+def aimed_as(
+    unnamed: Unnamed, aim: Aim, running: tuple[Running, ...], paused: frozenset[str], tools: tuple[ToolCommands, ...]
+) -> Aimed | Unaimed:
+    targets = _targets(aim, running, paused)
     if isinstance(targets, str):
         return Unaimed(intent=unnamed.intent, reason=targets)
-    intent = Intent(name=unnamed.intent, tool=None, slots=unnamed.slots)
+    intent = Intent(channel=None, name=unnamed.intent, tool=None, slots=unnamed.slots)
     found = tuple((target, named_order(intent, target.alias, tools)) for target in targets)
     return Aimed(
         orders=tuple(_on(order, target.name) for target, order in found if isinstance(order, Order)),
@@ -76,7 +82,11 @@ def aimed(
 
 
 def remembered(unnamed: Unnamed, paused: frozenset[str], done: frozenset[str]) -> frozenset[str]:
-    match _aim(unnamed.intent):
+    return remembered_as(_aim(unnamed.intent), paused, done)
+
+
+def remembered_as(aim: Aim, paused: frozenset[str], done: frozenset[str]) -> frozenset[str]:
+    match aim:
         case Aim.EVERY_ACTIVE:
             return paused | done
         case Aim.PAUSED_BY_THE_BRIDGE:

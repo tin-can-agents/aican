@@ -94,6 +94,7 @@ class Named:
 class Intent:
     name: str
     tool: str | None
+    channel: str | None
     slots: tuple[tuple[str, float], ...]
 
 
@@ -119,11 +120,18 @@ class Unnamed:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class OnChannel:
+    intent: str
+    channel: str
+    slots: tuple[tuple[str, float], ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class NotAnOrder:
     pass
 
 
-type Recognition = Order | Unrunnable | Unnamed | NotAnOrder
+type Recognition = Order | Unrunnable | Unnamed | OnChannel | NotAnOrder
 
 
 def words_of(text: str) -> str:
@@ -207,9 +215,11 @@ def recognized(text: str, intent: Intent | None, tools: tuple[ToolCommands, ...]
         return titled
     if intent is None:
         return NotAnOrder()
-    if intent.tool is None:
-        return _unnamed(intent, tools)
-    return named_order(intent, intent.tool, tools)
+    if intent.tool is not None:
+        return named_order(intent, intent.tool, tools)
+    if intent.channel is not None:
+        return OnChannel(intent=intent.name, channel=intent.channel, slots=intent.slots)
+    return _unnamed(intent, tools)
 
 
 def _followed(standard: Standard, tools: tuple[ToolCommands, ...]) -> bool:

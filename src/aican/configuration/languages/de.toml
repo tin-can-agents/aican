@@ -8,6 +8,7 @@ refused_tool = "Der Assistent wollte {tool} benutzen, das nicht zu den angenomme
 new_session = "Das ist ein neues Gespräch: Ich konnte das vorherige nicht wieder aufnehmen."
 voice_starting = "Der Sprachsynthesizer wird gestartet."
 voice_ready = "Bereit zum Start."
+order_done = "Erledigt."
 reply_tool_description = "Eine Antwort laut im Kopfhörer des Nutzers sprechen"
 reply_text_description = "Der zu sprechende Text, für das Ohr geschrieben"
 end_tool_description = "Laut auf Wiedersehen sagen und dann die ganze Sprachsitzung beenden: die Brücke und diese Claude-Code-Sitzung"
@@ -77,8 +78,15 @@ neutral_question_acknowledgements = [
 ]
 
 [orders]
-stop = ["(stopp|stoppe|halte) {name} [an]", "{name} stopp"]
+stop = ["(stopp|stoppe|halte) {name} [an]", "{name} stopp", "(stopp|stoppe|halte) [die |den |das ]{channel} [an]"]
 quit = ["(beende|schließe) {name}"]
+HassMediaPause = ["pausiere [die |den |das ]{channel}"]
+HassMediaUnpause = ["setze [die |den |das ]{channel} fort"]
+
+[channels]
+programs = ["Musik"]
+alarm = ["Alarm", "Wecker"]
+notification = ["Benachrichtigung", "Benachrichtigungen"]
 
 [announcements]
 at_work = [

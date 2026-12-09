@@ -2,8 +2,13 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, assert_never
 
+from aican.features.control.abilities.recognize_orders.domain.channel_orders import (
+    aimed_on_channel,
+    remembered_on_channel,
+)
 from aican.features.control.abilities.recognize_orders.domain.direct_orders import (
     NotAnOrder,
+    OnChannel,
     Order,
     Recognition,
     ToolCommands,
@@ -22,6 +27,8 @@ from aican.features.control.domain.calls import MethodCall, PropertyWrite
 from aican.features.control.domain.ports import Done, Failed
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from aican.features.control.abilities.recognize_orders.domain.ports import Grammar, Players
     from aican.features.control.domain.ports import Bus, Outcome
     from aican.features.control.domain.running import Running
@@ -35,10 +42,11 @@ class DirectOrders:
     tools: tuple[ToolCommands, ...]
     bus: Bus
     players: Players
+    channels: Mapping[str, frozenset[str]]
     paused: frozenset[str] = frozenset()
     hushed: frozenset[str] = frozenset()
 
-    def __call__(self, words: str, /) -> str | Order | Unrunnable | Unnamed:
+    def __call__(self, words: str, /) -> str | Order | Unrunnable | Unnamed | OnChannel:
         recognition = self.recognize(words)
         return words if isinstance(recognition, NotAnOrder) else recognition
 
@@ -51,6 +59,8 @@ class DirectOrders:
                 logger.info("direct order: %r asks %s of %s, which cannot run: %s", text, intent, alias, reason)
             case Unnamed(intent=intent):
                 logger.info("direct order: %r is %s without the name of a tool", text, intent)
+            case OnChannel(intent=intent, channel=channel):
+                logger.info("direct order: %r is %s aimed at the %s channel", text, intent, channel)
             case NotAnOrder():
                 pass
             case _:
@@ -90,6 +100,23 @@ class DirectOrders:
 
     async def run_unnamed(self, unnamed: Unnamed) -> str | None:
         self.paused, failure = await self._aimed(unnamed, self.players(), self.paused, "direct order")
+        return failure
+
+    async def run_on_channel(self, order: OnChannel) -> str | None:
+        aim = aimed_on_channel(order, self.players(), self.paused, self.tools, self.channels)
+        if isinstance(aim, Unaimed):
+            logger.info(
+                "direct order: %s on the %s channel reaches no tool: %s", order.intent, order.channel, aim.reason
+            )
+            return aim.reason
+        done, failure = await self._reached(aim)
+        logger.info(
+            "direct order: %s on the %s channel reached %s",
+            order.intent,
+            order.channel,
+            ", ".join(sorted(done)) or "no tool",
+        )
+        self.paused = remembered_on_channel(order, self.paused, done)
         return failure
 
     async def hush(self, aliases: frozenset[str], /, *, hushed: bool) -> None:

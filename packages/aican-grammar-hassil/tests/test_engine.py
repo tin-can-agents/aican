@@ -5,7 +5,13 @@ from aican_grammar.vocabulary import Intent, Named, Vocabulary
 from aican_grammar_hassil.engine import hassil_grammar
 
 NAMED: Final = (Named(alias="Player", domains=("media_player",)), Named(alias="Timer", domains=()))
-OWN: Final = {"stop": ("stop {name}",), "quit": ("quit {name}",), "empty": ()}
+OWN: Final = {
+    "stop": ("stop {name}", "stop [the] {channel}"),
+    "quit": ("quit {name}",),
+    "HassMediaPause": ("hush [the] {channel}",),
+    "empty": (),
+}
+CHANNELS: Final = {"programs": ("music",), "alarm": ("alarm", "alarm clock")}
 INTENTS: Final = (
     "HassMediaPause",
     "HassMediaUnpause",
@@ -20,25 +26,47 @@ PACKS: Final = ("ar", "de", "en", "es", "fr", "hi", "it", "nl", "pt")
 
 
 def heard(language: str, text: str) -> Intent | None:
-    return hassil_grammar(Vocabulary(language=language, sentences=OWN, domains=DOMAINS, names=NAMED))(text)
+    return hassil_grammar(
+        Vocabulary(language=language, sentences=OWN, domains=DOMAINS, names=NAMED, channels=CHANNELS)
+    )(text)
 
 
 def test_a_sentence_of_home_assistant_names_its_intent_and_tool() -> None:
-    assert heard("en", "pause the Player") == Intent(name="HassMediaPause", tool="Player", slots=())
+    assert heard("en", "pause the Player") == Intent(channel=None, name="HassMediaPause", tool="Player", slots=())
 
 
 def test_a_french_sentence_of_home_assistant_is_heard_too() -> None:
-    assert heard("fr", "mets Player en pause") == Intent(name="HassMediaPause", tool="Player", slots=())
+    assert heard("fr", "mets Player en pause") == Intent(channel=None, name="HassMediaPause", tool="Player", slots=())
 
 
 def test_a_number_heard_comes_with_its_slot() -> None:
     assert heard("en", "set Player volume to 40%") == Intent(
-        name="HassSetVolume", tool="Player", slots=(("volume_level", 40.0),)
+        channel=None, name="HassSetVolume", tool="Player", slots=(("volume_level", 40.0),)
     )
 
 
 def test_an_own_sentence_adds_an_intent() -> None:
-    assert heard("en", "stop Player") == Intent(name="stop", tool="Player", slots=())
+    assert heard("en", "stop Player") == Intent(channel=None, name="stop", tool="Player", slots=())
+
+
+def test_an_own_sentence_may_name_a_channel_instead_of_a_tool() -> None:
+    assert heard("en", "stop the alarm") == Intent(name="stop", tool=None, channel="alarm", slots=())
+
+
+def test_every_word_of_a_channel_names_it() -> None:
+    assert heard("en", "stop the alarm clock") == Intent(name="stop", tool=None, channel="alarm", slots=())
+
+
+def test_an_own_sentence_of_a_standard_intent_names_its_channel() -> None:
+    assert heard("en", "hush the music") == Intent(name="HassMediaPause", tool=None, channel="programs", slots=())
+
+
+def test_an_own_sentence_of_a_standard_intent_keeps_the_sentences_of_home_assistant() -> None:
+    assert heard("en", "pause the Player") == Intent(name="HassMediaPause", tool="Player", channel=None, slots=())
+
+
+def test_a_word_that_names_no_channel_is_not_heard() -> None:
+    assert heard("en", "stop the kettle") is None
 
 
 def test_a_tool_outside_the_domain_of_an_intent_is_not_heard() -> None:
@@ -50,12 +78,12 @@ def test_an_intent_outside_the_standards_is_left_out() -> None:
 
 
 def test_a_sentence_without_a_name_is_an_intent_without_a_tool() -> None:
-    assert heard("en", "pause") == Intent(name="HassMediaPause", tool=None, slots=())
+    assert heard("en", "pause") == Intent(channel=None, name="HassMediaPause", tool=None, slots=())
 
 
 def test_a_volume_without_a_name_comes_with_its_slot() -> None:
     assert heard("fr", "règle le volume à 30%") == Intent(
-        name="HassSetVolume", tool=None, slots=(("volume_level", 30.0),)
+        channel=None, name="HassSetVolume", tool=None, slots=(("volume_level", 30.0),)
     )
 
 
@@ -75,11 +103,11 @@ UNNAMED_FR: Final = (
 
 @pytest.mark.parametrize(("text", "intent"), UNNAMED_FR)
 def test_french_orders_without_a_name_are_heard(text: str, intent: str) -> None:
-    assert heard("fr", text) == Intent(name=intent, tool=None, slots=())
+    assert heard("fr", text) == Intent(channel=None, name=intent, tool=None, slots=())
 
 
 def test_a_language_home_assistant_does_not_know_keeps_the_own_sentences() -> None:
-    assert heard("xx", "quit Player") == Intent(name="quit", tool="Player", slots=())
+    assert heard("xx", "quit Player") == Intent(channel=None, name="quit", tool="Player", slots=())
 
 
 @pytest.mark.parametrize("language", PACKS)

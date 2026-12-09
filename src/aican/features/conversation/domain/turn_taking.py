@@ -186,6 +186,12 @@ class OrderFailed:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class OrderRan:
+    text: str
+    at: float
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class VoiceLoading:
     pass
 
@@ -225,6 +231,7 @@ type Event = (
     | Reconfigured
     | Rebuilt
     | OrderFailed
+    | OrderRan
     | VoiceLoading
     | VoiceReady
 )
@@ -270,6 +277,11 @@ class Forward:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RunOrder:
     text: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ConfirmOrder:
+    pass
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -421,6 +433,7 @@ type Command = (
     | StopPlaying
     | Forward
     | RunOrder
+    | ConfirmOrder
     | Acknowledge
     | AwaitSilence
     | AwaitHold
@@ -1108,7 +1121,7 @@ def _on_playback(state: Conversation, event: PlaybackPaused | PlaybackResumed) -
             assert_never(event)
 
 
-def _on_wait(state: Conversation, event: SilenceLasted | HoldLasted | AnswerLasted | OrderFailed) -> Step:
+def _on_wait(state: Conversation, event: SilenceLasted | HoldLasted | AnswerLasted | OrderFailed | OrderRan) -> Step:
     match event:
         case SilenceLasted(ticket=ticket, at=at):
             return _forward(state, ticket, at)
@@ -1118,6 +1131,8 @@ def _on_wait(state: Conversation, event: SilenceLasted | HoldLasted | AnswerLast
             return _unanswered(state, ticket)
         case OrderFailed():
             return _order_failed(state, event)
+        case OrderRan():
+            return state, (ConfirmOrder(),)
         case _:
             assert_never(event)
 
@@ -1301,7 +1316,7 @@ def _step(state: Conversation, event: Event) -> Step:
             return _on_claude(state, event)
         case VoiceDetected() | Transcribed() | SoundDismissed() | SpeechStarted() | SpeechEnded():
             return _from_speaker(state, event)
-        case SilenceLasted() | HoldLasted() | AnswerLasted() | OrderFailed():
+        case SilenceLasted() | HoldLasted() | AnswerLasted() | OrderFailed() | OrderRan():
             return _on_wait(state, event)
         case AssistantBusy() | AssistantIdle() | TurnOver() | ClipBackDue() | ClipStopAsked():
             return _on_activity(state, event)

@@ -195,10 +195,11 @@ Feature: Turn taking
 
   Rule: An order to one of the user's tools is run by the bridge, and reaches the assistant only when it fails
     A sentence the bridge recognises as an order to one of the user's tools, such as « VLC pause », runs
-    once the turn settles: the assistant takes no turn and the bridge says nothing. Naming the tool wins
-    over the stop route, so « stop VLC » stops the player and leaves the assistant's voice alone. An order
-    that cannot run, or fails, reaches the assistant as the speaker's words, with what failed, so that the
-    assistant can do it another way.
+    once the turn settles: the assistant takes no turn, and once the order has run the bridge confirms it
+    with a short sentence of its own. Naming the tool wins over the stop route, so « stop VLC » stops the
+    player and leaves the assistant's voice alone. An order that cannot run, or fails, reaches the
+    assistant as the speaker's words, with what failed, so that the assistant can do it another way, and
+    the bridge confirms nothing.
 
     Scenario: An order said alone runs once the turn settles
       Given the assistant is silent
@@ -217,6 +218,26 @@ Feature: Turn taking
       And the speaker gave the order "VLC pause."
       When the speaker stays silent
       Then the bridge acknowledges nothing
+
+    Scenario: An order that ran is confirmed by the bridge
+      Given the assistant is silent
+      And the speaker gave the order "VLC pause."
+      And the speaker stayed silent
+      When the order "VLC pause." has run
+      Then the bridge confirms the order
+
+    Scenario: An order that ran does not reach the assistant
+      Given the assistant is silent
+      And the speaker gave the order "VLC pause."
+      And the speaker stayed silent
+      When the order "VLC pause." has run
+      Then the assistant hears nothing yet
+
+    Scenario: An order that is still running is not confirmed yet
+      Given the assistant is silent
+      And the speaker gave the order "VLC pause."
+      When the speaker stays silent
+      Then the bridge does not confirm the order
 
     Scenario: An order said after other words reaches the assistant with them
       Given the assistant is silent
@@ -243,6 +264,13 @@ Feature: Turn taking
       And the speaker stayed silent
       When the order "VLC pause." fails because "VLC is not running"
       Then the assistant hears "VLC pause." with the failure "VLC is not running"
+
+    Scenario: An order that failed is not confirmed
+      Given the assistant is silent
+      And the speaker gave the order "VLC pause."
+      And the speaker stayed silent
+      When the order "VLC pause." fails because "VLC is not running"
+      Then the bridge does not confirm the order
 
     Scenario: An order that failed is not acknowledged
       Given the assistant is silent

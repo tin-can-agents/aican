@@ -20,6 +20,7 @@ from aican.features.conversation.domain.turn_taking import (
     CancelSynthesis,
     ClipBackDue,
     Command,
+    ConfirmOrder,
     CutOff,
     Dropped,
     Event,
@@ -31,6 +32,7 @@ from aican.features.conversation.domain.turn_taking import (
     NotificationUnvoiced,
     NotificationVoiced,
     OrderFailed,
+    OrderRan,
     Play,
     Recording,
     RefuseTools,
@@ -82,6 +84,7 @@ if TYPE_CHECKING:
         HoldMusic,
         Interpreter,
         NotificationVoice,
+        OrderConfirmation,
         Orders,
         Recordings,
         Retiring,
@@ -123,6 +126,7 @@ class Mouth:
     news: NewsWording
     notification_voice: NotificationVoice
     orders: Orders
+    order_done: OrderConfirmation
     voice_ready: bool
     voice_starting: VoiceStartingNotice
     startup_music: HoldMusic | None
@@ -230,6 +234,7 @@ async def _run_order(mouth: Mouth, emit: ObjectSendStream[Event], order: RunOrde
     failure = await mouth.orders.run(order.text)
     if failure is None:
         logger.info("ran the order %r", order.text)
+        await emit.send(OrderRan(text=order.text, at=mouth.clock()))
         return
     logger.info("the order %r failed, the assistant takes it: %s", order.text, failure)
     await emit.send(OrderFailed(text=order.text, reason=failure, at=mouth.clock()))
@@ -270,6 +275,16 @@ def _say_voice_starting(mouth: Mouth) -> Interjected | None:
         return None
     sentence, pcm = clip
     logger.info("the voice is starting, said with %r", sentence)
+    return _interject(mouth, sentence, pcm)
+
+
+def _confirm_order(mouth: Mouth) -> Interjected | None:
+    clip = mouth.order_done()
+    if clip is None:
+        logger.info("no confirmation of an order is ready: it is recorded once the voice is ready")
+        return None
+    sentence, pcm = clip
+    logger.info("confirmed the order with %r", sentence)
     return _interject(mouth, sentence, pcm)
 
 
@@ -452,7 +467,9 @@ def _say_notification(mouth: Mouth, order: SayNotification) -> Interjected:
 
 
 def _clip(
-    mouth: Mouth, shell: _Shell, command: Acknowledge | Announce | WarnVoiceLost | SayNotification | SayVoiceStarting
+    mouth: Mouth,
+    shell: _Shell,
+    command: Acknowledge | Announce | WarnVoiceLost | SayNotification | SayVoiceStarting | ConfirmOrder,
 ) -> Interjected | None:
     match command:
         case SayVoiceStarting():
@@ -465,6 +482,8 @@ def _clip(
             return _warn_voice_lost(mouth)
         case SayNotification():
             return _say_notification(mouth, command)
+        case ConfirmOrder():
+            return _confirm_order(mouth)
         case _:
             assert_never(command)
 
@@ -515,7 +534,7 @@ async def _execute(
             _ = tasks.start_soon(_later, mouth, emit, command)
         case VoiceNotification():
             _ = tasks.start_soon(_voice_notification, mouth, emit, shell.voicings, command)
-        case Acknowledge() | Announce() | WarnVoiceLost() | SayNotification() | SayVoiceStarting():
+        case Acknowledge() | Announce() | WarnVoiceLost() | SayNotification() | SayVoiceStarting() | ConfirmOrder():
             return _clip(mouth, shell, command)
         case StartHoldMusic() | StopHoldMusic() | StartStartupMusic() | StopStartupMusic():
             await _music(mouth, shell, tasks, command)

@@ -12,11 +12,13 @@ if TYPE_CHECKING:
 BRICK: Final = "grammar"
 VOCABULARY: Final = Vocabulary(
     language="en",
-    sentences={"stop": ("stop {name}",)},
+    sentences={"stop": ("stop {name}", "stop [the] {channel}")},
     domains={"stop": "media_player"},
     names=(Named(alias="Player", domains=("media_player",)),),
+    channels={"alarm": ("alarm",)},
 )
-EXPECTED: Final = Intent(name="stop", tool="Player", slots=())
+EXPECTED: Final = Intent(name="stop", tool="Player", channel=None, slots=())
+ON_A_CHANNEL: Final = Intent(name="stop", tool=None, channel="alarm", slots=())
 
 
 async def heard(adapter: GrammarAdapter, section: Section, text: str) -> Intent | None:
@@ -50,6 +52,11 @@ class GrammarConformance:
         self, grammar_adapter: GrammarAdapter, grammar_section: Section
     ) -> None:
         nothing_wrong(unlike(await heard(grammar_adapter, grammar_section, "stop Player"), EXPECTED))
+
+    async def test_a_sentence_of_the_vocabulary_is_heard_with_its_channel(
+        self, grammar_adapter: GrammarAdapter, grammar_section: Section
+    ) -> None:
+        nothing_wrong(unlike(await heard(grammar_adapter, grammar_section, "stop the alarm"), ON_A_CHANNEL))
 
     async def test_words_that_are_no_order_are_not_heard(
         self, grammar_adapter: GrammarAdapter, grammar_section: Section

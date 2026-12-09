@@ -12,6 +12,7 @@ if TYPE_CHECKING:
     from aican_grammar.vocabulary import Named, Vocabulary
 
 NAME: Final = "name"
+CHANNEL: Final = "channel"
 OWN: Final = "aican"
 EMPTY_LISTS: Final = ("area", "floor")
 AREA: Final = "area"
@@ -31,20 +32,45 @@ class HassilGrammar:
             return None
         values = {name: cast("object", entity.value) for name, entity in result.entities.items()}
         slots = tuple((name, float(value)) for name, value in values.items() if isinstance(value, int | float))
-        tool = values.get(NAME)
-        return Intent(name=result.intent.name, tool=None if tool is None else str(tool), slots=slots)
+        tool, channel = values.get(NAME), values.get(CHANNEL)
+        return Intent(
+            name=result.intent.name,
+            tool=None if tool is None else str(tool),
+            channel=None if channel is None else str(channel),
+            slots=slots,
+        )
 
 
-def _own(sentences: Mapping[str, tuple[str, ...]], domains: Mapping[str, str]) -> dict[str, object]:
+def _own(sentences: Mapping[str, tuple[str, ...]], domains: Mapping[str, str]) -> dict[str, list[object]]:
     return {
-        intent: {
-            "data": [
-                {"sentences": list(each), "requires_context": {"domain": [domains[intent]]}, "metadata": {OWN: True}}
-            ]
-        }
+        intent: [{"sentences": list(each), "requires_context": {"domain": [domains[intent]]}, "metadata": {OWN: True}}]
         for intent, each in sentences.items()
         if each
     }
+
+
+def _data_of(kept: Mapping[str, object], intent: str) -> list[object]:
+    return cast("dict[str, list[object]]", kept.get(intent, {"data": []}))["data"]
+
+
+def _merged(kept: Mapping[str, object], own: Mapping[str, list[object]]) -> dict[str, object]:
+    return {
+        intent: {"data": [*_data_of(kept, intent), *own.get(intent, [])]} for intent in dict.fromkeys([*kept, *own])
+    }
+
+
+def _channels(channels: Mapping[str, tuple[str, ...]], domains: Mapping[str, str]) -> TextSlotList:
+    every = tuple(dict.fromkeys(domains.values()))
+    return TextSlotList.from_tuples(
+        (
+            (word, channel, {"domain": domain})
+            for channel, words in channels.items()
+            for word in words
+            for domain in every
+        ),
+        allow_template=False,
+        name=CHANNEL,
+    )
 
 
 def _names(named: tuple[Named, ...]) -> TextSlotList:
@@ -60,9 +86,15 @@ def hassil_grammar(vocabulary: Vocabulary) -> HassilGrammar:
     shared = cast("dict[str, object]", home_assistant_intents.get_intents(language) or {"intents": {}})
     published = cast("dict[str, object]", shared["intents"])
     kept = {intent: data for intent, data in published.items() if intent in domains}
-    data = {**shared, "language": language, "intents": {**kept, **_own(vocabulary.sentences, domains)}}
+    intents = _merged(kept, _own(vocabulary.sentences, domains))
+    data = {**shared, "language": language, "intents": intents}
     empty = {name: TextSlotList(name=name, values=[]) for name in EMPTY_LISTS}
-    return HassilGrammar(intents=Intents.from_dict(data), slot_lists={**empty, NAME: _names(vocabulary.names)})
+    lists: dict[str, SlotList] = {
+        **empty,
+        NAME: _names(vocabulary.names),
+        CHANNEL: _channels(vocabulary.channels, domains),
+    }
+    return HassilGrammar(intents=Intents.from_dict(data), slot_lists=lists)
 
 
 class Hassil:

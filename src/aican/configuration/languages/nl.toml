@@ -8,6 +8,7 @@ refused_tool = "De assistent vroeg om {tool} te gebruiken, dat niet bij de geacc
 new_session = "Dit is een nieuw gesprek: ik kon het vorige niet hervatten."
 voice_starting = "De spraaksynthesizer wordt gestart."
 voice_ready = "Klaar om te beginnen."
+order_done = "Gedaan."
 reply_tool_description = "Een antwoord hardop uitspreken in de koptelefoon van de gebruiker"
 reply_text_description = "De tekst om uit te spreken, geschreven voor het oor"
 end_tool_description = "Hardop gedag zeggen en daarna de hele spraaksessie beëindigen: de brug en deze Claude Code-sessie"
@@ -79,8 +80,15 @@ neutral_question_acknowledgements = [
 ]
 
 [orders]
-stop = ["stop {name}", "{name} stop"]
+stop = ["stop {name}", "{name} stop", "stop [de |het ]{channel}"]
 quit = ["(sluit|beëindig) {name} [af]"]
+HassMediaPause = ["pauzeer [de |het ]{channel}"]
+HassMediaUnpause = ["hervat [de |het ]{channel}"]
+
+[channels]
+programs = ["muziek"]
+alarm = ["alarm", "wekker"]
+notification = ["melding", "meldingen"]
 
 [announcements]
 at_work = [

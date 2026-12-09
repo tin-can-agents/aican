@@ -58,6 +58,7 @@ from aican.entrypoints.understanding import Scoring, opened_scores
 from aican.features.control.abilities.recognize_orders.domain.direct_orders import (
     Command,
     NotAnOrder,
+    OnChannel,
     Order,
     ToolCommands,
     Unnamed,
@@ -272,7 +273,7 @@ def _tuning(settings: Settings, ports: _Ports) -> Tuning:
     )
 
 
-type _Reply = Order | Unrunnable | Unnamed
+type _Reply = Order | Unrunnable | Unnamed | OnChannel
 
 
 def _text_stages(language: LanguagePack, echo_filter: OwnWords, orders: DirectOrders) -> tuple[TextStage[_Reply], ...]:
@@ -404,6 +405,7 @@ def _wording(language: LanguagePack) -> Wording:
         many_at_work=announcements.many_at_work,
         voice_lost=language.voice_lost,
         voice_starting=language.voice_starting,
+        order_done=language.order_done,
     )
 
 
@@ -574,6 +576,7 @@ def _mouth_of(base: Mouth, pipeline: _Pipeline) -> Mouth:
         acknowledgement=Acknowledged(switch=before.acknowledging, route_of=before.route_of, voice=engine.fingerprint),
         announcement=spoken,
         voice_lost=spoken.voice_lost,
+        order_done=spoken.order_done,
         voice_starting=spoken.voice_starting,
         hold_music=hold_music,
         notification_voice=partial(voice_of, engine),
@@ -972,7 +975,7 @@ class _Hearing:
 
 def _ordering(reply: _Reply) -> Ordering:
     match reply:
-        case Order() | Unrunnable():
+        case Order() | Unrunnable() | OnChannel():
             return Ordering.NAMED
         case Unnamed():
             return Ordering.UNNAMED
@@ -1044,14 +1047,14 @@ async def _open_listeners(local: _Local, settings: Settings, bus: Bus) -> None:
 
 
 async def _open_grammar(local: _Local, settings: Settings, language: LanguagePack, bus: Bus) -> bool:
-    vocabulary = vocabulary_of(language.code, language.orders, local.tools)
+    vocabulary = vocabulary_of(language.code, language.orders, language.channels, local.tools)
     if vocabulary is None:
         return True
     opening = opened_grammar(settings.grammar, vocabulary, bus.publish)
     return await switched_to(local.grammar, opening, "orders are heard by their titles only, the grammar is off")
 
 
-def _direct_orders(local: _Local) -> DirectOrders:
+def _direct_orders(local: _Local, settings: Settings) -> DirectOrders:
     tools = local.tools
     logger.info("direct orders: %d tools with %d accepted commands", len(tools), sum(len(t.commands) for t in tools))
     return DirectOrders(
@@ -1059,6 +1062,7 @@ def _direct_orders(local: _Local) -> DirectOrders:
         tools=tools,
         bus=Calling(local.calls),
         players=Players(switch=local.watch),
+        channels=channel_aliases(settings.tools),
     )
 
 
@@ -1074,6 +1078,8 @@ class _RunningOrders:
                 return reason
             case Unnamed() as unnamed:
                 return await self.direct.run_unnamed(unnamed)
+            case OnChannel() as on_channel:
+                return await self.direct.run_on_channel(on_channel)
             case NotAnOrder():
                 return "the words are no longer an order the bridge recognises"
 
@@ -1113,6 +1119,7 @@ def _base_mouth(settings: Settings, kit: _Kit) -> Mouth:
         understood=_interpreting(before.understanding),
         announcement=spoken,
         voice_lost=spoken.voice_lost,
+        order_done=spoken.order_done,
         settle=settings.end_of_turn.settle,
         hold_music=hold_music,
         hold_music_delay=settings.hold_music.delay,
@@ -1251,7 +1258,7 @@ async def _entered(
     settings = running.settings
     scores, understanding = await _entered_understanding(adapters, settings, language, bus)
     local = await _entered_local(adapters, events, running, language, bus)
-    orders = _direct_orders(local)
+    orders = _direct_orders(local, settings)
     recording = _Recorded(
         switch=await adapters.enter_async_context(
             switched(opened_recording(settings.recording, bus.publish), _draining(settings, "recording"))

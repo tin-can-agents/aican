@@ -37,6 +37,10 @@ class VoiceLostWarning(Protocol):
     def __call__(self) -> tuple[str, bytes] | None: ...
 
 
+class OrderConfirmation(Protocol):
+    def __call__(self) -> tuple[str, bytes] | None: ...
+
+
 class VoiceStartingNotice(Protocol):
     def __call__(self) -> tuple[str, bytes] | None: ...
 

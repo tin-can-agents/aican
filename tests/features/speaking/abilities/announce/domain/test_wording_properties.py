@@ -10,6 +10,7 @@ WORDINGS = st.builds(
     many_at_work=SENTENCES,
     voice_lost=SENTENCES,
     voice_starting=SENTENCES,
+    order_done=SENTENCES,
 )
 
 

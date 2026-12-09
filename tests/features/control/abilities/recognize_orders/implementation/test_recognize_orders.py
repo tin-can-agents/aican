@@ -7,6 +7,7 @@ from aican.features.control.abilities.recognize_orders.domain.direct_orders impo
     Command,
     Intent,
     NotAnOrder,
+    OnChannel,
     Order,
     Recognition,
     ToolCommands,
@@ -88,7 +89,11 @@ def nothing_runs() -> tuple[Running, ...]:
 
 def orders(intent: Intent | None, bus: Bus | None = None) -> DirectOrders:
     return DirectOrders(
-        grammar=grammar_of(intent), tools=TOOLS, bus=bus or Bus(answer=Done(value=None)), players=nothing_runs
+        grammar=grammar_of(intent),
+        tools=TOOLS,
+        bus=bus or Bus(answer=Done(value=None)),
+        players=nothing_runs,
+        channels={},
     )
 
 
@@ -109,13 +114,15 @@ def test_an_order_by_its_title_is_recognised() -> None:
 
 
 def test_an_order_by_the_grammar_is_recognised() -> None:
-    assert recognize("pause the player", Intent(name="HassMediaPause", tool="Player", slots=())) == PAUSING
+    assert (
+        recognize("pause the player", Intent(channel=None, name="HassMediaPause", tool="Player", slots=())) == PAUSING
+    )
 
 
 def test_an_intent_that_cannot_run_says_why() -> None:
-    assert recognize("next on the player", Intent(name="HassMediaNext", tool="Player", slots=())) == Unrunnable(
-        alias="Player", intent="HassMediaNext", reason=f"Player has no accepted command {PLAYER}.Next"
-    )
+    assert recognize(
+        "next on the player", Intent(channel=None, name="HassMediaNext", tool="Player", slots=())
+    ) == Unrunnable(alias="Player", intent="HassMediaNext", reason=f"Player has no accepted command {PLAYER}.Next")
 
 
 def test_anything_else_is_not_an_order() -> None:
@@ -127,7 +134,7 @@ def test_as_a_text_stage_an_order_is_its_reply() -> None:
 
 
 def test_as_a_text_stage_an_unnamed_order_is_its_reply() -> None:
-    assert orders(Intent(name="HassMediaPause", tool=None, slots=()))("pause") == Unnamed(
+    assert orders(Intent(channel=None, name="HassMediaPause", tool=None, slots=()))("pause") == Unnamed(
         intent="HassMediaPause", slots=()
     )
 
@@ -150,7 +157,7 @@ def test_a_recognised_order_is_logged(caplog: pytest.LogCaptureFixture) -> None:
 
 def test_an_order_that_cannot_run_is_logged(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level("INFO")
-    _ = recognize("next on the player", Intent(name="HassMediaNext", tool="Player", slots=()))
+    _ = recognize("next on the player", Intent(channel=None, name="HassMediaNext", tool="Player", slots=()))
     assert caplog.messages == [UNRUNNABLE_LOG]
 
 
@@ -186,7 +193,7 @@ class Players:
 
 
 def unnamed_orders(players: Players, bus: Bus) -> DirectOrders:
-    return DirectOrders(grammar=grammar_of(None), tools=TOOLS, bus=bus, players=players)
+    return DirectOrders(grammar=grammar_of(None), tools=TOOLS, bus=bus, players=players, channels={})
 
 
 async def paused_then_resumed(answer: Outcome) -> list[object]:
@@ -201,7 +208,7 @@ async def paused_then_resumed(answer: Outcome) -> list[object]:
 
 def test_an_unnamed_order_is_logged(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level("INFO")
-    _ = recognize("pause", Intent(name="HassMediaPause", tool=None, slots=()))
+    _ = recognize("pause", Intent(channel=None, name="HassMediaPause", tool=None, slots=()))
     assert caplog.messages == ["direct order: 'pause' is HassMediaPause without the name of a tool"]
 
 
@@ -308,3 +315,46 @@ async def test_a_hush_that_fails_is_logged(caplog: pytest.LogCaptureFixture) -> 
     caplog.set_level("INFO")
     await unnamed_orders(Players(PLAYING), Bus(answer=Failed(reason="refused"))).hush(ON_THE_CHANNEL, hushed=True)
     assert caplog.messages[-1] == "hushed channel: HassMediaPause failed: Player: refused"
+
+
+ON_THE_MUSIC: Final = OnChannel(intent="HassMediaPause", channel="programs", slots=())
+CHANNELS: Final = {"programs": frozenset({"Player"})}
+
+
+def channel_orders(players: Players, bus: Bus) -> DirectOrders:
+    return DirectOrders(grammar=grammar_of(None), tools=TOOLS, bus=bus, players=players, channels=CHANNELS)
+
+
+def test_as_a_text_stage_an_order_aimed_at_a_channel_is_its_reply() -> None:
+    heard = Intent(name="HassMediaPause", tool=None, channel="programs", slots=())
+    assert orders(heard)("pause the music") == ON_THE_MUSIC
+
+
+def test_an_order_aimed_at_a_channel_is_logged(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO")
+    _ = recognize("pause the music", Intent(name="HassMediaPause", tool=None, channel="programs", slots=()))
+    assert caplog.messages == ["direct order: 'pause the music' is HassMediaPause aimed at the programs channel"]
+
+
+async def test_an_order_aimed_at_a_channel_runs_on_its_tools_that_play() -> None:
+    bus = Bus(answer=Done(value=None))
+    assert await channel_orders(Players(PLAYING), bus).run_on_channel(ON_THE_MUSIC) is None
+    assert bus.received == [MethodCall(action=PAUSE, values=())]
+
+
+async def test_an_order_aimed_at_a_channel_without_tools_says_why() -> None:
+    alarm = OnChannel(intent="stop", channel="alarm", slots=())
+    bus = Bus(answer=Done(value=None))
+    assert await channel_orders(Players(PLAYING), bus).run_on_channel(alarm) == (
+        "no tool is declared on the alarm channel"
+    )
+
+
+async def test_a_voice_resume_resumes_what_an_order_aimed_at_a_channel_paused() -> None:
+    players = Players(PLAYING)
+    bus = Bus(answer=Done(value=None))
+    direct = channel_orders(players, bus)
+    _ = await direct.run_on_channel(ON_THE_MUSIC)
+    players.running = PAUSED
+    _ = await direct.run_unnamed(RESUME)
+    assert bus.received == [MethodCall(action=PAUSE, values=()), MethodCall(action=PLAY, values=())]

@@ -96,9 +96,44 @@ def test_every_language_names_the_users_tools_after_a_cut_while_silent(language:
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
-def test_every_language_stops_and_quits_a_tool_it_names(language: Language) -> None:
+def test_every_language_stops_and_quits_a_tool_or_a_channel_it_names(language: Language) -> None:
     orders = language_pack(language).orders
-    assert [sentence for sentence in (*orders["stop"], *orders["quit"]) if "{name}" not in sentence] == []
+    sentences = (*orders["stop"], *orders["quit"])
+    assert [sentence for sentence in sentences if "{name}" not in sentence and "{channel}" not in sentence] == []
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_every_language_names_each_channel_an_outside_program_reaches(language: Language) -> None:
+    channels = language_pack(language).channels
+    assert sorted(channel for channel, words in channels.items() if words) == ["alarm", "notification", "programs"]
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_every_language_pauses_resumes_and_stops_a_channel_it_names(language: Language) -> None:
+    orders = language_pack(language).orders
+    named = {intent for intent, sentences in orders.items() if any("{channel}" in each for each in sentences)}
+    assert named == {"stop", "HassMediaPause", "HassMediaUnpause"}
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_every_language_confirms_an_order_that_ran(language: Language) -> None:
+    assert language_pack(language).order_done
+
+
+def test_a_pack_that_leaves_a_channel_unnamed_is_refused() -> None:
+    with pytest.raises(
+        ValidationError, match="the channels named are alarm, notification, programs, not alarm, music, notification"
+    ):
+        _ = parse_language_pack(MINIMAL_PACK.replace('programs = ["music"]', 'music = ["music"]'), instructions="")
+
+
+def test_french_names_the_music_the_alarm_and_the_notification() -> None:
+    channels = language_pack("fr").channels
+    assert (channels["programs"][0], channels["alarm"][0], channels["notification"][0]) == (
+        "musique",
+        "alarme",
+        "notification",
+    )
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
@@ -310,6 +345,7 @@ refused_tool = "{tool} refused."
 new_session = "New."
 voice_starting = "Starting."
 voice_ready = "Ready."
+order_done = "Done."
 reply_tool_description = "Speak"
 reply_text_description = "Text"
 end_tool_description = "End"
@@ -328,6 +364,11 @@ neutral_question_acknowledgements = ["Let me see."]
 [orders]
 stop = ["stop {name}"]
 quit = ["quit {name}"]
+
+[channels]
+programs = ["music"]
+alarm = ["alarm"]
+notification = ["notification"]
 
 [announcements]
 at_work = ["Two at work."]

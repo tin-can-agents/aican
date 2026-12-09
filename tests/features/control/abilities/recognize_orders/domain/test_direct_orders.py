@@ -7,6 +7,7 @@ from aican.features.control.abilities.recognize_orders.domain.direct_orders impo
     Intent,
     Named,
     NotAnOrder,
+    OnChannel,
     Order,
     StandardOrder,
     ToolCommands,
@@ -69,7 +70,7 @@ TOOLS: Final = (PLAYER_TOOL, TIMER_TOOL)
 
 
 def intent(name: str, tool: str, *slots: tuple[str, float]) -> Intent:
-    return Intent(name=name, tool=tool, slots=slots)
+    return Intent(channel=None, name=name, tool=tool, slots=slots)
 
 
 def test_words_are_lower_case_without_punctuation() -> None:
@@ -196,7 +197,7 @@ def test_the_standard_intents_are_those_of_the_tables() -> None:
 
 
 def unnamed(name: str, *slots: tuple[str, float]) -> Intent:
-    return Intent(name=name, tool=None, slots=slots)
+    return Intent(channel=None, name=name, tool=None, slots=slots)
 
 
 def test_an_intent_said_without_a_name_is_an_unnamed_order() -> None:
@@ -207,6 +208,23 @@ def test_an_unnamed_order_keeps_what_was_heard() -> None:
     assert recognized("volume at 30 %", unnamed("HassSetVolume", ("volume_level", 30.0)), TOOLS) == Unnamed(
         intent="HassSetVolume", slots=(("volume_level", 30.0),)
     )
+
+
+def test_an_intent_said_with_a_channel_is_an_order_aimed_at_that_channel() -> None:
+    heard = Intent(name="HassMediaPause", tool=None, channel="programs", slots=())
+    assert recognized("pause the music", heard, TOOLS) == OnChannel(
+        intent="HassMediaPause", channel="programs", slots=()
+    )
+
+
+def test_an_order_that_cannot_be_undone_may_be_aimed_at_a_channel() -> None:
+    heard = Intent(name="stop", tool=None, channel="alarm", slots=())
+    assert recognized("stop the alarm", heard, TOOLS) == OnChannel(intent="stop", channel="alarm", slots=())
+
+
+def test_the_name_of_a_tool_narrows_an_order_aimed_at_a_channel() -> None:
+    heard = Intent(name="HassMediaPause", tool="Player", channel="programs", slots=())
+    assert isinstance(recognized("pause the music of the Player", heard, TOOLS), Order)
 
 
 def test_an_order_that_cannot_be_undone_is_never_unnamed() -> None:
