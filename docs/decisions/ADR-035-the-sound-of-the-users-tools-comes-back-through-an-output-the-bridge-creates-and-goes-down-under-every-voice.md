@@ -32,7 +32,7 @@ Checked on 2026-11-29 with PipeWire 1.0.5, on an output of test fed with a gener
 
 - Nothing needs setting up on the machine, and nothing is left on it when the bridge ends, normally or killed. It needs `setpriv`, which util-linux ships.
 - A player has to be pointed at the output, by its own setting or by the user's; the bridge does not move streams.
-- At zero, the music keeps playing unheard: pausing it, so that nothing of a track is lost, needs the orders of #130 over MPRIS, and telling a track from a live stream too.
+- At zero, the music of a tool declared on the programs' channel pauses over MPRIS and plays on once heard again (#433); a program not declared keeps playing unheard.
 - The hold music still plays on its own layer, over the tools' sound, which it does not duck.
 - Clock drift between PipeWire and the transport shows as a frame skipped now and then, or the oldest sound held dropped.
 - The ramp is applied in pure Python to every frame of the tools' layer, on the event loop: a frame of 20 ms with the voice and the tools' sound costs about 0.19 ms, measured on the development machine, against 0.12 ms for the two layers of ADR-030.
