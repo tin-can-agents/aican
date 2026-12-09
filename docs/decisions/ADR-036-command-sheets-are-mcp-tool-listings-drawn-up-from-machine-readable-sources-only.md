@@ -29,7 +29,7 @@ The same day, a `--help` given to one of the user's own scripts ran a real synch
 - **The sheet is an MCP tool listing.** A sheet is the result of `tools/list`, written with the SDK's own `mcp_types` models: `tools`, each with `name`, `title`, `description`, `inputSchema` and `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), the hints #130 reads to tell what can be undone. Extensions sit in `_meta`, the place the MCP specification gives them, under the `aican/` prefix: for the sheet, `alias`, `source` and `tried`, every source tried with its outcome; for each command, `action`, how it is run, in a closed family: `argv`, `mcp-tool`, `dbus-method`, `dbus-property`.
 - **No sheet, no file.** A tool no source describes gets no file, and its previous sheet is deleted, so it is never taken as usable for direct orders.
 - **A known directory**, in the user's data directory by platformdirs and moved by a setting, one `<alias>.json` per tool, replaced atomically.
-- **One command.** `aican-sheets` draws up the sheets of every declared tool, or of those named with `--alias`, and says where each went and what was tried.
+- **One command.** `aican tools refresh` draws up the sheets of every declared tool, or of those named with `--alias`, and says where each went and what was tried.
 
 ## Consequences
 
@@ -41,7 +41,7 @@ The same day, a `--help` given to one of the user's own scripts ran a real synch
 - D-Bus gives no hint on what a method does: methods are « cannot be undone » by default until the mapping of MPRIS that #130 leaves open is decided; only reading a property is marked read-only, from the access the introspection states.
 - The tests start a private `dbus-daemon` with no service directory, so a system `dbus-daemon` is needed, as `libopus0` is; the CI installs it.
 - `dbus-fast` and `mcp-types` become dependencies; `mcp-types` was already installed with the SDK.
-- `aican-sheets` is an entry point, omitted from coverage like the others: it only builds the adapters from the settings.
+- `aican tools refresh` only builds the adapters from the settings.
 
 ## Alternatives considered
 

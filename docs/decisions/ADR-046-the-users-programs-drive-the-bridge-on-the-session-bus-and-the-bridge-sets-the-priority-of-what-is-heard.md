@@ -35,7 +35,7 @@ The [D-Bus specification](https://dbus.freedesktop.org/doc/dbus-specification.ht
 - Telling the assistant starts a turn of Claude Code: its `UserPromptSubmit` hook reports it busy, so the hold music may come while it reads the message, as after the speaker's words.
 - The tool hook's refusal after a cut says that the speaker asked to stop: the flag does not say who hoisted it.
 - A notification voiced at once costs one more synthesis while the assistant may be speaking; Voxtral serves them one after the other.
-- Reloading the settings from D-Bus is left to #88, which brings a reload on SIGHUP and `aican-reload`; a `Reload` method could later do the same.
+- Reloading the settings from D-Bus is left to #88, which brings a reload on SIGHUP and `aican settings reload`; a `Reload` method could later do the same.
 
 ## Alternatives considered
 

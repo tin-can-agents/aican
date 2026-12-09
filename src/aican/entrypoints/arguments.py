@@ -60,14 +60,6 @@ def authorize_options(arguments: list[str] | None) -> ToolsOptions:
     )
 
 
-def sheets_options(arguments: list[str] | None) -> ToolsOptions:
-    return _tools_options(
-        "Draw up again the command sheet of each accepted tool from its standard sources, with no language model.",
-        "draw up the sheet of this declared tool only",
-        arguments,
-    )
-
-
 def serve_tool_options(arguments: list[str] | None) -> ServeToolOptions:
     parser = ArgumentParser(
         description="Serve over MCP on stdio the commands of an accepted tool that the bridge runs itself."

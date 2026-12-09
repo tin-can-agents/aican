@@ -4,9 +4,10 @@ from pathlib import Path
 from typing import Final
 
 import pytest
+from click.testing import CliRunner, Result
 
 from aican.entrypoints.authorize import main as authorize
-from aican.entrypoints.sheets import main
+from aican.entrypoints.refresh import refresh
 
 TRANSPORT: Final = """
 [transport]
@@ -62,25 +63,29 @@ def accepted(arguments: list[str]) -> list[str]:
     return arguments
 
 
+def refreshed(arguments: list[str]) -> Result:
+    return CliRunner().invoke(refresh, arguments)
+
+
 def test_the_sheet_of_an_accepted_tool_is_drawn_up_again(tmp_path: Path, capfd: pytest.CaptureFixture[str]) -> None:
     arguments = accepted(configured(tmp_path, stopwatch(tmp_path)))
     _ = capfd.readouterr()
-    main(arguments, answers=io.StringIO(""))
+    refresh.main(arguments, standalone_mode=False)
     assert capfd.readouterr().out == (
         f"chrono: unchanged, still accepted, its sheet is in {tmp_path / 'sheets' / 'chrono.json'} (mcp: 1 command)\n"
     )
 
 
-def test_a_tool_not_accepted_is_never_run(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    main(configured(tmp_path, stopwatch(tmp_path)), answers=io.StringIO("y\n"))
-    assert (capsys.readouterr().out, (tmp_path / "ran").exists()) == ("chrono: not accepted, so never run\n", False)
+def test_a_tool_not_accepted_is_never_run(tmp_path: Path) -> None:
+    result = refreshed(configured(tmp_path, stopwatch(tmp_path)))
+    assert (result.output, (tmp_path / "ran").exists()) == ("chrono: not accepted, so never run\n", False)
 
 
-def test_only_the_tools_named_have_their_sheet_drawn_up(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    main([*configured(tmp_path, absent("first") + absent("second")), "--alias", "second"])
-    assert capsys.readouterr().out == "second: not accepted, so never run\n"
+def test_only_the_tools_named_have_their_sheet_drawn_up(tmp_path: Path) -> None:
+    result = refreshed([*configured(tmp_path, absent("first") + absent("second")), "--alias", "second"])
+    assert result.output == "second: not accepted, so never run\n"
 
 
 def test_a_tool_that_is_not_declared_is_refused(tmp_path: Path) -> None:
-    with pytest.raises(SystemExit, match=r"not declared in \[\[tools\]\]: ghost"):
-        main([*configured(tmp_path, absent("first")), "--alias", "ghost"])
+    result = refreshed([*configured(tmp_path, absent("first")), "--alias", "ghost"])
+    assert (result.exit_code, "not declared in [[tools]]: ghost" in result.output) == (1, True)
