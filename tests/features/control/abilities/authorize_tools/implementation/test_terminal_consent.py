@@ -1,8 +1,9 @@
 import io
 from dataclasses import replace
+from typing import override
 
 from aican.features.control.abilities.authorize_tools.domain.authorization import Question, signature
-from aican.features.control.abilities.authorize_tools.implementation.terminal_consent import TerminalConsent
+from aican.features.control.abilities.authorize_tools.implementation.terminal_consent import TerminalConsent, consent_of
 from aican.features.control.domain.tool import McpServer, Tool
 
 CHRONO = Tool(
@@ -47,6 +48,25 @@ AGAIN = Question(
 def answered(text: str) -> tuple[TerminalConsent, io.StringIO]:
     shown = io.StringIO()
     return TerminalConsent(incoming=io.StringIO(text), outgoing=shown), shown
+
+
+class Terminal(io.StringIO):
+    @override
+    def isatty(self) -> bool:
+        return True
+
+
+def asked_without_a_terminal(text: str) -> tuple[object, str]:
+    shown = io.StringIO()
+    return consent_of(io.StringIO(text), shown).ask(FIRST), shown.getvalue()
+
+
+def test_without_a_terminal_nothing_is_asked_and_the_tool_stays_unanswered() -> None:
+    assert asked_without_a_terminal("y\n") == (None, "")
+
+
+def test_in_a_terminal_the_question_is_asked() -> None:
+    assert consent_of(Terminal("y\n"), io.StringIO()).ask(FIRST) == "accepted"
 
 
 def test_yes_accepts_the_tool() -> None:
