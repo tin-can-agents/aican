@@ -31,6 +31,7 @@ from aican.features.conversation.domain.turn_taking import (
     CutAsked,
     Event,
     NotificationAsked,
+    OrderDone,
     Ordering,
     Rebuilt,
     Recording,
@@ -225,11 +226,11 @@ def no_starting_notice() -> tuple[str, bytes] | None:
 CONFIRMATION_CLIP = b"\x0e\x00" * 480
 
 
-def confirmed() -> tuple[str, bytes] | None:
-    return ("Done.", CONFIRMATION_CLIP)
+def confirmed(order: str | None, channel: str | None, /) -> tuple[str, bytes] | None:
+    return (f"{order} of the {channel} done.", CONFIRMATION_CLIP)
 
 
-def no_confirmation_ready() -> tuple[str, bytes] | None:
+def no_confirmation_ready(_order: str | None, _channel: str | None, /) -> tuple[str, bytes] | None:
     return None
 
 
@@ -296,15 +297,18 @@ UNCONFIRMED = Voices(confirmation=no_confirmation_ready)
 NOT_RUNNING = "Player is not running"
 
 
+PAUSED_THE_MUSIC = OrderDone(order="HassMediaPause", channel="programs")
+
+
 @dataclass(frozen=True)
 class FakeOrders:
     ran: list[str] = field(default_factory=list[str])
     obeyed: anyio.Event = field(default_factory=anyio.Event)
 
-    async def run(self, words: str, /) -> str | None:
+    async def run(self, words: str, /) -> OrderDone | str:
         self.ran.append(words)
         self.obeyed.set()
-        return NOT_RUNNING if words.startswith("Broken") else None
+        return NOT_RUNNING if words.startswith("Broken") else PAUSED_THE_MUSIC
 
 
 @dataclass(frozen=True)
@@ -639,11 +643,11 @@ async def test_an_order_run_is_logged(caplog: pytest.LogCaptureFixture) -> None:
     assert "ran the order 'Player pause.'" in caplog.text
 
 
-async def test_an_order_that_ran_is_confirmed_aloud() -> None:
+async def test_an_order_that_ran_is_confirmed_aloud_with_what_it_did() -> None:
     async with talking() as talk:
-        await talk.say.send(order("Player pause."))
+        await talk.say.send(order("Pause the music."))
         said = await talk.said.receive()
-    assert said == ("Done.", 0.0)
+    assert said == ("HassMediaPause of the programs done.", 0.0)
 
 
 async def test_an_order_that_ran_is_confirmed_in_the_logs(caplog: pytest.LogCaptureFixture) -> None:
@@ -651,7 +655,7 @@ async def test_an_order_that_ran_is_confirmed_in_the_logs(caplog: pytest.LogCapt
     async with talking() as talk:
         await talk.say.send(order("Player pause."))
         _ = await talk.said.receive()
-    assert "confirmed the order with 'Done.'" in caplog.text
+    assert "confirmed the order with 'HassMediaPause of the programs done.'" in caplog.text
 
 
 async def test_an_order_with_no_confirmation_ready_is_not_confirmed(caplog: pytest.LogCaptureFixture) -> None:

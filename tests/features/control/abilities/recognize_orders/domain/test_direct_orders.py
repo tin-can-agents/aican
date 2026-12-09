@@ -15,6 +15,7 @@ from aican.features.control.abilities.recognize_orders.domain.direct_orders impo
     Unrunnable,
     names_of,
     recognized,
+    standard_intent,
     standard_order,
     words_of,
 )
@@ -252,3 +253,15 @@ def test_the_standard_order_of_an_intent_is_found() -> None:
 
 def test_an_intent_outside_the_standards_has_no_standard_order() -> None:
     assert standard_order("HassTurnOff") is None
+
+
+def test_a_command_of_a_standard_is_the_order_of_its_intent() -> None:
+    assert standard_intent("org.mpris.MediaPlayer2.Player.Pause") == "HassMediaPause"
+
+
+def test_a_command_of_a_standard_without_an_intent_is_of_no_known_order() -> None:
+    assert standard_intent("org.mpris.MediaPlayer2.Player.PlayPause") is None
+
+
+def test_a_command_outside_every_standard_is_of_no_known_order() -> None:
+    assert standard_intent("org.example.Clock.Ring") is None

@@ -5,12 +5,15 @@ import pytest
 from pydantic import ValidationError
 
 from aican.configuration.language import (
+    MIX_CHANNELS,
     AcknowledgementRoute,
     PhrasingWording,
     language_pack,
     parse_language_pack,
 )
 from aican.configuration.settings import Language, UnderstandingSettings
+from aican.features.control.abilities.recognize_orders.domain.direct_orders import standard_domains
+from aican.features.speaking.abilities.mix.domain.channels import Kind
 
 LANGUAGES: Final[tuple[Language, ...]] = ("ar", "de", "en", "es", "fr", "hi", "it", "nl", "pt")
 ANNOUNCED_COUNTS: Final = 9
@@ -116,8 +119,41 @@ def test_every_language_pauses_resumes_and_stops_a_channel_it_names(language: La
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
-def test_every_language_confirms_an_order_that_ran(language: Language) -> None:
-    assert language_pack(language).order_done
+def test_every_language_confirms_an_order_of_no_known_type(language: Language) -> None:
+    assert language_pack(language).confirmations.general
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_every_language_confirms_each_standard_order_by_what_it_did(language: Language) -> None:
+    assert sorted(language_pack(language).confirmations.orders) == sorted(standard_domains())
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_every_language_names_the_channel_an_order_reached_when_it_aims_at_one(language: Language) -> None:
+    orders = language_pack(language).confirmations.orders
+    aimed = {"stop", "HassMediaPause", "HassMediaUnpause"}
+    assert {sorted(orders[order].on_channel) == ["alarm", "notification", "programs"] for order in aimed} == {True}
+
+
+def test_french_says_what_an_order_did() -> None:
+    orders = language_pack("fr").confirmations.orders
+    assert (
+        orders["HassMediaPause"].on_channel["programs"],
+        orders["HassMediaUnpause"].on_channel["programs"],
+        orders["stop"].on_channel["alarm"],
+    ) == ("Musique en pause.", "Musique relancée.", "Alarme arrêtée.")
+
+
+def test_a_confirmation_may_name_any_channel_of_the_mix() -> None:
+    assert {kind.name.lower() for kind in Kind} == MIX_CHANNELS
+
+
+def test_a_confirmation_on_a_channel_that_does_not_exist_is_refused() -> None:
+    pack = MINIMAL_PACK.replace(
+        'on_channel = { programs = "Music paused." }', 'on_channel = { music = "Music paused." }'
+    )
+    with pytest.raises(ValidationError, match="music is not a channel"):
+        _ = parse_language_pack(pack, instructions="")
 
 
 def test_a_pack_that_leaves_a_channel_unnamed_is_refused() -> None:
@@ -345,7 +381,6 @@ refused_tool = "{tool} refused."
 new_session = "New."
 voice_starting = "Starting."
 voice_ready = "Ready."
-order_done = "Done."
 reply_tool_description = "Speak"
 reply_text_description = "Text"
 end_tool_description = "End"
@@ -364,6 +399,13 @@ neutral_question_acknowledgements = ["Let me see."]
 [orders]
 stop = ["stop {name}"]
 quit = ["quit {name}"]
+
+[confirmations]
+general = "Done."
+
+[confirmations.orders.HassMediaPause]
+sentence = "Paused."
+on_channel = { programs = "Music paused." }
 
 [channels]
 programs = ["music"]

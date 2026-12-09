@@ -63,6 +63,7 @@ from aican.features.control.abilities.recognize_orders.domain.direct_orders impo
     ToolCommands,
     Unnamed,
     Unrunnable,
+    standard_intent,
 )
 from aican.features.control.abilities.recognize_orders.implementation.follow_hushes import follow_hushes
 from aican.features.control.abilities.recognize_orders.implementation.recognize_orders import DirectOrders
@@ -81,6 +82,7 @@ from aican.features.conversation.domain.turn_taking import (
     Asked,
     ClipStopAsked,
     Event,
+    OrderDone,
     Ordering,
     PlaybackPaused,
     PlaybackResumed,
@@ -119,6 +121,7 @@ from aican.features.hearing.domain.approval import approves
 from aican.features.hearing.domain.noise import Hallucinations
 from aican.features.hearing.domain.utterance import Dismissed, UtteranceRules
 from aican.features.speaking.abilities.acknowledge.domain.kinds import fallback
+from aican.features.speaking.abilities.announce.domain.confirmations import Confirmation, Confirmations
 from aican.features.speaking.abilities.announce.domain.wording import Wording
 from aican.features.speaking.abilities.announce.implementation.announce import Announcements
 from aican.features.speaking.abilities.mix.domain.channels import Kind, Pausing, Treatment, channels
@@ -405,7 +408,13 @@ def _wording(language: LanguagePack) -> Wording:
         many_at_work=announcements.many_at_work,
         voice_lost=language.voice_lost,
         voice_starting=language.voice_starting,
-        order_done=language.order_done,
+        confirmations=Confirmations(
+            general=language.confirmations.general,
+            by_order={
+                order: Confirmation(sentence=each.sentence, on_channel=each.on_channel)
+                for order, each in language.confirmations.orders.items()
+            },
+        ),
     )
 
 
@@ -1070,23 +1079,25 @@ def _direct_orders(local: _Local, settings: Settings) -> DirectOrders:
 class _RunningOrders:
     direct: DirectOrders
 
-    async def run(self, words: str, /) -> str | None:
+    async def run(self, words: str, /) -> OrderDone | str:
         match self.direct.recognize(words):
             case Order() as order:
                 return await self._outcome(order)
             case Unrunnable(reason=reason):
                 return reason
             case Unnamed() as unnamed:
-                return await self.direct.run_unnamed(unnamed)
+                failure = await self.direct.run_unnamed(unnamed)
+                return failure or OrderDone(order=unnamed.intent, channel=None)
             case OnChannel() as on_channel:
-                return await self.direct.run_on_channel(on_channel)
+                failure = await self.direct.run_on_channel(on_channel)
+                return failure or OrderDone(order=on_channel.intent, channel=on_channel.channel)
             case NotAnOrder():
                 return "the words are no longer an order the bridge recognises"
 
-    async def _outcome(self, order: Order) -> str | None:
+    async def _outcome(self, order: Order) -> OrderDone | str:
         match await self.direct.run(order):
             case Done():
-                return None
+                return OrderDone(order=standard_intent(order.command), channel=None)
             case Failed(reason=reason):
                 return reason
 

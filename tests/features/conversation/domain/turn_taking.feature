@@ -195,8 +195,8 @@ Feature: Turn taking
 
   Rule: An order to one of the user's tools is run by the bridge, and reaches the assistant only when it fails
     A sentence the bridge recognises as an order to one of the user's tools, such as « VLC pause », runs
-    once the turn settles: the assistant takes no turn, and once the order has run the bridge confirms it
-    with a short sentence of its own. Naming the tool wins over the stop route, so « stop VLC » stops the
+    once the turn settles: the assistant takes no turn, and once the order has run the bridge confirms what
+    it did, such as a pause of the music, with a short sentence of its own. Naming the tool wins over the stop route, so « stop VLC » stops the
     player and leaves the assistant's voice alone. An order that cannot run, or fails, reaches the
     assistant as the speaker's words, with what failed, so that the assistant can do it another way, and
     the bridge confirms nothing.
@@ -219,12 +219,19 @@ Feature: Turn taking
       When the speaker stays silent
       Then the bridge acknowledges nothing
 
-    Scenario: An order that ran is confirmed by the bridge
+    Scenario: An order that ran is confirmed by the bridge with what it did
       Given the assistant is silent
-      And the speaker gave the order "VLC pause."
+      And the speaker gave the order "Pause the music."
       And the speaker stayed silent
-      When the order "VLC pause." has run
-      Then the bridge confirms the order
+      When the order "Pause the music." has run as a pause of the programs
+      Then the bridge confirms a pause of the programs
+
+    Scenario: An order of no known type that ran is confirmed all the same
+      Given the assistant is silent
+      And the speaker gave the order "VLC play pause."
+      And the speaker stayed silent
+      When the order "VLC play pause." has run as an order of no known type
+      Then the bridge confirms an order of no known type
 
     Scenario: An order that ran does not reach the assistant
       Given the assistant is silent

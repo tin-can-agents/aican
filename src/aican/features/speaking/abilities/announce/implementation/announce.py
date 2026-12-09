@@ -2,6 +2,7 @@ import logging
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Final
 
+from aican.features.speaking.abilities.announce.domain.confirmations import confirmation_for
 from aican.features.speaking.abilities.announce.domain.wording import Wording, every_sentence, sentence_for
 
 if TYPE_CHECKING:
@@ -59,8 +60,8 @@ class Spoken:
     def voice_starting(self) -> tuple[str, bytes] | None:
         return self._clip(self.announcements.wording.voice_starting)
 
-    def order_done(self) -> tuple[str, bytes] | None:
-        return self._clip(self.announcements.wording.order_done)
+    def order_done(self, order: str | None, channel: str | None, /) -> tuple[str, bytes] | None:
+        return self._clip(confirmation_for(self.announcements.wording.confirmations, order, channel))
 
     def _clip(self, sentence: str) -> tuple[str, bytes] | None:
         pcm = self.announcements.voices.get(self.fingerprint, {}).get(sentence)

@@ -167,7 +167,7 @@ sequenceDiagram
         Note over bridge: Claude's voice is not cut, even by « stop VLC » or « arrête l'alarme »
         bridge->>bridge: once you stayed silent, run the command on the session bus
         alt done
-            bridge->>you: a short confirmation, recorded at startup, such as « C'est fait. »
+            bridge->>you: what was done, recorded at startup, such as « Musique en pause. »
             Note over bridge: Claude takes no turn
         else not runnable or failed
             bridge->>claude: channel message, with what failed in order_failed

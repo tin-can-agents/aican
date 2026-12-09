@@ -8,7 +8,6 @@ refused_tool = "सहायक ने {tool} इस्तेमाल करन
 new_session = "यह एक नई बातचीत है: मैं पिछली बातचीत फिर से शुरू नहीं कर सका।"
 voice_starting = "आवाज़ सिंथेसाइज़र शुरू हो रहा है।"
 voice_ready = "शुरू करने के लिए तैयार।"
-order_done = "हो गया।"
 reply_tool_description = "उपयोगकर्ता के हेडसेट में जवाब ज़ोर से बोलना"
 reply_text_description = "बोला जाने वाला पाठ, कान के लिए लिखा हुआ"
 end_tool_description = "ज़ोर से अलविदा कहना, फिर पूरा वॉइस सत्र खत्म करना: ब्रिज और यह Claude Code सत्र"
@@ -75,6 +74,33 @@ stop = ["{name} (रोको|रोकें)", "{channel} (रोको|रो
 quit = ["{name} (बंद करो|बंद करें)"]
 HassMediaPause = ["{channel} (पॉज़ करो|पॉज़ करें)"]
 HassMediaUnpause = ["{channel} (फिर से चलाओ|फिर से चलाएं)"]
+
+[confirmations]
+general = "हो गया।"
+
+[confirmations.orders.HassMediaPause]
+sentence = "पॉज़ किया गया।"
+on_channel = { programs = "संगीत पॉज़ किया गया।", alarm = "अलार्म पॉज़ किया गया।", notification = "सूचना पॉज़ की गई।" }
+
+[confirmations.orders.HassMediaUnpause]
+sentence = "फिर से चालू किया गया।"
+on_channel = { programs = "संगीत फिर से चालू किया गया।", alarm = "अलार्म फिर से चालू किया गया।", notification = "सूचना फिर से चालू की गई।" }
+
+[confirmations.orders.HassMediaNext]
+sentence = "अगला।"
+
+[confirmations.orders.HassMediaPrevious]
+sentence = "पिछला।"
+
+[confirmations.orders.HassSetVolume]
+sentence = "आवाज़ सेट की गई।"
+
+[confirmations.orders.stop]
+sentence = "रोका गया।"
+on_channel = { programs = "संगीत रोका गया।", alarm = "अलार्म रोका गया।", notification = "सूचना रोकी गई।" }
+
+[confirmations.orders.quit]
+sentence = "बंद किया गया।"
 
 [channels]
 programs = ["संगीत"]

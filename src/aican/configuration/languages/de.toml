@@ -8,7 +8,6 @@ refused_tool = "Der Assistent wollte {tool} benutzen, das nicht zu den angenomme
 new_session = "Das ist ein neues Gespräch: Ich konnte das vorherige nicht wieder aufnehmen."
 voice_starting = "Der Sprachsynthesizer wird gestartet."
 voice_ready = "Bereit zum Start."
-order_done = "Erledigt."
 reply_tool_description = "Eine Antwort laut im Kopfhörer des Nutzers sprechen"
 reply_text_description = "Der zu sprechende Text, für das Ohr geschrieben"
 end_tool_description = "Laut auf Wiedersehen sagen und dann die ganze Sprachsitzung beenden: die Brücke und diese Claude-Code-Sitzung"
@@ -82,6 +81,33 @@ stop = ["(stopp|stoppe|halte) {name} [an]", "{name} stopp", "(stopp|stoppe|halte
 quit = ["(beende|schließe) {name}"]
 HassMediaPause = ["pausiere [die |den |das ]{channel}"]
 HassMediaUnpause = ["setze [die |den |das ]{channel} fort"]
+
+[confirmations]
+general = "Erledigt."
+
+[confirmations.orders.HassMediaPause]
+sentence = "Pausiert."
+on_channel = { programs = "Musik pausiert.", alarm = "Alarm pausiert.", notification = "Benachrichtigung pausiert." }
+
+[confirmations.orders.HassMediaUnpause]
+sentence = "Fortgesetzt."
+on_channel = { programs = "Musik fortgesetzt.", alarm = "Alarm fortgesetzt.", notification = "Benachrichtigung fortgesetzt." }
+
+[confirmations.orders.HassMediaNext]
+sentence = "Weiter."
+
+[confirmations.orders.HassMediaPrevious]
+sentence = "Zurück."
+
+[confirmations.orders.HassSetVolume]
+sentence = "Lautstärke eingestellt."
+
+[confirmations.orders.stop]
+sentence = "Gestoppt."
+on_channel = { programs = "Musik gestoppt.", alarm = "Alarm gestoppt.", notification = "Benachrichtigung gestoppt." }
+
+[confirmations.orders.quit]
+sentence = "Beendet."
 
 [channels]
 programs = ["Musik"]

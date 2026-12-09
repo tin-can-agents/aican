@@ -31,6 +31,7 @@ from aican.features.conversation.domain.turn_taking import (
     NotificationExpired,
     NotificationUnvoiced,
     NotificationVoiced,
+    OrderDone,
     OrderFailed,
     OrderRan,
     Play,
@@ -231,13 +232,13 @@ async def _forward(mouth: Mouth, shell: _Shell, command: Forward) -> None:
 
 
 async def _run_order(mouth: Mouth, emit: ObjectSendStream[Event], order: RunOrder) -> None:
-    failure = await mouth.orders.run(order.text)
-    if failure is None:
-        logger.info("ran the order %r", order.text)
-        await emit.send(OrderRan(text=order.text, at=mouth.clock()))
-        return
-    logger.info("the order %r failed, the assistant takes it: %s", order.text, failure)
-    await emit.send(OrderFailed(text=order.text, reason=failure, at=mouth.clock()))
+    match await mouth.orders.run(order.text):
+        case OrderDone() as done:
+            logger.info("ran the order %r", order.text)
+            await emit.send(OrderRan(text=order.text, done=done, at=mouth.clock()))
+        case failure:
+            logger.info("the order %r failed, the assistant takes it: %s", order.text, failure)
+            await emit.send(OrderFailed(text=order.text, reason=failure, at=mouth.clock()))
 
 
 def _interject(mouth: Mouth, sentence: str, pcm: bytes) -> Interjected:
@@ -278,8 +279,8 @@ def _say_voice_starting(mouth: Mouth) -> Interjected | None:
     return _interject(mouth, sentence, pcm)
 
 
-def _confirm_order(mouth: Mouth) -> Interjected | None:
-    clip = mouth.order_done()
+def _confirm_order(mouth: Mouth, order: ConfirmOrder) -> Interjected | None:
+    clip = mouth.order_done(order.done.order, order.done.channel)
     if clip is None:
         logger.info("no confirmation of an order is ready: it is recorded once the voice is ready")
         return None
@@ -483,7 +484,7 @@ def _clip(
         case SayNotification():
             return _say_notification(mouth, command)
         case ConfirmOrder():
-            return _confirm_order(mouth)
+            return _confirm_order(mouth, command)
         case _:
             assert_never(command)
 
