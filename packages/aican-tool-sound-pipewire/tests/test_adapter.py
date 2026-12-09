@@ -15,6 +15,7 @@ from aican_kernel.events import Failed
 from aican_kernel.problems import Category
 from aican_testing.tool_sound_conformance import ToolSoundConformance
 from aican_tool_sound.entries import Entry
+from aican_tool_sound.ports import ToolSound
 from aican_tool_sound_pipewire import adapter, command
 from aican_tool_sound_pipewire.adapter import PipeWireToolSoundAdapter
 
@@ -89,14 +90,34 @@ async def test_no_recorder_starts_for_an_entry_nobody_hears(tmp_path: Path) -> N
     assert not (tmp_path / "started").exists()
 
 
+async def heard_over_two_writes(tmp_path: Path) -> list[bytes]:
+    go_on = tmp_path / "go-on"
+    os.mkfifo(go_on)
+    script = rf"printf '\001\000\002'; read line < {go_on}; printf '\000'; exec sleep 60"
+    async with PipeWireToolSoundAdapter().opened(
+        {"program": program(tmp_path, script), "sink": NAME}, context()
+    ) as sound:
+        with anyio.fail_after(PATIENCE):
+            async with aclosing(sound.heard(Entry.PROGRAMS)) as stream:
+                first = await anext(stream)
+                async with await anyio.open_file(go_on, "w") as release:
+                    _ = await release.write("\n")
+                return [first, await anext(stream)]
+
+
 async def test_a_sample_cut_between_two_chunks_is_heard_whole(tmp_path: Path) -> None:
-    script = r"printf '\001\000\002'; sleep 0.2; printf '\000'; exec sleep 60"
-    assert await heard_from(script, tmp_path, 2) == [b"\x01\x00", b"\x02\x00"]
+    assert await heard_over_two_writes(tmp_path) == [b"\x01\x00", b"\x02\x00"]
 
 
 async def test_a_chunk_of_half_a_sample_is_not_heard_alone(tmp_path: Path) -> None:
-    script = r"printf '\001'; sleep 0.2; printf '\000\002\000'; exec sleep 60"
+    script = r"printf '\001'; sleep 0.02; printf '\000\002\000'; exec sleep 60"
     assert await heard_from(script, tmp_path, 1) == [b"\x01\x00\x02\x00"]
+
+
+async def consumed(sound: ToolSound, heard: list[bytes], first: anyio.Event) -> None:
+    async for chunk in sound.heard(Entry.PROGRAMS):
+        heard.append(chunk)
+        first.set()
 
 
 async def test_nothing_is_told_when_the_adapter_closes_while_the_sound_is_heard(tmp_path: Path) -> None:
@@ -108,12 +129,10 @@ async def test_nothing_is_told_when_the_adapter_closes_while_the_sound_is_heard(
             anyio.create_task_group() as tasks,
             PipeWireToolSoundAdapter().opened(section, context(bus)) as sound,
         ):
-
-            async def consume() -> None:
-                heard.extend([chunk async for chunk in sound.heard(Entry.PROGRAMS)])
-
-            _ = tasks.start_soon(consume)
-            await anyio.sleep(0.3)
+            first = anyio.Event()
+            _ = tasks.start_soon(consumed, sound, heard, first)
+            with anyio.fail_after(PATIENCE):
+                await first.wait()
         assert heard == [b"\x01\x00"]
         with pytest.raises(anyio.WouldBlock):
             _ = failures.receive_nowait()
@@ -180,7 +199,7 @@ async def test_the_recorder_ends_when_the_adapter_closes(tmp_path: Path) -> None
 async def test_a_recorder_that_ignores_the_request_to_end_is_killed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(adapter, "GRACE", 0.1)
+    monkeypatch.setattr(adapter, "GRACE", 0.01)
     script = "trap '' TERM; echo $$ > pid; printf '\\001\\000'; while true; do sleep 0.05; done"
     assert not is_running(await pid_after_closing(tmp_path, script))
 
