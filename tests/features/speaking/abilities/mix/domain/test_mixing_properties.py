@@ -91,3 +91,11 @@ def test_retuning_never_changes_what_is_queued(
 ) -> None:
     mix = mix_of(sounds)
     assert queued(retuned(mix, channels=CHANNELS, ducking=rules, held=held)) == queued(mix)
+
+
+@given(st.lists(st.tuples(LAYER, SOUND)), SOUND, SOUND, FRAME)
+def test_stopping_the_alarm_leaves_the_turn_and_the_other_sounds_as_they_were(
+    sounds: list[tuple[Kind, bytes]], notification: bytes, alarm: bytes, size: int
+) -> None:
+    mix = queue(mix_of(sounds), Kind.NOTIFICATION, notification)
+    assert drained(stop(queue(mix, Kind.ALARM, alarm), Kind.ALARM), size) == drained(mix, size)

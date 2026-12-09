@@ -429,6 +429,30 @@ def test_stopping_the_voice_keeps_the_hold_music_waiting_in_no_turn() -> None:
     assert stop(mix, Kind.VOICE).sounds[Kind.HOLD_MUSIC].start == 0
 
 
+def test_a_clip_set_aside_behind_the_voice_comes_back_at_once_once_the_voice_is_stopped() -> None:
+    mix = set_aside(mix_of((Kind.VOICE, samples(1, 2)), (Kind.CLIP, samples(7))), Kind.CLIP, aside=True)
+    stopped = stop(queue(mix, Kind.NOTIFICATION, samples(5)), Kind.VOICE)
+    assert pull(set_aside(stopped, Kind.CLIP, aside=False), len(samples(1)))[0] == samples(12)
+
+
+def test_stopping_the_voice_keeps_a_sound_in_turn_of_the_same_priority() -> None:
+    equal = {**CHANNELS, Kind.CLIP: replace(CHANNELS[Kind.CLIP], priority=CHANNELS[Kind.VOICE].priority)}
+    mix = queue(
+        queue(empty_mix(channels=equal, ducking=None, held=None), Kind.VOICE, samples(1)), Kind.CLIP, samples(2)
+    )
+    assert queued(stop(mix, Kind.VOICE)) == len(samples(2))
+
+
+def test_a_voice_due_after_the_frame_does_not_duck_it_yet() -> None:
+    mix = ducked_mix((Kind.CLIP, samples(0, 0)), (Kind.VOICE, samples(0, 0)), (Kind.NOTIFICATION, samples(100, 100)))
+    assert pull(mix, len(samples(1, 2)))[1].levels[Kind.NOTIFICATION].level == 1.0
+
+
+def test_a_fresh_mix_is_unchanged_when_listening_goes_on() -> None:
+    mix = empty_mix(channels=CHANNELS, ducking=None, held=None)
+    assert pause_listening(mix, paused=False) == mix
+
+
 def test_the_bridge_s_voice_ducks_a_clip_set_aside() -> None:
     mix = set_aside(ducked_mix((Kind.CLIP, samples(*([100] * 20)))), Kind.CLIP, aside=True)
     assert pull(queue(mix, Kind.VOICE, samples(0, 0)), len(samples(1, 2)))[1].levels[Kind.CLIP].level < 1.0
