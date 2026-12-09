@@ -122,11 +122,11 @@ during_pause = "waits"
 
 [channels.programs]
 gain = 1.0
-during_pause = "goes_on_unheard"
+during_pause = "waits"
 
 [channels.hold_music]
 gain = 0.3
-during_pause = "waits"
+during_pause = "goes_on_unheard"
 
 [tool_calls]
 adapter = "dbus"
