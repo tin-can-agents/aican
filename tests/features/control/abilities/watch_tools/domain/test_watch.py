@@ -80,6 +80,11 @@ def test_a_tool_that_appears_is_running_and_not_active() -> None:
     assert running(started(DESTINATION, ":1.1")) == (seen,)
 
 
+def test_a_tool_without_an_activity_that_appears_is_running_and_not_active() -> None:
+    seen = Running(alias="Quiet", name=QUIET.destination, active=False, rank=None)
+    assert running(started(QUIET.destination, ":1.1")) == (seen,)
+
+
 def test_a_tool_that_appears_has_its_status_read() -> None:
     _, reads = owner_changed(NOTHING_SEEN, TOOLS, DESTINATION, ":1.1", fresh=True)
     assert reads == (ReadStatus(name=DESTINATION, path=PATH, activity=ACTIVITY, fresh=True),)
