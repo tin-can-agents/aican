@@ -1,9 +1,12 @@
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
 import anyio
 import pytest
 from aican_kernel.bus import Bus
 from aican_kernel.events import Event, Ready, Reloaded, Stopped
+
+if TYPE_CHECKING:
+    from anyio.streams.memory import MemoryObjectReceiveStream
 
 pytestmark = pytest.mark.anyio
 
@@ -36,6 +39,19 @@ async def published_after_leaving(event: Event) -> bool:
     return True
 
 
+async def published_while_subscribed(event: Event) -> bool:
+    bus = Bus(buffer=0)
+    async with bus.subscribed(Ready):
+        with anyio.fail_after(PATIENCE):
+            await bus.publish(event)
+    return True
+
+
+async def held_back(events: MemoryObjectReceiveStream[Ready]) -> None:
+    while not events.statistics().tasks_waiting_send:
+        await anyio.lowlevel.checkpoint()
+
+
 async def released_when_the_subscriber_leaves(event: Event) -> bool:
     bus = Bus(buffer=0)
     released = anyio.Event()
@@ -46,9 +62,9 @@ async def released_when_the_subscriber_leaves(event: Event) -> bool:
 
     with anyio.fail_after(PATIENCE):
         async with anyio.create_task_group() as tasks:
-            async with bus.subscribed(Ready):
+            async with bus.subscribed(Ready) as events:
                 _ = tasks.start_soon(publish)
-                await anyio.wait_all_tasks_blocked()
+                await held_back(events)
             await released.wait()
     return released.is_set()
 
@@ -75,4 +91,4 @@ async def test_a_publisher_waiting_on_a_subscriber_is_released_when_it_leaves() 
 
 
 async def test_a_subscriber_does_not_hold_the_events_of_another_kind() -> None:
-    assert await released_when_the_subscriber_leaves(Stopped(brick="voice"))
+    assert await published_while_subscribed(Stopped(brick="voice"))
