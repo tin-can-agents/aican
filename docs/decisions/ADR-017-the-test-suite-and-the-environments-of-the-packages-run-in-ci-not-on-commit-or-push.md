@@ -33,7 +33,7 @@ In the CI, the `packages` job ran as a matrix of one job per folder: `workspace`
 - A pushed branch may fail its tests, its coverage or a member's environment; the CI reports it on the pull request, and the merge queue keeps it from `main`. A failure shows minutes after the push, on a public branch, rather than before it.
 - A commit in the middle of history can fail its tests, as before. The tests concerned, run between commits, make it rare.
 - The coverage threshold is checked by the CI only: a run of the tests concerned measures no coverage.
-- A run of `Checks` has 17 jobs rather than 67, so a run waits less for a runner when several pull requests push at once. A lot lasts its members' scripts, about 53 to 71 s by the durations of 2026-12-09, plus one setup and the system packages of its members, still below the `tests` job, which sets the length of a run.
+- A run of `Checks` has 17 jobs rather than 67, so a run waits less for a runner when several pull requests push at once. On the first run in lots, on 2026-12-09 at 23:17 UTC with no other run, the five lots took 23 to 45 s each and the six jobs 186 s together, against 1052 to 1233 s for the 56 jobs, since the members of a lot share one setup and uv's cache; the run took 153 s, as long as before, since the `tests` job, 136 s, still sets its length.
 - A failing member turns its whole lot red; the job's log and its last line name the member. The five lots are a number written in `checks.yml`, to raise if a lot comes to outlast the `tests` job as members are added.
 - `git push --no-verify` is no longer the way to skip a slow suite, since a push no longer runs one.
 
