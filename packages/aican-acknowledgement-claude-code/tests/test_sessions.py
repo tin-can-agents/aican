@@ -30,6 +30,7 @@ SETUP: Final = ClaudeCodeSetup(
     warm_up="Hello.",
     turns=2,
     timeout=5.0,
+    warm_up_timeout=5.0,
     retry=0.005,
     grace=5.0,
 )
@@ -102,6 +103,14 @@ async def warm(phrasing: ClaudeCode) -> None:
             if phrasing.current is not None or phrasing.spares.statistics().tasks_waiting_send > 0:
                 return
             await anyio.sleep(0.01)
+
+
+async def spare_waiting(phrasing: ClaudeCode) -> None:
+    with anyio.fail_after(PATIENCE):
+        while True:
+            if phrasing.spares.statistics().tasks_waiting_send > 0:
+                return
+            await anyio.sleep(0.005)
 
 
 @asynccontextmanager
@@ -219,7 +228,12 @@ async def test_an_error_gives_no_phrase_and_the_next_session_takes_over(tmp_path
 
 
 async def test_a_turn_longer_than_the_timeout_gives_no_phrase(tmp_path: Path) -> None:
-    assert await asked(replace(fake_claude(tmp_path), timeout=0.1, grace=0.01), "slow") == [None]
+    assert await asked(replace(fake_claude(tmp_path), timeout=0.01, grace=0.01), "slow") == [None]
+
+
+async def test_a_warm_up_longer_than_its_timeout_gives_no_session(tmp_path: Path) -> None:
+    setup = replace(fake_claude(tmp_path), warm_up="slow", warm_up_timeout=0.01, grace=0.01)
+    assert await warmed_session(setup, str(tmp_path), {}) is None
 
 
 async def test_a_session_that_dies_gives_no_phrase(tmp_path: Path) -> None:
@@ -246,3 +260,10 @@ async def test_every_session_ends_with_the_phrasing(tmp_path: Path) -> None:
     assert [await anyio.Path(f"/proc/{pid}").exists() for pid in sessions(tmp_path)] == [False] * len(
         sessions(tmp_path)
     )
+
+
+async def test_a_spare_still_waiting_ends_with_the_phrasing(tmp_path: Path) -> None:
+    async with phrasing_by(fake_claude(tmp_path)) as phrasing:
+        _ = await phrasing("One.")
+        await spare_waiting(phrasing)
+    assert [await anyio.Path(f"/proc/{pid}").exists() for pid in sessions(tmp_path)] == [False, False]

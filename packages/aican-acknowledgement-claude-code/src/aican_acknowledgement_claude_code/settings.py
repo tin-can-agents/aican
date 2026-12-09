@@ -42,7 +42,11 @@ class ClaudeCodeSettings(BaseModel):
     )
     timeout: PositiveFloat = Field(
         default=15.0,
-        description="Seconds a session has to answer, its first turn included, before it is ended and replaced.",
+        description="Seconds a warm session has to answer a turn before it is ended and replaced.",
+    )
+    warm_up_timeout: PositiveFloat = Field(
+        default=15.0,
+        description="Seconds a new session has to start and answer its first turn before it is ended and tried again.",
     )
     retry: PositiveFloat = Field(
         default=30.0, description="Seconds before a session that could not start or warm up is tried again."

@@ -100,14 +100,16 @@ async def warm(phrased: Phrased) -> None:
 
 
 def test_the_claude_code_setup_takes_the_settings_and_the_wording_of_the_language() -> None:
-    assert claude_code_setup(ClaudeCodeSettings(model="sonnet"), "Acknowledge.", "Hello.") == ClaudeCodeSetup(
+    settings = ClaudeCodeSettings(model="sonnet", timeout=10.0, warm_up_timeout=20.0)
+    assert claude_code_setup(settings, "Acknowledge.", "Hello.") == ClaudeCodeSetup(
         executable="claude",
         model="sonnet",
         effort="low",
         prompt="Acknowledge.",
         warm_up="Hello.",
         turns=5,
-        timeout=15.0,
+        timeout=10.0,
+        warm_up_timeout=20.0,
         retry=30.0,
         grace=GRACE,
     )
