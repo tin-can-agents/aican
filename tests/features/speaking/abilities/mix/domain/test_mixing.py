@@ -349,6 +349,21 @@ def test_the_gain_of_one_channel_leaves_the_others_unchanged() -> None:
     assert pull(mixed, len(samples(1)))[0] == samples(60)
 
 
+def test_a_channel_louder_than_full_scale_by_its_gain_is_cut_at_its_peak() -> None:
+    mix = queue(treated(Kind.PROGRAMS, Treatment(gain=4.0, pausing=Pausing.PASSES)), Kind.PROGRAMS, samples(20000))
+    assert pull(mix, len(samples(1)))[0] == samples(32767)
+
+
+def test_a_channel_quieter_than_full_scale_by_its_gain_is_cut_at_its_trough() -> None:
+    mix = queue(treated(Kind.PROGRAMS, Treatment(gain=4.0, pausing=Pausing.PASSES)), Kind.PROGRAMS, samples(-20000))
+    assert pull(mix, len(samples(1)))[0] == samples(-32768)
+
+
+def test_a_channel_cut_by_its_gain_still_mixes_with_the_others_before_the_cut() -> None:
+    mix = queue(treated(Kind.PROGRAMS, Treatment(gain=4.0, pausing=Pausing.PASSES)), Kind.PROGRAMS, samples(10000))
+    assert pull(queue(mix, Kind.VOICE, samples(-20000)), len(samples(1)))[0] == samples(20000)
+
+
 def paused_mix(pausing: Pausing, kind: Kind) -> Mix:
     mix = treated(kind, Treatment(gain=1.0, pausing=pausing))
     return pause_listening(queue(mix, kind, samples(100, 100)), paused=True)

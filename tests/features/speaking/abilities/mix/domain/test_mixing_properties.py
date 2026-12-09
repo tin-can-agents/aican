@@ -3,7 +3,7 @@ from array import array
 from hypothesis import given
 from hypothesis import strategies as st
 
-from aican.features.speaking.abilities.mix.domain.channels import UNTREATED, Kind, channels
+from aican.features.speaking.abilities.mix.domain.channels import UNTREATED, Kind, Pausing, Treatment, channels
 from aican.features.speaking.abilities.mix.domain.ducking import DuckingRules
 from aican.features.speaking.abilities.mix.domain.mixing import (
     Mix,
@@ -99,3 +99,25 @@ def test_stopping_the_alarm_leaves_the_turn_and_the_other_sounds_as_they_were(
 ) -> None:
     mix = queue(mix_of(sounds), Kind.NOTIFICATION, notification)
     assert drained(stop(queue(mix, Kind.ALARM, alarm), Kind.ALARM), size) == drained(mix, size)
+
+
+GAINS = st.fixed_dictionaries(
+    dict.fromkeys(
+        Kind, st.floats(min_value=0.0, max_value=8.0).map(lambda gain: Treatment(gain=gain, pausing=Pausing.PASSES))
+    )
+)
+
+
+def treated_mix_of(treatments: dict[Kind, Treatment], sounds: list[tuple[Kind, bytes]]) -> Mix:
+    mix = empty_mix(channels=channels(treatments), ducking=None, held=None)
+    for layer, pcm in sounds:
+        mix = queue(mix, layer, pcm)
+    return mix
+
+
+@given(GAINS, st.lists(st.tuples(st.sampled_from(list(Kind)), SOUND)), FRAME)
+def test_every_frame_is_pulled_whole_whatever_the_gains_of_the_channels(
+    treatments: dict[Kind, Treatment], sounds: list[tuple[Kind, bytes]], size: int
+) -> None:
+    frame, _ = pull(treated_mix_of(treatments, sounds), size)
+    assert len(frame) in {0, size}

@@ -1,7 +1,9 @@
 import json
 import os
 import shutil
+import signal
 import stat
+import sys
 from collections.abc import Callable
 from contextlib import aclosing
 from pathlib import Path
@@ -15,6 +17,7 @@ from aican_kernel.events import Failed
 from aican_kernel.problems import Category
 from aican_testing.tool_sound_conformance import ToolSoundConformance
 from aican_tool_sound.entries import Entry
+from aican_tool_sound.ports import ToolSound
 from aican_tool_sound_pipewire import adapter, command
 from aican_tool_sound_pipewire.adapter import PipeWireToolSoundAdapter
 
@@ -265,3 +268,87 @@ async def test_a_recorder_that_takes_what_an_output_plays_looks_for_no_orphan(
         async with PipeWireToolSoundAdapter().opened(section, context()):
             assert bystander.returncode is None
         bystander.terminate()
+
+
+HOLDER = """
+import sys
+
+import anyio
+from aican_kernel.adapter import Context
+from aican_kernel.bus import Bus
+from aican_tool_sound.entries import Entry
+from aican_tool_sound_pipewire.adapter import PipeWireToolSoundAdapter
+
+
+async def held() -> None:
+    context = Context(brick="tool_sound", clock=anyio.current_time, publish=Bus(buffer=8).publish)
+    async with PipeWireToolSoundAdapter().opened({"program": sys.argv[1], "sink": sys.argv[2]}, context) as sound:
+        async for _ in sound.heard(Entry.PROGRAMS):
+            pass
+        await anyio.sleep_forever()
+
+
+anyio.run(held)
+"""
+SETTLED = 2.0
+POLL = 0.05
+
+
+async def is_alive(pid: int) -> bool:
+    try:
+        stat_line = await anyio.Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
+    except FileNotFoundError, ProcessLookupError:
+        return False
+    return stat_line.rsplit(")", 1)[1].split()[0] != "Z"
+
+
+async def written_pid(path: anyio.Path) -> int:
+    for _ in range(round(PATIENCE / POLL)):
+        if await path.exists() and (await path.read_text(encoding="utf-8")).strip():
+            break
+        await anyio.sleep(POLL)
+    return int(await path.read_text(encoding="utf-8"))
+
+
+async def gone_within(pid: int, delay: float) -> bool:
+    for _ in range(round(delay / POLL)):
+        if not await is_alive(pid):
+            return True
+        await anyio.sleep(POLL)
+    return not await is_alive(pid)
+
+
+async def recorder_gone_after_the_bridge_ends(tmp_path: Path, number: signal.Signals) -> bool:
+    recorder = program(tmp_path, f"cd {tmp_path}; echo $$ > pid; exec sleep 60")
+    async with await anyio.open_process([sys.executable, "-c", HOLDER, recorder, NAME]) as bridge:
+        pid = await written_pid(anyio.Path(tmp_path / "pid"))
+        bridge.send_signal(number)
+        _ = await bridge.wait()
+    return await gone_within(pid, SETTLED)
+
+
+@pytest.mark.parametrize("number", [signal.SIGKILL, signal.SIGTERM])
+async def test_the_recorder_is_gone_within_two_seconds_however_the_bridge_ends(
+    tmp_path: Path, number: signal.Signals
+) -> None:
+    assert await recorder_gone_after_the_bridge_ends(tmp_path, number)
+
+
+async def heard_until_cancelled(sound: ToolSound) -> None:
+    async for _ in sound.heard(Entry.PROGRAMS):
+        pass
+
+
+async def pid_after_cancelling(tmp_path: Path) -> int:
+    section = {"program": program(tmp_path, f"cd {tmp_path}; echo $$ > pid; exec sleep 60"), "sink": NAME}
+    with anyio.CancelScope() as scope:
+        async with PipeWireToolSoundAdapter().opened(section, context()) as sound, anyio.create_task_group() as tasks:
+            _ = tasks.start_soon(heard_until_cancelled, sound)
+            _ = await written_pid(anyio.Path(tmp_path / "pid"))
+            scope.cancel()
+            await anyio.sleep_forever()
+    return await written_pid(anyio.Path(tmp_path / "pid"))
+
+
+async def test_the_recorder_ends_when_the_task_that_holds_the_adapter_is_cancelled(tmp_path: Path) -> None:
+    assert not await is_alive(await pid_after_cancelling(tmp_path))
