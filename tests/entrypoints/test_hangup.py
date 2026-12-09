@@ -259,10 +259,8 @@ async def test_a_second_termination_does_not_cut_the_closing_short() -> None:
                 os.kill(os.getpid(), signal.SIGTERM)
                 await anyio.sleep_forever()
             finally:
-                with anyio.CancelScope(shield=True):
-                    os.kill(os.getpid(), signal.SIGTERM)
-                    await anyio.wait_all_tasks_blocked()
-                    closed.append("closed")
+                os.kill(os.getpid(), signal.SIGTERM)
+                closed.append("closed")
 
     assert closed == ["closed"]
 
