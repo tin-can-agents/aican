@@ -74,12 +74,27 @@ def test_an_agent_finished_without_the_task_list_tells_no_agents() -> None:
     assert activity_of(AgentFinished(agent_id="a1")) == ToolCallCompleted(tool_call_id="a1", content="", agents=None)
 
 
+def accepts(path: Path) -> bool:
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as probe:
+        try:
+            probe.connect(str(path))
+        except OSError:
+            return False
+    return True
+
+
+async def accepting(path: Path) -> None:
+    with anyio.fail_after(0.2):
+        while not accepts(path):
+            await anyio.lowlevel.checkpoint()
+
+
 @asynccontextmanager
 async def listening(path: Path) -> AsyncGenerator[MemoryObjectReceiveStream[Activity]]:
     heard_in, heard_out = anyio.create_memory_object_stream[Activity](10)
     async with heard_in, heard_out, anyio.create_task_group() as tasks:
         _ = tasks.start_soon(listen_to_claude, path, heard_in.send)
-        await anyio.wait_all_tasks_blocked()
+        await accepting(path)
         yield heard_out
         tasks.cancel_scope.cancel()
 
