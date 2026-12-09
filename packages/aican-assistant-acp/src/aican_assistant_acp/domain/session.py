@@ -1,5 +1,5 @@
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, Final, assert_never
+from typing import TYPE_CHECKING, Final
 
 from aican_assistant.ports import (
     AgentMessageChunk,
@@ -164,10 +164,8 @@ def _for_child(session: Session, event: ChildChanged | ChildSaid | ChildActed) -
             return _child_changed(session, event)
         case ChildSaid():
             return _child_said(session, event)
-        case ChildActed():
-            return _child_acted(session, event)
         case _:
-            assert_never(event)
+            return _child_acted(session, event)
 
 
 def _for_root(session: Session, event: Said | Told | Noticed | Acted) -> tuple[Session, tuple[Update, ...]]:
@@ -179,10 +177,8 @@ def _for_root(session: Session, event: Said | Told | Noticed | Acted) -> tuple[S
             return flushed, (*updates, _spoken(text))
         case Noticed(text=text):
             return session, (_spoken(text),)
-        case Acted():
-            return _flushed(session)
         case _:
-            assert_never(event)
+            return _flushed(session)
 
 
 def step(session: Session, event: Heard) -> tuple[Session, tuple[Update, ...]]:

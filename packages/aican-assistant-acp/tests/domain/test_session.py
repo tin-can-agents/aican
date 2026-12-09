@@ -125,6 +125,23 @@ def test_an_idle_child_session_completes_its_agent_with_its_last_message() -> No
     assert heard(WITH_A_CHILD, *events)[-1] == ToolCallCompleted(tool_call_id="c1", content="Three notes.", agents=None)
 
 
+def test_a_completed_agent_is_kept_at_rest_with_nothing_left_to_tell() -> None:
+    talking = Session(
+        running=0, said="", children=(Child(session_id="c1", label="Explore", running=True, message="Done."),)
+    )
+    assert step(talking, child(label=None, state="idle"))[0] == WITH_A_CHILD_DONE
+
+
+def test_what_a_child_session_says_at_rest_is_left_out_of_its_next_completion() -> None:
+    events = (
+        ChildSaid(session_id="c1", text="Late. "),
+        child(label=None, state="running"),
+        ChildSaid(session_id="c1", text="Fresh."),
+        child(label=None, state="idle"),
+    )
+    assert heard(WITH_A_CHILD_DONE, *events)[-1] == ToolCallCompleted(tool_call_id="c1", content="Fresh.", agents=None)
+
+
 def test_what_a_child_session_says_is_never_said_aloud() -> None:
     assert heard(WITH_A_CHILD, ChildSaid(session_id="c1", text="Three notes.")) == ()
 
