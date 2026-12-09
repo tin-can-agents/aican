@@ -121,9 +121,9 @@ def _closed_up(mix: Mix, kept: Mapping[Kind, Sound], kind: Kind, sound: Sound) -
     if not _flows(mix, kind, Flow.IN_TURN):
         return sound
     before = (
-        other.end
+        min(other.end, sound.start)
         for each, other in kept.items()
-        if each is not kind and _flows(mix, each, Flow.IN_TURN) and other.end <= sound.start
+        if each is not kind and _flows(mix, each, Flow.IN_TURN)
     )
     return replace(sound, start=max(before, default=0))
 
