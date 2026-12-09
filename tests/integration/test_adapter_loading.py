@@ -10,6 +10,7 @@ import pytest
 from aican_kernel.discovery import Unfit, Unknown
 
 GROUP_PREFIX: Final = "aican."
+COMMANDS: Final = "aican.commands"
 ENGINES: Final = (
     "acp",
     "ctranslate2",
@@ -87,8 +88,12 @@ def _entries() -> list[EntryPoint]:
     )
 
 
-def _entry_ids() -> list[str]:
-    return [f"{entry.group}:{entry.name}" for entry in _entries()]
+def _adapter_entries() -> list[EntryPoint]:
+    return [entry for entry in _entries() if entry.group != COMMANDS]
+
+
+def _entry_ids(entries: list[EntryPoint]) -> list[str]:
+    return [f"{entry.group}:{entry.name}" for entry in entries]
 
 
 def _port(group: str) -> str:
@@ -110,14 +115,14 @@ def test_the_registered_adapters_are_found() -> None:
     assert {"loopback", "silero", "smart_turn", "faster_whisper"} <= {entry.name for entry in _entries()}
 
 
-@pytest.mark.parametrize("entry", _entries(), ids=_entry_ids())
+@pytest.mark.parametrize("entry", _adapter_entries(), ids=_entry_ids(_adapter_entries()))
 def test_a_registered_adapter_builds_the_adapter_of_its_port(entry: EntryPoint) -> None:
     assert not isinstance(_found(entry), Unknown | Unfit)
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("entry", _entries(), ids=_entry_ids())
-async def test_importing_a_registered_adapter_loads_no_engine_and_writes_connects_starts_and_prints_nothing(
+@pytest.mark.parametrize("entry", _entries(), ids=_entry_ids(_entries()))
+async def test_importing_a_registered_adapter_or_command_loads_no_engine_and_writes_connects_starts_and_prints_nothing(
     entry: EntryPoint, tmp_path: Path
 ) -> None:
     imported = await anyio.run_process(

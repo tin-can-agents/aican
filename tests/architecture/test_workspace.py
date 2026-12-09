@@ -17,6 +17,15 @@ TESTING: Final = "aican-testing"
 SHARED: Final = frozenset({"aican-audio", "aican-rotation"})
 LICENCE: Final = "MIT"
 GROUP_PREFIX: Final = "aican."
+COMMANDS: Final = "aican.commands"
+INTERNAL_EXECUTABLES: Final = frozenset(
+    {
+        ("aican-assistant-claude-code", "aican-activity-hook"),
+        ("aican-assistant-claude-code", "aican-claude-settings"),
+        ("aican-assistant-claude-code", "aican-spoken-hook"),
+        ("aican-assistant-claude-code", "aican-tool-hook"),
+    }
+)
 
 type Table = dict[str, object]
 
@@ -51,6 +60,10 @@ class Member:
     @property
     def groups(self) -> frozenset[str]:
         return frozenset(cast("dict[str, object]", self.project.get("entry-points", {})))
+
+    @property
+    def scripts(self) -> frozenset[str]:
+        return frozenset(cast("dict[str, object]", self.project.get("scripts", {})))
 
     @property
     def sources(self) -> Table:
@@ -256,7 +269,7 @@ def _groups_allowed(name: str, members: dict[str, Member]) -> frozenset[str]:
     roles = _roles(members)
     match roles[name]:
         case Role.ADAPTER:
-            return frozenset({_group(_contract_of(name, roles))})
+            return frozenset({_group(_contract_of(name, roles)), COMMANDS})
         case Role.TESTING:
             return frozenset(_group(contract) for contract in _declared(members[name], _contracts(roles)))
         case Role.CORE | Role.KERNEL | Role.CONTRACT | Role.SHARED:
@@ -268,8 +281,21 @@ def _registrations_out_of_step(members: dict[str, Member]) -> dict[str, list[str
     return {
         name: sorted(member.groups)
         for name, member in members.items()
-        if not member.groups <= _groups_allowed(name, members) or (roles[name] is Role.ADAPTER and not member.groups)
+        if not member.groups <= _groups_allowed(name, members)
+        or (roles[name] is Role.ADAPTER and not member.groups - {COMMANDS})
     }
+
+
+def _declared_scripts(members: dict[str, Member]) -> frozenset[tuple[str, str]]:
+    return frozenset((name, script) for name, member in members.items() if name != CORE for script in member.scripts)
+
+
+def _scripts_of_packages(members: dict[str, Member]) -> list[tuple[str, str]]:
+    return sorted(_declared_scripts(members) - INTERNAL_EXECUTABLES)
+
+
+def _unused_internal_executables(members: dict[str, Member]) -> list[tuple[str, str]]:
+    return sorted(INTERNAL_EXECUTABLES - _declared_scripts(members))
 
 
 def test_the_rules_find_the_core_the_kernel_a_contract_and_the_testing_package(members: dict[str, Member]) -> None:
@@ -327,6 +353,14 @@ def test_an_adapter_registers_its_entry_points_in_the_group_of_its_port_and_only
     members: dict[str, Member],
 ) -> None:
     assert _registrations_out_of_step(members) == {}
+
+
+def test_a_package_declares_no_executable_but_the_internal_ones_listed(members: dict[str, Member]) -> None:
+    assert _scripts_of_packages(members) == []
+
+
+def test_every_internal_executable_listed_is_still_declared(members: dict[str, Member]) -> None:
+    assert _unused_internal_executables(members) == []
 
 
 def test_the_server_of_an_adapter_is_locked_apart_from_the_workspace() -> None:
