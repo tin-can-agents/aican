@@ -24,6 +24,8 @@ served = pytest.mark.usefixtures("pipewire")
 
 SECTION: Final[Section] = {"capture": "aican-test-sink", "playback": "aican-test-sink"}
 LATE: Final[Section] = {"capture": "aican-test-late", "playback": "aican-test-late"}
+LONGER_THAN_THE_SOUND_AHEAD: Final = 0.06
+LONGER_THAN_TWO_FRAMES: Final = 0.05
 
 
 class Told:
@@ -123,7 +125,7 @@ async def test_a_bridge_that_pauses_is_told_of_the_sound_it_missed() -> None:
         with anyio.fail_after(10):
             async with aclosing(transport.carry(loud)) as received:
                 _ = await anext(received)
-                pause(0.2)
+                pause(LONGER_THAN_THE_SOUND_AHEAD)
                 while not isinstance(await anext(received), Underrun):
                     pass
 
@@ -134,7 +136,7 @@ async def test_a_bridge_that_reads_late_loses_the_oldest_frames_and_is_told() ->
         with anyio.fail_after(10):
             async with aclosing(transport.carry(loud)) as received:
                 _ = await anext(received)
-                await anyio.sleep(0.2)
+                await anyio.sleep(LONGER_THAN_TWO_FRAMES)
                 assert isinstance(await anext(received), Overrun)
 
 
