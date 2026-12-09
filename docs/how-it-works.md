@@ -162,12 +162,13 @@ sequenceDiagram
             bridge->>claude: channel message, marked as an interruption if it cut the reply
         end
     end
-    opt you give an order to one of your tools, such as « pause VLC » or « VLC stop »
+    opt you give an order to one of your tools or to a channel, such as « pause VLC » or « pause la musique »
         bridge->>bridge: Whisper transcribes, the order is recognised from the accepted sheets
-        Note over bridge: Claude's voice is not cut, even by « stop VLC »
+        Note over bridge: Claude's voice is not cut, even by « stop VLC » or « arrête l'alarme »
         bridge->>bridge: once you stayed silent, run the command on the session bus
         alt done
-            Note over bridge: nothing is said and Claude takes no turn
+            bridge->>you: a short confirmation, recorded at startup, such as « C'est fait. »
+            Note over bridge: Claude takes no turn
         else not runnable or failed
             bridge->>claude: channel message, with what failed in order_failed
         end
