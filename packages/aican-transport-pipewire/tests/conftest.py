@@ -95,10 +95,19 @@ async def _daemon(directory: Path, rate: int) -> AsyncGenerator[Process]:
             daemon.terminate()
 
 
+def _stop(daemon: Process) -> None:
+    if daemon.returncode is None:
+        daemon.terminate()
+
+
 @contextmanager
 def running_pipewire(directory: Path, rate: int) -> Generator[Callable[[], None]]:
     with start_blocking_portal() as portal, portal.wrap_async_context_manager(_daemon(directory, rate)) as daemon:
-        yield partial(portal.call, daemon.terminate)
+
+        def stop() -> None:
+            portal.call(_stop, daemon)
+
+        yield stop
 
 
 @pytest.fixture
