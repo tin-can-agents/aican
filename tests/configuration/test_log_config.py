@@ -12,6 +12,7 @@ from aican.configuration.log_config import (
     apply_logging,
     default_logging,
     kept_days,
+    level_of,
     logging_of,
     reapply_logging,
 )
@@ -160,3 +161,27 @@ def test_a_record_without_an_error_is_formatted_as_the_standard_library_does() -
     assert WholeTracebacks().formatException((None, None, None)) == logging.Formatter().formatException(
         (None, None, None)
     )
+
+
+def test_the_level_of_the_log_is_the_level_of_its_root() -> None:
+    assert level_of({"root": {"level": "DEBUG", "handlers": []}}) == logging.DEBUG
+
+
+def test_the_level_of_the_root_may_be_a_number() -> None:
+    assert level_of({"root": {"level": 15}}) == 15
+
+
+def test_the_default_log_is_at_the_info_level(tmp_path: Path) -> None:
+    assert level_of(default_logging(tmp_path / "aican.log", 30)) == logging.INFO
+
+
+def test_a_root_without_a_level_logs_at_the_warning_level_of_the_standard_library() -> None:
+    assert level_of({"root": {"handlers": []}}) == logging.WARNING
+
+
+def test_a_log_without_a_root_logs_at_the_warning_level_of_the_standard_library() -> None:
+    assert level_of({"handlers": {}}) == logging.WARNING
+
+
+def test_a_level_the_standard_library_does_not_name_logs_at_the_warning_level() -> None:
+    assert level_of({"root": {"level": "LOUD"}}) == logging.WARNING

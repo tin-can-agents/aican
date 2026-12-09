@@ -52,6 +52,16 @@ def logging_of(log_file: Path, retention: Retention, section: Mapping[str, objec
     return default_logging(log_file, kept_days(retention)) if section is None else section
 
 
+def level_of(config: Mapping[str, object]) -> int:
+    match config.get("root"):
+        case {"level": int() as level}:
+            return level
+        case {"level": str() as name}:
+            return logging.getLevelNamesMapping().get(name, logging.WARNING)
+        case _:
+            return logging.WARNING
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class LoggingRefused:
     reason: str

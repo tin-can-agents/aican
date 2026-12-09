@@ -2,7 +2,7 @@ import json
 
 from aican_assistant_claude_code.hooks import ToolCall, denial, hook_settings, tool_call
 
-TURN_EVENTS = ("UserPromptSubmit", "StopFailure", "SessionEnd")
+TURN_EVENTS = ("StopFailure", "SessionEnd")
 ASYNC_ACTIVITY = [{"hooks": [{"type": "command", "command": "activity", "async": True}]}]
 SYNC_ACTIVITY = [{"hooks": [{"type": "command", "command": "activity"}]}]
 
@@ -44,7 +44,7 @@ def test_the_settings_wait_for_the_tool_hook_and_tell_each_tool_call_without_wai
 
 def test_the_settings_tell_turns_without_waiting_for_the_activity_hook() -> None:
     hooks = hook_settings(activity="activity", tool="tool", spoken="spoken")["hooks"]
-    assert [hooks[event] for event in TURN_EVENTS] == [ASYNC_ACTIVITY] * 3
+    assert [hooks[event] for event in TURN_EVENTS] == [ASYNC_ACTIVITY] * 2
 
 
 def test_the_settings_wait_for_the_activity_hook_on_agents_so_that_their_order_is_kept() -> None:
@@ -64,4 +64,10 @@ def test_the_settings_wait_for_the_spoken_hook_after_the_main_agent_speaks() -> 
             "matcher": "mcp__voice__end_session|mcp__voice__play|mcp__voice__reply",
             "hooks": [{"type": "command", "command": "spoken"}],
         }
+    ]
+
+
+def test_the_settings_wait_for_the_spoken_hook_when_a_turn_opens_and_tell_it_without_waiting() -> None:
+    assert hook_settings(activity="activity", tool="tool", spoken="spoken")["hooks"]["UserPromptSubmit"] == [
+        {"hooks": [{"type": "command", "command": "activity", "async": True}, {"type": "command", "command": "spoken"}]}
     ]

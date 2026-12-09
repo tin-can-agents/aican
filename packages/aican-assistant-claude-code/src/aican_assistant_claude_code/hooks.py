@@ -2,7 +2,7 @@ import json
 from dataclasses import dataclass
 from typing import Final
 
-from pydantic import BaseModel
+from aican_assistant_claude_code.json_object import object_of, optional_text_in, text_in
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -11,14 +11,9 @@ class ToolCall:
     subagent: bool
 
 
-class _PreToolUse(BaseModel):
-    tool_name: str = ""
-    agent_id: str | None = None
-
-
 def tool_call(event: str) -> ToolCall:
-    hook = _PreToolUse.model_validate_json(event)
-    return ToolCall(tool=hook.tool_name, subagent=hook.agent_id is not None)
+    fields = object_of(event)
+    return ToolCall(tool=text_in(fields, "tool_name"), subagent=optional_text_in(fields, "agent_id") is not None)
 
 
 def denial(reason: str) -> str:
@@ -33,7 +28,7 @@ def denial(reason: str) -> str:
     )
 
 
-TURN_EVENTS: Final = ("UserPromptSubmit", "StopFailure", "SessionEnd")
+TURN_EVENTS: Final = ("StopFailure", "SessionEnd")
 SPEAKING: Final = "mcp__voice__end_session|mcp__voice__play|mcp__voice__reply"
 AGENT_EVENTS: Final = ("SubagentStart", "SubagentStop")
 
@@ -51,6 +46,7 @@ def hook_settings(*, activity: str, tool: str, spoken: str) -> dict[str, dict[st
         "hooks": {
             "PreToolUse": [{"matcher": "*", "hooks": [_command(tool, waited=True), _command(activity, waited=False)]}],
             "PostToolUse": [{"matcher": SPEAKING, "hooks": [_command(spoken, waited=True)]}],
+            "UserPromptSubmit": [{"hooks": [_command(activity, waited=False), _command(spoken, waited=True)]}],
             "Stop": [{"hooks": [_command(activity, waited=False), _command(spoken, waited=True)]}],
             **{event: [{"hooks": [_command(activity, waited=False)]}] for event in TURN_EVENTS},
             **{event: [{"hooks": [_command(activity, waited=True)]}] for event in AGENT_EVENTS},

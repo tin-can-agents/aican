@@ -11,7 +11,6 @@ from aican_assistant.ports import (
     TurnStarted,
 )
 from anyio.streams.buffered import BufferedByteReceiveStream
-from pydantic import ValidationError
 
 from aican_assistant_claude_code import activity
 
@@ -62,10 +61,7 @@ async def _read_news(stream: SocketStream) -> activity.News | None:
             line = await BufferedByteReceiveStream(stream).receive_until(b"\n", LONGEST_LINE)
         except anyio.EndOfStream, anyio.IncompleteRead, anyio.DelimiterNotFound:
             return None
-    try:
-        return activity.NEWS.validate_json(line)
-    except ValidationError:
-        return None
+    return activity.decoded(line)
 
 
 async def listen_to_claude(path: Path, heard: Callable[[Activity], Awaitable[None]]) -> None:

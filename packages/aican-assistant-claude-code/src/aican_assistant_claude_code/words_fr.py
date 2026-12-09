@@ -11,3 +11,11 @@ SAY_IT: Final = (
     "Dis-le maintenant avec reply, rédigé pour l'oreille. "
     "Si tu as choisi de te taire, termine le tour sans rien écrire."
 )
+
+SAY_THE_RESULT: Final = (
+    "Ce tour a été ouvert par la fin d'un travail en arrière-plan et n'a rien dit : "
+    "l'utilisateur n'a pas d'écran et attend. "
+    "Si le travail est fini, réussi, échoué ou arrêté, "
+    "dis-en le résultat maintenant avec reply, rédigé pour l'oreille. "
+    "Si ce n'est qu'une étape intermédiaire, termine le tour sans rien écrire."
+)

@@ -1,8 +1,10 @@
 import sys
+import sysconfig
 
 from aican_assistant.launch import Launch, Refusals, Server, encoded
 
 from aican.configuration.language import language_pack
+from aican.configuration.log_config import level_of, logging_of
 from aican.configuration.sections import load_settings
 from aican.entrypoints.adapters import section_of
 from aican.entrypoints.arguments import assistant_launch_options
@@ -23,6 +25,7 @@ def main(arguments: list[str] | None = None) -> None:
         language=settings.language,
         refusals=Refusals(stop=pack.stop_refusal, delegation=pack.delegation_refusal),
         log_file=str(settings.log_file),
-        project=str(options.project),
+        log_level=level_of(logging_of(settings.log_file, settings.log_retention, settings.logging)),
+        scripts=sysconfig.get_path("scripts"),
     )
     _ = sys.stdout.write(encoded(launch))

@@ -17,6 +17,10 @@ def default_spoken_flag() -> Path:
     return user_runtime_path(APP_NAME) / "spoken"
 
 
+def default_result_flag() -> Path:
+    return user_runtime_path(APP_NAME) / "result"
+
+
 def default_activity_socket() -> Path:
     return user_runtime_path(APP_NAME) / "activity.sock"
 
@@ -87,4 +91,13 @@ class ClaudeCodeSettings(BaseModel):
             "the turn ends, to refuse once a turn whose text was not said."
         ),
         json_schema_extra={"default": "$XDG_RUNTIME_DIR/aican/spoken"},
+    )
+    result_flag: Path = Field(
+        default_factory=default_result_flag,
+        strict=False,
+        description=(
+            "The file `aican-spoken-hook` creates when the end of a background work opens a turn and removes "
+            "when the turn ends, to refuse once such a turn that said nothing."
+        ),
+        json_schema_extra={"default": "$XDG_RUNTIME_DIR/aican/result"},
     )

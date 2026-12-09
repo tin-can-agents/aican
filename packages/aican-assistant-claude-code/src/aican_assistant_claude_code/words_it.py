@@ -11,3 +11,10 @@ SAY_IT: Final = (
     "Dillo ora con reply, scritto per l'orecchio. "
     "Se hai scelto di tacere, termina il turno senza scrivere nulla."
 )
+
+SAY_THE_RESULT: Final = (
+    "Questo turno è stato aperto dalla fine di un lavoro in background e non ha detto nulla: "
+    "la persona non ha uno schermo e aspetta. "
+    "Se il lavoro è finito, riuscito, fallito o fermato, dinne ora il risultato con reply, scritto per l'orecchio. "
+    "Se è solo un passo intermedio, termina il turno senza scrivere nulla."
+)

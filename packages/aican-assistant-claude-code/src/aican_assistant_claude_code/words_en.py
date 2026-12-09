@@ -10,3 +10,10 @@ SAY_IT: Final = (
     "Say it now with reply, written for the ear. "
     "If you chose to stay silent, end the turn without writing anything."
 )
+
+SAY_THE_RESULT: Final = (
+    "This turn was opened by the end of a background work and said nothing: the user has no screen and is waiting. "
+    "If the work is over, whether it succeeded, failed or was stopped, "
+    "say its result now with reply, written for the ear. "
+    "If it is only an intermediate step, end the turn without writing anything."
+)

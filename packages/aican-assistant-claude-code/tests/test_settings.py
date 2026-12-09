@@ -29,12 +29,15 @@ def test_the_files_are_read_from_their_paths_as_text() -> None:
     settings = validated(
         stop_flag="/run/stop",
         spoken_flag="/run/spoken",
+        result_flag="/run/result",
         activity_socket="/run/a.sock",
         instructions_file="/etc/voice.md",
     )
-    assert (settings.stop_flag, settings.spoken_flag, settings.activity_socket, settings.instructions_file) == (
+    files = (settings.stop_flag, settings.spoken_flag, settings.result_flag, settings.activity_socket)
+    assert (*files, settings.instructions_file) == (
         Path("/run/stop"),
         Path("/run/spoken"),
+        Path("/run/result"),
         Path("/run/a.sock"),
         Path("/etc/voice.md"),
     )
@@ -42,6 +45,10 @@ def test_the_files_are_read_from_their_paths_as_text() -> None:
 
 def test_the_spoken_flag_lies_beside_the_stop_flag_by_default() -> None:
     assert validated().spoken_flag == validated().stop_flag.with_name("spoken")
+
+
+def test_the_result_flag_lies_beside_the_stop_flag_by_default() -> None:
+    assert validated().result_flag == validated().stop_flag.with_name("result")
 
 
 def test_claude_code_chooses_its_own_models_by_default() -> None:
