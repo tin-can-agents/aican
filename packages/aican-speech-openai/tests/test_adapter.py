@@ -10,7 +10,7 @@ from aican_speech.discovery import speech_adapter
 from aican_speech_openai.adapter import OpenAISpeechAdapter
 from aican_speech_openai.implementation.process.local_server import LocalServer
 from aican_speech_openai.settings import OpenAISettings
-from aican_testing.conformance import AdapterConformance
+from aican_testing.conformance import AdapterConformance, Settled, said_its_first_word
 from aican_testing.speech_conformance import SpeechConformance, Told, context
 
 pytestmark = pytest.mark.anyio
@@ -52,6 +52,10 @@ class TestTheOpenAISpeechConforms(SpeechConformance, AdapterConformance):
     @pytest.fixture
     def adapter(self, speech_adapter: OpenAISpeechAdapter) -> OpenAISpeechAdapter:
         return speech_adapter
+
+    @pytest.fixture
+    def settled(self) -> Settled:
+        return said_its_first_word
 
     @pytest.fixture
     def section(self, speech_section: Section) -> Section:
