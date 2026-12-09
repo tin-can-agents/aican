@@ -39,20 +39,20 @@ class Standard:
     orders: tuple[StandardOrder, ...]
 
 
-def _method(intent: str | None, member: str, aim: Aim) -> StandardOrder:
-    return StandardOrder(intent=intent, command=member, undoable=aim is not Aim.NAMED, level=None, aim=aim)
-
-
 STANDARDS: Final = (
     Standard(
         interface="org.mpris.MediaPlayer2.Player",
         domain="media_player",
         orders=(
-            _method("HassMediaPause", "Pause", Aim.EVERY_ACTIVE),
-            _method("HassMediaUnpause", "Play", Aim.PAUSED_BY_THE_BRIDGE),
+            StandardOrder(intent="HassMediaPause", command="Pause", undoable=True, level=None, aim=Aim.EVERY_ACTIVE),
+            StandardOrder(
+                intent="HassMediaUnpause", command="Play", undoable=True, level=None, aim=Aim.PAUSED_BY_THE_BRIDGE
+            ),
             StandardOrder(intent=None, command="PlayPause", undoable=True, level=None, aim=Aim.NAMED),
-            _method("HassMediaNext", "Next", Aim.LATEST_ACTIVE),
-            _method("HassMediaPrevious", "Previous", Aim.LATEST_ACTIVE),
+            StandardOrder(intent="HassMediaNext", command="Next", undoable=True, level=None, aim=Aim.LATEST_ACTIVE),
+            StandardOrder(
+                intent="HassMediaPrevious", command="Previous", undoable=True, level=None, aim=Aim.LATEST_ACTIVE
+            ),
             StandardOrder(
                 intent="HassSetVolume",
                 command="Volume.Set",
@@ -60,13 +60,13 @@ STANDARDS: Final = (
                 level=Level(slot="volume_level", scale=0.01),
                 aim=Aim.LATEST_ACTIVE,
             ),
-            _method("stop", "Stop", Aim.NAMED),
+            StandardOrder(intent="stop", command="Stop", undoable=False, level=None, aim=Aim.NAMED),
         ),
     ),
     Standard(
         interface="org.mpris.MediaPlayer2",
         domain="media_player",
-        orders=(_method("quit", "Quit", Aim.NAMED),),
+        orders=(StandardOrder(intent="quit", command="Quit", undoable=False, level=None, aim=Aim.NAMED),),
     ),
 )
 
