@@ -67,4 +67,4 @@ async def test_an_exception_to_a_rule_names_a_file_that_still_breaks_it(rule: Ru
 @pytest.mark.anyio
 async def test_a_rule_without_its_scope_finds_what_its_scope_leaves_out() -> None:
     discovery = next(rule for rule in _rules() if rule["id"] == "only-discovery-reads-package-metadata")
-    assert await _matches(discovery, "packages/aican-transport/src/aican_transport/discovery.py")
+    assert await _matches(discovery, "packages/aican-kernel/src/aican_kernel/discovery.py")
