@@ -1,3 +1,4 @@
+import re
 from dataclasses import dataclass
 from typing import Final
 
@@ -6,6 +7,7 @@ EXECUTE: Final = "execute"
 ALLOWING: Final = ("allow_once", "allow_always")
 REJECTING: Final = ("reject_once", "reject_always")
 TOOL: Final = "{tool}"
+TOOL_NAME: Final = re.compile(r"[\w-]+")
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -45,7 +47,7 @@ class Answer:
 
 
 def _tool_name(rest: str) -> bool:
-    return bool(rest) and all(character.isalnum() or character in "_-" for character in rest)
+    return TOOL_NAME.fullmatch(rest) is not None
 
 
 def _served(title: str, prefixes: tuple[str, ...]) -> bool:

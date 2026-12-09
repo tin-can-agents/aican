@@ -9,6 +9,7 @@ from aican_assistant_acp.domain.permission import (
     Selected,
     accepted_command,
     answer,
+    granted,
 )
 from hypothesis import given
 from hypothesis import strategies as st
@@ -24,6 +25,7 @@ REQUESTS: Final = st.builds(
     command=st.none() | st.text(),
     options=OPTIONS,
 )
+TOOL_NAMES: Final = st.text(alphabet="abcXYZ019_-", min_size=1)
 ACCEPTED: Final = st.builds(
     Accepted, prefixes=st.lists(st.text()).map(tuple), commands=st.frozensets(st.text(min_size=1))
 )
@@ -51,3 +53,9 @@ def test_after_a_stop_nothing_is_allowed_nor_told(request: Request, accepted: Ac
 def test_a_request_is_either_allowed_in_silence_or_refused_aloud(request: Request, accepted: Accepted) -> None:
     decided = answer(request, accepted, stopped=False)
     assert (kind_chosen(request, decided.outcome) in {None, *REJECTING}) == (decided.refused is not None)
+
+
+@given(pattern=st.text(), name=TOOL_NAMES)
+def test_a_tool_titled_after_the_pattern_of_an_accepted_server_is_granted(pattern: str, name: str) -> None:
+    request = Request(title=f"{pattern}{name}", kind=None, command=None, options=())
+    assert granted(request, Accepted(prefixes=(pattern,), commands=frozenset()))
