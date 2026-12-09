@@ -44,6 +44,7 @@ fi
 if [ "${#packages[@]}" -eq 0 ]; then
   echo "no system package needed"
 else
+  sudo apt-get update
   sudo apt-get install --yes --no-install-recommends "${packages[@]}"
 fi
 for command in "${commands[@]}"; do
