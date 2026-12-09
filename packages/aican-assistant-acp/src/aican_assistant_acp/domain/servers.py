@@ -7,7 +7,7 @@ if TYPE_CHECKING:
 
 SERVER_PREFIX: Final = "tool-"
 SERVER: Final = "{server}"
-NOT_A_NAME: Final = re.compile(r"[^a-z0-9]+")
+NAME_PART: Final = re.compile(r"[a-z0-9]+")
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -29,7 +29,7 @@ class Shared:
 
 
 def server_name(alias: str) -> str:
-    slug = NOT_A_NAME.sub("-", alias.casefold()).strip("-")
+    slug = "-".join(NAME_PART.findall(alias.casefold()))
     return f"{SERVER_PREFIX}{slug}" if slug else ""
 
 
