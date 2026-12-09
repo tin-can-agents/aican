@@ -1386,11 +1386,8 @@ def _without_clip(entries: tuple[Scheduled, ...], clip: Scheduled | None, at: fl
     if clip is None:
         return entries
     left = clip.ends_at - at
-    return tuple(
-        replace(each, ends_at=each.ends_at - left) if each.ends_at > clip.ends_at else each
-        for each in entries
-        if each is not clip
-    )
+    index = entries.index(clip)
+    return (*entries[:index], *(replace(each, ends_at=each.ends_at - left) for each in entries[index + 1 :]))
 
 
 def _clip_of(entries: tuple[Scheduled, ...], at: float) -> Scheduled | None:

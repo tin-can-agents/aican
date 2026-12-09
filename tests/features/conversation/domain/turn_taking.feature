@@ -1112,6 +1112,8 @@ Feature: Turn taking
   Rule: The assistant can stop the clip that plays
     The assistant has a tool to stop a clip at the speaker's request, said in their own words. It stops
     the clip that plays, set aside or not, and the sentences that waited for its end follow at once.
+    Only what comes after the clip moves: what comes before it plays to its end, and a silent
+    sentence after it takes no time.
 
     Scenario: The assistant stops the clip that plays
       Given the assistant is playing the recording "sample.wav" for 10 s
@@ -1136,6 +1138,18 @@ Feature: Turn taking
       And the assistant stopped the clip
       When the assistant's voice for "Nice." is ready
       Then the bridge tells it says "Nice." from 5.0 s
+
+    Scenario: A silent sentence after a stopped clip does not hold back the next one
+      Given the assistant is playing the recording "sample.wav" for 10 s, then a silent sentence, then "Nice."
+      And the assistant stopped the clip
+      When the assistant's voice for "Nice." is ready
+      Then the bridge tells it says "Nice." from 5.0 s
+
+    Scenario: Stopping a silent clip still to come leaves the sentence before it whole
+      Given the assistant is replying "Hello." for 10 s, then the silent recording "empty.wav", then "Nice."
+      And the assistant stopped the clip
+      When the assistant's voice for "Nice." is ready
+      Then the bridge tells it says "Nice." from 10.0 s
 
     Scenario: Stopping a clip when none plays does nothing
       Given the assistant is silent
