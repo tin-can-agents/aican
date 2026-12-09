@@ -42,6 +42,27 @@ def _every_channel(channels: dict[str, tuple[str, ...]]) -> dict[str, tuple[str,
     return channels
 
 
+MIX_CHANNELS: Final = frozenset({"voice", "alarm", "notification", "clip", "programs", "hold_music"})
+
+
+def _channels_only(on_channel: dict[str, str]) -> dict[str, str]:
+    unknown = sorted(on_channel.keys() - MIX_CHANNELS)
+    if unknown:
+        message = f"{', '.join(unknown)} is not a channel: they are {', '.join(sorted(MIX_CHANNELS))}"
+        raise ValueError(message)
+    return on_channel
+
+
+class OrderConfirmation(_Strict):
+    sentence: str
+    on_channel: Annotated[dict[str, str], AfterValidator(_channels_only)] = {}
+
+
+class ConfirmationWording(_Strict):
+    general: str
+    orders: dict[str, OrderConfirmation]
+
+
 class PhrasingWording(_Strict):
     prompt: str
     warm_up: str
@@ -76,7 +97,7 @@ class LanguagePack(_Strict):
     new_session: str
     voice_starting: str
     voice_ready: str
-    order_done: str
+    confirmations: ConfirmationWording
     reply_tool_description: str
     reply_text_description: str
     end_tool_description: str

@@ -8,7 +8,6 @@ refused_tool = "De assistent vroeg om {tool} te gebruiken, dat niet bij de geacc
 new_session = "Dit is een nieuw gesprek: ik kon het vorige niet hervatten."
 voice_starting = "De spraaksynthesizer wordt gestart."
 voice_ready = "Klaar om te beginnen."
-order_done = "Gedaan."
 reply_tool_description = "Een antwoord hardop uitspreken in de koptelefoon van de gebruiker"
 reply_text_description = "De tekst om uit te spreken, geschreven voor het oor"
 end_tool_description = "Hardop gedag zeggen en daarna de hele spraaksessie beëindigen: de brug en deze Claude Code-sessie"
@@ -84,6 +83,33 @@ stop = ["stop {name}", "{name} stop", "stop [de |het ]{channel}"]
 quit = ["(sluit|beëindig) {name} [af]"]
 HassMediaPause = ["pauzeer [de |het ]{channel}"]
 HassMediaUnpause = ["hervat [de |het ]{channel}"]
+
+[confirmations]
+general = "Gedaan."
+
+[confirmations.orders.HassMediaPause]
+sentence = "Gepauzeerd."
+on_channel = { programs = "Muziek gepauzeerd.", alarm = "Wekker gepauzeerd.", notification = "Melding gepauzeerd." }
+
+[confirmations.orders.HassMediaUnpause]
+sentence = "Hervat."
+on_channel = { programs = "Muziek hervat.", alarm = "Wekker hervat.", notification = "Melding hervat." }
+
+[confirmations.orders.HassMediaNext]
+sentence = "Volgende."
+
+[confirmations.orders.HassMediaPrevious]
+sentence = "Vorige."
+
+[confirmations.orders.HassSetVolume]
+sentence = "Volume ingesteld."
+
+[confirmations.orders.stop]
+sentence = "Gestopt."
+on_channel = { programs = "Muziek gestopt.", alarm = "Wekker gestopt.", notification = "Melding gestopt." }
+
+[confirmations.orders.quit]
+sentence = "Gesloten."
 
 [channels]
 programs = ["muziek"]

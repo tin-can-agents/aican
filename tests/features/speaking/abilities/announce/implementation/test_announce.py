@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 import pytest
 
 from aican.features.speaking.abilities.announce.domain import ports
+from aican.features.speaking.abilities.announce.domain.confirmations import Confirmation, Confirmations
 from aican.features.speaking.abilities.announce.domain.wording import Wording
 from aican.features.speaking.abilities.announce.implementation.announce import Announcements, Spoken
 
@@ -12,7 +13,10 @@ WORDING = Wording(
     many_at_work="Silent many at work.",
     voice_lost="The voice is lost.",
     voice_starting="The voice is starting.",
-    order_done="Done.",
+    confirmations=Confirmations(
+        general="Done.",
+        by_order={"HassMediaPause": Confirmation(sentence="Paused.", on_channel={"programs": "Music paused."})},
+    ),
 )
 
 
@@ -70,12 +74,17 @@ async def test_a_recorded_notice_that_the_voice_is_starting_gives_its_sentence_a
 
 
 def test_no_confirmation_of_an_order_is_ready_before_it_is_recorded() -> None:
-    assert unrecorded().order_done() is None
+    assert unrecorded().order_done("HassMediaPause", "programs") is None
 
 
 @pytest.mark.anyio
-async def test_a_recorded_confirmation_of_an_order_gives_its_sentence_and_voice() -> None:
-    assert (await recorded()).order_done() == ("Done.", SOUND)
+async def test_a_recorded_confirmation_says_what_the_order_did() -> None:
+    assert (await recorded()).order_done("HassMediaPause", "programs") == ("Music paused.", SOUND)
+
+
+@pytest.mark.anyio
+async def test_a_recorded_confirmation_of_an_order_of_no_known_type_is_the_general_one() -> None:
+    assert (await recorded()).order_done(None, None) == ("Done.", SOUND)
 
 
 def test_no_announcement_is_ready_before_it_is_recorded() -> None:
@@ -101,7 +110,7 @@ async def test_an_announcement_without_voice_is_not_played() -> None:
 async def test_the_number_of_announcements_ready_is_logged(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level("INFO")
     _ = await recorded()
-    assert "4 announcements ready" in caplog.text
+    assert "6 announcements ready" in caplog.text
 
 
 @pytest.mark.anyio

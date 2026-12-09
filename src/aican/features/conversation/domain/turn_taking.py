@@ -186,8 +186,15 @@ class OrderFailed:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class OrderDone:
+    order: str | None
+    channel: str | None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class OrderRan:
     text: str
+    done: OrderDone
     at: float
 
 
@@ -281,7 +288,7 @@ class RunOrder:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ConfirmOrder:
-    pass
+    done: OrderDone
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -1131,8 +1138,8 @@ def _on_wait(state: Conversation, event: SilenceLasted | HoldLasted | AnswerLast
             return _unanswered(state, ticket)
         case OrderFailed():
             return _order_failed(state, event)
-        case OrderRan():
-            return state, (ConfirmOrder(),)
+        case OrderRan(done=done):
+            return state, (ConfirmOrder(done=done),)
         case _:
             assert_never(event)
 

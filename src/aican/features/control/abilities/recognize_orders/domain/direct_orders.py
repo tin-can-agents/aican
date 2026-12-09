@@ -147,6 +147,18 @@ def standard_order(intent: str) -> StandardOrder | None:
     return None if found is None else found[1]
 
 
+def standard_intent(command: str) -> str | None:
+    return next(
+        (
+            order.intent
+            for standard in STANDARDS
+            for order in standard.orders
+            if f"{standard.interface}.{order.command}" == command
+        ),
+        None,
+    )
+
+
 def _undoable(name: str) -> bool:
     return any(
         f"{standard.interface}.{order.command}" == name and order.undoable

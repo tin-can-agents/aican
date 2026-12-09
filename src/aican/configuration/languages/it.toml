@@ -8,7 +8,6 @@ refused_tool = "L'assistente ha chiesto di usare {tool}, che non è tra gli stru
 new_session = "È una nuova conversazione: non ho potuto riprendere quella precedente."
 voice_starting = "Avvio del sintetizzatore vocale in corso."
 voice_ready = "Pronto a partire."
-order_done = "Fatto."
 reply_tool_description = "Dire una risposta ad alta voce nelle cuffie dell'utente"
 reply_text_description = "Il testo da dire, scritto per l'orecchio"
 end_tool_description = "Salutare ad alta voce e poi chiudere tutta la sessione vocale: il ponte e questa sessione di Claude Code"
@@ -82,6 +81,33 @@ stop = ["(ferma|stoppa) {name}", "{name} stop", "(ferma|stoppa) [il |la |le |l']
 quit = ["(chiudi|esci da) {name}"]
 HassMediaPause = ["metti in pausa [il |la |le |l']{channel}"]
 HassMediaUnpause = ["riprendi [il |la |le |l']{channel}"]
+
+[confirmations]
+general = "Fatto."
+
+[confirmations.orders.HassMediaPause]
+sentence = "In pausa."
+on_channel = { programs = "Musica in pausa.", alarm = "Sveglia in pausa.", notification = "Notifica in pausa." }
+
+[confirmations.orders.HassMediaUnpause]
+sentence = "Ripreso."
+on_channel = { programs = "Musica ripresa.", alarm = "Sveglia ripresa.", notification = "Notifica ripresa." }
+
+[confirmations.orders.HassMediaNext]
+sentence = "Successivo."
+
+[confirmations.orders.HassMediaPrevious]
+sentence = "Precedente."
+
+[confirmations.orders.HassSetVolume]
+sentence = "Volume regolato."
+
+[confirmations.orders.stop]
+sentence = "Fermato."
+on_channel = { programs = "Musica fermata.", alarm = "Sveglia fermata.", notification = "Notifica fermata." }
+
+[confirmations.orders.quit]
+sentence = "Chiuso."
 
 [channels]
 programs = ["musica"]

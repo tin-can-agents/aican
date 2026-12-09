@@ -37,6 +37,7 @@ from aican.features.conversation.domain.turn_taking import (
     NotificationSaid,
     NotificationUnvoiced,
     NotificationVoiced,
+    OrderDone,
     OrderFailed,
     Ordering,
     OrderRan,
@@ -546,19 +547,42 @@ def the_order_fails(turn: Turn, words: str, reason: str) -> Turn:
     return after(turn, OrderFailed(text=words, reason=reason, at=SILENT_AT))
 
 
+DONE_ORDERS = {"pause": "HassMediaPause"}
+
+
 @when(parsers.parse('the order "{words}" has run'), target_fixture="turn")
 def the_order_has_run(turn: Turn, words: str) -> Turn:
-    return after(turn, OrderRan(text=words, at=SILENT_AT))
+    return after(turn, OrderRan(text=words, done=OrderDone(order="HassMediaPause", channel=None), at=SILENT_AT))
 
 
-@then("the bridge confirms the order")
-def the_bridge_confirms_the_order(turn: Turn) -> None:
-    assert ConfirmOrder() in turn.commands
+@when(parsers.parse('the order "{words}" has run as a {order} of the {channel}'), target_fixture="turn")
+def the_order_has_run_on_a_channel(turn: Turn, words: str, order: str, channel: str) -> Turn:
+    done = OrderDone(order=DONE_ORDERS[order], channel=channel)
+    return after(turn, OrderRan(text=words, done=done, at=SILENT_AT))
+
+
+@when(parsers.parse('the order "{words}" has run as an order of no known type'), target_fixture="turn")
+def the_order_has_run_untyped(turn: Turn, words: str) -> Turn:
+    return after(turn, OrderRan(text=words, done=OrderDone(order=None, channel=None), at=SILENT_AT))
+
+
+@then(parsers.parse("the bridge confirms a {order} of the {channel}"))
+def the_bridge_confirms_on_a_channel(turn: Turn, order: str, channel: str) -> None:
+    assert ConfirmOrder(done=OrderDone(order=DONE_ORDERS[order], channel=channel)) in turn.commands
+
+
+@then("the bridge confirms an order of no known type")
+def the_bridge_confirms_untyped(turn: Turn) -> None:
+    assert ConfirmOrder(done=OrderDone(order=None, channel=None)) in turn.commands
+
+
+def confirmations(commands: tuple[Command, ...]) -> tuple[ConfirmOrder, ...]:
+    return tuple(command for command in commands if isinstance(command, ConfirmOrder))
 
 
 @then("the bridge does not confirm the order")
 def the_bridge_does_not_confirm_the_order(turn: Turn) -> None:
-    assert ConfirmOrder() not in turn.commands
+    assert confirmations(turn.commands) == ()
 
 
 @then(parsers.parse('the bridge runs the order "{words}"'))

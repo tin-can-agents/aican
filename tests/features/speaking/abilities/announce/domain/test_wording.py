@@ -1,3 +1,4 @@
+from aican.features.speaking.abilities.announce.domain.confirmations import Confirmation, Confirmations
 from aican.features.speaking.abilities.announce.domain.wording import Wording, every_sentence, sentence_for
 
 WORDING = Wording(
@@ -5,7 +6,10 @@ WORDING = Wording(
     many_at_work="Many at work.",
     voice_lost="The voice is lost.",
     voice_starting="The voice is starting.",
-    order_done="Done.",
+    confirmations=Confirmations(
+        general="Done.",
+        by_order={"HassMediaPause": Confirmation(sentence="Paused.", on_channel={"programs": "Music paused."})},
+    ),
 )
 
 
@@ -37,4 +41,6 @@ def test_every_sentence_is_listed_to_be_voiced() -> None:
         "The voice is lost.",
         "The voice is starting.",
         "Done.",
+        "Paused.",
+        "Music paused.",
     )

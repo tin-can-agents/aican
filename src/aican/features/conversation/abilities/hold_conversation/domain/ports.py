@@ -4,6 +4,7 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
     from aican.features.conversation.abilities.hold_conversation.domain.assistant import Prompt
+    from aican.features.conversation.domain.turn_taking import OrderDone
     from aican.features.conversation.domain.turn_trace import Report, Understood
 
 
@@ -38,7 +39,7 @@ class VoiceLostWarning(Protocol):
 
 
 class OrderConfirmation(Protocol):
-    def __call__(self) -> tuple[str, bytes] | None: ...
+    def __call__(self, order: str | None, channel: str | None, /) -> tuple[str, bytes] | None: ...
 
 
 class VoiceStartingNotice(Protocol):
@@ -76,7 +77,7 @@ class Retiring(Protocol):
 
 
 class Orders(Protocol):
-    async def run(self, words: str, /) -> str | None: ...
+    async def run(self, words: str, /) -> OrderDone | str: ...
 
 
 class Telemetry(Protocol):

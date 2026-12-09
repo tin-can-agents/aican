@@ -8,7 +8,6 @@ refused_tool = "طلب المساعد استخدام {tool}، وهي ليست م
 new_session = "هذه محادثة جديدة: لم أتمكن من استئناف المحادثة السابقة."
 voice_starting = "جارٍ تشغيل مُركِّب الصوت."
 voice_ready = "جاهز للبدء."
-order_done = "تم."
 reply_tool_description = "قول رد بصوت عالٍ في سماعة المستخدم"
 reply_text_description = "النص الذي سيُقال، مكتوب للأذن"
 end_tool_description = "قول وداعًا بصوت عالٍ ثم إنهاء الجلسة الصوتية كلها: الجسر وجلسة Claude Code هذه"
@@ -79,6 +78,33 @@ stop = ["(أوقف|اوقف) {name}", "(أوقف|اوقف) {channel}"]
 quit = ["(أغلق|اغلق) {name}"]
 HassMediaPause = ["(أوقف|اوقف) {channel} مؤقتا"]
 HassMediaUnpause = ["(استأنف|استانف) {channel}"]
+
+[confirmations]
+general = "تم."
+
+[confirmations.orders.HassMediaPause]
+sentence = "تم الإيقاف المؤقت."
+on_channel = { programs = "تم إيقاف الموسيقى مؤقتا.", alarm = "تم إيقاف المنبه مؤقتا.", notification = "تم إيقاف الإشعار مؤقتا." }
+
+[confirmations.orders.HassMediaUnpause]
+sentence = "تم الاستئناف."
+on_channel = { programs = "تم استئناف الموسيقى.", alarm = "تم استئناف المنبه.", notification = "تم استئناف الإشعار." }
+
+[confirmations.orders.HassMediaNext]
+sentence = "التالي."
+
+[confirmations.orders.HassMediaPrevious]
+sentence = "السابق."
+
+[confirmations.orders.HassSetVolume]
+sentence = "تم ضبط مستوى الصوت."
+
+[confirmations.orders.stop]
+sentence = "تم الإيقاف."
+on_channel = { programs = "تم إيقاف الموسيقى.", alarm = "تم إيقاف المنبه.", notification = "تم إيقاف الإشعار." }
+
+[confirmations.orders.quit]
+sentence = "تم الإغلاق."
 
 [channels]
 programs = ["الموسيقى"]

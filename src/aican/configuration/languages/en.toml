@@ -8,7 +8,6 @@ refused_tool = "The assistant asked to use {tool}, which is not among the accept
 new_session = "This is a new conversation: I could not pick up the previous one."
 voice_starting = "Starting the speech synthesizer."
 voice_ready = "Ready to start."
-order_done = "Done."
 reply_tool_description = "Speak a reply aloud in the user's headset"
 reply_text_description = "The text to speak, written for the ear"
 end_tool_description = "Say goodbye aloud, then end the whole voice session: the bridge and this Claude Code session"
@@ -90,6 +89,33 @@ stop = ["stop [the] {name}", "{name} stop", "stop [the] {channel}"]
 quit = ["quit [the] {name}", "close [the] {name}", "{name} quit"]
 HassMediaPause = ["pause [the] {channel}"]
 HassMediaUnpause = ["(resume|unpause) [the] {channel}"]
+
+[confirmations]
+general = "Done."
+
+[confirmations.orders.HassMediaPause]
+sentence = "Paused."
+on_channel = { programs = "Music paused.", alarm = "Alarm paused.", notification = "Notification paused." }
+
+[confirmations.orders.HassMediaUnpause]
+sentence = "Resumed."
+on_channel = { programs = "Music resumed.", alarm = "Alarm resumed.", notification = "Notification resumed." }
+
+[confirmations.orders.HassMediaNext]
+sentence = "Next."
+
+[confirmations.orders.HassMediaPrevious]
+sentence = "Previous."
+
+[confirmations.orders.HassSetVolume]
+sentence = "Volume set."
+
+[confirmations.orders.stop]
+sentence = "Stopped."
+on_channel = { programs = "Music stopped.", alarm = "Alarm stopped.", notification = "Notification stopped." }
+
+[confirmations.orders.quit]
+sentence = "Closed."
 
 [channels]
 programs = ["music"]
