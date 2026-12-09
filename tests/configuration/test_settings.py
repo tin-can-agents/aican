@@ -654,8 +654,26 @@ def test_an_alarm_passes_a_pause_by_default(config_file: Path) -> None:
     assert load_settings(config_file).channels.alarm.during_pause == "passes"
 
 
-def test_the_programs_go_on_unheard_during_a_pause_by_default(config_file: Path) -> None:
-    assert load_settings(config_file).channels.programs.during_pause == "goes_on_unheard"
+def test_the_programs_wait_during_a_pause_by_default(config_file: Path) -> None:
+    assert load_settings(config_file).channels.programs.during_pause == "waits"
+
+
+def test_the_hold_music_goes_on_unheard_during_a_pause_by_default(config_file: Path) -> None:
+    assert load_settings(config_file).channels.hold_music.during_pause == "goes_on_unheard"
+
+
+def test_only_the_hold_music_goes_on_unheard_during_a_pause_by_default(config_file: Path) -> None:
+    channels = load_settings(config_file).channels
+    named = {
+        "voice": channels.voice,
+        "alarm": channels.alarm,
+        "notification": channels.notification,
+        "clip": channels.clip,
+        "programs": channels.programs,
+        "hold_music": channels.hold_music,
+    }
+    unheard = {name for name, channel in named.items() if channel.during_pause == "goes_on_unheard"}
+    assert unheard == {"hold_music"}
 
 
 def test_a_channel_set_in_the_file_keeps_the_defaults_of_the_others(tmp_path: Path) -> None:

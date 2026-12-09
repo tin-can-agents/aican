@@ -1,11 +1,11 @@
 # AGENTS.md
 
-Aican lets a person talk to a Claude Code session over Mumble. The [README](README.md) explains what it does, the [documentation](docs) how to install, configure, run and diagnose it and how the code is laid out, and the [ADRs](docs/decisions) why. This file only lists what you need to change the code without breaking its rules.
+Aican lets a person talk by voice to a coding agent, a Claude Code session or an agent reached over ACP, through a Mumble call or this machine's microphone and speakers through PipeWire. The [README](README.md) explains what it does, the [documentation](docs) how to install, configure, run and diagnose it and how the code is laid out, and the [ADRs](docs/decisions) why. This file only lists what you need to change the code without breaking its rules.
 
 ## Setup
 
 - `uv sync`, then `uv run prek install` to install the hooks for commit, commit message and push.
-- uv brings Python 3.14. The tests also need the system packages each member declares in `[tool.aican.tests]` of its `pyproject.toml`, which `scripts/system-packages.sh .` lists for the whole workspace, and the commit hook calls a system `gitleaks`. A system `shellcheck` is recommended (`sudo apt install shellcheck` on Debian and Ubuntu): without it, only CI checks the workflows' `run:` blocks.
+- uv brings Python 3.14. The tests also need the system packages each member declares in `[tool.aican.tests]` of its `pyproject.toml`, which `scripts/system-packages.sh .` lists for the whole workspace and `--install` installs before running the member's `prepare` commands, and the commit hook calls a system `gitleaks`. A system `shellcheck` is recommended (`sudo apt install shellcheck` on Debian and Ubuntu): without it, only CI checks the workflows' `run:` blocks.
 - Every tool comes from the dev dependencies and runs through `uv run`, except actionlint, whose author publishes no Python package: prek builds it from its official hook, with a Go toolchain it downloads on first use ([ADR-008](docs/decisions/ADR-008-dev-tools-from-uv-and-official-hooks-pinned-with-their-version.md)).
 - uv refuses package versions younger than ten days (`exclude-newer` in `pyproject.toml`), and Renovate waits as long. Do not lift the delay without a reason given in the commit, as was done for pytest-bdd.
 - `pymumble-rev` is pinned to an exact version on purpose ([ADR-001](docs/decisions/ADR-001-pymumble-rev-as-the-mumble-client.md)).

@@ -411,8 +411,8 @@ CHANNEL_DEFAULTS: dict[str, dict[str, object]] = {
     "alarm": {"gain": 1.0, "during_pause": "passes"},
     "notification": {"gain": 1.0, "during_pause": "waits"},
     "clip": {"gain": 1.0, "during_pause": "waits"},
-    "programs": {"gain": 1.0, "during_pause": "goes_on_unheard"},
-    "hold_music": {"gain": 0.3, "during_pause": "waits"},
+    "programs": {"gain": 1.0, "during_pause": "waits"},
+    "hold_music": {"gain": 0.3, "during_pause": "goes_on_unheard"},
 }
 
 
@@ -455,14 +455,13 @@ class ChannelsSettings(Section):
     )
     programs: ChannelSettings = Field(
         default=_default_channel("programs"),
-        description=(
-            "The sound of your own programs, below the clips; being live, it goes on unheard during a pause by default."
-        ),
+        description=("The sound of your own programs, below the clips; it waits during a pause by default."),
     )
     hold_music: ChannelSettings = Field(
         default=_default_channel("hold_music"),
         description=(
-            "The hold and startup music, below everything else, at 0.3 by default; it waits during a pause by default."
+            "The hold and startup music, below everything else, at 0.3 by default; it goes on unheard during a "
+            "pause by default."
         ),
     )
 

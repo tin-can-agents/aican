@@ -40,3 +40,7 @@ build-backend = "uv_build"
 
 [tool.aican.tests]
 system-packages = ["libspa-0.2-modules", "pipewire-bin", "pipewire-jack"]
+prepare = [
+  "sudo cp /usr/share/doc/pipewire/examples/ld.so.conf.d/pipewire-jack-*.conf /etc/ld.so.conf.d/",
+  "sudo ldconfig",
+]
