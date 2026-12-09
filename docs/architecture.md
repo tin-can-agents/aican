@@ -33,7 +33,7 @@ flowchart LR
     ears -->|"utterance"| whisper
     ears -->|"voice detected"| turns
     ears -->|"voice started, sentence ended"| player
-    output["Aican output<br/>PipeWire"] -->|"raw PCM"| relay -->|"programs channel"| player
+    output["Aican outputs<br/>PipeWire, one per entry"] -->|"raw PCM, one stream per entry"| relay -->|"programs, alarm or notification channel"| player
     programs["Your programs"] -->|"Cut, Announce"| orders -->|"cut, notification of a known kind"| turns
     turns -->|"what a program did, in fixed sentences"| channel
     whisper -->|"text"| stages -->|"words, an order, or noise"| turns
@@ -128,7 +128,7 @@ packages/
   aican-transport/   the contract of the transport port: its protocols, frames, capabilities, the keys of [transport], and the discovery of its adapters
   aican-testing/     the fake loopback transport, the fake ACP agent and the conformance suites every adapter runs (pytest, pydantic)
   aican-tool-sound/            the contract of the tools' sound port: its protocols, the keys of [tool_sound], and the discovery of its adapters
-  aican-tool-sound-pipewire/   the adapter that runs pw-record as an output of the bridge's own, or takes the sound of an existing one
+  aican-tool-sound-pipewire/   the adapter that runs pw-record as an output of the bridge's own per entry, or takes the sound of an existing one
   aican-tool-sound-none/       the adapter that brings in no sound
   aican-local-control/         the contract of the local control port: its protocols, the keys of [local_control], and the discovery of its adapters
   aican-local-control-dbus/    the interface of the bridge on the session bus (dbus-fast)
