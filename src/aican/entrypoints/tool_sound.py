@@ -51,6 +51,13 @@ def entry_of(tools: Sequence[ToolSettings], alias: str) -> Entry:
     return next(Entry(tool.channel) for tool in tools if tool.alias == alias)
 
 
+def channel_aliases(tools: Sequence[ToolSettings]) -> dict[str, frozenset[str]]:
+    return {
+        channel: frozenset(tool.alias for tool in tools if tool.channel == channel)
+        for channel in dict.fromkeys(tool.channel for tool in tools)
+    }
+
+
 def entries(tools: Sequence[ToolSettings]) -> tuple[Entry, ...]:
     declared = {Entry.PROGRAMS} | {Entry(tool.channel) for tool in tools}
     return tuple(entry for entry in Entry if entry in declared)

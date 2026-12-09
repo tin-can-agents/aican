@@ -11,7 +11,9 @@ from aican.features.control.abilities.recognize_orders.domain.direct_orders impo
     Unrunnable,
     recognized,
 )
+from aican.features.control.abilities.recognize_orders.domain.hushes import HUSH, UNHUSH, on_channel
 from aican.features.control.abilities.recognize_orders.domain.unnamed_orders import (
+    Aimed,
     Unaimed,
     aimed,
     remembered,
@@ -22,6 +24,7 @@ from aican.features.control.domain.ports import Done, Failed
 if TYPE_CHECKING:
     from aican.features.control.abilities.recognize_orders.domain.ports import Grammar, Players
     from aican.features.control.domain.ports import Bus, Outcome
+    from aican.features.control.domain.running import Running
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +36,7 @@ class DirectOrders:
     bus: Bus
     players: Players
     paused: frozenset[str] = frozenset()
+    hushed: frozenset[str] = frozenset()
 
     def __call__(self, words: str, /) -> str | Order | Unrunnable | Unnamed:
         recognition = self.recognize(words)
@@ -62,17 +66,33 @@ class DirectOrders:
             case _:
                 assert_never(order.call)
 
-    async def run_unnamed(self, unnamed: Unnamed) -> str | None:
-        aim = aimed(unnamed, self.players(), self.paused, self.tools)
-        if isinstance(aim, Unaimed):
-            logger.info("direct order: %s reaches no tool: %s", unnamed.intent, aim.reason)
-            return aim.reason
+    async def _reached(self, aim: Aimed) -> tuple[frozenset[str], str | None]:
         outcomes = [(order, await self.run(order)) for order in aim.orders]
         done = frozenset(order.call.action.destination for order, outcome in outcomes if isinstance(outcome, Done))
-        self.paused = remembered(unnamed, self.paused, done)
-        logger.info("direct order: %s reached %s", unnamed.intent, ", ".join(sorted(done)) or "no tool")
         failures = [
             *(f"{refusal.alias}: {refusal.reason}" for refusal in aim.refusals),
             *(f"{order.alias}: {outcome.reason}" for order, outcome in outcomes if isinstance(outcome, Failed)),
         ]
-        return "; ".join(failures) or None
+        return done, "; ".join(failures) or None
+
+    async def _aimed(
+        self, unnamed: Unnamed, running: tuple[Running, ...], paused: frozenset[str], told: str
+    ) -> tuple[frozenset[str], str | None]:
+        aim = aimed(unnamed, running, paused, self.tools)
+        if isinstance(aim, Unaimed):
+            logger.info("%s: %s reaches no tool: %s", told, unnamed.intent, aim.reason)
+            return paused, aim.reason
+        done, failure = await self._reached(aim)
+        logger.info("%s: %s reached %s", told, unnamed.intent, ", ".join(sorted(done)) or "no tool")
+        if failure is not None:
+            logger.info("%s: %s failed: %s", told, unnamed.intent, failure)
+        return remembered(unnamed, paused, done), failure
+
+    async def run_unnamed(self, unnamed: Unnamed) -> str | None:
+        self.paused, failure = await self._aimed(unnamed, self.players(), self.paused, "direct order")
+        return failure
+
+    async def hush(self, aliases: frozenset[str], /, *, hushed: bool) -> None:
+        unnamed = HUSH if hushed else UNHUSH
+        running = on_channel(self.players(), aliases)
+        self.hushed, _ = await self._aimed(unnamed, running, self.hushed, "hushed channel")

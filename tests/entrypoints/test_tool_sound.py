@@ -16,6 +16,7 @@ from aican.entrypoints.tool_sound import (
     KINDS,
     EntrySound,
     adapter_of,
+    channel_aliases,
     entered,
     entries,
     entry_of,
@@ -106,6 +107,14 @@ def test_each_entry_plays_on_the_channel_of_its_name() -> None:
 
 def test_a_tool_reaches_the_entry_of_the_channel_it_is_declared_on() -> None:
     assert entry_of((tool("programs"), tool("alarm")), "alarm") is Entry.ALARM
+
+
+def test_the_tools_of_each_channel_are_known_by_their_aliases() -> None:
+    clock = ToolSettings.model_validate({"alias": "Clock", "command": "clock", "channel": "alarm"})
+    assert channel_aliases((tool("programs"), clock, tool("alarm"))) == {
+        "programs": frozenset({"programs"}),
+        "alarm": frozenset({"Clock", "alarm"}),
+    }
 
 
 def test_the_programs_entry_is_open_even_without_a_tool() -> None:

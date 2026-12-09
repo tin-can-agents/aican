@@ -283,3 +283,11 @@ def turn_paused(mix: Mix) -> bool:
         _flows(mix, kind, Flow.IN_TURN) and sound.left and _turn_waits(mix, kind, sound)
         for kind, sound in mix.sounds.items()
     )
+
+
+def _silencing(mix: Mix, kind: Kind) -> bool:
+    return not _level(mix.levels, kind) or _pausing(mix, kind) is Pausing.WAITS
+
+
+def hushed(mix: Mix) -> frozenset[Kind]:
+    return frozenset(kind for kind in mix.channels if _flows(mix, kind, Flow.LIVE) and _silencing(mix, kind))

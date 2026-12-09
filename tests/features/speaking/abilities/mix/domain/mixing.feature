@@ -9,7 +9,8 @@ Feature: Mixing by priority
   paused. A clip set aside for the speaker lets the voice play at once, stays where it was under it, holds
   back what waits for its end, and plays on once brought back. Stopping a sound in turn stops the sounds in
   turn below it, but never a clip set aside. Each channel plays at its own gain, and declares what it does while listening is paused: it passes,
-  it waits where it was, or it goes on unheard.
+  it waits where it was, or it goes on unheard. A live channel the mix silences, at nothing or waiting
+  during a pause, is hushed, so that the programs playing on it can be paused where they are and resumed.
   Here every channel below the voice drops to 0.3 in 0.2 s, then fades to nothing in 10 s, and comes back
   after 2 s of quiet, rising by its whole level in 1 s.
 
@@ -389,3 +390,45 @@ Feature: Mixing by priority
       And the clip is brought back
       When 3 s pass
       Then the clip has played 3.5 s
+
+  Rule: A live channel the mix silences is hushed until it is heard again
+
+    Scenario: The programs at nothing are hushed
+      Given the programs sound
+      When the speaker talks for 11 s
+      Then the programs are hushed
+
+    Scenario: The programs only lowered are not hushed
+      Given the programs sound
+      When the speaker talks for 0.2 s
+      Then the programs are not hushed
+
+    Scenario: The programs coming back up are no longer hushed
+      Given the programs sound
+      And the speaker talked for 11 s
+      When nobody speaks for 2.5 s
+      Then the programs are not hushed
+
+    Scenario: The programs that wait during a pause are hushed while listening is paused
+      Given the programs wait during a pause
+      And the programs sound
+      When listening is paused for 0.2 s
+      Then the programs are hushed
+
+    Scenario: The programs that waited are no longer hushed once listening resumes
+      Given the programs wait during a pause
+      And the programs sound
+      And listening was paused for 0.2 s
+      When listening resumes for 0.2 s
+      Then the programs are not hushed
+
+    Scenario: The programs that go on unheard during a pause are not hushed
+      Given the programs go on unheard during a pause
+      And the programs sound
+      When listening is paused for 0.2 s
+      Then the programs are not hushed
+
+    Scenario: A sound that can resume is never hushed, since it pauses in the mix
+      Given the hold music plays
+      When the speaker talks for 11 s
+      Then the hold music is not hushed

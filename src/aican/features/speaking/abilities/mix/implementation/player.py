@@ -8,6 +8,7 @@ from aican.features.speaking.abilities.mix.domain.mixing import (
     ahead,
     empty_mix,
     hear,
+    hushed,
     left,
     pause_listening,
     pull,
@@ -24,7 +25,7 @@ if TYPE_CHECKING:
 
     from aican.features.speaking.abilities.mix.domain.channels import Channel
     from aican.features.speaking.abilities.mix.domain.ducking import DuckingRules
-    from aican.features.speaking.abilities.mix.domain.ports import Pauses, Reference
+    from aican.features.speaking.abilities.mix.domain.ports import Hushes, Pauses, Reference
 
 logger = logging.getLogger(__name__)
 
@@ -37,13 +38,19 @@ def _untold(_pause: Pause, /) -> None:
     return None
 
 
+def _unhushed(_hushed: frozenset[Kind], /) -> None:
+    return None
+
+
 @dataclass(slots=True, kw_only=True)
 class Player:
     clock: Callable[[], float]
     reference: Reference = field(default=_unheard)
     pauses: Pauses = field(default=_untold)
+    hushes: Hushes = field(default=_unhushed)
     mix: Mix = field(default_factory=lambda: empty_mix(channels=channels(UNTREATED), ducking=None, held=None))
     paused: bool = False
+    hushed: frozenset[Kind] = frozenset()
 
     def play(self, kind: Kind, pcm: bytes) -> None:
         if self.mix.channels[kind].flow is Flow.IN_TURN and not ahead(self.mix):
@@ -75,7 +82,15 @@ class Player:
         if pcm:
             self.reference(Played(pcm=pcm, at=due))
         self._tell_pause()
+        self._tell_hush()
         return pcm
+
+    def _tell_hush(self) -> None:
+        now = hushed(self.mix)
+        if now != self.hushed:
+            self.hushed = now
+            logger.info("hushed: %s", ", ".join(sorted(kind.name.lower() for kind in now)) or "none")
+            self.hushes(now)
 
     def _tell_pause(self) -> None:
         paused = turn_paused(self.mix)

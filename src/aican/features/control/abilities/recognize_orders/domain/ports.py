@@ -11,3 +11,7 @@ class Grammar(Protocol):
 
 class Players(Protocol):
     def __call__(self) -> tuple[Running, ...]: ...
+
+
+class Hushing(Protocol):
+    async def hush(self, aliases: frozenset[str], /, *, hushed: bool) -> None: ...
