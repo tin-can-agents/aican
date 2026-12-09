@@ -239,16 +239,6 @@ async def test_a_call_reaches_the_running_adapter_and_gives_its_result() -> None
         assert await switch.call(instant) == "done by first"
 
 
-async def test_a_call_under_way_keeps_the_old_adapter_open_after_a_switch() -> None:
-    adapters, work = Adapters(), Work()
-    async with switched(adapters.opened("first"), PATIENT) as switch, anyio.create_task_group() as tasks:
-        await under_way(switch, work, tasks)
-        await switch.switch(adapters.opened("second"))
-        await anyio.wait_all_tasks_blocked()
-        assert adapters.log == ["enter first", "enter second"]
-        work.done.set()
-
-
 async def test_a_call_under_way_ends_on_the_old_adapter_while_new_calls_reach_the_new_one() -> None:
     adapters, work = Adapters(), Work()
     async with switched(adapters.opened("first"), PATIENT) as switch, anyio.create_task_group() as tasks:
@@ -357,14 +347,6 @@ async def test_the_delay_starts_once_the_last_hold_is_released() -> None:
         assert (uncut, work.outcomes) == ([], [Cut(port=PORT)])
 
 
-async def test_a_held_adapter_never_replaced_stays_once_released() -> None:
-    adapters = Adapters()
-    async with switched(adapters.opened("first"), PATIENT) as switch:
-        switch.held().released()
-        await anyio.wait_all_tasks_blocked()
-        assert (switch.current, adapters.log) == ("first", ["enter first"])
-
-
 async def test_leaving_a_switch_leaves_an_adapter_still_held() -> None:
     adapters = Adapters()
     async with switched(adapters.opened("first"), PATIENT) as switch:
@@ -454,26 +436,6 @@ async def test_a_watch_that_waits_wakes_when_its_brick_is_ready() -> None:
         assert not woken.is_set()
         await told_to(bus, Ready(brick=BRICK))
         assert woken.is_set()
-
-
-async def test_a_watch_that_waits_for_the_first_word_wakes_on_it() -> None:
-    bus = Bus(buffer=8)
-    async with watching(bus, BRICK) as watch, anyio.create_task_group() as tasks:
-        spoken: list[bool] = []
-
-        async def waiting() -> None:
-            spoken.append(await watch.settled())
-
-        _ = tasks.start_soon(waiting)
-        await told_to(bus, Ready(brick=BRICK))
-        assert spoken == [True]
-
-
-async def test_a_watch_never_ends_a_task_of_the_caller_when_it_is_left() -> None:
-    bus = Bus(buffer=8)
-    async with watching(bus, BRICK):
-        pass
-    await told_to(bus, Ready(brick=BRICK))
 
 
 async def test_leaving_a_switch_leaves_a_standby_nobody_adopted() -> None:

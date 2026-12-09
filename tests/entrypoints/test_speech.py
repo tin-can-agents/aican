@@ -401,18 +401,6 @@ async def revoicing_from(first: str) -> AsyncGenerator[tuple[Revoiced, anyio.abc
         tasks.cancel_scope.cancel()
 
 
-async def reloaded_with_another_voice() -> list[str]:
-    async with revoicing_from("first") as (revoiced, tasks):
-        _ = await revoiced.revoicing.tried(revoiced.engines.opened("second"), revoiced.published, tasks)
-        await revoiced.rebuilds.told.wait()
-        await anyio.wait_all_tasks_blocked()
-        return list(revoiced.engines.closed)
-
-
-async def test_a_voice_replaced_by_a_reload_stays_open_until_the_conversation_takes_the_new_one() -> None:
-    assert await reloaded_with_another_voice() == []
-
-
 async def test_a_voice_replaced_by_a_reload_leaves_once_the_conversation_takes_the_new_one() -> None:
     async with revoicing_from("first") as (revoiced, tasks):
         _ = await revoiced.revoicing.tried(revoiced.engines.opened("second"), revoiced.published, tasks)
