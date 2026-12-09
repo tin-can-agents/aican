@@ -8,8 +8,9 @@ from aican.features.speaking.abilities.mix.domain.channels import (
     Treatment,
     channels,
 )
+from aican.features.speaking.abilities.mix.domain.levels import FIXED
 
-MUTED = Treatment(gain=0.0, pausing=Pausing.WAITS)
+MUTED = Treatment(gain=0.0, pausing=Pausing.WAITS, trim=FIXED)
 
 
 def priorities() -> list[Kind]:
@@ -45,12 +46,12 @@ def test_the_channels_an_outside_program_reaches_are_live() -> None:
 
 def test_a_channel_takes_its_rank_and_its_treatment() -> None:
     assert channels({**UNTREATED, Kind.ALARM: MUTED})[Kind.ALARM] == Channel(
-        priority=5, flow=Flow.LIVE, gain=0.0, pausing=Pausing.WAITS
+        priority=5, flow=Flow.LIVE, gain=0.0, pausing=Pausing.WAITS, trim=FIXED
     )
 
 
 def test_untreated_channels_play_at_unity_through_a_pause() -> None:
-    assert set(UNTREATED.values()) == {Treatment(gain=1.0, pausing=Pausing.PASSES)}
+    assert set(UNTREATED.values()) == {Treatment(gain=1.0, pausing=Pausing.PASSES, trim=FIXED)}
 
 
 def test_every_kind_has_a_channel() -> None:

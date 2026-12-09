@@ -269,6 +269,83 @@ Feature: Mixing by priority
       When the speaker talks for 0.2 s
       Then the hold music is heard at 0.15
 
+  Rule: The voice is made louder or softer by steps, never past its bounds
+    The speaker may ask the bridge to speak louder or softer. Each order moves the voice's channel by one
+    step, in decibels above or below the gain of its settings, and never past its ceiling or its floor:
+    at a bound, the order is refused and the voice stays where it is. The other channels keep their level.
+    What was asked lives in the mix only: a mix that starts plays the voice at the gain of its settings, and
+    a reload of the settings keeps what was asked, held within the new bounds. Here the voice may go 6 dB
+    louder and 12 dB softer, by steps of 3 dB.
+
+    Scenario: Speaking louder raises the voice by one step
+      Given the voice may go 6 dB louder and 12 dB softer by steps of 3 dB
+      And the bridge talks
+      When the voice is made louder
+      Then the bridge's voice is heard at 1.41
+
+    Scenario: Speaking softer lowers the voice by one step
+      Given the voice may go 6 dB louder and 12 dB softer by steps of 3 dB
+      And the bridge talks
+      When the voice is made softer
+      Then the bridge's voice is heard at 0.71
+
+    Scenario: The voice is not made louder past its ceiling
+      Given the voice may go 6 dB louder and 12 dB softer by steps of 3 dB
+      And the voice was made louder 2 times
+      When the voice is made louder
+      Then the order is refused at the ceiling
+
+    Scenario: A voice refused at its ceiling stays at its loudest
+      Given the voice may go 6 dB louder and 12 dB softer by steps of 3 dB
+      And the voice was made louder 2 times
+      And the bridge talks
+      When the voice is made louder
+      Then the bridge's voice is heard at 2
+
+    Scenario: The voice is not made softer past its floor
+      Given the voice may go 6 dB louder and 12 dB softer by steps of 3 dB
+      And the voice was made softer 4 times
+      When the voice is made softer
+      Then the order is refused at the floor
+
+    Scenario: A step that would pass the ceiling stops at it
+      Given the voice may go 6 dB louder and 12 dB softer by steps of 4 dB
+      And the voice was made louder 1 times
+      And the bridge talks
+      When the voice is made louder
+      Then the bridge's voice is heard at 2
+
+    Scenario: The music keeps its level when the voice is made louder
+      Given the voice may go 6 dB louder and 12 dB softer by steps of 3 dB
+      And the programs sound
+      When the voice is made louder
+      Then the programs are heard at 1
+
+    Scenario: A channel its settings do not let move refuses to be made louder
+      When the programs are made louder
+      Then the order is refused at the ceiling
+
+    Scenario: A mix that starts plays the voice at the gain of its settings
+      Given the voice may go 6 dB louder and 12 dB softer by steps of 3 dB
+      And the voice was made louder 1 times
+      When the mix starts again
+      And the bridge talks
+      Then the bridge's voice is heard at 1
+
+    Scenario: A reload of the settings keeps the step asked, above the new gain
+      Given the voice may go 6 dB louder and 12 dB softer by steps of 3 dB
+      And the voice was made louder 1 times
+      When the voice's gain is reloaded as 0.5
+      And the bridge talks
+      Then the bridge's voice is heard at 0.71
+
+    Scenario: A reload of the settings holds the step asked within the new ceiling
+      Given the voice may go 6 dB louder and 12 dB softer by steps of 3 dB
+      And the voice was made louder 2 times
+      When the voice's ceiling is reloaded as 3 dB
+      And the bridge talks
+      Then the bridge's voice is heard at 1.41
+
   Rule: Each channel does during a pause of listening what it declares
 
     Scenario: A channel that passes plays on through a pause

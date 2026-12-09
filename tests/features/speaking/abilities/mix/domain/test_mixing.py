@@ -3,6 +3,7 @@ from dataclasses import replace
 
 from aican.features.speaking.abilities.mix.domain.channels import UNTREATED, Kind, Pausing, Treatment, channels
 from aican.features.speaking.abilities.mix.domain.ducking import Ducking, DuckingRules
+from aican.features.speaking.abilities.mix.domain.levels import FIXED
 from aican.features.speaking.abilities.mix.domain.mixing import (
     Mix,
     empty_mix,
@@ -339,33 +340,41 @@ def treated(kind: Kind, treatment: Treatment) -> Mix:
 
 
 def test_a_channel_plays_at_its_gain() -> None:
-    mix = queue(treated(Kind.VOICE, Treatment(gain=0.5, pausing=Pausing.PASSES)), Kind.VOICE, samples(100, 100))
+    mix = queue(
+        treated(Kind.VOICE, Treatment(gain=0.5, pausing=Pausing.PASSES, trim=FIXED)), Kind.VOICE, samples(100, 100)
+    )
     assert pull(mix, len(samples(1, 2)))[0] == samples(50, 50)
 
 
 def test_the_gain_of_one_channel_leaves_the_others_unchanged() -> None:
-    mix = treated(Kind.HOLD_MUSIC, Treatment(gain=0.5, pausing=Pausing.PASSES))
+    mix = treated(Kind.HOLD_MUSIC, Treatment(gain=0.5, pausing=Pausing.PASSES, trim=FIXED))
     mixed = queue(queue(mix, Kind.HOLD_MUSIC, samples(100)), Kind.VOICE, samples(10))
     assert pull(mixed, len(samples(1)))[0] == samples(60)
 
 
 def test_a_channel_louder_than_full_scale_by_its_gain_is_cut_at_its_peak() -> None:
-    mix = queue(treated(Kind.PROGRAMS, Treatment(gain=4.0, pausing=Pausing.PASSES)), Kind.PROGRAMS, samples(20000))
+    mix = queue(
+        treated(Kind.PROGRAMS, Treatment(gain=4.0, pausing=Pausing.PASSES, trim=FIXED)), Kind.PROGRAMS, samples(20000)
+    )
     assert pull(mix, len(samples(1)))[0] == samples(32767)
 
 
 def test_a_channel_quieter_than_full_scale_by_its_gain_is_cut_at_its_trough() -> None:
-    mix = queue(treated(Kind.PROGRAMS, Treatment(gain=4.0, pausing=Pausing.PASSES)), Kind.PROGRAMS, samples(-20000))
+    mix = queue(
+        treated(Kind.PROGRAMS, Treatment(gain=4.0, pausing=Pausing.PASSES, trim=FIXED)), Kind.PROGRAMS, samples(-20000)
+    )
     assert pull(mix, len(samples(1)))[0] == samples(-32768)
 
 
 def test_a_channel_cut_by_its_gain_still_mixes_with_the_others_before_the_cut() -> None:
-    mix = queue(treated(Kind.PROGRAMS, Treatment(gain=4.0, pausing=Pausing.PASSES)), Kind.PROGRAMS, samples(10000))
+    mix = queue(
+        treated(Kind.PROGRAMS, Treatment(gain=4.0, pausing=Pausing.PASSES, trim=FIXED)), Kind.PROGRAMS, samples(10000)
+    )
     assert pull(queue(mix, Kind.VOICE, samples(-20000)), len(samples(1)))[0] == samples(20000)
 
 
 def paused_mix(pausing: Pausing, kind: Kind) -> Mix:
-    mix = treated(kind, Treatment(gain=1.0, pausing=pausing))
+    mix = treated(kind, Treatment(gain=1.0, pausing=pausing, trim=FIXED))
     return pause_listening(queue(mix, kind, samples(100, 100)), paused=True)
 
 
@@ -388,7 +397,7 @@ def test_a_channel_that_passes_is_heard_during_a_pause() -> None:
 
 
 def test_a_channel_declared_waiting_plays_while_listening_is_not_paused() -> None:
-    mix = queue(treated(Kind.VOICE, Treatment(gain=1.0, pausing=Pausing.WAITS)), Kind.VOICE, samples(100))
+    mix = queue(treated(Kind.VOICE, Treatment(gain=1.0, pausing=Pausing.WAITS, trim=FIXED)), Kind.VOICE, samples(100))
     assert pull(mix, len(samples(1)))[0] == samples(100)
 
 
@@ -401,7 +410,7 @@ def test_a_new_mix_listens() -> None:
 
 
 def test_a_retuned_mix_takes_the_new_channels() -> None:
-    louder = channels({**UNTREATED, Kind.CLIP: Treatment(gain=2.0, pausing=Pausing.WAITS)})
+    louder = channels({**UNTREATED, Kind.CLIP: Treatment(gain=2.0, pausing=Pausing.WAITS, trim=FIXED)})
     assert retuned(heard_mix(), channels=louder, ducking=GENTLER, held=8).channels == louder
 
 

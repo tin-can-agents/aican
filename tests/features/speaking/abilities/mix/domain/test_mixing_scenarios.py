@@ -6,6 +6,7 @@ from pytest_bdd import given, parsers, scenarios, then, when
 
 from aican.features.speaking.abilities.mix.domain.channels import UNTREATED, Kind, Pausing, channels
 from aican.features.speaking.abilities.mix.domain.ducking import DuckingRules
+from aican.features.speaking.abilities.mix.domain.levels import AtLimit, Bound, Direction, Trim
 from aican.features.speaking.abilities.mix.domain.mixing import (
     SAMPLE,
     Mix,
@@ -15,8 +16,10 @@ from aican.features.speaking.abilities.mix.domain.mixing import (
     pause_listening,
     pull,
     queue,
+    retuned,
     set_aside,
     stop,
+    trimmed,
     turn_paused,
 )
 
@@ -85,6 +88,25 @@ def treated(mix: Mix, name: str, *, gain: float | None = None, pausing: Pausing 
     return replace(mix, channels={**mix.channels, kind: changed})
 
 
+def stepped_again(mix: Mix, direction: Direction, times: int) -> Mix:
+    for _ in range(times):
+        moved = trimmed(mix, Kind.VOICE, direction)
+        assert isinstance(moved, Mix)
+        mix = moved
+    return mix
+
+
+def reloaded(mix: Mix, **changes: float) -> Mix:
+    voice = mix.channels[Kind.VOICE]
+    gain = changes.pop("gain", voice.gain)
+    changed = replace(voice, gain=gain, trim=replace(voice.trim, **changes))
+    return retuned(mix, channels={**mix.channels, Kind.VOICE: changed}, ducking=RULES, held=len(sound(LONG)))
+
+
+def current(mix: Mix, outcome: Mix | AtLimit | None) -> Mix:
+    return outcome if isinstance(outcome, Mix) else mix
+
+
 def paused_for(mix: Mix, seconds: float) -> Mix:
     return passed(pause_listening(mix, paused=True), seconds)
 
@@ -96,6 +118,82 @@ def resumed_for(mix: Mix, seconds: float) -> Mix:
 @pytest.fixture
 def mix() -> Mix:
     return empty_mix(channels=CHANNELS, ducking=RULES, held=None)
+
+
+@pytest.fixture
+def outcome() -> Mix | AtLimit | None:
+    return None
+
+
+@given(
+    parsers.parse("the voice may go {ceiling:g} dB louder and {floor:g} dB softer by steps of {step:g} dB"),
+    target_fixture="mix",
+)
+def voice_trim(mix: Mix, ceiling: float, floor: float, step: float) -> Mix:
+    voice = replace(mix.channels[Kind.VOICE], trim=Trim(step=step, ceiling=ceiling, floor=-floor))
+    return replace(mix, channels={**mix.channels, Kind.VOICE: voice})
+
+
+@given(parsers.parse("the voice was made louder {times:d} times"), target_fixture="mix")
+def voice_was_louder(mix: Mix, times: int) -> Mix:
+    return stepped_again(mix, Direction.LOUDER, times)
+
+
+@given(parsers.parse("the voice was made softer {times:d} times"), target_fixture="mix")
+def voice_was_softer(mix: Mix, times: int) -> Mix:
+    return stepped_again(mix, Direction.SOFTER, times)
+
+
+@when("the voice is made louder", target_fixture="outcome")
+def voice_louder(mix: Mix) -> Mix | AtLimit:
+    return trimmed(mix, Kind.VOICE, Direction.LOUDER)
+
+
+@when("the voice is made softer", target_fixture="outcome")
+def voice_softer(mix: Mix) -> Mix | AtLimit:
+    return trimmed(mix, Kind.VOICE, Direction.SOFTER)
+
+
+@when("the programs are made louder", target_fixture="outcome")
+def programs_louder(mix: Mix) -> Mix | AtLimit:
+    return trimmed(mix, Kind.PROGRAMS, Direction.LOUDER)
+
+
+@when("the mix starts again", target_fixture="mix")
+def mix_starts_again(mix: Mix) -> Mix:
+    return empty_mix(channels=mix.channels, ducking=RULES, held=None)
+
+
+@when(parsers.parse("the voice's gain is reloaded as {gain:g}"), target_fixture="mix")
+def gain_reloaded(mix: Mix, gain: float) -> Mix:
+    return reloaded(mix, gain=gain)
+
+
+@when(parsers.parse("the voice's ceiling is reloaded as {ceiling:g} dB"), target_fixture="mix")
+def ceiling_reloaded(mix: Mix, ceiling: float) -> Mix:
+    return reloaded(mix, ceiling=ceiling)
+
+
+@when("the bridge talks", target_fixture="mix")
+def bridge_talks_now(mix: Mix) -> Mix:
+    return queue(mix, Kind.VOICE, sound(LONG))
+
+
+@then(parsers.parse("the bridge's voice is heard at {level:g}"))
+def voice_heard_at(mix: Mix, outcome: Mix | AtLimit | None, level: float) -> None:
+    assert loudness(current(mix, outcome)) == pytest.approx(level, abs=0.01)
+
+
+@then("the order is refused at the ceiling")
+def refused_at_ceiling(outcome: Mix | AtLimit | None) -> None:
+    assert isinstance(outcome, AtLimit)
+    assert outcome.bound is Bound.CEILING
+
+
+@then("the order is refused at the floor")
+def refused_at_floor(outcome: Mix | AtLimit | None) -> None:
+    assert isinstance(outcome, AtLimit)
+    assert outcome.bound is Bound.FLOOR
 
 
 @given("an alarm rings", target_fixture="mix")
@@ -155,8 +253,8 @@ def alarm_played(mix: Mix, seconds: float) -> None:
 
 @then(parsers.parse("the hold music is heard at {level:g}"))
 @then(parsers.parse("the programs are heard at {level:g}"))
-def heard_at(mix: Mix, level: float) -> None:
-    assert loudness(mix) == pytest.approx(level, abs=0.01)
+def heard_at(mix: Mix, outcome: Mix | AtLimit | None, level: float) -> None:
+    assert loudness(current(mix, outcome)) == pytest.approx(level, abs=0.01)
 
 
 @given("the clip is set aside", target_fixture="mix")

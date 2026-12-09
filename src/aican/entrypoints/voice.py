@@ -126,6 +126,7 @@ from aican.features.speaking.abilities.announce.domain.wording import Wording
 from aican.features.speaking.abilities.announce.implementation.announce import Announcements
 from aican.features.speaking.abilities.mix.domain.channels import Kind, Pausing, Treatment, channels
 from aican.features.speaking.abilities.mix.domain.ducking import DuckingRules
+from aican.features.speaking.abilities.mix.domain.levels import FIXED, Trim
 from aican.features.speaking.abilities.mix.domain.mixing import Mix, empty_mix
 from aican.features.speaking.abilities.mix.implementation.player import Outlet, Player
 from aican.features.speaking.abilities.play_clip.implementation.clip_file import ClipStream
@@ -164,6 +165,7 @@ if TYPE_CHECKING:
         DuckingSettings,
         Settings,
         ToolSoundSettings,
+        VoiceChannelSettings,
     )
     from aican.entrypoints.recording import Taps
     from aican.features.control.abilities.watch_tools.implementation.tool_watch import ToolWatch
@@ -336,13 +338,18 @@ PAUSINGS: Final[Mapping[str, Pausing]] = {
 
 
 def _treatment(settings: ChannelSettings) -> Treatment:
-    return Treatment(gain=settings.gain, pausing=PAUSINGS[settings.during_pause])
+    return Treatment(gain=settings.gain, pausing=PAUSINGS[settings.during_pause], trim=FIXED)
+
+
+def _voice(settings: VoiceChannelSettings) -> Treatment:
+    trim = Trim(step=settings.step, ceiling=settings.ceiling, floor=settings.floor)
+    return Treatment(gain=settings.gain, pausing=PAUSINGS[settings.during_pause], trim=trim)
 
 
 def _channels(settings: ChannelsSettings) -> Mapping[Kind, Channel]:
     return channels(
         {
-            Kind.VOICE: _treatment(settings.voice),
+            Kind.VOICE: _voice(settings.voice),
             Kind.ALARM: _treatment(settings.alarm),
             Kind.NOTIFICATION: _treatment(settings.notification),
             Kind.CLIP: _treatment(settings.clip),

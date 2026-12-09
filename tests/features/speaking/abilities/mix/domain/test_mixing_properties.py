@@ -5,9 +5,11 @@ from hypothesis import strategies as st
 
 from aican.features.speaking.abilities.mix.domain.channels import UNTREATED, Flow, Kind, Pausing, Treatment, channels
 from aican.features.speaking.abilities.mix.domain.ducking import DuckingRules
+from aican.features.speaking.abilities.mix.domain.levels import FIXED, Direction, Trim
 from aican.features.speaking.abilities.mix.domain.mixing import (
     Mix,
     empty_mix,
+    gain,
     hushed,
     pause_listening,
     pull,
@@ -15,6 +17,7 @@ from aican.features.speaking.abilities.mix.domain.mixing import (
     queued,
     retuned,
     stop,
+    trimmed,
 )
 
 CHANNELS = channels(UNTREATED)
@@ -105,7 +108,10 @@ def test_stopping_the_alarm_leaves_the_turn_and_the_other_sounds_as_they_were(
 
 GAINS = st.fixed_dictionaries(
     dict.fromkeys(
-        Kind, st.floats(min_value=0.0, max_value=8.0).map(lambda gain: Treatment(gain=gain, pausing=Pausing.PASSES))
+        Kind,
+        st.floats(min_value=0.0, max_value=8.0).map(
+            lambda gain: Treatment(gain=gain, pausing=Pausing.PASSES, trim=FIXED)
+        ),
     )
 )
 
@@ -132,3 +138,42 @@ ANY_LAYER = st.sampled_from(list(Kind))
 def test_only_a_live_channel_is_ever_hushed(*, sounds: list[tuple[Kind, bytes]], size: int, paused: bool) -> None:
     _, mix = pull(pause_listening(mix_of(sounds), paused=paused), size)
     assert all(mix.channels[kind].flow is Flow.LIVE for kind in hushed(mix))
+
+
+VOICE_TRIM = Treatment(gain=1.0, pausing=Pausing.PASSES, trim=Trim(step=3.0, ceiling=6.0, floor=-12.0))
+TRIMMED = channels({**UNTREATED, Kind.VOICE: VOICE_TRIM})
+
+
+def trimmed_by(directions: list[Direction]) -> Mix:
+    mix = empty_mix(channels=TRIMMED, ducking=None, held=None)
+    for direction in directions:
+        moved = trimmed(mix, Kind.VOICE, direction)
+        mix = moved if isinstance(moved, Mix) else mix
+    return mix
+
+
+def others(mix: Mix) -> dict[Kind, float]:
+    return {kind: gain(mix, kind) for kind in Kind if kind is not Kind.VOICE}
+
+
+@given(st.lists(st.sampled_from(Direction)))
+def test_moving_the_voice_leaves_every_other_channel_at_its_gain(directions: list[Direction]) -> None:
+    assert others(trimmed_by(directions)) == others(empty_mix(channels=TRIMMED, ducking=None, held=None))
+
+
+@given(st.lists(st.sampled_from(Direction)))
+def test_the_voice_stays_within_its_bounds_whatever_is_asked(directions: list[Direction]) -> None:
+    assert -12.0 <= trimmed_by(directions).offsets[Kind.VOICE] <= 6.0
+
+
+@given(st.lists(st.sampled_from(Direction)), st.floats(min_value=0.0, max_value=12.0))
+def test_a_reload_holds_the_voice_within_the_new_ceiling(directions: list[Direction], ceiling: float) -> None:
+    narrower = Treatment(gain=1.0, pausing=Pausing.PASSES, trim=Trim(step=3.0, ceiling=ceiling, floor=-12.0))
+    rules = DuckingRules(lowered=0.3, drop=1, fade=1, quiet=1, rise=1)
+    mix = retuned(
+        trimmed_by(directions),
+        channels=channels({**UNTREATED, Kind.VOICE: narrower}),
+        ducking=rules,
+        held=0,
+    )
+    assert mix.offsets[Kind.VOICE] <= ceiling

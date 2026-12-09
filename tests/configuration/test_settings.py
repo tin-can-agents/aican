@@ -28,6 +28,7 @@ from aican.configuration.settings import (
     ToolSettings,
     ToolSoundSettings,
     VoiceActivitySettings,
+    VoiceChannelSettings,
     default_config_file,
 )
 
@@ -680,6 +681,37 @@ def test_a_channel_set_in_the_file_keeps_the_defaults_of_the_others(tmp_path: Pa
     path = tmp_path / "config.toml"
     _ = path.write_text(MINIMAL + '[channels.voice]\ngain = 0.8\nduring_pause = "passes"\n', encoding="utf-8")
     assert (load_settings(path).channels.voice.gain, load_settings(path).channels.clip.gain) == (0.8, 1.0)
+
+
+def test_the_voice_moves_by_steps_of_3_db_from_12_db_softer_to_6_db_louder_by_default(config_file: Path) -> None:
+    voice = load_settings(config_file).channels.voice
+    assert (voice.step, voice.ceiling, voice.floor) == (3.0, 6.0, -12.0)
+
+
+def test_the_bounds_of_the_voice_set_in_the_file_keep_its_other_defaults(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    _ = path.write_text(MINIMAL + "[channels.voice]\nceiling = 3.0\n", encoding="utf-8")
+    voice = load_settings(path).channels.voice
+    assert (voice.gain, voice.step, voice.ceiling, voice.floor) == (1.0, 3.0, 3.0, -12.0)
+
+
+@pytest.mark.parametrize(("key", "value"), [("step", 0.0), ("ceiling", -1.0), ("floor", 1.0)])
+def test_a_bound_of_the_voice_on_the_wrong_side_stops_the_start(tmp_path: Path, key: str, value: float) -> None:
+    path = tmp_path / "config.toml"
+    _ = path.write_text(MINIMAL + f"[channels.voice]\n{key} = {value}\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match=key):
+        _ = load_settings(path)
+
+
+def test_a_channel_other_than_the_voice_takes_no_step(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    _ = path.write_text(MINIMAL + "[channels.clip]\nstep = 3.0\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match="step"):
+        _ = load_settings(path)
+
+
+def test_the_bounds_of_the_voice_are_reloaded() -> None:
+    assert {"step", "ceiling", "floor"} <= VoiceChannelSettings.reloadable
 
 
 def test_a_negative_gain_stops_the_start(tmp_path: Path) -> None:

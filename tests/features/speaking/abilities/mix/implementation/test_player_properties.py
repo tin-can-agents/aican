@@ -6,6 +6,7 @@ from hypothesis import strategies as st
 
 from aican.features.speaking.abilities.mix.domain.channels import Kind, Pausing, Treatment, channels
 from aican.features.speaking.abilities.mix.domain.ducking import DuckingRules
+from aican.features.speaking.abilities.mix.domain.levels import FIXED
 from aican.features.speaking.abilities.mix.domain.mixing import empty_mix
 from aican.features.speaking.abilities.mix.domain.played import Played
 from aican.features.speaking.abilities.mix.implementation.player import Player
@@ -104,7 +105,7 @@ def test_the_reference_is_exactly_what_the_transport_is_given_with_the_tools_pla
 
 
 def test_the_tools_sound_reaches_the_reference_lowered_and_cut_as_it_is_sent() -> None:
-    treatments = {kind: Treatment(gain=4.0, pausing=Pausing.PASSES) for kind in Kind}
+    treatments = {kind: Treatment(gain=4.0, pausing=Pausing.PASSES, trim=FIXED) for kind in Kind}
     ducking = DuckingRules(lowered=0.5, drop=1, fade=1, quiet=0, rise=1)
     loud = array("h", (20000, 20000)).tobytes()
     actions: list[Play | Pull | Hear | Stop] = [

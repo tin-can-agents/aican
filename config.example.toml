@@ -107,6 +107,9 @@ rise = 1.5
 [channels.voice]
 gain = 1.0
 during_pause = "waits"
+step = 3.0
+ceiling = 6.0
+floor = -12.0
 
 [channels.alarm]
 gain = 1.0
