@@ -40,7 +40,8 @@ NOWHERE: Final = "aican-no-such-program"
 def configured(home: Path, tools: str) -> list[str]:
     config = home / "config.toml"
     _ = config.write_text(
-        f'{TRANSPORT}\n{tools}\n[command_sheets]\ndirectory = "{home / "sheets"}"\n', encoding="utf-8"
+        f'{TRANSPORT}\n{tools}\n[command_sheets]\ndirectory = "{home / "sheets"}"\nmcp = {{ timeout = 20.0 }}\n',
+        encoding="utf-8",
     )
     return ["--config", str(config)]
 
