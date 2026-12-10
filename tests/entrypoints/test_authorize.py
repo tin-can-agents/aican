@@ -11,6 +11,9 @@ from aican.entrypoints.command_line import aican
 from aican.libraries.console.invocation import Terminal
 
 TRANSPORT: Final = """
+[assistant.acp]
+command = "agent"
+
 [transport]
 adapter = "mumble"
 

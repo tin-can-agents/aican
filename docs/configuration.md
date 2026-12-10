@@ -63,7 +63,7 @@ The section reloads while the bridge runs: changing it starts new sessions, and 
 
 ## An agent over ACP, as a trial
 
-The bridge can launch its agent itself and reach it over the [Agent Client Protocol](https://agentclientprotocol.com) v1, rather than run inside a Claude Code session, as a trial ([ADR-029](decisions/ADR-029-the-assistant-is-reached-through-a-port-shaped-like-acp.md)). For instance, with Claude Code through `claude-agent-acp`, pinned and restricted to ACP v1:
+The bridge can launch its agent itself and reach it over the [Agent Client Protocol](https://agentclientprotocol.com) v1, rather than run inside a Claude Code session, as a trial ([ADR-029](decisions/ADR-029-the-assistant-is-reached-through-a-port-shaped-like-acp.md)). `acp` is the default assistant, but names no agent of its own: without a `command` in `[assistant.acp]`, the bridge refuses to start and says `acp.command: Field required`. For instance, with Claude Code through `claude-agent-acp`, pinned and restricted to ACP v1:
 
 ```toml
 [assistant]

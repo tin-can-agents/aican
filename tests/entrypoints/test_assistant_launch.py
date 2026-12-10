@@ -49,6 +49,8 @@ def configured(home: Path) -> list[str]:
         'language = "fr"',
         f'log_file = "{home / "aican.log"}"',
         TRANSPORT,
+        "[assistant]",
+        'adapter = "claude_code"',
         "[assistant.claude_code]",
         'model = "sonnet"',
         "[command_sheets]",

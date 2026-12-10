@@ -47,7 +47,13 @@ tokenizer = "tokenizer.json"
 revision = "faf4aa4225822f3bc6376869cb1164e8e3feedd0"
 
 [assistant]
-adapter = "claude_code"
+adapter = "acp"
+
+[assistant.acp]
+command = "npx"
+args = ["--yes", "@agentclientprotocol/claude-agent-acp@0.115.1"]
+environment = { CLAUDE_AGENT_ACP_PROTOCOL = "v1" }
+tool_meta = { "anthropic/alwaysLoad" = true }
 
 [speech_synthesis]
 adapter = "openai"

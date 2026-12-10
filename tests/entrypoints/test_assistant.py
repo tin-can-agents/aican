@@ -160,5 +160,5 @@ async def test_the_conversation_speaks_to_the_assistant_through_its_port() -> No
 
 
 async def test_the_wait_of_a_reloaded_section_is_read_from_a_new_adapter() -> None:
-    section = AssistantSettings.model_validate({"adapter": "claude_code", "claude_code": {"unanswered_after": 4.0}})
+    section = AssistantSettings.model_validate({"adapter": "acp", "acp": {"command": "agent", "unanswered_after": 4.0}})
     assert await unanswered_after_of(section, publish) == 4.0
