@@ -481,7 +481,7 @@ An error nobody expected stops the bridge, and is first written to the log with 
 
 A crash outside Python, in Whisper's CTranslate2, ONNX Runtime or the CUDA driver, raises no exception: [`faulthandler`](https://docs.python.org/3/library/faulthandler.html) writes the stack of every thread to `aican.crash`, next to the log, and the next start logs it at `ERROR` as `the previous run crashed outside Python`, so it reaches the log's handlers and Sentry too.
 
-A bridge frozen without crashing is caught too: a task re-arms `faulthandler.dump_traceback_later` several times per `hang_after`, so a loop that stops turning for longer gets the stack of every thread written to the `.crash` file without being stopped, and logged at `WARNING` as `the bridge was blocked for over … s` once it resumes.
+A bridge frozen without crashing is caught too: a task of the event loop beats several times per `hang_after`, and a watcher in a worker thread checks those beats as often; once the loop has missed them for longer than `hang_after`, the watcher writes the stack of every thread to the `.crash` file, without stopping the bridge, and the loop logs it at `WARNING` as `the bridge was blocked for over … s` once it resumes. The stacks are those of the moment the watcher noticed, up to a quarter of `hang_after` after the loop froze.
 
 Nothing said reaches Sentry: the bridge turns off breadcrumbs, which would carry the lines logged before the error, transcripts and replies included, and the local variables of the traceback's frames.
 

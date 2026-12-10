@@ -1,6 +1,10 @@
 import faulthandler
 import logging
 import os
+import sys
+import threading
+import time
+import traceback
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, TextIO
@@ -11,7 +15,6 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Generator
     from pathlib import Path
 
-    from anyio.abc import TaskStatus
 
 logger = logging.getLogger(__name__)
 
@@ -52,7 +55,6 @@ def watching_crashes(crash_file: Path) -> Generator[Watch]:
         try:
             yield Watch(file=crash_file, stream=stream)
         finally:
-            faulthandler.cancel_dump_traceback_later()
             faulthandler.disable()
 
 
@@ -67,18 +69,36 @@ def _report_hang(watch: Watch, after: float) -> None:
 class _Hang:
     watch: Watch
     after: float
+    beat: float
+    dumped: bool
+    stopped: threading.Event
 
     def rearm(self) -> None:
-        faulthandler.dump_traceback_later(self.after, file=self.watch.stream)
+        self.beat = time.monotonic()
+        self.dumped = False
 
     def rewatch(self, after: float) -> None:
         self.after = after
         self.rearm()
 
 
-async def _beat(hang: _Hang, *, task_status: TaskStatus[None]) -> None:
-    hang.rearm()
-    task_status.started()
+def _stacks() -> str:
+    names = {thread.ident: thread.name for thread in threading.enumerate()}
+    return "\n".join(
+        f"Thread {ident:#x} ({names.get(ident, 'unnamed')}):\n{''.join(traceback.format_stack(frame))}"
+        for ident, frame in sys._current_frames().items()
+    )
+
+
+def _watch(hang: _Hang, started: Callable[[], None]) -> None:
+    anyio.from_thread.run_sync(started)
+    while not hang.stopped.wait(hang.after / BEATS_PER_WAIT):
+        if not hang.dumped and time.monotonic() - hang.beat > hang.after:
+            _ = os.write(hang.watch.stream.fileno(), _stacks().encode())
+            hang.dumped = True
+
+
+async def _beat(hang: _Hang) -> None:
     while True:
         await anyio.sleep(hang.after / BEATS_PER_WAIT)
         _report_hang(hang.watch, hang.after)
@@ -86,9 +106,14 @@ async def _beat(hang: _Hang, *, task_status: TaskStatus[None]) -> None:
 
 
 async def watching_hangs(watch: Watch, after: float, run: Callable[[Callable[[float], None]], Awaitable[None]]) -> None:
-    hang = _Hang(watch=watch, after=after)
+    hang = _Hang(watch=watch, after=after, beat=time.monotonic(), dumped=False, stopped=threading.Event())
     async with anyio.create_task_group() as tasks:
-        await tasks.start(_beat, hang)
-        await run(hang.rewatch)
+        watched = anyio.Event()
+        _ = tasks.start_soon(_beat, hang)
+        _ = tasks.start_soon(anyio.to_thread.run_sync, _watch, hang, watched.set)
+        await watched.wait()
+        try:
+            await run(hang.rewatch)
+        finally:
+            hang.stopped.set()
         tasks.cancel_scope.cancel()
-    faulthandler.cancel_dump_traceback_later()
