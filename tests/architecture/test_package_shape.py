@@ -9,7 +9,15 @@ import pytest
 import yaml
 
 from tests.architecture.test_allowed_imports import DOMAIN_STANDARD_LIBRARY, LANGUAGE_EXTENSIONS, PURE_AUDIO
-from tests.architecture.test_workspace import KERNEL, SHARED, Member, adapter_members, all_members
+from tests.architecture.test_workspace import (
+    KERNEL,
+    SHARED,
+    Member,
+    adapter_members,
+    all_members,
+    allowed_imports,
+    architecture,
+)
 from tests.integration.test_adapter_loading import ENGINES
 
 ROOT: Final = Path(__file__).parents[2]
@@ -49,11 +57,14 @@ UNMIGRATED: Final = frozenset(
         "aican-voice-detector-silero",
     }
 )
-IMPORT_EXCEPTIONS: Final = frozenset[tuple[str, str]]()
+IMPORT_EXCEPTIONS: Final = frozenset(
+    (importer, imported) for importer, imported in cast("list[list[str]]", architecture("imports")["exceptions"])
+)
 FILES_OF_THE_SHAPE: Final = frozenset({"__init__.py", "adapter.py", "settings.py", "py.typed"})
 REQUIRED: Final = ("adapter.py", "settings.py")
 COMMON_CONFORMANCE: Final = "AdapterConformance"
-TEST_TOOLS: Final = frozenset({"pytest", "hypothesis", "aican_testing"})
+TEST_TOOLS: Final = allowed_imports("tests")
+SETTINGS_PACKAGES: Final = allowed_imports("settings")
 GLOB: Final = frozenset("*?[{")
 WORKSPACE: Final = frozenset(member.module for member in MEMBERS)
 
@@ -170,7 +181,7 @@ def _domain_may_import(imported: str, package: str, contract: str) -> bool:
 def _settings_may_import(imported: str, package: str, contract: str) -> bool:
     return (
         _top(imported) in sys.stdlib_module_names
-        or _top(imported) == "pydantic"
+        or _top(imported) in SETTINGS_PACKAGES
         or _within(imported, f"{contract}.settings")
         or _within(imported, f"{package}.domain")
     )

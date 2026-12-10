@@ -1,6 +1,6 @@
 # ADR-043 — The domain is pure, and tools hold it
 
-**Date**: 2026-11-30, revised 2026-12-08
+**Date**: 2026-11-30, revised 2026-12-08 and 2026-12-10
 **Status**: accepted
 
 ## Context
@@ -18,7 +18,7 @@ The principle is Gary Bernhardt's [functional core, imperative shell](https://ww
   | Rule | Tool |
   |---|---|
   | No clock nor randomness (`time`, `datetime.now`, `today`, `utcnow`, `date.today`, `random`, `secrets`, `uuid1`, `uuid4`), nor `pathlib.Path` | Ruff [`banned-api`](https://docs.astral.sh/ruff/rules/banned-api/) (TID251), turned off outside domains and contracts |
-  | Only reviewed modules of the standard library, `datetime` and `pathlib` kept for their types | `DOMAIN_STANDARD_LIBRARY` in `tests/architecture`, on grimp's graph; a listed module no domain imports fails |
+  | Only reviewed modules of the standard library, `datetime` and `pathlib` kept for their types | `domain` in `[tool.aican.architecture.imports]` of `pyproject.toml`, checked by `tests/architecture` on grimp's graph; a listed module no domain imports fails |
   | No `raise`, no `try`, no exception class | ast-grep |
   | No default value, in parameters nor in dataclass fields, Enum members aside | ast-grep |
   | No `open`, `input` nor `print` | ast-grep |

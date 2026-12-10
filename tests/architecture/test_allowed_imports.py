@@ -5,27 +5,16 @@ from typing import Final
 import grimp
 import pytest
 
+from tests.architecture.test_workspace import allowed_imports
+
 ROOT: Final = "aican"
 FEATURES: Final = f"{ROOT}.features"
 LIBRARIES: Final = f"{ROOT}.libraries"
 AUDIO: Final = "aican_audio"
-LANGUAGE_EXTENSIONS: Final = frozenset[str]()
-DOMAIN_STANDARD_LIBRARY: Final = frozenset(
-    {
-        "array",
-        "collections",
-        "dataclasses",
-        "datetime",
-        "enum",
-        "functools",
-        "itertools",
-        "json",
-        "re",
-        "typing",
-    }
-)
-SHELL_PACKAGES: Final = frozenset({"anyio"})
-PURE_AUDIO: Final = (f"{AUDIO}.pcm", f"{AUDIO}.wav")
+LANGUAGE_EXTENSIONS: Final = allowed_imports("language-extensions")
+DOMAIN_STANDARD_LIBRARY: Final = allowed_imports("domain")
+SHELL_PACKAGES: Final = allowed_imports("shell")
+PURE_AUDIO: Final = tuple(sorted(allowed_imports("pure-audio")))
 
 
 @pytest.fixture(scope="module")

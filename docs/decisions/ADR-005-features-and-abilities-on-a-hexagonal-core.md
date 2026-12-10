@@ -1,6 +1,6 @@
 # ADR-005 — Features and abilities on a hexagonal core
 
-**Date**: 2026-11-10, revised 2026-11-12 and 2026-12-06
+**Date**: 2026-11-10, revised 2026-11-12, 2026-12-06 and 2026-12-10
 **Status**: accepted
 
 ## Context
@@ -23,11 +23,11 @@ The first version of this decision translated abilities as a layer above the fea
   1. Features never import each other; only `aican.entrypoints` assembles them.
   2. An ability never imports another ability, of its feature or of another.
   3. Feature-level code, a feature's `domain` and `implementation`, never imports an ability. Abilities may import feature-level code.
-  4. A feature's `domain` imports only the standard library and the language extensions allowed in `LANGUAGE_EXTENSIONS`.
+  4. A feature's `domain` imports only the standard library and the language extensions allowed in `language-extensions` of `[tool.aican.architecture.imports]` of `pyproject.toml`.
   5. An ability's `domain` imports only what rule 4 allows, plus its own feature's `domain`.
   6. An ability's `implementation` may import its own ability, its feature's `domain` and `implementation`, `aican.libraries` and outside packages; never another ability or another feature. Since the workspace of #318, an outside package of the workspace is a contract, the kernel or an adapter: an ability may import the contracts and the kernel, never an adapter's package.
   7. Only entry points import an ability's `implementation`; a feature's `implementation` is imported only by entry points and by the implementations of its abilities. An adapter that lives in a package of its own is imported by no module of the core: the core finds it through its entry point at run time, by the name the settings give.
-- **Language extensions are an explicit allow list.** A language extension is a library that a domain uses as part of the language, as Effect is in TypeScript. `LANGUAGE_EXTENSIONS` in `tests/architecture/test_allowed_imports.py` lists their top-level module names; it is empty. Adding one is a change to that constant, reviewed in its own pull request with its reason in the commit.
+- **Language extensions are an explicit allow list.** A language extension is a library that a domain uses as part of the language, as Effect is in TypeScript. `language-extensions` in `[tool.aican.architecture.imports]` of `pyproject.toml` lists their top-level module names; it is empty. Adding one is a change to that table, reviewed in its own pull request with its reason in the commit.
 - **Rules checked by tools, not conventions.** import-linter checks what its built-in contracts express: rules 1 and 2 as `independence` contracts with wildcards, rule 3 as a `forbidden` contract, rule 7 as two `protected` contracts, and a `layers` contract keeps libraries below features and configuration. Because the `protected` contracts refuse any other importer, a feature's or an ability's `__init__.py` cannot re-export an ability. Rules 4, 5 and 6 are allow lists, which import-linter cannot express: pytest checks them on the import graph built by grimp, the library under import-linter, and prints each forbidden `importer -> imported` pair. The second half of rules 6 and 7 is a `forbidden` contract per member of the workspace, which forbids the core every adapter's package, and a pytest check of each member's declared dependencies.
 
 ## Consequences

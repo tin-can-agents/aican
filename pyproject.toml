@@ -206,6 +206,30 @@ aican-voice-detector-silero = { workspace = true }
 [tool.aican.tests]
 system-packages = ["dbus-daemon"]
 
+[tool.aican.architecture.members]
+core = "aican"
+kernel = "aican-kernel"
+testing = "aican-testing"
+shared = ["aican-audio", "aican-rotation"]
+
+[tool.aican.architecture.dependencies]
+core = ["kernel", "contracts", "shared"]
+kernel = []
+shared = []
+contract = ["kernel"]
+adapter = ["kernel", "its-contract", "shared"]
+testing = ["kernel", "contracts"]
+
+[tool.aican.architecture.imports]
+domain = ["array", "collections", "dataclasses", "datetime", "enum", "functools", "itertools", "json", "re", "typing"]
+language-extensions = []
+pure-audio = ["aican_audio.pcm", "aican_audio.wav"]
+shell = ["anyio"]
+contract = ["anyio"]
+settings = ["pydantic"]
+tests = ["pytest", "hypothesis", "aican_testing"]
+exceptions = []
+
 [tool.ruff]
 line-length = 120
 
