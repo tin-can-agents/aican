@@ -12,17 +12,17 @@ flowchart LR
         processing["Input processing<br/>echo cancelled against what was played,<br/>only when the settings turn it on"]
         ears["Ears<br/>loudness, Silero VAD,<br/>Smart Turn"]
         whisper["Transcription<br/>faster-whisper"]
-        stages["Text stages before Claude<br/>hallucinations, direct orders"]
+        stages["Text stages before the agent<br/>hallucinations, direct orders"]
         turns["Turn taking<br/>pure state machine"]
-        understanding["Understanding<br/>MiniLM routes, stop flag"]
-        channel["Channel<br/>MCP server"]
+        understanding["Understanding<br/>MiniLM routes, stop"]
+        assistant["Assistant<br/>ACP client, its voice MCP server"]
         board["Work board<br/>agents at work and finished"]
         mouth["Voice<br/>sentences for the ear"]
         telemetry["Telemetry<br/>OpenTelemetry"]
         recording["Recording<br/>takes split at silences,<br/>only when the settings turn it on"]
         orders["Local control<br/>D-Bus, session bus"]
     end
-    claude["Claude Code"]
+    agent["The agent<br/>launched over ACP"]
     voxtral["Voxtral"]
     files["traces.jsonl, metrics.jsonl, logs.jsonl<br/>by default"]
     collector["OTLP collector<br/>when an endpoint is set"]
@@ -35,15 +35,14 @@ flowchart LR
     ears -->|"voice started, sentence ended"| player
     output["Aican outputs<br/>PipeWire, one per entry"] -->|"raw PCM, one stream per entry"| relay -->|"programs, alarm or notification channel"| player
     programs["Your programs"] -->|"Cut, Announce"| orders -->|"cut, notification of a known kind"| turns
-    turns -->|"what a program did, in fixed sentences"| channel
+    turns -->|"what a program did, in fixed sentences"| assistant
     player -->|"live channels hushed or heard again"| stages
     whisper -->|"text"| stages -->|"words, an order, or noise"| turns
     whisper -->|"a dismissed sound's text"| stages -->|"stop or not"| understanding
-    turns -->|"forward"| understanding -->|"route, stop"| channel -->|"channel message"| claude
-    claude -->|"reply"| channel -->|"sentences"| turns
-    claude -->|"hooks over a Unix socket"| board -->|"busy, idle, agents changed"| turns
-    claude -->|"board tool"| channel -->|"reads"| board
-    claude -->|"play tool"| channel -->|"recording"| turns
+    turns -->|"forward"| understanding -->|"route, stop"| assistant <-->|"session/prompt, session/cancel,<br/>turns, child sessions, permissions"| agent
+    agent -->|"reply, play, board tools<br/>MCP over ACP or HTTP"| assistant -->|"sentences, recording"| turns
+    assistant -->|"turns, agents at work"| board -->|"busy, idle, agents changed"| turns
+    assistant -->|"reads for the board tool"| board
     turns -->|"synthesize"| mouth <-->|"HTTP"| voxtral
     mouth -->|"speech, length of each clip played"| turns
     turns -->|"play, announce, hold music, stop"| player -->|"each frame as it is sent"| transport -->|"bridge's audio"| mumble
@@ -99,22 +98,22 @@ The code is organised by ability, not by piece of the pipeline, since conversati
 | Turn taking | conversation | the domain of turn taking |
 | Side channels | conversation, recording, control | the telemetry port, `record`, `take_orders`, `watch_tools` |
 
-The code is split into features, on top of shared libraries; entry points only wire them together. The conversation reaches Claude Code through an assistant port shaped like the [Agent Client Protocol](https://agentclientprotocol.com) ([ADR-029](decisions/ADR-029-the-assistant-is-reached-through-a-port-shaped-like-acp.md)). Everything the bridge sends goes through one player, which mixes its channels as the transport pulls each frame and keeps that frame, timed, as the reference for echo cancellation ([ADR-030](decisions/ADR-030-the-transport-pulls-what-it-sends-from-one-player.md)).
+The code is split into features, on top of shared libraries; entry points only wire them together. The conversation reaches the agent through an assistant port shaped like the [Agent Client Protocol](https://agentclientprotocol.com) ([ADR-029](decisions/ADR-029-the-assistant-is-reached-through-a-port-shaped-like-acp.md)). Everything the bridge sends goes through one player, which mixes its channels as the transport pulls each frame and keeps that frame, timed, as the reference for echo cancellation ([ADR-030](decisions/ADR-030-the-transport-pulls-what-it-sends-from-one-player.md)).
 
 ```
 src/aican/
   features/
     hearing/       lay what is heard against what was played and follow the delay of the echo, detect utterances, transcribe, filter hallucinations
-    speaking/      sentences written for the ear, acknowledgements, from the router or written by a Claude model (Claude Code over stream-json), counts of tasks in progress, synthesis (OpenAI speech API, Voxtral by default) and the post-processing of its voice (FFmpeg's atempo and acompressor through PyAV), clips Claude plays, the player that mixes all the bridge sends and ducks every sound below the voice by its priority, the relay of that sound into the mix, taken from a tool sound adapter, in a package of its own (PipeWire's pw-record by default), the audio source port that the clips and the hold music share and its adapters: a file, a folder, a live HTTP stream and a Subsonic server (httpx), with audio decoded frame by frame by FFmpeg through PyAV
+    speaking/      sentences written for the ear, acknowledgements, from the router or written by a Claude model (Claude Code over stream-json), counts of tasks in progress, synthesis (OpenAI speech API, Voxtral by default) and the post-processing of its voice (FFmpeg's atempo and acompressor through PyAV), clips the agent plays, the player that mixes all the bridge sends and ducks every sound below the voice by its priority, the relay of that sound into the mix, taken from a tool sound adapter, in a package of its own (PipeWire's pw-record by default), the audio source port that the clips and the hold music share and its adapters: a file, a folder, a live HTTP stream and a Subsonic server (httpx), with audio decoded frame by frame by FFmpeg through PyAV
     conversation/  turn taking, interruptions, turn traces and events, told to a telemetry adapter, the board of agents, the assistant port shaped like ACP
-    understanding/ routes by meaning for acknowledgements and stops, through an encoder adapter, and the one shape of the text stages before Claude, which the filters of hearing and the direct orders of control take
+    understanding/ routes by meaning for acknowledgements and stops, through an encoder adapter, and the one shape of the text stages before the agent, which the filters of hearing and the direct orders of control take
     recording/     what the bridge hears and plays, cut into takes at silences, which a recording adapter keeps; plugged in by the entry points only, when the adapter keeps something
     control/       your tools: accepted or refused in the terminal before the session, their command sheets, drawn up from their MCP server, the D-Bus descriptions they link or their introspection (dbus-fast), their desktop entry, or the completion of cobra and argcomplete programs, the orders your own programs give, what the bridge knows of your running tools, and the service that serves the accepted commands of an application on D-Bus over MCP (MCP SDK, dbus-fast, gio launch, or setsid for its own launch command)
   libraries/
     rotation/      the name a [logging] section gives the daily file of the aican-rotation package
     pid_file/      a PID file held with flock while its process runs, which tells a running process from a stale file
   configuration/   settings (pydantic-settings), their sections, languages, default instructions, and what a reloaded file changes
-  entrypoints/     the aican command (tools allow, deny, list, refresh, settings reload, and the commands adapters register), aican-channel, aican-assistant-launch, aican-serve-tool
+  entrypoints/     the aican command (tools allow, deny, list, refresh, settings reload, and the commands adapters register), aican-channel, aican-serve-tool
 ```
 
 The bridge is moving to adapters that live in packages of their own, found by name through their entry points, as [ADR-063](decisions/ADR-063-each-port-has-a-contract-package-and-adapters-are-packages-found-through-their-entry-points.md) decides. The packages sit in a uv workspace under `packages/`, each with its `src` and `tests`; the adapters move there one port at a time:
@@ -123,9 +122,8 @@ The bridge is moving to adapters that live in packages of their own, found by na
 packages/
   aican-kernel/      the lifecycle of an adapter, its problems, and the bus of the lifecycle and settings events (anyio)
   aican-audio/       the PCM and WAV computations and the decoding of audio with PyAV, which the core and the adapters share (numpy, soxr)
-  aican-assistant/             the contract of the assistant port: its protocols and messages, what the bridge hands an assistant at launch, the key of [assistant], and the discovery of its adapters
+  aican-assistant/             the contract of the assistant port: its protocols and messages, the key of [assistant], and the discovery of its adapters
   aican-assistant-acp/         an agent the bridge launches and reaches over ACP v1, registered as `acp`: the keys of [assistant.acp], the session reloaded at start or opened anew, its turns, its subagents' child sessions for the board, the permissions answered from the accepted tools, and the bridge's own MCP server served over ACP, or over HTTP on the loopback address with a token per session, with the reminder of a text left unsaid (the ACP and MCP SDKs, uvicorn)
-  aican-assistant-claude-code/ a Claude Code session, registered as `claude_code`: its MCP channel, the activity socket of its hooks, the stop flag, the commands aican-claude-settings, aican-tool-hook, aican-activity-hook and aican-spoken-hook with the input, the refusal and the settings of its hooks, the models, the permissions and MCP configuration of the accepted tools, the keys of [assistant.claude_code], the tools Claude Code keeps after a stop or for its main agent, and their words in each language
   aican-transport/   the contract of the transport port: its protocols, frames, capabilities, the keys of [transport], and the discovery of its adapters
   aican-testing/     the fake loopback transport, the fake ACP agent and the conformance suites every adapter runs (pytest, pydantic)
   aican-tool-sound/            the contract of the tools' sound port: its protocols, the keys of [tool_sound], and the discovery of its adapters
