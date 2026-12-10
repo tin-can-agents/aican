@@ -277,7 +277,6 @@ examples = [
   "Ben je er nog?",
   "Wat doe je? Claude, ben je er?",
   "Hallo, ben je er nog?",
-  "Werk je nog of wacht ik voor niets?",
   "Werkt het?",
   "Werkt het nu?",
   "Heb je me gehoord?",
@@ -474,6 +473,7 @@ sentences = [
 [[acknowledgements]]
 name = "question"
 examples = [
+  "Werk je nog of wacht ik voor niets?",
   "Waarom werkt het niet?",
   "Waarom is het zo traag?",
   "Hoe werkt het?",

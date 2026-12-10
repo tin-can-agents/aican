@@ -277,7 +277,6 @@ examples = [
   "Ainda está aí?",
   "O que você está fazendo? Claude, está aí?",
   "Alô, ainda está aí?",
-  "Ainda está trabalhando ou estou esperando à toa?",
   "Está funcionando?",
   "Funciona agora?",
   "Você me ouviu?",
@@ -473,6 +472,7 @@ sentences = [
 [[acknowledgements]]
 name = "question"
 examples = [
+  "Ainda está trabalhando ou estou esperando à toa?",
   "Por que não funciona?",
   "Por que está tão lento?",
   "Como funciona?",

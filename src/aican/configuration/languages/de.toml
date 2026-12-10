@@ -276,7 +276,6 @@ examples = [
   "Bist du noch da?",
   "Was machst du? Claude, bist du da?",
   "Hallo, bist du noch da?",
-  "Arbeitest du noch oder warte ich umsonst?",
   "Funktioniert es?",
   "Funktioniert es jetzt?",
   "Hast du mich gehört?",
@@ -476,6 +475,7 @@ sentences = [
 [[acknowledgements]]
 name = "question"
 examples = [
+  "Arbeitest du noch oder warte ich umsonst?",
   "Warum funktioniert das nicht?",
   "Warum ist es so langsam?",
   "Wie funktioniert das?",

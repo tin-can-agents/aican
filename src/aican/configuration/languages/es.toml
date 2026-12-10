@@ -279,7 +279,6 @@ examples = [
   "¿Sigues ahí?",
   "¿Qué haces? Claude, ¿estás ahí?",
   "Hola, ¿sigues ahí?",
-  "¿Sigues trabajando o estoy esperando para nada?",
   "¿Funciona?",
   "¿Funciona ahora?",
   "¿Me has oído?",
@@ -477,6 +476,7 @@ sentences = [
 [[acknowledgements]]
 name = "question"
 examples = [
+  "¿Sigues trabajando o estoy esperando para nada?",
   "¿Por qué no funciona?",
   "¿Por qué va tan lento?",
   "¿Cómo funciona?",

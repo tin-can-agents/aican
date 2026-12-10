@@ -54,6 +54,8 @@ def test_french_knows_the_thanks_for_watching_hallucination() -> None:
         ("Bon, on laisse ça de côté, arrête de chercher.", "stop"),
         ("Hé, tu peux t'arrêter là ?", "stop"),
         ("Est-ce que tu m'entends ?", "presence"),
+        ("Tu es là ?", "presence"),
+        ("Est-ce que tu peux regarder ce qui reste à faire sur 10-44 ?", "question"),
         ("Il y a un truc qui coupe.", "problem"),
         ("Tu es...", "unfinished"),
         ("Bon travail.", "compliment"),
@@ -166,7 +168,6 @@ def test_french_words_close_to_no_route_get_the_neutral_acknowledgement(words: s
             "Sur le ticket de 44 qui parlait de la fluidification de la parole,",
             "il resterait quoi à faire qu'on n'a pas encore abordé ?",
         ),
-        "Est-ce que tu peux regarder ce qui reste à faire sur 10-44 ?",
     ],
 )
 def test_french_questions_close_to_no_route_get_the_neutral_acknowledgement_for_a_question(
@@ -300,3 +301,10 @@ def test_french_gives_the_model_no_words_to_copy(words: str) -> None:
     phrasing = language_pack("fr").phrasing
     assert phrasing is not None
     assert words not in phrasing.prompt
+
+
+def test_french_asking_whether_the_assistant_still_works_is_never_closed_by_the_acknowledgement(
+    route_of: RouteOf,
+) -> None:
+    answered = {route.name for route in language_pack("fr").acknowledgements if route.answers}
+    assert route_of("fr", "Tu es encore en train de travailler ou j'attends pour rien ?") not in answered

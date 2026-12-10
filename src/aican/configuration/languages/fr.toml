@@ -312,7 +312,6 @@ examples = [
   "Tu es encore là ?",
   "Qu'est-ce que tu fais ? Claude, est-ce que tu es là ?",
   "Allô, tu es toujours là ?",
-  "Tu es encore en train de travailler ou j'attends pour rien ?",
   "Est-ce que ça fonctionne ?",
   "Est-ce que ça marche maintenant ?",
   "Tu m'as entendu ?",
@@ -527,6 +526,7 @@ sentences = [
 [[acknowledgements]]
 name = "question"
 examples = [
+  "Tu es encore en train de travailler ou j'attends pour rien ?",
   "Pourquoi ça ne marche pas ?",
   "Comment ça fonctionne ?",
   "Comment on fait ?",

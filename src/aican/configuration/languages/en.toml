@@ -293,7 +293,6 @@ examples = [
   "Are you still there?",
   "What are you doing? Claude, are you there?",
   "Hello, are you still there?",
-  "Are you still working or am I waiting for nothing?",
   "Does it work?",
   "Does it work now?",
   "Did you hear me?",
@@ -505,6 +504,7 @@ sentences = [
 [[acknowledgements]]
 name = "question"
 examples = [
+  "Are you still working or am I waiting for nothing?",
   "Why doesn't it work?",
   "Why is it so slow?",
   "How does it work?",

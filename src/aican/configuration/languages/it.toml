@@ -275,7 +275,6 @@ examples = [
   "Ci sei ancora?",
   "Cosa fai? Claude, ci sei?",
   "Pronto, ci sei ancora?",
-  "Stai ancora lavorando o aspetto per niente?",
   "Funziona?",
   "Funziona adesso?",
   "Mi hai sentito?",
@@ -478,6 +477,7 @@ sentences = [
 [[acknowledgements]]
 name = "question"
 examples = [
+  "Stai ancora lavorando o aspetto per niente?",
   "Perché non funziona?",
   "Perché è così lento?",
   "Come funziona?",
