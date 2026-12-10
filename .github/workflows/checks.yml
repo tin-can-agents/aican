@@ -30,7 +30,7 @@ jobs:
           save-cache: ${{ github.ref == 'refs/heads/main' }}
       - &sync
         run: uv sync --locked
-      - run: uv run --frozen prek run --all-files --show-diff-on-failure check-merge-conflict check-added-large-files end-of-file-fixer trailing-whitespace check-toml check-yaml no-exception-comment
+      - run: uv run --frozen prek run --all-files --show-diff-on-failure check-merge-conflict check-added-large-files end-of-file-fixer trailing-whitespace check-toml check-yaml no-exception-comment no-exception-comment-but-current-frames
       - run: uv run --frozen validate-pyproject pyproject.toml packages/*/pyproject.toml packages/*/src/*/resources/pyproject.toml
       - run: uv lock --check --project packages/aican-speech-openai/src/aican_speech_openai/resources
       - run: uv run --frozen shellcheck scripts/*.sh packages/*/src/*/resources/*.sh

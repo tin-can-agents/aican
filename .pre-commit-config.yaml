@@ -76,6 +76,12 @@ repos:
         entry: '#.*\b(noqa|ast-grep-ignore)\b|#\s*(type:\s*ignore|pyright:)|#\s*pragma:(?!\s*no mutate\s*$)'
         language: pygrep
         types_or: [python, pyi]
+        exclude: ^src/aican/entrypoints/crashes\.py$
+      - id: no-exception-comment-but-current-frames
+        name: no comment that silences a check but the one on sys._current_frames
+        entry: '^(?![^#]*  # noqa: SLF001  # pyright: ignore\[reportPrivateUsage\]$).*(#.*\b(noqa|ast-grep-ignore)\b|#\s*(type:\s*ignore|pyright:)|#\s*pragma:(?!\s*no mutate\s*$))'
+        language: pygrep
+        files: ^src/aican/entrypoints/crashes\.py$
       - id: alint
         name: allowed folders
         entry: uv run --frozen alint check --no-spawn
