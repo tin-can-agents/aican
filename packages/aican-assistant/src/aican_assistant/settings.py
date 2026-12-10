@@ -20,8 +20,7 @@ SCHEMA: Final[Schema] = {
             "default": DEFAULT_ADAPTER,
             "description": (
                 "Name of the assistant adapter, as its package registers it in the entry point group "
-                "aican.assistants: `acp`, the default, an agent reached over ACP, or `claude_code`, a Claude Code "
-                "session. A change needs a restart."
+                "aican.assistants: `acp`, the default, an agent reached over ACP. A change needs a restart."
             ),
         },
     },

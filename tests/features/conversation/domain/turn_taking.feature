@@ -1001,8 +1001,8 @@ Feature: Turn taking
 
   Rule: The bridge says that the assistant does not answer when it never has
     The assistant may wait on its screen, before its first turn, for a confirmation nobody can
-    give without a screen, such as Claude Code's warning about development channels. It then never
-    tells the bridge anything, and the hold music would play forever. Once the assistant has told
+    give without a screen. It then never tells the bridge anything, and the hold music would play
+    forever. Once the assistant has told
     the bridge it works or is done, words it does not take at once are only queued behind its turn.
 
     Scenario: Words given to an assistant never heard from wait for its answer
@@ -2124,8 +2124,8 @@ Feature: Turn taking
       Then the bridge does not take the rebuilt voice again
 
   Rule: Nothing the speaker says is taken until the voice is ready
-    The bridge starts with Claude Code, before the speech server can speak, so that the session
-    does not wait for it to load. Until the voice is ready, no reply could be voiced: what the
+    The bridge starts the assistant at once, before the speech server can speak, so that the
+    session does not wait for it to load. Until the voice is ready, no reply could be voiced: what the
     speaker says is dropped, neither forwarded to the assistant nor run as an order, and their
     voice cuts nothing.
 

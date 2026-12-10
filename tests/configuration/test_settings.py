@@ -45,8 +45,6 @@ server_certificate = "/etc/aican/server.pem"
 
 MINIMAL = '[assistant.acp]\ncommand = "agent"\n' + TRANSPORT
 
-CLAUDE_CODE = '[assistant]\nadapter = "claude_code"\n' + TRANSPORT
-
 JSON_TRANSPORT = json.dumps(
     {"adapter": "mumble", "mumble": {"host": "env.example.org", "password": "p", "server_certificate": "/s.pem"}}
 )
@@ -186,20 +184,6 @@ def test_the_default_assistant_without_its_command_stops_the_start(tmp_path: Pat
     path = tmp_path / "config.toml"
     _ = path.write_text(TRANSPORT, encoding="utf-8")
     with pytest.raises(SystemExit, match=r"acp\.command: Field required"):
-        _ = load_settings(path)
-
-
-def test_the_launcher_tells_the_claude_code_process(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    path = tmp_path / "config.toml"
-    _ = path.write_text(CLAUDE_CODE, encoding="utf-8")
-    monkeypatch.setenv("AICAN_ASSISTANT__CLAUDE_CODE__CLAUDE_PID", "4242")
-    assert load_settings(path).assistant.tables() == {"claude_code": {"claude_pid": "4242"}}
-
-
-def test_a_bad_setting_of_claude_code_stops_the_start(tmp_path: Path) -> None:
-    path = tmp_path / "config.toml"
-    _ = path.write_text(CLAUDE_CODE + "[assistant.claude_code]\nunanswered_after = 0.0\n", encoding="utf-8")
-    with pytest.raises(SystemExit, match=r"claude_code\.unanswered_after"):
         _ = load_settings(path)
 
 
@@ -786,7 +770,7 @@ def language_files() -> list[str]:
     return sorted(Path(entry.name).stem for entry in folder.iterdir() if entry.name.endswith(".toml"))
 
 
-def test_every_language_shipped_can_be_chosen_for_the_hooks() -> None:
+def test_every_language_shipped_can_be_chosen() -> None:
     assert language_files() == list(LANGUAGES)
 
 
