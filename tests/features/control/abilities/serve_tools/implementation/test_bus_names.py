@@ -1,15 +1,16 @@
 from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
 import anyio
 import pytest
-from dbus_fast import Message, MessageType
+from dbus_fast import DBusError, Message, MessageType
 from dbus_fast.aio import MessageBus
 
 from aican.features.control.abilities.serve_tools.domain.one_instance import Presence
-from aican.features.control.abilities.serve_tools.implementation.bus_names import BusNames
+from aican.features.control.abilities.serve_tools.implementation.bus_names import BusNames, owners_of
 from aican.features.control.domain.ports import Done, Failed
 
 pytestmark = pytest.mark.anyio
@@ -56,6 +57,31 @@ async def test_an_instance_of_a_tool_whose_name_is_free_is_a_stray(bus: str) -> 
     async with owner(bus, f"{NAME}.instance42"):
         presence = await BusNames(timeout=5.0, address=bus).presence(NAME)
     assert presence == Presence(owned=False, strays=(f"{NAME}.instance42",))
+
+
+async def test_an_instance_name_gone_before_its_owner_is_read_is_skipped(bus: str) -> None:
+    async with owner(bus, f"{NAME}.instance42") as connection:
+        owners = await owners_of(connection, (f"{NAME}.instance41", f"{NAME}.instance42"))
+    assert owners == ((f"{NAME}.instance42", connection.unique_name),)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RefusingBus:
+    error: str
+
+    async def call(self, message: Message, /) -> Message:
+        return Message(
+            message_type=MessageType.ERROR,
+            error_name=self.error,
+            reply_serial=1,
+            signature="s",
+            body=[f"refused {message.member}"],
+        )
+
+
+async def test_an_owner_the_bus_refuses_to_look_up_fails() -> None:
+    with pytest.raises(DBusError, match="GetNameOwner"):
+        _ = await owners_of(RefusingBus(error="org.freedesktop.DBus.Error.AccessDenied"), (NAME,))
 
 
 async def test_a_name_the_bus_refuses_says_why(bus: str) -> None:
