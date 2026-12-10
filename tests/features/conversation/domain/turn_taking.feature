@@ -1650,6 +1650,27 @@ Feature: Turn taking
       When the speaker stays silent
       Then the assistant hears "No."
 
+    Scenario: Words said over an acknowledgement drop the reply held behind it
+      Given the assistant is silent
+      And the speaker said "Where are we?"
+      And the speaker stayed silent
+      And the acknowledgement played for 2.0 s
+      And the assistant replied "I found three of them."
+      And the assistant's voice for "I found three of them." was ready
+      When the speaker says "No." over the acknowledgement
+      Then the assistant has nothing left to say
+
+    Scenario: Words said over an acknowledgement with a reply held behind it reach the assistant as an interruption
+      Given the assistant is silent
+      And the speaker said "Where are we?"
+      And the speaker stayed silent
+      And the acknowledgement played for 2.0 s
+      And the assistant replied "I found three of them."
+      And the assistant's voice for "I found three of them." was ready
+      And the speaker said "No." over the acknowledgement
+      When the speaker stays silent
+      Then the assistant hears "No." as an interruption
+
     Scenario: A word of approval said over an acknowledgement does not cut it
       Given the assistant is silent
       And the speaker said "Where are we?"
