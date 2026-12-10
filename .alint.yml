@@ -252,6 +252,28 @@ rules:
         to: "packages/aican-${1}-${2}-${3}/src/aican_${1}_${2}_${3}/${4}${5}.py"
     require: no_dangling
 
+  - id: tests-mirror-the-sources-of-the-core
+    kind: file_graph
+    level: error
+    message: "A test of the core is named after the source file it exercises, in the mirrored folder, a language code ending a localized companion (ADR-041)."
+    nodes: "tests/**/test_*.py"
+    edges:
+      derive_target:
+        from: '^tests/((?:configuration|entrypoints|features|libraries)/(?:.+/)?)test_(.+?)(_properties|_scenarios|_ar|_de|_es|_fr|_hi|_it|_nl|_pt)?\.py$'
+        to: "src/aican/${1}${2}.py"
+    require: no_dangling
+
+  - id: a-contract-has-its-conformance-suite
+    kind: file_graph
+    level: error
+    message: "A contract, and the kernel for every adapter, has its conformance suite in the testing package (ADR-041)."
+    nodes: "packages/aican-*/src/*/discovery.py"
+    edges:
+      derive_target:
+        from: '^packages/aican-[a-z0-9-]+/src/aican(?:_kernel|(_)([a-z0-9_]+))/discovery\.py$'
+        to: "packages/aican-testing/src/aican_testing/${2}${1}conformance.py"
+    require: no_dangling
+
   - id: folders-that-hold-only-folders
     kind: dir_only_contains
     level: error
