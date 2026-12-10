@@ -25,13 +25,14 @@ MiniLM embeds a sentence in 24 ms on the CPU. The false stops are the same for t
 - The model is MiniLM, run with ONNX Runtime on the CPU, as Smart Turn is. Its ONNX build, the one fastembed uses, and its tokenizer come from Hugging Face at a pinned revision, named in the settings; the tokenizer runs with Hugging Face's `tokenizers`, already installed with faster-whisper, and the vectors are mean-pooled and normalised as in fastembed, whose output they match to 10⁻⁴. The example vectors are computed once, at startup.
 - A sentence takes the closest route whose score reaches the route's threshold, the stop route asking for a stricter one than the others. The choice is a pure function of the scores, in the domain; the thresholds are settings and data of the language.
 - Only the stop route asks to stop; saying goodbye does not interrupt work in progress. A sentence that asks to stop hoists the tool refusal of the assistant's adapter, `ToolRefusal` of the contract `aican-assistant`, which the next sentence that does not ask to stop lowers.
-- The ACP adapter, once the refusal is hoisted, sends `session/cancel` for the turn under way and rejects every permission request of the agent but that of `reply` until it is lowered. The instructions tell the agent to stop and say what was stopped.
+- The ACP adapter, once the refusal is hoisted, sends `session/cancel` for the turn under way and rejects every permission request of the agent until it is lowered, but those of `reply` and of the tools of the accepted servers, `tool-<alias>`: a stop aimed at one of the user's applications, such as « arrête VLC », still reaches it, since an embedding cannot tell what a stop is aimed at. A command run in the agent's shell stays refused, accepted or not. The rule names no tool and no application. The instructions tell the agent to stop and say what was stopped, and to stop an application a stop is aimed at with its tool.
 
 ## Consequences
 
 - An acknowledgement follows the meaning, and paraphrases and transcription errors derail it less than lists of words; but about a third of the sentences of the prototype still got another kind than the one a person would pick. The examples are the lever: a misread sentence of the log can be added to the right route.
-- Stopping no longer depends on the agent obeying: its turn is cancelled, and every permission it asks is refused until the next sentence. A tool that asks no permission is not refused, and a tool call already running ends as the agent's own cancellation lets it.
+- Stopping no longer depends on the agent obeying: its turn is cancelled, and every permission it asks is refused until the next sentence, but for the bridge's `reply` and the user's applications. A tool that asks no permission is not refused, and a tool call already running ends as the agent's own cancellation lets it.
 - A false stop cancels the turn and refuses the agent's permission requests until the next sentence; a missed stop falls back on the instructions.
+- A true stop leaves the user's applications driven: a call to one of their tools still runs after it, such as a `Play` the agent was about to send.
 - The numbers come from 50 sentences, 11 of them stops: the thresholds are to be revised from the `understood … as … (score)` lines of the log.
 - The first start needs network access to Hugging Face for the model.
 

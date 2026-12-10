@@ -48,12 +48,13 @@ def test_a_command_holding_a_shell_operator_is_never_accepted(
 
 
 @given(request=REQUESTS, accepted=ACCEPTED)
-def test_after_a_stop_nothing_but_a_tool_of_the_bridge_is_allowed_and_nothing_is_told(
+def test_after_a_stop_nothing_but_a_tool_of_the_bridge_or_of_an_accepted_server_is_allowed_and_nothing_is_told(
     request: Request, accepted: Accepted
 ) -> None:
     decided = answer(request, accepted, stopped=True)
     rejected = kind_chosen(request, decided.outcome) in {None, *REJECTING}
-    assert (decided.refused, rejected or request.title.startswith(accepted.own)) == (None, True)
+    spared = request.title.startswith(accepted.own) or (request.kind != "execute" and granted(request, accepted))
+    assert (decided.refused, rejected or spared) == (None, True)
 
 
 @given(request=REQUESTS, accepted=ACCEPTED)
