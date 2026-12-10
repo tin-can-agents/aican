@@ -1,7 +1,7 @@
 # ADR-013 — Telemetry behind a port and the otel extra, errors through the log
 
 **Date**: 2026-11-13
-**Status**: accepted; amended on 2026-12-10 (#455): a frozen loop is dumped through `sys._current_frames` by a watcher thread of the bridge, not by `faulthandler.dump_traceback_later`
+**Status**: accepted; amended on 2026-12-10 (#455): a frozen loop is dumped through `sys._current_frames` by a watcher thread of the bridge, not by `faulthandler.dump_traceback_later`; amended on 2026-12-10 (#455): the exemption for `sys._current_frames` is two tool comments on the one line that reads it
 
 ## Context
 
@@ -34,7 +34,7 @@ On 2026-11-13, `opentelemetry-instrumentation-logging` was tried with the bridge
 - The adapters load their engine by its name when they open, so no exception to Ruff's `PLC0415` is needed for them.
 - A turn is reported when the next words are forwarded, or when the conversation ends, so the trace of the last turn of a session killed abruptly is lost.
 - The OpenTelemetry SDK is a dependency of the adapter's package, which is tested with in-memory exporters.
-- `sys._current_frames` is documented by Python but named as private, so it is the one exception of its kind: Ruff's `flake8-self` allows that name, and basedpyright's `reportPrivateUsage` is off for `entrypoints/crashes.py` alone, through an execution environment, since it has no exemption by name.
+- `sys._current_frames` is documented by Python but named as private, so it is the one exception of its kind, held on the one line of `entrypoints/crashes.py` that reads it by `# noqa: SLF001  # pyright: ignore[reportPrivateUsage]`, which Ruff and basedpyright each read as their own exemption for that line alone. Each tool fails once its comment is no longer needed: Ruff through `RUF100`, basedpyright through `reportUnnecessaryTypeIgnoreComment` in its `all` mode. Allowing the name to Ruff's `flake8-self` would have exempted it in every file, and turning `reportPrivateUsage` off for the module through an execution environment, since basedpyright has no exemption by name, would have exempted every private name of it.
 
 ## Alternatives considered
 
