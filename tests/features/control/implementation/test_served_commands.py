@@ -12,7 +12,12 @@ from aican.features.control.domain.action import (
     DesktopLaunch,
     document_of,
 )
-from aican.features.control.implementation.served_commands import ServedCommand, served_commands
+from aican.features.control.implementation.served_commands import (
+    ServedCommand,
+    StaleSheet,
+    served_commands,
+    stale_sheet,
+)
 
 PLAYER: Final = {
     "destination": "org.mpris.MediaPlayer2.vlc",
@@ -67,3 +72,31 @@ def test_only_the_accepted_commands_are_served() -> None:
 @pytest.mark.parametrize("document", [None, "", "{}", "not json"])
 def test_no_sheet_or_an_unreadable_one_serves_nothing(document: str | None) -> None:
     assert served_commands(document, everything) == ()
+
+
+def drawn_before_the_rename(name: str) -> types.Tool:
+    return types.Tool.model_validate(
+        {
+            "name": name,
+            "inputSchema": {"type": "object", "properties": {}},
+            "_meta": {"voice-bridge/action": document_of(Argv(argv=("gh", "pr", name)))},
+        }
+    )
+
+
+OLD_SHEET: Final = types.ListToolsResult(
+    tools=[drawn_before_the_rename("create"), drawn_before_the_rename("list")]
+).model_dump_json(by_alias=True, exclude_none=True)
+
+
+def test_a_sheet_whose_commands_carry_the_old_key_is_stale() -> None:
+    assert stale_sheet("github", OLD_SHEET) == StaleSheet(alias="github", missing="aican/action")
+
+
+def test_a_sheet_whose_commands_carry_the_action_key_is_not_stale() -> None:
+    assert stale_sheet("lecteur", SHEET) is None
+
+
+@pytest.mark.parametrize("document", [None, "", "{}", "not json", '{"tools": []}'])
+def test_no_sheet_an_unreadable_one_or_an_empty_one_is_not_stale(document: str | None) -> None:
+    assert stale_sheet("lecteur", document) is None
