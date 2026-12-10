@@ -1,9 +1,11 @@
+import http.client
 import json
 import sys
 import time
 from collections import deque
 from dataclasses import dataclass, field
 from typing import IO, TYPE_CHECKING, Final, cast
+from urllib.parse import urlsplit
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -19,6 +21,9 @@ MCP_ENVELOPE: Final = {
     "io.modelcontextprotocol/clientInfo": {"name": "scripted-agent", "version": "1.0.0"},
     "io.modelcontextprotocol/clientCapabilities": {},
 }
+HTTP_PROTOCOL: Final = "2025-06-18"
+HTTP_TIMEOUT: Final = 10.0
+CLIENT_INFO: Final = {"name": "scripted-agent", "version": "1.0.0"}
 OPTIONS: Final = (
     {"optionId": "allow", "name": "Allow", "kind": "allow_once"},
     {"optionId": "reject", "name": "Reject", "kind": "reject_once"},
@@ -70,6 +75,35 @@ def _write(wire: Wire, text: str) -> None:
     half = len(text) // 2
     wire.update(_chunk(text[:half]))
     wire.update(_chunk(text[half:]))
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Endpoint:
+    url: str
+    headers: Mapping[str, str]
+
+
+def posted(endpoint: Endpoint, body: Message) -> Message:
+    url = urlsplit(endpoint.url)
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json, text/event-stream",
+        "MCP-Protocol-Version": HTTP_PROTOCOL,
+        **endpoint.headers,
+    }
+    connection = http.client.HTTPConnection(url.hostname or "", url.port, timeout=HTTP_TIMEOUT)
+    try:
+        connection.request("POST", url.path, json.dumps({"jsonrpc": "2.0", **body}), headers)
+        answered = connection.getresponse().read()
+    finally:
+        connection.close()
+    return cast("Message", json.loads(answered)) if answered.startswith(b"{") else {}
+
+
+def _http_endpoint(server: Mapping[str, object], token: object) -> Endpoint:
+    headers = {header["name"]: header["value"] for header in cast("list[Mapping[str, str]]", server["headers"])}
+    forged = {"Authorization": f"Bearer {token}"} if isinstance(token, str) else {}
+    return Endpoint(url=cast("str", server["url"]), headers={**headers, **forged})
 
 
 def _result(response: Message | None) -> Mapping[str, object]:
@@ -149,13 +183,35 @@ class Agent:
     wire: Wire
     servers: list[str] = field(default_factory=list)
     voice: str | None = None
+    endpoint: Endpoint | None = None
+    instructions: str | None = None
     cancelled: bool = False
     subagents: bool = False
     reloaded: bool = False
     prompts: int = 0
     later: list[Mapping[str, str]] = field(default_factory=list)
 
+    def _opened(self, endpoint: Endpoint) -> str:
+        if self.instructions is None:
+            started = {"protocolVersion": HTTP_PROTOCOL, "capabilities": {}, "clientInfo": CLIENT_INFO}
+            initialized = posted(endpoint, {"id": "initialize", "method": "initialize", "params": started})
+            self.instructions = cast("str", cast("Message", initialized.get("result", {})).get("instructions", ""))
+            _ = posted(endpoint, {"method": "notifications/initialized"})
+        return self.instructions
+
+    def _over_http(self, endpoint: Endpoint, method: str, params: Message) -> Mapping[str, object]:
+        _ = self._opened(endpoint)
+        answered = posted(endpoint, {"id": f"mcp-{self.wire.asked}", "method": method, "params": params})
+        return cast("Mapping[str, object]", answered.get("result", {}))
+
+    def _discovered(self) -> str:
+        if self.endpoint is None:
+            return cast("str", self._mcp("server/discover", {}).get("instructions", ""))
+        return self._opened(self.endpoint)
+
     def _mcp(self, method: str, params: Message) -> Mapping[str, object]:
+        if self.endpoint is not None:
+            return self._over_http(self.endpoint, method, params)
         server = cast("str", self.script.get("server", self.voice or ""))
         request = {"serverId": server, "requestId": f"mcp-{self.wire.asked + 1}", "method": method}
         response = self.wire.ask("mcp/message", {**request, "params": {**params, "_meta": MCP_ENVELOPE}})
@@ -194,7 +250,7 @@ class Agent:
         if "stop_clip" in step:
             _ = self._call("stop_clip", {})
         if "instructions" in step:
-            self._say(cast("str", self._mcp("server/discover", {}).get("instructions", "")))
+            self._say(self._discovered())
 
     def _run_subagent(self, subagent: Mapping[str, str]) -> None:
         if not self.subagents:
@@ -256,7 +312,7 @@ class Agent:
         capabilities: Message = {
             "loadSession": bool(self.script.get("loads")),
             "sessionCapabilities": sessions,
-            "mcpCapabilities": {"acp": self.script.get("mcp_over_acp", True)},
+            "mcpCapabilities": {transport: transport == self.script.get("mcp", "acp") for transport in ("acp", "http")},
         }
         result: Message = {
             "protocolVersion": self.script.get("protocol", 1),
@@ -277,11 +333,15 @@ class Agent:
         self.wire.send({"id": message["id"], "result": {}})
 
     def _declared(self, message: Message) -> None:
-        params = cast("Mapping[str, list[Mapping[str, str]]]", message["params"])
+        params = cast("Mapping[str, list[Mapping[str, object]]]", message["params"])
         declared = params.get("mcpServers", [])
-        self.servers = [server["name"] for server in declared]
-        over_acp = [server["serverId"] for server in declared if server.get("type") == "acp"]
+        self.servers = [cast("str", server["name"]) for server in declared]
+        over_acp = [cast("str", server["serverId"]) for server in declared if server.get("type") == "acp"]
         self.voice = over_acp[0] if over_acp else None
+        over_http = [
+            _http_endpoint(server, self.script.get("token")) for server in declared if server.get("type") == "http"
+        ]
+        self.endpoint = over_http[0] if over_http else None
 
     def _new_session(self, message: Message) -> None:
         self._declared(message)
