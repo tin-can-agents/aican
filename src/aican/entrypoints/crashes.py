@@ -58,28 +58,43 @@ def watching_crashes(crash_file: Path) -> Generator[Watch]:
             faulthandler.disable()
 
 
-def _report_hang(watch: Watch, after: float) -> None:
-    dump = _dump_of(watch)
+def _report_hang(dump: str, after: float) -> None:
     if dump:
         logger.warning("the bridge was blocked for over %g s:\n%s", after, dump)
-        _empty(watch)
 
 
 @dataclass(slots=True, kw_only=True)
 class _Hang:
     watch: Watch
     after: float
+    clock: Callable[[], float]
     beat: float
     dumped: bool
     stopped: threading.Event
+    lock: threading.Lock
 
-    def rearm(self) -> None:
-        self.beat = time.monotonic()
+    def _rearm(self) -> None:
+        self.beat = self.clock()
         self.dumped = False
 
     def rewatch(self, after: float) -> None:
-        self.after = after
-        self.rearm()
+        with self.lock:
+            self.after = after
+            self._rearm()
+
+    def resume(self) -> str:
+        with self.lock:
+            dump = _dump_of(self.watch)
+            if dump:
+                _empty(self.watch)
+            self._rearm()
+            return dump
+
+    def look(self) -> None:
+        with self.lock:
+            if self.clock() - self.beat > self.after and not self.dumped:
+                _ = os.write(self.watch.stream.fileno(), _stacks().encode())
+                self.dumped = True
 
 
 def _stacks() -> str:
@@ -93,20 +108,30 @@ def _stacks() -> str:
 def _watch(hang: _Hang, started: Callable[[], None]) -> None:
     anyio.from_thread.run_sync(started)
     while not hang.stopped.wait(hang.after / BEATS_PER_WAIT):
-        if not hang.dumped and time.monotonic() - hang.beat > hang.after:
-            _ = os.write(hang.watch.stream.fileno(), _stacks().encode())
-            hang.dumped = True
+        hang.look()
 
 
 async def _beat(hang: _Hang) -> None:
     while True:
         await anyio.sleep(hang.after / BEATS_PER_WAIT)
-        _report_hang(hang.watch, hang.after)
-        hang.rearm()
+        _report_hang(hang.resume(), hang.after)
 
 
-async def watching_hangs(watch: Watch, after: float, run: Callable[[Callable[[float], None]], Awaitable[None]]) -> None:
-    hang = _Hang(watch=watch, after=after, beat=time.monotonic(), dumped=False, stopped=threading.Event())
+async def watching_hangs(
+    watch: Watch,
+    after: float,
+    run: Callable[[Callable[[float], None]], Awaitable[None]],
+    clock: Callable[[], float] = time.monotonic,
+) -> None:
+    hang = _Hang(
+        watch=watch,
+        after=after,
+        clock=clock,
+        beat=clock(),
+        dumped=False,
+        stopped=threading.Event(),
+        lock=threading.Lock(),
+    )
     async with anyio.create_task_group() as tasks:
         watched = anyio.Event()
         _ = tasks.start_soon(_beat, hang)
