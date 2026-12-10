@@ -23,6 +23,7 @@
     ".python-version",
     "LICENSE",
     "README.md",
+    "THIRD-PARTY-MODELS.txt",
     "config.example.toml",
     "interfaces",
     "packages",

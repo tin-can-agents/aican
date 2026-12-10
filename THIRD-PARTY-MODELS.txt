@@ -1,0 +1,5 @@
+Voxtral-4B-TTS-2603
+mistralai/Voxtral-4B-TTS-2603
+CC-BY-NC-4.0
+The speech model the speech adapter asks its server for by default. It is not part of this package: Voxtral's installer downloads it from https://huggingface.co/mistralai/Voxtral-4B-TTS-2603 on the machine that runs it.
+It is licensed under the Creative Commons Attribution-NonCommercial 4.0 International licence, https://creativecommons.org/licenses/by-nc/4.0/legalcode, which forbids commercial use.

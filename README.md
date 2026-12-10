@@ -63,4 +63,6 @@ The [contributing guide](CONTRIBUTING.md) explains how to set up the project, te
 
 [MIT](LICENSE). Voxtral, the speech model, has its own licence, which [forbids commercial use](docs/limits.md).
 
+The package ships `LICENSE-THIRD-PARTY.txt`, the name, version, licence and notices of every package it depends on, and the licence of the models it downloads. `scripts/third-party-notices.sh` writes it, and it is attached as the `third-party-notices` artifact of every run of the Checks workflow.
+
 Default hold music: “A cup of tea” by TAD, CC0, https://opengameart.org/content/lofi-compilation
