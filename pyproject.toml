@@ -3816,9 +3816,9 @@ protected_modules = ["acp"]
 allowed_importers = ["aican_assistant_acp.implementation.acp.engine"]
 
 [[tool.importlinter.contracts]]
-name = "Only the PipeWire transport imports JACK-Client"
+name = "Only the device of the PipeWire transport imports JACK-Client and cffi"
 type = "protected"
-protected_modules = ["jack"]
+protected_modules = ["jack", "cffi"]
 allowed_importers = ["aican_transport_pipewire.device"]
 
 [[tool.importlinter.contracts]]
@@ -3925,19 +3925,195 @@ allowed_importers = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "Only the audio package and adapters import numpy and soxr"
+name = "Only the audio package and the adapters that declare it import numpy"
 type = "protected"
-protected_modules = ["numpy", "soxr"]
+protected_modules = ["numpy"]
 allowed_importers = [
-    "aican_transcriber_faster_whisper.engine",
-    "aican_turn_detector_smart_turn.engine",
-    "aican_voice_detector_silero.engine",
     "aican_audio",
     "aican_encoder_onnx.engine",
     "aican_input_processor_livekit.delay",
     "aican_speech_openai.implementation.ffmpeg",
-    "aican.features.*.implementation",
-    "aican.features.*.abilities.*.implementation",
+    "aican_transcriber_faster_whisper.engine",
+    "aican_turn_detector_smart_turn.engine",
+    "aican_voice_detector_silero.engine",
+]
+
+[[tool.importlinter.contracts]]
+name = "Only the audio package and the adapters that declare it import soxr"
+type = "protected"
+protected_modules = ["soxr"]
+allowed_importers = [
+    "aican_audio",
+    "aican_input_processor_livekit.delay",
+    "aican_turn_detector_smart_turn.engine",
+    "aican_voice_detector_silero.engine",
+]
+
+[[tool.importlinter.contracts]]
+name = "Only the members that declare anyio import it"
+type = "protected"
+protected_modules = ["anyio"]
+allowed_importers = [
+    "aican",
+    "aican_acknowledgement_claude_code",
+    "aican_assistant_acp",
+    "aican_assistant_claude_code",
+    "aican_audio_source_subsonic",
+    "aican_echo_filter_rapidfuzz",
+    "aican_encoder_onnx",
+    "aican_error_reporter_sentry",
+    "aican_grammar_hassil",
+    "aican_input_processor_livekit",
+    "aican_kernel",
+    "aican_local_control",
+    "aican_local_control_dbus",
+    "aican_local_control_none",
+    "aican_recording_files",
+    "aican_speech_openai",
+    "aican_telemetry_sink_opentelemetry",
+    "aican_testing",
+    "aican_tool_call_dbus",
+    "aican_tool_sound_pipewire",
+    "aican_tool_watch",
+    "aican_tool_watch_dbus",
+    "aican_transcriber_faster_whisper",
+    "aican_transport_mumble",
+    "aican_transport_pipewire",
+    "aican_turn_detector_smart_turn",
+    "aican_voice_detector_silero",
+]
+
+[[tool.importlinter.contracts]]
+name = "Only the members that declare pydantic import it"
+type = "protected"
+protected_modules = ["pydantic"]
+allowed_importers = [
+    "aican",
+    "aican_acknowledgement_claude_code",
+    "aican_acknowledgement_router",
+    "aican_assistant_acp",
+    "aican_assistant_claude_code",
+    "aican_audio_source_file",
+    "aican_audio_source_folder",
+    "aican_audio_source_stream",
+    "aican_audio_source_subsonic",
+    "aican_echo_filter_rapidfuzz",
+    "aican_encoder_onnx",
+    "aican_input_processor_livekit",
+    "aican_recording_files",
+    "aican_speech_openai",
+    "aican_telemetry_sink_opentelemetry",
+    "aican_testing",
+    "aican_tool_sound_pipewire",
+    "aican_transcriber_faster_whisper",
+    "aican_transport_mumble",
+    "aican_transport_pipewire",
+    "aican_turn_detector_smart_turn",
+    "aican_voice_detector_silero",
+]
+
+[[tool.importlinter.contracts]]
+name = "Only the configuration of the core imports pydantic-settings"
+type = "protected"
+protected_modules = ["pydantic_settings"]
+allowed_importers = [
+    "aican.configuration",
+]
+
+[[tool.importlinter.contracts]]
+name = "Only the settings and the reload of the core and the settings of the adapters that keep files import platformdirs"
+type = "protected"
+protected_modules = ["platformdirs"]
+allowed_importers = [
+    "aican.configuration.settings",
+    "aican.entrypoints.reload",
+    "aican_assistant_acp.settings",
+    "aican_assistant_claude_code.settings",
+    "aican_recording_files.settings",
+    "aican_telemetry_sink_opentelemetry.settings",
+]
+
+[[tool.importlinter.contracts]]
+name = "Only the entry points of the core import Click"
+type = "protected"
+protected_modules = ["click"]
+allowed_importers = [
+    "aican.entrypoints",
+]
+
+[[tool.importlinter.contracts]]
+name = "Only the console library of the core imports Rich"
+type = "protected"
+protected_modules = ["rich"]
+allowed_importers = [
+    "aican.libraries.console",
+]
+
+[[tool.importlinter.contracts]]
+name = "Only the readers of D-Bus in the core and the engines of the D-Bus adapters import dbus-fast"
+type = "protected"
+protected_modules = ["dbus_fast"]
+allowed_importers = [
+    "aican.features.control.abilities.describe_tools.implementation.dbus_description",
+    "aican.features.control.abilities.describe_tools.implementation.dbus_introspection",
+    "aican.features.control.abilities.serve_tools.implementation.bus_names",
+    "aican_local_control_dbus.engine",
+    "aican_tool_call_dbus.engine",
+    "aican_tool_watch_dbus.engine",
+]
+
+[[tool.importlinter.contracts]]
+name = "Only the servers and clients of MCP import its SDK"
+type = "protected"
+protected_modules = ["mcp"]
+allowed_importers = [
+    "aican.entrypoints.serve_tool",
+    "aican.features.control.abilities.describe_tools.implementation.mcp_stdio",
+    "aican.features.control.abilities.serve_tools.implementation.tool_server",
+    "aican.features.control.implementation.served_commands",
+    "aican_assistant_claude_code.channel",
+]
+
+[[tool.importlinter.contracts]]
+name = "Only the readers of tool descriptions import the MCP types"
+type = "protected"
+protected_modules = ["mcp_types"]
+allowed_importers = [
+    "aican.features.control.abilities.describe_tools.implementation.mcp_stdio",
+    "aican.features.control.abilities.describe_tools.implementation.sheet_directory",
+]
+
+[[tool.importlinter.contracts]]
+name = "Only the engine of the OpenTelemetry sink imports OpenTelemetry"
+type = "protected"
+protected_modules = ["opentelemetry"]
+allowed_importers = [
+    "aican_telemetry_sink_opentelemetry.engine",
+]
+
+[[tool.importlinter.contracts]]
+name = "Only the engine of the Sentry error reporter imports the Sentry SDK"
+type = "protected"
+protected_modules = ["sentry_sdk"]
+allowed_importers = [
+    "aican_error_reporter_sentry.engine",
+]
+
+[[tool.importlinter.contracts]]
+name = "Only the HTTP technique of the OpenAI speech and the connection of the Mumble transport import stamina"
+type = "protected"
+protected_modules = ["stamina"]
+allowed_importers = [
+    "aican_speech_openai.implementation.http.speech",
+    "aican_transport_mumble.connection",
+]
+
+[[tool.importlinter.contracts]]
+name = "Only the testing package imports pytest"
+type = "protected"
+protected_modules = ["pytest"]
+allowed_importers = [
+    "aican_testing",
 ]
 
 [tool.deptry]
