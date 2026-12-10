@@ -20,6 +20,7 @@ from aican.features.conversation.domain.turn_taking import (
     AwaitSilence,
     BridgeCut,
     CancelSynthesis,
+    CancelTurn,
     ClipBackDue,
     ClipStopAsked,
     Command,
@@ -762,6 +763,11 @@ def ready(asked: Acknowledge) -> AcknowledgementReady:
     return AcknowledgementReady(ticket=asked.ticket, words=asked.words, sentence=ACKNOWLEDGEMENT, pcm=ACKNOWLEDGED)
 
 
+@given("the acknowledgement was ready", target_fixture="turn")
+def the_acknowledgement_was_ready(turn: Turn) -> Turn:
+    return after(turn, ready(turn.asked[-1]))
+
+
 @when("the acknowledgement is ready", target_fixture="turn")
 def the_acknowledgement_is_ready(turn: Turn) -> Turn:
     return after(turn, ready(turn.asked[-1]))
@@ -775,6 +781,16 @@ def the_acknowledgement_cannot_be_made(turn: Turn) -> Turn:
 @then("the bridge plays the acknowledgement")
 def the_bridge_plays_the_acknowledgement(turn: Turn) -> None:
     assert PlayAcknowledgement(sentence=ACKNOWLEDGEMENT, words=turn.asked[-1].words, pcm=ACKNOWLEDGED) in turn.commands
+
+
+@then("the bridge cancels the assistant's turn")
+def the_bridge_cancels_the_assistants_turn(turn: Turn) -> None:
+    assert CancelTurn() in turn.commands
+
+
+@then("the bridge cancels nothing")
+def the_bridge_cancels_nothing(turn: Turn) -> None:
+    assert CancelTurn() not in turn.commands
 
 
 @then("the bridge plays no acknowledgement")

@@ -76,6 +76,10 @@ class _Logged:
         logger.info("told the assistant %r", text)
         await self.assistant.tell(text)
 
+    async def cancel(self) -> None:
+        logger.info("cancelled the assistant's turn: its acknowledgement answered the words")
+        await self.assistant.cancel()
+
     async def close(self) -> None:
         await self.assistant.close()
 

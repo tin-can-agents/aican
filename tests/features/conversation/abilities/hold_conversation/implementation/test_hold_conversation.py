@@ -294,6 +294,7 @@ UNCONFIRMED = Voices(confirmation=no_confirmation_ready)
 
 
 NOT_RUNNING = "Player is not running"
+CANCELLED = "cancelled"
 
 
 PAUSED_THE_MUSIC = OrderDone(order="HassMediaPause", channel="programs", at_limit=False)
@@ -325,6 +326,9 @@ class FakeAssistant:
 
     async def tell(self, text: str) -> None:
         await self.told.send(text)
+
+    async def cancel(self) -> None:
+        await self.told.send(CANCELLED)
 
     async def close(self) -> None:
         await self.closed.send(anyio.current_time() - self.started)
@@ -556,6 +560,23 @@ async def test_an_acknowledgement_that_cannot_be_made_is_logged(caplog: pytest.L
         _ = await talk.forwarded.receive()
         await anyio.wait_all_tasks_blocked()
     assert "no acknowledgement for 'How far along are you?'" in caplog.text
+
+
+async def test_words_the_acknowledgement_answers_cancel_the_assistants_turn_once_it_plays() -> None:
+    async with talking() as talk:
+        await talk.say.send(
+            Transcribed(
+                text="Can you hear me?",
+                at=LATER,
+                noise=False,
+                stops=False,
+                answered=True,
+                approving=False,
+                ordered=None,
+            )
+        )
+        told = await talk.told.receive()
+    assert told == CANCELLED
 
 
 def order(text: str) -> Transcribed:

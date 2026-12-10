@@ -20,6 +20,7 @@ from aican.features.conversation.domain.turn_taking import (
     AwaitHold,
     AwaitSilence,
     CancelSynthesis,
+    CancelTurn,
     ClipBackDue,
     Command,
     ConfirmOrder,
@@ -224,6 +225,16 @@ async def _forward(mouth: Mouth, shell: _Shell, command: Forward) -> None:
         logger.info("joined %d pieces said with pauses", command.pieces)
     mouth.telemetry(forwarded(shell.trace, mouth.clock(), command, mouth.understood(command.text)))
     await mouth.assistant.prompt(Prompt(text=command.text, interrupted=command.interrupted, failure=command.failure))
+
+
+async def _reach(mouth: Mouth, shell: _Shell, command: Forward | CancelTurn) -> None:
+    match command:
+        case Forward():
+            await _forward(mouth, shell, command)
+        case CancelTurn():
+            await mouth.assistant.cancel()
+        case _:
+            assert_never(command)
 
 
 async def _choose_acknowledgement(mouth: Mouth, emit: ObjectSendStream[Event], order: Acknowledge) -> None:
@@ -553,8 +564,8 @@ async def _execute(
             return _clip(mouth, command)
         case StartHoldMusic() | StopHoldMusic() | StartStartupMusic() | StopStartupMusic():
             await _music(mouth, shell, tasks, command)
-        case Forward():
-            await _forward(mouth, shell, command)
+        case Forward() | CancelTurn():
+            await _reach(mouth, shell, command)
         case Acknowledge() | RunOrder():
             _ = tasks.start_soon(_aside, mouth, emit, command)
         case CutOff() | RefuseTools() | Tell() | Dropped():

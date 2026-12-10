@@ -192,7 +192,7 @@ def wait_tickets(commands: tuple[Command, ...]) -> list[int]:
 
 
 def test_the_flags_of_the_conversation_are_its_boolean_fields() -> None:
-    assert len(FLAGS) == 14
+    assert len(FLAGS) == 17
 
 
 def test_a_clip_set_aside_has_one_flag() -> None:

@@ -307,6 +307,11 @@ class Acknowledge:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class CancelTurn:
+    pass
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class PlayAcknowledgement:
     sentence: str
     words: str
@@ -459,6 +464,7 @@ type Command = (
     | ConfirmOrder
     | Acknowledge
     | PlayAcknowledgement
+    | CancelTurn
     | AwaitSilence
     | AwaitHold
     | AwaitAnswer
@@ -550,6 +556,9 @@ class Conversation:
     acknowledged: bool
     awaiting_acknowledgement: int | None
     next_acknowledgement: int
+    closing: bool
+    replied: bool
+    discarding: bool
     next_silence: int
     awaiting_hold: int | None
     holding: bool
@@ -600,6 +609,9 @@ def new_conversation(
         acknowledged=False,
         awaiting_acknowledgement=None,
         next_acknowledgement=0,
+        closing=False,
+        replied=False,
+        discarding=False,
         next_silence=0,
         awaiting_hold=None,
         holding=False,
@@ -1037,6 +1049,8 @@ def _forward(state: Conversation, ticket: int, at: float) -> Step:
         reply_heard=False,
         acknowledged=state.acknowledged or acknowledging,
         working=state.working or not answered,
+        closing=answered,
+        replied=False,
     )
     asked, commands = _acknowledge(forwarded, (forward,), words=text) if acknowledging else (forwarded, (forward,))
     answering = _answering(asked, answering=not answered)
@@ -1056,6 +1070,8 @@ def _acknowledgement_ready(state: Conversation, event: AcknowledgementReady) -> 
     if state.reply_heard:
         return _announce(waited, commands=())
     played = PlayAcknowledgement(sentence=event.sentence, words=event.words, pcm=event.pcm)
+    if state.closing and not state.replied:
+        return _announce(replace(waited, discarding=True), (played, CancelTurn()))
     return _announce(waited, (played,))
 
 
@@ -1111,6 +1127,8 @@ def _on_claude(state: Conversation, event: Asked | Voiced | Synthesized | Synthe
     if aside is not None:
         return aside
     match event:
+        case Asked() if state.discarding:
+            return state, ()
         case Asked(sentences=sentences, ending=ending):
             return _synthesize_next(
                 replace(
@@ -1119,6 +1137,7 @@ def _on_claude(state: Conversation, event: Asked | Voiced | Synthesized | Synthe
                     acknowledged=False,
                     awaiting_hold=None,
                     ending=ending,
+                    replied=True,
                 ),
                 commands=(),
             )
@@ -1226,7 +1245,7 @@ def _on_activity(
             busy = replace(state, working=True, heard_from_claude_code=True)
             return (busy, ()) if busy.hearing else _await_hold_after_voice(busy, (), at)
         case AssistantIdle():
-            idle = replace(state, working=False, heard_from_claude_code=True)
+            idle = replace(state, working=False, heard_from_claude_code=True, discarding=False)
             return _quit_holding(_answering(idle, answering=False))
         case TurnOver() | ClipBackDue() | ClipStopAsked():
             return _on_clip(state, event)

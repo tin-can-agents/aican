@@ -644,6 +644,72 @@ Feature: Turn taking
       When the acknowledgement cannot be made
       Then nothing happens
 
+  Rule: Words the acknowledgement answers reach the assistant, whose turn is cancelled when the acknowledgement wins
+    Presence, thanks and compliments reach the assistant like any words. When their acknowledgement, which
+    answers them, plays before the assistant has replied, the bridge cancels the assistant's turn and drops
+    whatever it says until that turn is over. When the assistant replied first, nothing is cancelled and
+    both are heard; when the acknowledgement cannot be played, the turn goes on.
+
+    Scenario: Words the acknowledgement answers reach the assistant
+      Given the assistant is silent
+      And the speaker said "Can you hear me?", which its acknowledgement answers
+      When the speaker stays silent
+      Then the assistant hears "Can you hear me?"
+
+    Scenario: An acknowledgement that answers the words, played before any reply, cancels the assistant's turn
+      Given the assistant is silent
+      And the speaker said "Can you hear me?", which its acknowledgement answers
+      And the speaker stayed silent
+      When the acknowledgement is ready
+      Then the bridge cancels the assistant's turn
+
+    Scenario: A reply of the cancelled turn is not said
+      Given the assistant is silent
+      And the speaker said "Can you hear me?", which its acknowledgement answers
+      And the speaker stayed silent
+      And the acknowledgement was ready
+      When the assistant replies "I can hear you too."
+      Then nothing happens
+
+    Scenario: A reply once the cancelled turn is over is said
+      Given the assistant is silent
+      And the speaker said "Can you hear me?", which its acknowledgement answers
+      And the speaker stayed silent
+      And the acknowledgement was ready
+      And the assistant is done
+      When the assistant replies "Hello."
+      Then the assistant starts saying "Hello."
+
+    Scenario: An acknowledgement that answers the words, ready after the assistant replied, cancels nothing
+      Given the assistant is silent
+      And the speaker said "Can you hear me?", which its acknowledgement answers
+      And the speaker stayed silent
+      And the assistant replied "I can hear you too."
+      When the acknowledgement is ready
+      Then the bridge cancels nothing
+
+    Scenario: Both the acknowledgement and a reply sent before it are heard
+      Given the assistant is silent
+      And the speaker said "Can you hear me?", which its acknowledgement answers
+      And the speaker stayed silent
+      And the assistant replied "I can hear you too."
+      When the acknowledgement is ready
+      Then the bridge plays the acknowledgement
+
+    Scenario: An acknowledgement that answers the words but cannot be made cancels nothing
+      Given the assistant is silent
+      And the speaker said "Can you hear me?", which its acknowledgement answers
+      And the speaker stayed silent
+      When the acknowledgement cannot be made
+      Then the bridge cancels nothing
+
+    Scenario: An acknowledgement that does not answer the words cancels nothing
+      Given the assistant is silent
+      And the speaker said "Where are we?"
+      And the speaker stayed silent
+      When the acknowledgement is ready
+      Then the bridge cancels nothing
+
   Rule: Only one acknowledgement is played until the assistant replies
 
     Scenario: Words already acknowledged are not acknowledged again before the assistant replies
