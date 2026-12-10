@@ -7,6 +7,7 @@ from aican.features.control.abilities.serve_tools.domain.one_instance import (
     Opening,
     Unopened,
     next_step,
+    presence_of,
 )
 from aican.features.control.domain.action import Action, Argv, DbusMethod
 
@@ -27,6 +28,10 @@ ACTIONS = st.lists(
     ),
     max_size=4,
 ).map(tuple[Action, ...])
+OWNER = ":1.4"
+OWNERS = st.dictionaries(
+    st.sampled_from([f"{NAME}.instance1", f"{NAME}.instance2", f"{NAME}.instance3"]), st.sampled_from([OWNER, ":1.9"])
+).map(lambda owners: tuple(owners.items()))
 
 
 @given(ACTIONS, URIS)
@@ -49,3 +54,9 @@ def test_an_opening_calls_an_accepted_method_of_the_tool(actions: tuple[Action, 
 def test_unopened_targets_are_the_ones_given(actions: tuple[Action, ...], uris: list[str]) -> None:
     step = next_step(NAME, owned=True, actions=actions, uris=tuple(uris))
     assert not isinstance(step, Unopened) or step.uris == tuple(uris)
+
+
+@given(OWNERS)
+def test_a_name_held_by_the_owner_of_the_tool_is_never_a_stray(owners: tuple[tuple[str, str], ...]) -> None:
+    strays = presence_of(owners, owner=OWNER).strays
+    assert not set(strays) & {name for name, owner in owners if owner == OWNER}

@@ -46,6 +46,18 @@ async def test_a_second_instance_of_the_tool_is_reported_as_a_stray(bus: str) ->
     assert presence == Presence(owned=True, strays=(f"{NAME}.instance42",))
 
 
+async def test_an_instance_name_held_by_the_program_holding_the_name_is_no_stray(bus: str) -> None:
+    async with owner(bus, NAME, f"{NAME}.instance42"):
+        presence = await BusNames(timeout=5.0, address=bus).presence(NAME)
+    assert presence == Presence(owned=True, strays=())
+
+
+async def test_an_instance_of_a_tool_whose_name_is_free_is_a_stray(bus: str) -> None:
+    async with owner(bus, f"{NAME}.instance42"):
+        presence = await BusNames(timeout=5.0, address=bus).presence(NAME)
+    assert presence == Presence(owned=False, strays=(f"{NAME}.instance42",))
+
+
 async def test_a_name_the_bus_refuses_says_why(bus: str) -> None:
     outcome = await BusNames(timeout=5.0, address=bus).claimed("it's")
     assert outcome == Failed(reason="org.freedesktop.DBus.Error.MatchRuleInvalid: the bus refused AddMatch")
