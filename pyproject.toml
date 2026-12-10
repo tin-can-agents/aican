@@ -219,6 +219,7 @@ domain = ["array", "collections", "dataclasses", "datetime", "enum", "functools"
 language-extensions = []
 pure-audio = ["aican_audio.pcm", "aican_audio.wav"]
 shell = ["anyio"]
+shell-standard-library = ["contextlib", "logging"]
 contract = ["anyio"]
 settings = ["pydantic"]
 tests = ["pytest", "hypothesis", "aican_testing"]

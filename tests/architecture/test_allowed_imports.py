@@ -14,6 +14,7 @@ AUDIO: Final = "aican_audio"
 LANGUAGE_EXTENSIONS: Final = allowed_imports("language-extensions")
 DOMAIN_STANDARD_LIBRARY: Final = allowed_imports("domain")
 SHELL_PACKAGES: Final = allowed_imports("shell")
+SHELL_STANDARD_LIBRARY: Final = allowed_imports("shell-standard-library")
 PURE_AUDIO: Final = tuple(sorted(allowed_imports("pure-audio")))
 
 
@@ -88,7 +89,7 @@ def _ability_implementation_may_import(importer: str, imported: str) -> bool:
 def _shell_may_import(importer: str, imported: str) -> bool:
     return (
         _ability_domain_may_import(importer, imported)
-        or _top(imported) in sys.stdlib_module_names
+        or _top(imported) in SHELL_STANDARD_LIBRARY
         or _top(imported) in SHELL_PACKAGES
         or any(_within(imported, library) for library in PURE_AUDIO)
     )
@@ -153,9 +154,24 @@ def test_an_ability_implementation_imports_only_its_ability_its_feature_librarie
     assert not forbidden, forbidden
 
 
-def test_a_shell_imports_only_its_domains_the_pure_audio_libraries_and_anyio(graph: grimp.ImportGraph) -> None:
+def test_a_shell_imports_only_its_domains_the_reviewed_standard_library_pure_audio_and_anyio(
+    graph: grimp.ImportGraph,
+) -> None:
     forbidden = _forbidden_imports_of(graph, _shells(graph), _shell_may_import)
     assert not forbidden, forbidden
+
+
+def _standard_modules_of_shells(graph: grimp.ImportGraph) -> frozenset[str]:
+    return frozenset(
+        _top(imported)
+        for importer in _shells(graph)
+        for imported in graph.find_modules_directly_imported_by(importer)
+        if _top(imported) in sys.stdlib_module_names
+    )
+
+
+def test_every_standard_module_a_shell_may_import_is_imported_by_one(graph: grimp.ImportGraph) -> None:
+    assert _standard_modules_of_shells(graph) >= SHELL_STANDARD_LIBRARY
 
 
 def _importers_from_outside(graph: grimp.ImportGraph, package: str) -> set[str]:
