@@ -51,7 +51,13 @@ from aican.entrypoints.speech import SPEECH_SYNTHESIS, Revoicing, Voices, opened
 from aican.entrypoints.telemetry import opened_telemetry, told
 from aican.entrypoints.tool_sound import KINDS, EntrySound, channel_aliases, entries
 from aican.entrypoints.tool_sound import entered as tool_sound_entered
-from aican.entrypoints.tools import accepted_commands, declared_tools
+from aican.entrypoints.tools import (
+    accepted_commands,
+    accepted_tools,
+    declared_tools,
+    stale_sheet_warning,
+    stale_sheets,
+)
 from aican.entrypoints.transport import carry, with_pauses
 from aican.entrypoints.understanding import Scoring, opened_scores
 from aican.features.control.abilities.recognize_orders.domain.direct_orders import (
@@ -1074,9 +1080,20 @@ class _Levels:
         return self.player.trim(Kind[channel.upper()], Direction.LOUDER if louder else Direction.SOFTER)
 
 
+def _report_sheets(tools: tuple[ToolCommands, ...], settings: Settings) -> None:
+    declared = declared_tools(settings)
+    accepted = {tool.alias for tool in accepted_tools(settings.command_sheets, declared)}
+    logger.info("direct orders: %d tools with %d accepted commands", len(tools), sum(len(t.commands) for t in tools))
+    for tool in tools:
+        if tool.alias in accepted:
+            logger.info("direct orders: %s serves %d commands", tool.alias, len(tool.commands))
+    for stale in stale_sheets(settings.command_sheets, declared):
+        logger.warning("%s", stale_sheet_warning(stale))
+
+
 def _direct_orders(local: _Local, settings: Settings, levels: _Levels) -> DirectOrders:
     tools = local.tools
-    logger.info("direct orders: %d tools with %d accepted commands", len(tools), sum(len(t.commands) for t in tools))
+    _report_sheets(tools, settings)
     return DirectOrders(
         grammar=RecognizingOrders(switch=local.grammar),
         tools=tools,

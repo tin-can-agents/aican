@@ -6,7 +6,7 @@ import click
 
 from aican.configuration.sections import Refused, report, validated
 from aican.configuration.settings import read_config
-from aican.features.control.abilities.authorize_tools.domain.authorization import holds, signature
+from aican.features.control.abilities.authorize_tools.domain.authorization import holds, reachable, signature
 from aican.features.control.abilities.authorize_tools.implementation.authorize_tools import Authorization
 from aican.features.control.abilities.authorize_tools.implementation.ledger_file import LedgerFile
 from aican.features.control.abilities.authorize_tools.implementation.program_files import ProgramFiles
@@ -22,7 +22,12 @@ from aican.features.control.abilities.describe_tools.implementation.mcp_stdio im
 from aican.features.control.abilities.describe_tools.implementation.sheet_directory import SheetDirectory
 from aican.features.control.domain.tool import McpServer, Tool
 from aican.features.control.implementation.documents import HttpsFetch, LinkedDocuments
-from aican.features.control.implementation.served_commands import ServedCommand, served_commands
+from aican.features.control.implementation.served_commands import (
+    ServedCommand,
+    StaleSheet,
+    served_commands,
+    stale_sheet,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -84,16 +89,36 @@ def ledger(settings: CommandSheetsSettings) -> LedgerFile:
     return LedgerFile(settings.directory / STATE_FILE)
 
 
+def _sheet_document(settings: CommandSheetsSettings, alias: str) -> str | None:
+    path = sheet_file(settings, alias)
+    return path.read_text(encoding="utf-8") if path.is_file() else None
+
+
 def accepted_commands(settings: CommandSheetsSettings, tool: Tool) -> tuple[ServedCommand, ...]:
     choice = ledger(settings).load().get(tool.alias)
     accepted = frozenset(choice.commands if choice is not None and holds(tool, choice) else ())
-    path = sheet_file(settings, tool.alias)
-    document = path.read_text(encoding="utf-8") if path.is_file() else None
 
     def accepts(name: str, schema: Mapping[str, object]) -> bool:
         return signature(name, schema) in accepted
 
-    return served_commands(document, accepts)
+    return served_commands(_sheet_document(settings, tool.alias), accepts)
+
+
+def accepted_tools(settings: CommandSheetsSettings, tools: Sequence[Tool]) -> tuple[Tool, ...]:
+    return reachable(tools, ledger(settings).load())
+
+
+def stale_sheets(settings: CommandSheetsSettings, tools: Sequence[Tool]) -> tuple[StaleSheet, ...]:
+    found = (stale_sheet(tool.alias, _sheet_document(settings, tool.alias)) for tool in accepted_tools(settings, tools))
+    return tuple(stale for stale in found if stale is not None)
+
+
+def stale_sheet_warning(stale: StaleSheet) -> str:
+    return (
+        f"the sheet of {stale.alias} lists commands but serves none: none of them carries the {stale.missing} key, "
+        f"so it was likely drawn up before the rename to aican; draw it up again with "
+        f"`aican tools refresh {stale.alias}`"
+    )
 
 
 def _sources(settings: CommandSheetsSettings, documents: LinkedDocuments) -> tuple[CommandSource, ...]:
