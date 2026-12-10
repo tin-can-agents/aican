@@ -370,7 +370,7 @@ Feature: Turn taking
       And a program cut the bridge off
       And the assistant replied "Shall I open them?"
       When the assistant's voice for "Shall I open them?" is ready
-      Then the bridge tells it says "Shall I open them?" from 5.0 s
+      Then the assistant's voice for "Shall I open them?" plays until 6.0 s
 
     Scenario: A cut during the goodbye keeps the session going
       Given the assistant is silent
@@ -1029,7 +1029,7 @@ Feature: Turn taking
       And the speaker stayed silent
       And the assistant replied "Sure."
       When the assistant's voice for "Sure." is ready
-      Then the bridge tells it says "Sure." from 5.0 s
+      Then the assistant's voice for "Sure." plays until 6.0 s
 
     Scenario: A sentence that waited for the end of the clip still waits while the speaker is answered
       Given the assistant is playing the recording "sample.wav" for 10 s, then "Nice."
@@ -1108,7 +1108,7 @@ Feature: Turn taking
       And the assistant's turn was over
       And the clip came back at 6 s
       When the assistant's voice for "Nice." is ready
-      Then the bridge tells it says "Nice." from 15.0 s
+      Then the assistant's voice for "Nice." plays until 16.0 s
 
     Scenario: A noise over a clip lets it come back
       Given the assistant is playing the recording "sample.wav" for 10 s
@@ -1166,19 +1166,19 @@ Feature: Turn taking
       Given the assistant is playing the recording "sample.wav" for 10 s, then "Nice."
       And the assistant stopped the clip
       When the assistant's voice for "Nice." is ready
-      Then the bridge tells it says "Nice." from 5.0 s
+      Then the assistant's voice for "Nice." plays until 6.0 s
 
     Scenario: A silent sentence after a stopped clip does not hold back the next one
       Given the assistant is playing the recording "sample.wav" for 10 s, then a silent sentence, then "Nice."
       And the assistant stopped the clip
       When the assistant's voice for "Nice." is ready
-      Then the bridge tells it says "Nice." from 5.0 s
+      Then the assistant's voice for "Nice." plays until 6.0 s
 
     Scenario: Stopping a silent clip still to come leaves the sentence before it whole
       Given the assistant is replying "Hello." for 10 s, then the silent recording "empty.wav", then "Nice."
       And the assistant stopped the clip
       When the assistant's voice for "Nice." is ready
-      Then the bridge tells it says "Nice." from 10.0 s
+      Then the assistant's voice for "Nice." plays until 11.0 s
 
     Scenario: Stopping a clip when none plays does nothing
       Given the assistant is silent
@@ -1417,7 +1417,7 @@ Feature: Turn taking
       And the notification played for 2.0 s
       And the assistant replied "I found three of them."
       When the assistant's voice for "I found three of them." is ready
-      Then the bridge tells it says "I found three of them." from 7.0 s
+      Then the assistant's voice for "I found three of them." plays until 8.0 s
 
     Scenario: Notifications are said in the order they were asked
       Given the speaker is talking
@@ -1484,8 +1484,7 @@ Feature: Turn taking
     The bridge plays its acknowledgements, announcements and warnings itself, from clips voiced at startup,
     then tells turn taking how long each one lasts. The reply plays after them, the hold music waits for
     their end, and the speaker's words cut them. The voice alone does not: without headphones, a clip
-    comes back to the microphone as voice before it is transcribed, and would cut itself; its words
-    come back as the bridge's own and are dropped as noise.
+    comes back to the microphone as voice before it is transcribed, and would cut itself.
 
     Scenario: A reply after an acknowledgement plays after it
       Given the assistant is silent
@@ -1494,7 +1493,7 @@ Feature: Turn taking
       And the acknowledgement played for 2.0 s
       And the assistant replied "I found three of them."
       When the assistant's voice for "I found three of them." is ready
-      Then the bridge tells it says "I found three of them." from 7.0 s
+      Then the assistant's voice for "I found three of them." plays until 8.0 s
 
     Scenario: A reply after an announcement plays after it
       Given the assistant is silent
@@ -1502,7 +1501,7 @@ Feature: Turn taking
       And the announcement played for 2.0 s
       And the assistant replied "I found three of them."
       When the assistant's voice for "I found three of them." is ready
-      Then the bridge tells it says "I found three of them." from 7.0 s
+      Then the assistant's voice for "I found three of them." plays until 8.0 s
 
     Scenario: An announcement after the assistant's voice plays after it
       Given the assistant is silent
@@ -1510,7 +1509,7 @@ Feature: Turn taking
       And the announcement played for 2.0 s
       And the assistant replied "Shall I open them?"
       When the assistant's voice for "Shall I open them?" is ready
-      Then the bridge tells it says "Shall I open them?" from 8.0 s
+      Then the assistant's voice for "Shall I open them?" plays until 9.0 s
 
     Scenario: The hold music waits for the end of the acknowledgement
       Given the assistant is silent
@@ -1576,7 +1575,7 @@ Feature: Turn taking
       And the speaker stayed silent
       And the assistant replied "Shall I open them?"
       When the assistant's voice for "Shall I open them?" is ready
-      Then the bridge tells it says "Shall I open them?" from 5.0 s
+      Then the assistant's voice for "Shall I open them?" plays until 6.0 s
 
     Scenario: A word that cuts the assistant's voice also drops an announcement queued after it
       Given the assistant is silent
@@ -1586,7 +1585,7 @@ Feature: Turn taking
       And the speaker stayed silent
       And the assistant replied "Shall I open them?"
       When the assistant's voice for "Shall I open them?" is ready
-      Then the bridge tells it says "Shall I open them?" from 5.0 s
+      Then the assistant's voice for "Shall I open them?" plays until 6.0 s
 
     Scenario: A reply resumed after a noise does not wait for an announcement the cut dropped
       Given the assistant is silent
@@ -1595,7 +1594,7 @@ Feature: Turn taking
       And the speaker cut the assistant off
       And the speaker only made a noise
       When the assistant's voice for "I found three of them." is ready
-      Then the bridge tells it says "I found three of them." from 5.0 s
+      Then the assistant's voice for "I found three of them." plays until 6.0 s
 
     Scenario: A reply after words that cut an acknowledgement does not wait for its end
       Given the assistant is silent
@@ -1606,7 +1605,7 @@ Feature: Turn taking
       And the speaker stayed silent
       And the assistant replied "I found three of them."
       When the assistant's voice for "I found three of them." is ready
-      Then the bridge tells it says "I found three of them." from 6.0 s
+      Then the assistant's voice for "I found three of them." plays until 7.0 s
 
     Scenario: An announcement over the hold music brings no new wait for it
       Given the hold music plays
@@ -1711,41 +1710,32 @@ Feature: Turn taking
       When the assistant's voice for "Let me look at your notes." fails
       Then the assistant starts saying "I found three of them."
 
-  Rule: The bridge tells which sentence of its voice is heard from when
-    Without headphones, the speaker's microphone picks up the bridge's own voice, which comes
-    back as words. Telling each sentence and when it begins to play lets the hearing side
-    recognise those words as the bridge's own.
+  Rule: A sentence of the assistant's voice plays from the end of what plays before it
+    The voice of a sentence starts to play once the voice, the clips and the interjections before
+    it end, or at once when nothing plays.
 
-    Scenario: A sentence is told from when its voice starts to play
+    Scenario: A sentence plays from when its voice is ready
       Given the assistant is silent
       And the assistant replied "I found three of them."
       When the assistant's voice for "I found three of them." is ready
-      Then the bridge tells it says "I found three of them." from 5.0 s
+      Then the assistant's voice for "I found three of them." plays until 6.0 s
 
-    Scenario: A sentence is told from the end of the voice before it
+    Scenario: A sentence plays from the end of the voice before it
       Given the assistant is replying "Let me look at your notes." then "I found three of them."
       When the first piece of the assistant's voice for "I found three of them." is ready
-      Then the bridge tells it says "I found three of them." from 3.0 s
+      Then the assistant's voice for "I found three of them." plays until 6.0 s
 
-    Scenario: A later piece of a sentence does not tell it again
-      Given the assistant is silent
-      And the assistant replied "I found three of them."
-      And the first piece of the assistant's voice for "I found three of them." was ready
-      When the rest of the assistant's voice for "I found three of them." arrives
-      Then the bridge tells nothing it says
+  Rule: The speaker's words reach the assistant whatever the bridge said before
+    The echo of the bridge's voice is cancelled on the sound heard, never on the words transcribed:
+    words of the speaker identical to a sentence the bridge has just said are theirs, such as an
+    order repeated or confirmed, and reach the assistant like any other.
 
-    Scenario: A voice held while the speaker talks is not told
+    Scenario: Words identical to the sentence the assistant just said reach the assistant
       Given the assistant is silent
-      And the assistant replied "I found three of them."
-      And the speaker started talking
-      When the assistant's voice for "I found three of them." is ready
-      Then the bridge tells nothing it says
-
-    Scenario: A recording is not told as words
-      Given the assistant is silent
-      And the assistant played the recording "sample.wav"
-      When the recording "sample.wav" is ready
-      Then the bridge tells nothing it says
+      And the assistant said "Put the player on pause."
+      And the speaker said "Put the player on pause."
+      When the speaker stays silent
+      Then the assistant hears "Put the player on pause."
 
   Rule: The bridge warns once when the assistant's voice cannot be made
     A speech server that restarts during a session fails every sentence until it is back, and

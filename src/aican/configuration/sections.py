@@ -4,7 +4,6 @@ from typing import TYPE_CHECKING, ClassVar, cast
 from aican_acknowledgement.discovery import acknowledgement_adapter, acknowledgement_names
 from aican_assistant.discovery import assistant_adapter, assistant_names
 from aican_audio_source.discovery import audio_source_adapter, audio_source_names
-from aican_echo_filter.discovery import echo_filter_adapter, echo_filter_names
 from aican_encoder.discovery import encoder_adapter, encoder_names
 from aican_grammar.discovery import grammar_adapter, grammar_names
 from aican_input_processor.discovery import input_processor_adapter, input_processor_names
@@ -31,7 +30,6 @@ from aican.configuration.settings import (
     AdaptedSection,
     AssistantSettings,
     ClipsSourceSettings,
-    EchoFilterSettings,
     EndOfTurnSettings,
     GrammarSettings,
     HoldMusicSettings,
@@ -247,15 +245,6 @@ ADAPTED: dict[str, tuple[Adapted, ...]] = {
     "tool_calls": (
         Adapted(
             name="tool_calls", model=ToolCallsSettings, find=tool_call_adapter, port="tool_call", names=tool_call_names
-        ),
-    ),
-    "echo_filter": (
-        Adapted(
-            name="echo_filter",
-            model=EchoFilterSettings,
-            find=echo_filter_adapter,
-            port="echo_filter",
-            names=echo_filter_names,
         ),
     ),
     "input_processing": (

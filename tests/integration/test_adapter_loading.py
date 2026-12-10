@@ -25,7 +25,6 @@ ENGINES: Final = (
     "opentelemetry",
     "sentry_sdk",
     "pyroomacoustics",
-    "rapidfuzz",
     "transformers",
 )
 SPY: Final = """

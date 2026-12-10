@@ -43,7 +43,6 @@ from aican.features.conversation.domain.turn_taking import (
     SayVoiceStarting,
     SetClipAside,
     SilenceLasted,
-    Spoken,
     StartHoldMusic,
     StartStartupMusic,
     StopClip,
@@ -89,7 +88,6 @@ if TYPE_CHECKING:
         Orders,
         Recordings,
         Retiring,
-        SaidAloud,
         Speaker,
         Telemetry,
         ToolsRefusal,
@@ -122,7 +120,6 @@ class Mouth:
     unanswered: tuple[str, ...]
     unanswered_after: float
     telemetry: Telemetry
-    said_aloud: SaidAloud
     refuse_tools: ToolsRefusal
     news: NewsWording
     notification_voice: NotificationVoice
@@ -241,10 +238,9 @@ async def _run_order(mouth: Mouth, emit: ObjectSendStream[Event], order: RunOrde
             await emit.send(OrderFailed(text=order.text, reason=failure, at=mouth.clock()))
 
 
-def _interject(mouth: Mouth, sentence: str, pcm: bytes) -> Interjected:
+def _interject(mouth: Mouth, pcm: bytes) -> Interjected:
     at = mouth.clock()
     mouth.speaker.play(pcm)
-    mouth.said_aloud(sentence, at)
     return Interjected(duration=duration(pcm, mouth.rate), at=at)
 
 
@@ -253,7 +249,7 @@ def _acknowledge(mouth: Mouth, shell: _Shell, order: Acknowledge) -> Interjected
     if clip is None:
         return None
     sentence, pcm = clip
-    interjected = _interject(mouth, sentence, pcm)
+    interjected = _interject(mouth, pcm)
     mouth.telemetry(Acknowledged(sentence=sentence, words=order.words, at=mouth.clock()))
     logger.info("acknowledged with %r", sentence)
     return interjected
@@ -266,7 +262,7 @@ def _announce(mouth: Mouth, order: Announce) -> Interjected | None:
         return None
     sentence, pcm = clip
     logger.info("announced %r", sentence)
-    return _interject(mouth, sentence, pcm)
+    return _interject(mouth, pcm)
 
 
 def _say_voice_starting(mouth: Mouth) -> Interjected | None:
@@ -276,7 +272,7 @@ def _say_voice_starting(mouth: Mouth) -> Interjected | None:
         return None
     sentence, pcm = clip
     logger.info("the voice is starting, said with %r", sentence)
-    return _interject(mouth, sentence, pcm)
+    return _interject(mouth, pcm)
 
 
 def _confirm_order(mouth: Mouth, order: ConfirmOrder) -> Interjected | None:
@@ -286,7 +282,7 @@ def _confirm_order(mouth: Mouth, order: ConfirmOrder) -> Interjected | None:
         return None
     sentence, pcm = clip
     logger.info("confirmed the order with %r", sentence)
-    return _interject(mouth, sentence, pcm)
+    return _interject(mouth, pcm)
 
 
 def _warn_voice_lost(mouth: Mouth) -> Interjected | None:
@@ -296,7 +292,7 @@ def _warn_voice_lost(mouth: Mouth) -> Interjected | None:
         return None
     sentence, pcm = clip
     logger.warning("the voice is lost, warned with %r", sentence)
-    return _interject(mouth, sentence, pcm)
+    return _interject(mouth, pcm)
 
 
 async def _await_silence(mouth: Mouth, emit: ObjectSendStream[Event], order: AwaitSilence) -> None:
@@ -423,7 +419,7 @@ def _voice(
     emit: ObjectSendStream[Event],
     tasks: TaskGroup,
     shell: _Shell,
-    command: Synthesize | CancelSynthesis | Play | Spoken | StopPlaying | SetClipAside | StopClip,
+    command: Synthesize | CancelSynthesis | Play | StopPlaying | SetClipAside | StopClip,
 ) -> None:
     match command:
         case SetClipAside() | StopClip():
@@ -436,8 +432,6 @@ def _voice(
             mouth.clip_speaker.play(pcm)
         case Play(pcm=pcm):
             mouth.speaker.play(pcm)
-        case Spoken(sentence=sentence, at=at):
-            mouth.said_aloud(sentence, at)
         case StopPlaying(heard_at=heard_at):
             mouth.speaker.stop()
             logger.info(
@@ -464,7 +458,7 @@ async def _tell(mouth: Mouth, command: Tell) -> None:
 
 def _say_notification(mouth: Mouth, order: SayNotification) -> Interjected:
     logger.info("said the notification %r", order.sentence)
-    return _interject(mouth, order.sentence, order.pcm)
+    return _interject(mouth, order.pcm)
 
 
 def _clip(
@@ -529,7 +523,7 @@ async def _execute(
     mouth: Mouth, emit: ObjectSendStream[Event], tasks: TaskGroup, shell: _Shell, command: Command
 ) -> Interjected | Mouth | None:
     match command:
-        case Synthesize() | CancelSynthesis() | Play() | Spoken() | StopPlaying() | SetClipAside() | StopClip():
+        case Synthesize() | CancelSynthesis() | Play() | StopPlaying() | SetClipAside() | StopClip():
             _voice(mouth, emit, tasks, shell, command)
         case AwaitSilence() | AwaitHold() | AwaitAnswer() | AwaitExpiry() | AwaitClipBack() | Leave():
             _ = tasks.start_soon(_later, mouth, emit, command)

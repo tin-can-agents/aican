@@ -52,11 +52,11 @@ from aican.features.conversation.domain.turn_taking import (
     Said,
     SayNotification,
     SayVoiceStarting,
+    Scheduled,
     SetClipAside,
     SilenceLasted,
     SoundDismissed,
     SpeechStarted,
-    Spoken,
     StartHoldMusic,
     StartStartupMusic,
     StopClip,
@@ -695,14 +695,16 @@ def claudes_voice_is_not_stopped(turn: Turn) -> None:
     assert not any(isinstance(command, StopPlaying) for command in turn.commands)
 
 
-@then(parsers.parse('the bridge tells it says "{sentence}" from {at:f} s'))
-def the_bridge_tells_it_says(turn: Turn, sentence: str, at: float) -> None:
-    assert Spoken(sentence=sentence, at=at) in turn.commands
+def scheduled_of(state: Conversation) -> tuple[Scheduled, ...]:
+    synthesis = state.synthesizing
+    if synthesis is None or synthesis.ends_at is None:
+        return state.playing
+    return (*state.playing, Scheduled(sentence=synthesis.sentence, ends_at=synthesis.ends_at))
 
 
-@then("the bridge tells nothing it says")
-def the_bridge_tells_nothing_it_says(turn: Turn) -> None:
-    assert not any(isinstance(command, Spoken) for command in turn.commands)
+@then(parsers.parse('the assistant\'s voice for "{sentence}" plays until {until:f} s'))
+def the_voice_plays_until(turn: Turn, sentence: str, until: float) -> None:
+    assert Scheduled(sentence=sentence, ends_at=until) in scheduled_of(turn.state)
 
 
 @then("nothing happens")

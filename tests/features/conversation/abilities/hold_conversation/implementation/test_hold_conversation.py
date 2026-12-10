@@ -101,14 +101,6 @@ class Waits:
 
 
 @dataclass(frozen=True)
-class Diary:
-    said: MemoryObjectSendStream[tuple[str, float]]
-
-    def __call__(self, sentence: str, at: float, /) -> None:
-        self.said.send_nowait((sentence, at))
-
-
-@dataclass(frozen=True)
 class Refusals:
     refused: MemoryObjectSendStream[str]
 
@@ -340,7 +332,6 @@ class Talk:
     forwarded: ObjectReceiveStream[Prompt]
     left: ObjectReceiveStream[float]
     reports: list[Report]
-    said: ObjectReceiveStream[tuple[str, float]]
     told: ObjectReceiveStream[str]
     refused: ObjectReceiveStream[str]
     orders: FakeOrders
@@ -363,7 +354,6 @@ async def talking(
     clips_in, clips_out = anyio.create_memory_object_stream[bytes](100)
     forwarded_in, forwarded_out = anyio.create_memory_object_stream[Prompt](100)
     left_in, left_out = anyio.create_memory_object_stream[float](100)
-    said_in, said_out = anyio.create_memory_object_stream[tuple[str, float]](100)
     told_in, told_out = anyio.create_memory_object_stream[str](100)
     refused_in, refused_out = anyio.create_memory_object_stream[str](100)
     orders = FakeOrders()
@@ -392,7 +382,6 @@ async def talking(
         unanswered=unanswered,
         unanswered_after=0.0,
         telemetry=reports.append,
-        said_aloud=Diary(said_in),
         refuse_tools=Refusals(refused_in),
         news=NEWS,
         notification_voice=voices.notification,
@@ -416,8 +405,6 @@ async def talking(
         forwarded_out,
         left_in,
         left_out,
-        said_in,
-        said_out,
         told_in,
         told_out,
         refused_in,
@@ -434,7 +421,6 @@ async def talking(
             forwarded=forwarded_out,
             left=left_out,
             reports=reports,
-            said=said_out,
             told=told_out,
             refused=refused_out,
             orders=orders,
@@ -452,62 +438,13 @@ async def test_an_asked_sentence_is_played() -> None:
     assert played == SOUND
 
 
-async def test_a_sentence_is_said_aloud_from_when_its_voice_plays() -> None:
+async def test_words_identical_to_a_sentence_the_bridge_just_said_reach_the_assistant() -> None:
     async with talking() as talk:
-        await talk.say.send(Asked(sentences=("Hello.",), ending=False))
-        with anyio.fail_after(1):
-            said = await talk.said.receive()
-    assert said == ("Hello.", 0.0)
-
-
-async def test_the_acknowledgement_played_is_said_aloud() -> None:
-    async with talking() as talk:
-        await talk.say.send(plain_words("The repository is clean.", at=LATER))
-        said = await talk.said.receive()
-    assert said == ("All right.", 0.0)
-
-
-async def test_the_announcement_played_is_said_aloud() -> None:
-    async with talking() as talk:
-        await talk.say.send(AgentsChanged(at_work=2))
-        said = await talk.said.receive()
-    assert said == ("Two at work.", 0.0)
-
-
-async def test_the_warning_that_the_voice_is_lost_is_said_aloud() -> None:
-    async with talking(voices=WARNED) as talk:
-        await talk.say.send(Asked(sentences=("Silent sentence.",), ending=False))
-        said = await talk.said.receive()
-    assert said == ("The voice is lost.", 0.0)
-
-
-CLIP_DURATION = 0.01
-
-
-async def test_a_reply_after_an_acknowledgement_is_said_aloud_from_its_end() -> None:
-    async with talking() as talk:
-        await talk.say.send(plain_words("The repository is clean.", at=LATER))
-        _ = await talk.said.receive()
-        await talk.say.send(Asked(sentences=("Hello.",), ending=False))
-        said = await talk.said.receive()
-    assert said == ("Hello.", CLIP_DURATION)
-
-
-async def test_a_reply_after_an_announcement_is_said_aloud_from_its_end() -> None:
-    async with talking() as talk:
-        await talk.say.send(AgentsChanged(at_work=2))
-        _ = await talk.said.receive()
-        await talk.say.send(Asked(sentences=("Hello.",), ending=False))
-        said = await talk.said.receive()
-    assert said == ("Hello.", CLIP_DURATION)
-
-
-async def test_a_sentence_after_the_warning_that_the_voice_is_lost_is_said_aloud_from_its_end() -> None:
-    async with talking(voices=WARNED) as talk:
-        await talk.say.send(Asked(sentences=("Silent sentence.", "Spoken sentence."), ending=False))
-        _ = await talk.said.receive()
-        said = await talk.said.receive()
-    assert said == ("Spoken sentence.", CLIP_DURATION)
+        await talk.say.send(Asked(sentences=("Put the player on pause.",), ending=False))
+        _ = await talk.played.receive()
+        await talk.say.send(plain_words("Put the player on pause.", at=LATER))
+        forwarded = await talk.forwarded.receive()
+    assert forwarded.text == "Put the player on pause."
 
 
 async def test_a_recording_is_played_as_its_file_is_read() -> None:
@@ -650,22 +587,23 @@ async def test_an_order_run_is_logged(caplog: pytest.LogCaptureFixture) -> None:
 async def test_an_order_that_ran_is_confirmed_aloud_with_what_it_did() -> None:
     async with talking() as talk:
         await talk.say.send(order("Pause the music."))
-        said = await talk.said.receive()
-    assert said == ("HassMediaPause of the programs done.", 0.0)
+        played = await talk.played.receive()
+    assert played == CONFIRMATION_CLIP
 
 
-async def test_an_order_that_met_its_bound_is_confirmed_aloud_as_such() -> None:
+async def test_an_order_that_met_its_bound_is_confirmed_aloud_as_such(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO")
     async with talking() as talk:
         await talk.say.send(order("Louder, please."))
-        said = await talk.said.receive()
-    assert said == ("speak_louder of the voice at its limit.", 0.0)
+        _ = await talk.played.receive()
+    assert "confirmed the order with 'speak_louder of the voice at its limit.'" in caplog.text
 
 
 async def test_an_order_that_ran_is_confirmed_in_the_logs(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level("INFO")
     async with talking() as talk:
         await talk.say.send(order("Player pause."))
-        _ = await talk.said.receive()
+        _ = await talk.played.receive()
     assert "confirmed the order with 'HassMediaPause of the programs done.'" in caplog.text
 
 
@@ -961,7 +899,7 @@ async def test_the_whole_voice_of_a_sentence_is_logged(caplog: pytest.LogCapture
     async with talking() as talk:
         await talk.say.send(Asked(sentences=("Hello.",), ending=False))
         _ = await talk.played.receive()
-        _ = await talk.said.receive()
+        await anyio.wait_all_tasks_blocked()
     assert "voice in 0.00 s for 0.1 s of speech: 'Hello.'" in caplog.text
 
 
@@ -1001,13 +939,6 @@ async def test_a_notification_asked_while_all_is_silent_is_played() -> None:
         await talk.say.send(NotificationAsked(sentence="Your tea is ready.", kind="timer", expires_after=LATER))
         played = await talk.played.receive()
     assert played == NOTIFICATION_CLIP
-
-
-async def test_a_notification_played_is_said_aloud() -> None:
-    async with talking() as talk:
-        await talk.say.send(NotificationAsked(sentence="Your tea is ready.", kind="timer", expires_after=LATER))
-        said = await talk.said.receive()
-    assert said == ("Your tea is ready.", 0.0)
 
 
 async def test_the_assistant_is_told_the_kind_of_a_notification_said() -> None:
@@ -1129,13 +1060,6 @@ async def test_a_rebuild_after_the_rebuilds_ended_keeps_the_running_voice() -> N
     assert await played_after_the_rebuilds_end() == SOUND
 
 
-async def test_the_notice_that_the_voice_is_starting_is_said_aloud() -> None:
-    async with talking(voices=LOADING) as talk:
-        await talk.say.send(VoiceLoading())
-        said = await talk.said.receive()
-    assert said == ("The voice is starting.", 0.0)
-
-
 async def test_the_startup_music_plays_after_the_notice_that_the_voice_is_starting() -> None:
     async with talking(voices=LOADING) as talk:
         await talk.say.send(VoiceLoading())
@@ -1171,5 +1095,5 @@ async def test_words_heard_before_the_voice_is_ready_are_dropped_without_an_ackn
     async with talking(voices=LOADING) as talk:
         await talk.say.send(plain_words("Where are we?", at=LATER))
         await talk.say.send(VoiceLoading())
-        said = await talk.said.receive()
-    assert said == ("The voice is starting.", 0.0)
+        played = await talk.played.receive()
+    assert played == STARTING_CLIP

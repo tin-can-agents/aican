@@ -34,7 +34,6 @@ from aican.features.conversation.domain.turn_taking import (
     SoundDismissed,
     SpeechEnded,
     SpeechStarted,
-    Spoken,
     StopClip,
     StopHoldMusic,
     StopPlaying,
@@ -827,14 +826,14 @@ def test_a_conversation_starts_silent_idle_and_with_the_rules_it_is_given() -> N
 
 
 def test_a_reply_after_a_cut_clip_plays_from_the_cut() -> None:
-    assert Spoken(sentence=FIRST, at=6.5) in last_commands(
+    assert state_after(
         plain_words("Where are we?", at=5.0),
         SilenceLasted(ticket=0, at=5.0),
         Interjected(duration=2.0, at=5.0),
         CutAsked(at=6.0),
         Asked(sentences=(FIRST,), ending=False),
         Voiced(ticket=0, pcm=SOUND, duration=1.0, at=6.5),
-    )
+    ).synthesizing == Synthesis(ticket=0, sentence=FIRST, ends_at=7.5)
 
 
 def voiced_notifications(commands: tuple[Command, ...]) -> list[int]:
@@ -1087,14 +1086,17 @@ def test_the_hold_music_awaited_before_a_clip_is_set_aside_does_not_start() -> N
 
 
 def test_a_clip_paused_and_set_aside_leaves_the_answer_said_from_its_time() -> None:
-    assert Spoken(sentence="Sure.", at=5.0) in commands_of(
-        *A_CLIP_PLAYS,
-        PlaybackPaused(at=1.0),
-        VoiceDetected(at=3.0),
-        plain_words("Louder.", at=5.0),
-        SilenceLasted(ticket=0, at=5.0),
-        Asked(sentences=("Sure.",), ending=False),
-        *heard_whole(1, 1.0, 5.0),
+    assert (
+        Scheduled(sentence="Sure.", ends_at=6.0)
+        in state_after(
+            *A_CLIP_PLAYS,
+            PlaybackPaused(at=1.0),
+            VoiceDetected(at=3.0),
+            plain_words("Louder.", at=5.0),
+            SilenceLasted(ticket=0, at=5.0),
+            Asked(sentences=("Sure.",), ending=False),
+            *heard_whole(1, 1.0, 5.0),
+        ).playing
     )
 
 
@@ -1205,7 +1207,7 @@ def test_a_clip_set_aside_still_arriving_after_a_sentence_takes_nothing_played_a
 
 
 def test_the_bridge_s_interjection_moves_with_a_pause_of_the_mix() -> None:
-    assert Spoken(sentence=FIRST, at=6.0) in last_commands(
+    assert state_after(
         Asked(sentences=(CLIP,), ending=False),
         *heard_whole(0, 3.0, 0.0),
         Interjected(duration=1.0, at=0.5),
@@ -1213,7 +1215,7 @@ def test_the_bridge_s_interjection_moves_with_a_pause_of_the_mix() -> None:
         PlaybackResumed(at=3.0),
         Asked(sentences=(FIRST,), ending=False),
         Voiced(ticket=1, pcm=SOUND, duration=1.0, at=3.5),
-    )
+    ).synthesizing == Synthesis(ticket=1, sentence=FIRST, ends_at=7.0)
 
 
 def test_the_speaker_talking_once_the_answer_over_a_paused_clip_has_ended_stops_nothing() -> None:
