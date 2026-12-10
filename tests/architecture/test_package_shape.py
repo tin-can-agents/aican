@@ -8,7 +8,7 @@ import grimp
 import pytest
 import yaml
 
-from tests.architecture.test_allowed_imports import DOMAIN_STANDARD_LIBRARY, LANGUAGE_EXTENSIONS, PURE_AUDIO
+from tests.architecture.test_allowed_imports import DOMAIN_STANDARD_LIBRARY, LANGUAGE_EXTENSIONS
 from tests.architecture.test_workspace import (
     KERNEL,
     SHARED,
@@ -173,7 +173,6 @@ def _domain_may_import(imported: str, package: str, contract: str) -> bool:
         _top(imported) in DOMAIN_STANDARD_LIBRARY | LANGUAGE_EXTENSIONS
         or _within(imported, f"{package}.domain")
         or (_within(imported, contract) and not _within(imported, f"{contract}.discovery"))
-        or any(_within(imported, library) for library in PURE_AUDIO)
     )
 
 

@@ -10,11 +10,12 @@ import pytest
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 
-from tests.architecture.test_workspace import Member, all_members
+from tests.architecture.test_workspace import KERNEL, Member, all_members, allowed_imports, contract_members
 
 ROOT: Final = Path(__file__).parents[2]
 MEMBERS: Final = all_members()
 WORKSPACE: Final = frozenset(canonicalize_name(member.name) for member in MEMBERS)
+CORE_DOMAINS: Final = ("aican.features.*.domain", "aican.features.*.abilities.*.domain")
 
 type Table = dict[str, object]
 
@@ -118,6 +119,59 @@ def _allowed_beyond_their_declarers() -> list[str]:
             cast("list[str]", contract["allowed_importers"]), declarers.get(module, frozenset())
         )
     )
+
+
+def _outside_modules(graph: grimp.ImportGraph) -> frozenset[str]:
+    return frozenset(module for module in _declarers() if module in graph.modules)
+
+
+def _domains() -> list[str]:
+    return [
+        *CORE_DOMAINS,
+        *(
+            f"{member.module}.domain"
+            for member in MEMBERS
+            if (member.folder / "src" / member.module / "domain").is_dir()
+        ),
+    ]
+
+
+def _pure_packages() -> list[str]:
+    return [KERNEL.replace("-", "_"), *(member.module for member in contract_members())]
+
+
+def _transitive_rules(graph: grimp.ImportGraph) -> dict[str, tuple[list[str], frozenset[str]]]:
+    outside = _outside_modules(graph)
+    return {
+        "domains": (_domains(), outside - allowed_imports("language-extensions")),
+        "kernel and contracts": (_pure_packages(), outside - allowed_imports("contract")),
+    }
+
+
+def _forbidding(sources: list[str]) -> list[tuple[list[str], bool]]:
+    return [
+        (sorted(cast("list[str]", contract["forbidden_modules"])), bool(contract.get("allow_indirect_imports", False)))
+        for contract in cast("list[Table]", _linter()["contracts"])
+        if contract["type"] == "forbidden" and contract["source_modules"] == sources
+    ]
+
+
+def _transitive_rules_out_of_step(graph: grimp.ImportGraph) -> dict[str, list[tuple[list[str], bool]]]:
+    return {
+        name: _forbidding(sources)
+        for name, (sources, forbidden) in _transitive_rules(graph).items()
+        if _forbidding(sources) != [(sorted(forbidden), False)]
+    }
+
+
+def test_the_rules_find_the_domains_of_the_core_and_of_the_packages() -> None:
+    assert "aican_speech_openai.domain" in _domains()
+
+
+def test_the_domains_the_kernel_and_the_contracts_reach_no_forbidden_outside_package_even_indirectly(
+    graph: grimp.ImportGraph,
+) -> None:
+    assert _transitive_rules_out_of_step(graph) == {}
 
 
 def test_the_rules_find_the_modules_a_declared_dependency_brings() -> None:
