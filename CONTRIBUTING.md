@@ -131,6 +131,7 @@ With `transport.listened` empty, the bridge listens to everyone on the server an
 | `uv run pytest tests/features/conversation --no-cov` | Runs only the tests concerned while working |
 | `uv run mutmut run` | Injects faults into the domains of the core to check that the tests catch them |
 | `scripts/settings-doc.sh settings.md` | Writes the documentation of every setting |
+| `scripts/third-party-notices.sh` | Writes `LICENSE-THIRD-PARTY.txt`, the licences and notices of the packages the bridge depends on and of the models it downloads, which the package ships |
 | `uv run pydeps src/aican` | Draws the dependencies between features and libraries in `docs/architecture.svg`, with [Graphviz](https://graphviz.org/) |
 
 The Ruff, final newline and trailing whitespace hooks fix what they can: review the diff afterwards.

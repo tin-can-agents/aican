@@ -37,6 +37,8 @@ DEPENDENCIES: Final = {
     role: frozenset(kinds) for role, kinds in cast("dict[str, list[str]]", architecture("dependencies")).items()
 }
 LICENCE: Final = "MIT"
+LICENCE_FILES: Final = ["LICENSE"]
+LICENCE_FILES_OF_THE_CORE: Final = ["LICENSE*"]
 GROUP_PREFIX: Final = "aican."
 COMMANDS: Final = "aican.commands"
 DISPATCHER: Final = ("aican", "aican")
@@ -250,7 +252,7 @@ def _without_their_licence(members: dict[str, Member]) -> list[str]:
         name
         for name, member in members.items()
         if member.project.get("license") != LICENCE
-        or member.project.get("license-files") != ["LICENSE"]
+        or member.project.get("license-files") != (LICENCE_FILES_OF_THE_CORE if name == CORE else LICENCE_FILES)
         or not (member.folder / "LICENSE").is_file()
     )
 

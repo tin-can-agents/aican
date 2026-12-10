@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Talk to a Claude Code session by voice over Mumble"
 readme = "README.md"
 license = "MIT"
-license-files = ["LICENSE"]
+license-files = ["LICENSE*"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Operating System :: POSIX :: Linux",
