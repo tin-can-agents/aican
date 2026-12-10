@@ -7,10 +7,11 @@ import grimp
 import pytest
 import yaml
 
-from tests.architecture.test_workspace import contract_members
+from tests.architecture.test_workspace import KERNEL as KERNEL_PACKAGE
+from tests.architecture.test_workspace import allowed_imports, contract_members
 
 ROOT: Final = Path(__file__).parents[2]
-KERNEL: Final = "aican_kernel"
+KERNEL: Final = KERNEL_PACKAGE.replace("-", "_")
 CONTRACTS: Final = tuple(member.module for member in contract_members())
 PURE: Final = (KERNEL, *CONTRACTS)
 CORE_DOMAINS: Final = "src/aican/features/**/domain/**"
@@ -27,7 +28,7 @@ def graph() -> grimp.ImportGraph:
 
 
 def _outside(graph: grimp.ImportGraph, contract: str) -> list[str]:
-    allowed = {"anyio", KERNEL, contract}
+    allowed = {KERNEL, contract, *allowed_imports("contract")}
     imported = {
         imported.split(".")[0]
         for module in graph.find_descendants(contract)

@@ -43,7 +43,7 @@ Game and mobile audio engines solve the same problem with the same words: a bus 
 - A clip paused by a sound the bridge keeps taking for the speaker's voice, such as loudspeakers in the room, stays paused until a stop.
 - The tools' sound goes on unheard at nothing in the mix; the tools declared on its channel are paused over MPRIS instead (#433), with no stream tied to its player.
 - Every layer below the voice is ramped in pure Python on each frame where its level moves; a layer at full level is summed as it is.
-- `math` is no longer imported by any domain, so it leaves the reviewed modules of `DOMAIN_STANDARD_LIBRARY`.
+- `math` is no longer imported by any domain, so it leaves the reviewed modules a domain may import.
 
 ## Alternatives considered
 

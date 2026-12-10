@@ -185,7 +185,7 @@ Turn taking is a pure state machine, `step(state, event) -> (state, commands)`, 
 1. Features never import each other; only the entry points assemble them.
 2. An ability never imports another ability.
 3. A feature's `domain` and `implementation` never import an ability.
-4. A feature's `domain` imports only the standard library and the language extensions listed in `LANGUAGE_EXTENSIONS`, none today.
+4. A feature's `domain` imports only the standard library and the language extensions listed in `language-extensions` of `[tool.aican.architecture.imports]` of `pyproject.toml`, none today.
 5. An ability's `domain` imports only what rule 4 allows, plus its feature's `domain`.
 6. An ability's `implementation` imports only its own ability, its feature's `domain` and `implementation`, `aican.libraries` and outside packages.
 7. Only entry points import an ability's `implementation`; a feature's `implementation` is also imported by the implementations of its abilities.

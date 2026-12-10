@@ -9,12 +9,33 @@ from packaging.requirements import Requirement
 from packaging.specifiers import SpecifierSet
 from packaging.version import Version
 
+type Table = dict[str, object]
+
 ROOT: Final = Path(__file__).parents[2]
 PACKAGES: Final = ROOT / "packages"
-CORE: Final = "aican"
-KERNEL: Final = "aican-kernel"
-TESTING: Final = "aican-testing"
-SHARED: Final = frozenset({"aican-audio", "aican-rotation"})
+
+
+def _document(path: Path) -> Table:
+    return tomllib.loads(path.read_text(encoding="utf-8"))
+
+
+def architecture(section: str) -> Table:
+    tool = cast("Table", _document(ROOT / "pyproject.toml")["tool"])
+    return cast("Table", cast("Table", cast("Table", tool["aican"])["architecture"])[section])
+
+
+def allowed_imports(kind: str) -> frozenset[str]:
+    return frozenset(cast("list[str]", architecture("imports")[kind]))
+
+
+NAMED: Final = architecture("members")
+CORE: Final = cast("str", NAMED["core"])
+KERNEL: Final = cast("str", NAMED["kernel"])
+TESTING: Final = cast("str", NAMED["testing"])
+SHARED: Final = frozenset(cast("list[str]", NAMED["shared"]))
+DEPENDENCIES: Final = {
+    role: frozenset(kinds) for role, kinds in cast("dict[str, list[str]]", architecture("dependencies")).items()
+}
 LICENCE: Final = "MIT"
 GROUP_PREFIX: Final = "aican."
 COMMANDS: Final = "aican.commands"
@@ -30,8 +51,6 @@ INTERNAL_EXECUTABLES: Final = frozenset(
         ("aican", "aican-serve-tool"),
     }
 )
-
-type Table = dict[str, object]
 
 
 class Role(Enum):
@@ -73,10 +92,6 @@ class Member:
     def sources(self) -> Table:
         uv = cast("Table", cast("Table", self.document.get("tool", {})).get("uv", {}))
         return cast("Table", uv.get("sources", {}))
-
-
-def _document(path: Path) -> Table:
-    return tomllib.loads(path.read_text(encoding="utf-8"))
 
 
 def _member(folder: Path) -> Member:
@@ -135,18 +150,22 @@ def _contracts(roles: dict[str, Role]) -> frozenset[str]:
     return frozenset(name for name, role in roles.items() if role is Role.CONTRACT)
 
 
+def _its_contract(name: str, roles: dict[str, Role]) -> frozenset[str]:
+    return frozenset({_contract_of(name, roles)}) if roles[name] is Role.ADAPTER else frozenset()
+
+
+def _kinds(name: str, roles: dict[str, Role]) -> dict[str, frozenset[str]]:
+    return {
+        "kernel": frozenset({KERNEL}),
+        "shared": SHARED,
+        "contracts": _contracts(roles),
+        "its-contract": _its_contract(name, roles),
+    }
+
+
 def _allowed(name: str, roles: dict[str, Role]) -> frozenset[str]:
-    match roles[name]:
-        case Role.KERNEL | Role.SHARED:
-            return frozenset()
-        case Role.CONTRACT:
-            return frozenset({KERNEL})
-        case Role.ADAPTER:
-            return frozenset({KERNEL, _contract_of(name, roles), *SHARED})
-        case Role.CORE:
-            return frozenset({KERNEL, *SHARED}) | _contracts(roles)
-        case Role.TESTING:
-            return frozenset({KERNEL}) | _contracts(roles)
+    kinds = _kinds(name, roles)
+    return frozenset(member for kind in DEPENDENCIES[roles[name].value] for member in kinds[kind])
 
 
 def _declared(member: Member, names: frozenset[str]) -> frozenset[str]:
@@ -308,6 +327,23 @@ def test_the_rules_find_the_core_the_kernel_a_contract_and_the_testing_package(m
 
 def test_the_rules_find_a_shared_package_and_do_not_take_it_for_a_contract(members: dict[str, Member]) -> None:
     assert {name for name, role in _roles(members).items() if role is Role.SHARED} == SHARED
+
+
+def _roles_without_their_line() -> frozenset[str]:
+    return frozenset(role.value for role in Role) ^ DEPENDENCIES.keys()
+
+
+def _unknown_kinds(members: dict[str, Member]) -> frozenset[str]:
+    known = _kinds(CORE, _roles(members)).keys()
+    return frozenset(kind for kinds in DEPENDENCIES.values() for kind in kinds) - known
+
+
+def test_the_table_of_dependencies_gives_every_role_its_line() -> None:
+    assert _roles_without_their_line() == frozenset()
+
+
+def test_the_table_of_dependencies_names_only_kinds_of_members_the_rules_know(members: dict[str, Member]) -> None:
+    assert _unknown_kinds(members) == frozenset()
 
 
 def test_the_rules_tell_an_adapter_from_its_contract() -> None:
