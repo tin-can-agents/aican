@@ -529,6 +529,7 @@ class Conversation:
     awaiting_hold: int | None
     holding: bool
     working: bool
+    at_work: int
     heard_from_claude_code: bool
     awaiting_answer: int | None
     ending: bool
@@ -576,6 +577,7 @@ def new_conversation(
         awaiting_hold=None,
         holding=False,
         working=False,
+        at_work=0,
         heard_from_claude_code=False,
         awaiting_answer=None,
         ending=False,
@@ -647,8 +649,18 @@ def _stop_holding(state: Conversation, commands: tuple[Command, ...]) -> Step:
     return replace(state, holding=False), (StopHoldMusic(), *commands)
 
 
+def _busy(state: Conversation) -> bool:
+    return state.working or state.at_work > 0
+
+
+def _quit_holding(state: Conversation) -> Step:
+    if _busy(state):
+        return state, ()
+    return _stop_holding(replace(state, awaiting_hold=None), commands=())
+
+
 def _await_hold(state: Conversation, commands: tuple[Command, ...], after: float) -> Step:
-    if not state.working:
+    if not _busy(state):
         return state, commands
     ticket = state.next_silence
     awaiting = replace(state, awaiting_hold=ticket, next_silence=ticket + 1)
@@ -1145,8 +1157,8 @@ def _on_activity(
             busy = replace(state, working=True, heard_from_claude_code=True)
             return (busy, ()) if busy.hearing else _await_hold_after_voice(busy, (), at)
         case AssistantIdle():
-            idle = replace(state, working=False, awaiting_hold=None, heard_from_claude_code=True)
-            return _stop_holding(_answering(idle, answering=False), commands=())
+            idle = replace(state, working=False, heard_from_claude_code=True)
+            return _quit_holding(_answering(idle, answering=False))
         case TurnOver() | ClipBackDue() | ClipStopAsked():
             return _on_clip(state, event)
         case _:
@@ -1154,9 +1166,10 @@ def _on_activity(
 
 
 def _on_agents(state: Conversation, event: AgentsChanged) -> Step:
+    counted, commands = _quit_holding(replace(state, at_work=event.at_work))
     if event.at_work < ANNOUNCED_FROM:
-        return replace(state, announcing=None), ()
-    return _announce(replace(state, announcing=Announce(at_work=event.at_work)), commands=())
+        return replace(counted, announcing=None), commands
+    return _announce(replace(counted, announcing=Announce(at_work=event.at_work)), commands)
 
 
 def _interject(state: Conversation, event: Interjected) -> Step:

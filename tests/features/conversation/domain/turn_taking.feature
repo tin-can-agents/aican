@@ -626,8 +626,8 @@ Feature: Turn taking
   Rule: Hold music plays while the assistant works and stays silent
     The assistant works from the words it was given, or from a turn it started on its own,
     until the assistant tells the bridge it is done; its own replies change nothing to it.
-    A turn that ends with an agent still at work keeps it working; shells and monitors left
-    in the background do not, so the music plays exactly while the board shows an agent at work.
+    It also works while the board shows an agent at work, even once its turn is done, until
+    the last one finishes; shells and monitors left in the background are not agents.
     Words that the acknowledgement fully answers, such as "Can you hear me?", give the assistant
     nothing to do: they bring no music, unless they were said in pieces, over the assistant's voice,
     or while the assistant was already at work. Once it plays, the music is never stopped for a voice,
@@ -719,6 +719,52 @@ Feature: Turn taking
       Given the hold music plays
       When the assistant is done
       Then the hold music stops
+
+    Scenario: An assistant done with an agent still at work keeps the hold music
+      Given the hold music plays
+      And an agent started and 1 is at work
+      When the assistant is done
+      Then the hold music is not stopped again
+
+    Scenario: A reply of an assistant done with an agent still at work brings the hold music after its voice
+      Given the assistant is working on "Where are we?"
+      And an agent started and 1 is at work
+      And the assistant replied "Let me look at your notes."
+      And the assistant is done
+      When the assistant's voice for "Let me look at your notes." is ready
+      Then the hold music waits for the end of that voice
+
+    Scenario: An assistant done after its reply with an agent still at work keeps the wait for the hold music
+      Given the assistant is working on "Where are we?"
+      And an agent started and 1 is at work
+      And the assistant replied "Let me look at your notes."
+      And the assistant's voice for "Let me look at your notes." was ready
+      And the assistant is done
+      When the wait goes on
+      Then the hold music starts
+
+    Scenario: The last agent finishing once the assistant is done stops the hold music
+      Given the hold music plays
+      And an agent started and 1 is at work
+      And the assistant is done
+      When an agent finishes and 0 are left at work
+      Then the hold music stops
+
+    Scenario: The last agent finishing once the assistant is done leaves no room for music
+      Given the assistant is working on "Where are we?"
+      And an agent started and 1 is at work
+      And the assistant replied "Let me look at your notes."
+      And the assistant's voice for "Let me look at your notes." was ready
+      And the assistant is done
+      And an agent finished and 0 are left at work
+      When the wait goes on
+      Then nothing happens
+
+    Scenario: The last agent finishing while the assistant works keeps the hold music
+      Given the hold music plays
+      And an agent started and 1 is at work
+      When an agent finishes and 0 are left at work
+      Then the hold music is not stopped again
 
     Scenario: A turn the assistant starts on its own brings the hold music after a wait
       Given the assistant is silent
@@ -1312,11 +1358,11 @@ Feature: Turn taking
       When the assistant's voice for "Good." is ready
       Then the hold music waits for the end of that voice
 
-    Scenario: An assistant done after an announcement stops the hold music
+    Scenario: An assistant done after an announcement keeps the hold music for the agents at work
       Given the hold music plays
       And an agent started and 2 are at work
       When the assistant is done
-      Then the hold music stops
+      Then the hold music is not stopped again
 
     Scenario: An agent changing during the goodbye is not announced
       Given the assistant is silent
