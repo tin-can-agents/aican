@@ -6,6 +6,7 @@ unanswered = "Claude no responde: la sesión probablemente espera una confirmaci
 voice_lost = "He perdido la voz: el servidor de voz no responde."
 refused_tool = "El asistente pidió usar {tool}, que no está entre las herramientas aceptadas, así que se rechazó. Para permitirlo, decláralo y acéptalo en la terminal con aican tools allow."
 new_session = "Es una conversación nueva: no pude retomar la anterior."
+unsaid_reminder = "Este turno escribió texto sin decirlo con reply: la persona no tiene pantalla y no lo oyó. Dilo ahora con reply, escrito para el oído. Si elegiste callar, termina el turno sin escribir nada."
 voice_starting = "Iniciando el sintetizador de voz."
 voice_ready = "Listo para empezar."
 reply_tool_description = "Decir una respuesta en voz alta en los auriculares del usuario"

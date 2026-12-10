@@ -11,7 +11,9 @@ from aican_assistant.ports import (
     AssistantAdapter,
     AssistantPeer,
     Bridge,
+    ClipStopRequested,
     Prompt,
+    Recording,
     ToolCall,
     ToolCallCompleted,
     ToolCallUpdate,
@@ -27,7 +29,7 @@ from aican_kernel.problems import Category
 from aican_testing.conformance import context, nothing_wrong, problems, undescribed
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Awaitable, Callable, Mapping
 
     from aican_assistant.ports import Assistant, Update
     from aican_kernel.adapter import Section
@@ -83,6 +85,8 @@ REMEMBERED: Final = "As we said, the garden."
 FRESH: Final = "Nice to meet you."
 ACCEPTED_SERVER: Final = "notes"
 ACCEPTED_COMMAND: Final = "ls"
+BOARD: Final = "Nobody is at work."
+QUESTION: Final = "How many prompts?"
 WAIT: Final = 30.0
 WORDS: Final = Words(
     instructions="Answer with reply.",
@@ -97,6 +101,7 @@ WORDS: Final = Words(
     stop_clip="Stop the clip",
     refused_tool="{tool} is refused",
     new_session="A new conversation starts.",
+    unsaid="Say it with reply.",
 )
 ACCEPTED: Final = AcceptedTools(
     servers=(ToolServer(name=ACCEPTED_SERVER, command=sys.executable, args=("-c", "pass")),),
@@ -107,6 +112,38 @@ ACCEPTED: Final = AcceptedTools(
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Replying:
     text: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Writing:
+    text: str
+    question: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SayingGoodbye:
+    text: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ReadingTheBoard:
+    pass
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ReadingTheInstructions:
+    pass
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PlayingAClip:
+    path: str
+    label: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class StoppingTheClip:
+    pass
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -161,6 +198,12 @@ class Forgetting:
 
 type Scenario = (
     Replying
+    | Writing
+    | SayingGoodbye
+    | ReadingTheBoard
+    | ReadingTheInstructions
+    | PlayingAClip
+    | StoppingTheClip
     | CallingATool
     | AskingForACommand
     | AskingForAServerTool
@@ -181,12 +224,13 @@ class Session:
     updates: list[Update] = field(default_factory=list)
     events: list[Event] = field(default_factory=list)
     ended: anyio.Event = field(default_factory=anyio.Event)
+    ended_again: anyio.Event = field(default_factory=anyio.Event)
     completed: anyio.Event = field(default_factory=anyio.Event)
 
     async def heard(self, update: Update) -> None:
         self.updates.append(update)
         if isinstance(update, TurnEnded):
-            self.ended.set()
+            (self.ended_again if self.ended.is_set() else self.ended).set()
         if isinstance(update, ToolCallCompleted):
             self.completed.set()
 
@@ -217,7 +261,7 @@ class Session:
 
 
 def _board() -> str:
-    return "{}"
+    return BOARD
 
 
 async def _ready() -> bool:
@@ -258,21 +302,26 @@ async def _until_completed(session: Session, assistant: Assistant) -> None:
     await assistant.close()
 
 
+async def _asked_again(session: Session, assistant: Assistant) -> None:
+    await assistant.prompt(Prompt(text="Hello.", interrupted=False, acknowledgement=None, failure=None))
+    await session.ended.wait()
+    await assistant.prompt(Prompt(text=QUESTION, interrupted=False, acknowledgement=None, failure=None))
+    await session.ended_again.wait()
+    await assistant.close()
+
+
 async def _forever(_session: Session, assistant: Assistant) -> None:
     await assistant.prompt(Prompt(text="Hello.", interrupted=False, acknowledgement=None, failure=None))
     await anyio.sleep_forever()
 
 
+type Talk = Callable[[Session, Assistant], Awaitable[None]]
+
+
 async def held(
-    adapter: AssistantAdapter,
-    section: Section,
-    *,
-    stopped: bool = False,
-    crashing: bool = False,
-    completing: bool = False,
+    adapter: AssistantAdapter, section: Section, *, stopped: bool = False, talk: Talk = _until_closed
 ) -> Session:
     session = Session()
-    talk = _forever if crashing else _until_completed if completing else _until_closed
     async with adapter.opened(section, Context(brick=BRICK, clock=time.monotonic, publish=session.publish)) as peer:
         if stopped:
             peer.tool_refusal.hoist()
@@ -294,6 +343,26 @@ def turn_unframed(session: Session) -> list[str]:
 
 def unsaid(session: Session, expected: list[str]) -> list[str]:
     return [] if session.spoken == expected else [f"said {session.spoken!r} instead of {expected!r}"]
+
+
+def prompted(session: Session, expected: int) -> list[str]:
+    counted = session.spoken
+    return [] if counted == [str(expected)] else [f"the agent counted {counted!r} prompts instead of {expected}"]
+
+
+def unended(session: Session, goodbye: str) -> list[str]:
+    closing = AgentMessageChunk(text=goodbye, recording=None, closing=True)
+    return [] if closing in session.updates else [f"the goodbye {goodbye!r} does not end the session"]
+
+
+def unplayed(session: Session, scenario: PlayingAClip) -> list[str]:
+    name = scenario.path.rsplit("/", 1)[-1]
+    clip = AgentMessageChunk(text=scenario.label, recording=Recording(name=name, path=scenario.path), closing=False)
+    return [] if clip in session.updates else [f"the clip {scenario.path} is not played"]
+
+
+def unstopped(session: Session) -> list[str]:
+    return [] if ClipStopRequested() in session.updates else ["the clip is not stopped"]
 
 
 def unrefused(session: Session) -> list[str]:
@@ -390,7 +459,7 @@ class AssistantSessionConformance:
         scenario = RunningASubagent(
             session_id="child-1", title="Explore", action="Read notes.md", message="Three notes.", background=False
         )
-        session = await held(assistant_adapter, assistant_scripted(scenario), completing=True)
+        session = await held(assistant_adapter, assistant_scripted(scenario), talk=_until_completed)
         nothing_wrong([*untold_subagent(session, scenario), *unsaid(session, [])])
 
     async def test_the_end_of_a_background_subagent_is_told_after_the_turn(
@@ -399,7 +468,7 @@ class AssistantSessionConformance:
         scenario = RunningASubagent(
             session_id="child-2", title="Explore", action="Read notes.md", message="Three notes.", background=True
         )
-        session = await held(assistant_adapter, assistant_scripted(scenario), completing=True)
+        session = await held(assistant_adapter, assistant_scripted(scenario), talk=_until_completed)
         nothing_wrong([*untold_subagent(session, scenario), *told_within_the_turn(session, scenario)])
 
     async def test_without_a_session_to_reload_a_new_one_starts_and_is_told(
@@ -472,4 +541,44 @@ class AssistantSessionConformance:
     async def test_an_assistant_that_dies_ends_the_session_as_stopped_while_running(
         self, assistant_adapter: AssistantAdapter, assistant_scripted: Scripted
     ) -> None:
-        nothing_wrong(unfailed(await held(assistant_adapter, assistant_scripted(Crashing()), crashing=True)))
+        nothing_wrong(unfailed(await held(assistant_adapter, assistant_scripted(Crashing()), talk=_forever)))
+
+    async def test_the_text_the_assistant_writes_is_never_said_and_reminds_it_once(
+        self, assistant_adapter: AssistantAdapter, assistant_scripted: Scripted
+    ) -> None:
+        scenario = Writing(text="Here is what I found.", question=QUESTION)
+        nothing_wrong(prompted(await held(assistant_adapter, assistant_scripted(scenario), talk=_asked_again), 2))
+
+    async def test_a_turn_without_text_ends_in_silence_without_a_reminder(
+        self, assistant_adapter: AssistantAdapter, assistant_scripted: Scripted
+    ) -> None:
+        scenario = Writing(text="", question=QUESTION)
+        nothing_wrong(prompted(await held(assistant_adapter, assistant_scripted(scenario), talk=_asked_again), 1))
+
+    async def test_a_goodbye_is_said_and_ends_the_session(
+        self, assistant_adapter: AssistantAdapter, assistant_scripted: Scripted
+    ) -> None:
+        session = await held(assistant_adapter, assistant_scripted(SayingGoodbye(text="See you.")))
+        nothing_wrong([*unended(session, "See you."), *failed(session)])
+
+    async def test_the_assistant_reads_the_board_of_the_bridge(
+        self, assistant_adapter: AssistantAdapter, assistant_scripted: Scripted
+    ) -> None:
+        nothing_wrong(unsaid(await held(assistant_adapter, assistant_scripted(ReadingTheBoard())), [BOARD]))
+
+    async def test_the_assistant_gets_the_voice_instructions_of_the_bridge(
+        self, assistant_adapter: AssistantAdapter, assistant_scripted: Scripted
+    ) -> None:
+        session = await held(assistant_adapter, assistant_scripted(ReadingTheInstructions()))
+        nothing_wrong(unsaid(session, [WORDS.instructions]))
+
+    async def test_the_assistant_plays_a_clip(
+        self, assistant_adapter: AssistantAdapter, assistant_scripted: Scripted
+    ) -> None:
+        scenario = PlayingAClip(path="/clips/take.wav", label="Here it is.")
+        nothing_wrong(unplayed(await held(assistant_adapter, assistant_scripted(scenario)), scenario))
+
+    async def test_the_assistant_stops_the_clip(
+        self, assistant_adapter: AssistantAdapter, assistant_scripted: Scripted
+    ) -> None:
+        nothing_wrong(unstopped(await held(assistant_adapter, assistant_scripted(StoppingTheClip()))))

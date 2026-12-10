@@ -32,3 +32,8 @@ def test_a_session_file_under_the_home_directory_is_expanded() -> None:
 def test_the_schema_gives_no_state_directory_of_the_machine_it_is_generated_on() -> None:
     properties = cast("dict[str, dict[str, object]]", AcpSettings.model_json_schema()["properties"])
     assert properties["session_file"]["default"] == "~/.local/state/aican/acp-session"
+
+
+def test_the_hints_of_the_bridge_s_own_tools_are_read_from_the_settings_file() -> None:
+    settings = AcpSettings.model_validate({"command": "agent", "tool_meta": {"anthropic/alwaysLoad": True}})
+    assert settings.tool_meta == {"anthropic/alwaysLoad": True}

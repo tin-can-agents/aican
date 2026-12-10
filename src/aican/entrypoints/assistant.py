@@ -86,6 +86,7 @@ def bridge_of(
         stop_clip=language.stop_clip_tool_description,
         refused_tool=language.refused_tool,
         new_session=language.new_session,
+        unsaid=language.unsaid_reminder,
     )
     return ports.Bridge(
         words=words,

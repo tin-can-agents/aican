@@ -9,6 +9,7 @@ class Agent:
     environment: dict[str, str]
     directory: str
     tool_title: str
+    tool_meta: dict[str, object]
 
 
 class SessionStore(Protocol):

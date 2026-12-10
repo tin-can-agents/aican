@@ -14,6 +14,11 @@ INTERNAL_ERROR: Final = -32603
 RESOURCE_NOT_FOUND: Final = -32002
 LATER: Final = 0.3
 BOOT: Final = "import sys; from aican_testing.acp_agent import run; run(sys.argv[1:], sys.stdin, sys.stdout)"
+MCP_ENVELOPE: Final = {
+    "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+    "io.modelcontextprotocol/clientInfo": {"name": "scripted-agent", "version": "1.0.0"},
+    "io.modelcontextprotocol/clientCapabilities": {},
+}
 OPTIONS: Final = (
     {"optionId": "allow", "name": "Allow", "kind": "allow_once"},
     {"optionId": "reject", "name": "Reject", "kind": "reject_once"},
@@ -61,10 +66,20 @@ def _chunk(text: str) -> Message:
     return {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": text}}
 
 
-def _say(wire: Wire, text: str) -> None:
+def _write(wire: Wire, text: str) -> None:
     half = len(text) // 2
     wire.update(_chunk(text[:half]))
     wire.update(_chunk(text[half:]))
+
+
+def _result(response: Message | None) -> Mapping[str, object]:
+    carried = cast("Mapping[str, Mapping[str, object]]", (response or {}).get("result", {}))
+    return carried.get("result", {})
+
+
+def _text_of(result: Mapping[str, object]) -> str:
+    content = cast("Sequence[Mapping[str, str]]", result.get("content", []))
+    return " ".join(block["text"] for block in content)
 
 
 def _tool(wire: Wire, tool: Mapping[str, str]) -> None:
@@ -100,7 +115,7 @@ def _subagent_ends(wire: Wire, subagent: Mapping[str, str]) -> None:
 
 def _replay(wire: Wire, history: str) -> None:
     wire.update({"sessionUpdate": "user_message_chunk", "content": {"type": "text", "text": history}})
-    _say(wire, history)
+    _write(wire, history)
     _subagent(wire, {"id": "replayed", "title": "Replayed", "action": "Read", "message": history})
 
 
@@ -109,13 +124,13 @@ def _allowed(response: Message | None) -> bool:
     return result.get("outcome", {}).get("optionId") == "allow"
 
 
-def _ask(wire: Wire, step: Mapping[str, object]) -> None:
+def _permitted(wire: Wire, step: Mapping[str, object]) -> bool:
     tool_call = {"toolCallId": f"tool-{wire.asked + 1}", **cast("Message", step["ask"])}
     response = wire.ask(
         "session/request_permission",
         {"sessionId": SESSION_ID, "toolCall": tool_call, "options": step.get("options", list(OPTIONS))},
     )
-    _say(wire, cast("str", step["granted"] if _allowed(response) else step["refused"]))
+    return _allowed(response)
 
 
 def _echo(message: Message) -> str:
@@ -133,10 +148,53 @@ class Agent:
     script: Mapping[str, object]
     wire: Wire
     servers: list[str] = field(default_factory=list)
+    voice: str | None = None
     cancelled: bool = False
     subagents: bool = False
     reloaded: bool = False
+    prompts: int = 0
     later: list[Mapping[str, str]] = field(default_factory=list)
+
+    def _mcp(self, method: str, params: Message) -> Mapping[str, object]:
+        server = cast("str", self.script.get("server", self.voice or ""))
+        request = {"serverId": server, "requestId": f"mcp-{self.wire.asked + 1}", "method": method}
+        response = self.wire.ask("mcp/message", {**request, "params": {**params, "_meta": MCP_ENVELOPE}})
+        return _result(response)
+
+    def _call(self, tool: str, arguments: Message) -> str:
+        return _text_of(self._mcp("tools/call", {"name": tool, "arguments": arguments}))
+
+    def _say(self, text: str) -> None:
+        _ = self._call("reply", {"text": text})
+
+    def _ask(self, step: Mapping[str, object]) -> None:
+        self._say(cast("str", step["granted"] if _permitted(self.wire, step) else step["refused"]))
+
+    def _counted(self, step: Mapping[str, str], message: Message) -> None:
+        if _echo(message).startswith(step["question"]):
+            self._say(str(self.prompts - 1))
+        else:
+            _write(self.wire, step["text"])
+
+    def _spoken(self, step: Mapping[str, object], message: Message) -> None:
+        if "say" in step:
+            self._say(cast("str", step["say"]))
+        if "write" in step:
+            _write(self.wire, cast("str", step["write"]))
+        if "count" in step:
+            self._counted(cast("Mapping[str, str]", step["count"]), message)
+
+    def _voiced(self, step: Mapping[str, object]) -> None:
+        if "goodbye" in step:
+            _ = self._call("end_session", {"text": cast("str", step["goodbye"])})
+        if "board" in step:
+            self._say(self._call("board", {}))
+        if "play" in step:
+            _ = self._call("play", cast("Message", step["play"]))
+        if "stop_clip" in step:
+            _ = self._call("stop_clip", {})
+        if "instructions" in step:
+            self._say(cast("str", self._mcp("server/discover", {}).get("instructions", "")))
 
     def _run_subagent(self, subagent: Mapping[str, str]) -> None:
         if not self.subagents:
@@ -152,20 +210,20 @@ class Agent:
     def _step(self, step: Mapping[str, object], message: Message) -> int | None:
         if "crash" in step:
             return cast("int", step["crash"])
-        if "say" in step:
-            _say(self.wire, cast("str", step["say"]))
+        self._spoken(step, message)
         if "servers" in step:
-            _say(self.wire, ", ".join(self.servers))
+            self._say(", ".join(self.servers))
         if "echo" in step:
-            _say(self.wire, _echo(message))
+            self._say(_echo(message))
         if "cancelled" in step:
-            _say(self.wire, "cancelled" if self.cancelled else "running")
+            self._say("cancelled" if self.cancelled else "running")
         if "update" in step:
             self.wire.update(cast("Message", step["update"]))
         if "tool" in step:
             _tool(self.wire, cast("Mapping[str, str]", step["tool"]))
         if "ask" in step:
-            _ask(self.wire, step)
+            self._ask(step)
+        self._voiced(step)
         self._remembered(step)
         return None
 
@@ -174,9 +232,10 @@ class Agent:
             self._run_subagent(cast("Mapping[str, str]", step["subagent"]))
         if "recall" in step:
             recall = cast("Mapping[str, str]", step["recall"])
-            _say(self.wire, recall["remembered" if self.reloaded else "fresh"])
+            self._say(recall["remembered" if self.reloaded else "fresh"])
 
     def _turn(self, message: Message) -> int | None:
+        self.prompts += 1
         if self.script.get("refuses"):
             self.wire.send(_error(message, INTERNAL_ERROR, "the prompt is refused"))
             return None
@@ -194,7 +253,11 @@ class Agent:
         params = cast("Mapping[str, Mapping[str, object]]", message["params"])
         self.subagents = params.get("clientCapabilities", {}).get("subagents") is not None
         sessions: Message = {"resume": {}} if self.script.get("resumes") else {}
-        capabilities: Message = {"loadSession": bool(self.script.get("loads")), "sessionCapabilities": sessions}
+        capabilities: Message = {
+            "loadSession": bool(self.script.get("loads")),
+            "sessionCapabilities": sessions,
+            "mcpCapabilities": {"acp": self.script.get("mcp_over_acp", True)},
+        }
         result: Message = {
             "protocolVersion": self.script.get("protocol", 1),
             "agentCapabilities": capabilities,
@@ -215,7 +278,10 @@ class Agent:
 
     def _declared(self, message: Message) -> None:
         params = cast("Mapping[str, list[Mapping[str, str]]]", message["params"])
-        self.servers = [server["name"] for server in params.get("mcpServers", [])]
+        declared = params.get("mcpServers", [])
+        self.servers = [server["name"] for server in declared]
+        over_acp = [server["serverId"] for server in declared if server.get("type") == "acp"]
+        self.voice = over_acp[0] if over_acp else None
 
     def _new_session(self, message: Message) -> None:
         self._declared(message)

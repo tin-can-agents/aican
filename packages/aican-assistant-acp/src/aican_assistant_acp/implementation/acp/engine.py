@@ -1,5 +1,5 @@
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import TYPE_CHECKING, Final, assert_never, cast
 
@@ -16,6 +16,9 @@ from acp.schema import (
     HttpMcpServer,
     ImageContentBlock,
     Implementation,
+    McpError,
+    McpErrorResponse,
+    McpResultResponse,
     McpServerStdio,
     PermissionOption,
     RequestPermissionResponse,
@@ -30,28 +33,39 @@ from acp.schema import (
 )
 from aican_kernel.events import Failed, Ready
 from aican_kernel.problems import Category, Problem
+from mcp.shared.exceptions import MCPError
 
 from aican_assistant_acp.domain.permission import Accepted, Option, Request, Selected, answer, refusal
 from aican_assistant_acp.domain.reopening import Fresh, Load, Reopening, Resume, reopening
-from aican_assistant_acp.domain.servers import Named, Shared, Unnamed, named, title_prefix
+from aican_assistant_acp.domain.servers import (
+    OWN_AFTER_A_STOP,
+    OWN_SERVER,
+    Named,
+    Shared,
+    Unnamed,
+    named,
+    title_prefix,
+)
 from aican_assistant_acp.domain.session import (
     QUIET,
-    Acted,
     Answered,
     ChildActed,
     ChildChanged,
     ChildSaid,
     Noticed,
     Prompted,
+    Remind,
     Said,
+    Spoke,
     Told,
     prompt_meta,
     step,
 )
+from aican_assistant_acp.implementation.acp.voice import Voice, relayed, voice_server
 
 if TYPE_CHECKING:
     from asyncio.subprocess import Process
-    from collections.abc import Awaitable
+    from collections.abc import Awaitable, Callable
 
     from acp.client.connection import ClientSideConnection
     from acp.schema import InitializeResponse
@@ -62,8 +76,11 @@ if TYPE_CHECKING:
     from aican_assistant_acp.domain.agent import Agent, Launch, SessionStore
     from aican_assistant_acp.domain.session import Heard, Session
     from aican_assistant_acp.implementation.acp.stop import Stop
+    from aican_assistant_acp.implementation.acp.voice import Relay
 
 CLIENT_NAME: Final = "aican"
+OWN_SERVER_ID: Final = "aican-voice"
+UNKNOWN_SERVER: Final = -32602
 
 type Block = (
     TextContentBlock | ImageContentBlock | AudioContentBlock | ResourceContentBlock | EmbeddedResourceContentBlock
@@ -88,8 +105,6 @@ def _of_root(update: object) -> Heard | None:
     match update:
         case AgentMessageChunk(content=content):
             return Said(text=_text(content))
-        case ToolCallStart() | ToolCallProgress():
-            return Acted()
         case _:
             return None
 
@@ -127,6 +142,16 @@ def request_of(tool_call: ToolCallUpdate, options: list[PermissionOption]) -> Re
     )
 
 
+def mcp_response(relayed: dict[str, object] | MCPError) -> McpResultResponse | McpErrorResponse:
+    match relayed:
+        case MCPError(error=error):
+            return McpErrorResponse(
+                error=McpError(code=error.code, message=error.message, data=cast("object", error.data))
+            )
+        case _:
+            return McpResultResponse(result=relayed)
+
+
 def _clash(clash: Unnamed | Shared) -> str:
     match clash:
         case Unnamed(alias=alias):
@@ -146,12 +171,31 @@ class _Client:
     session: Session = QUIET
     root: str | None = None
     replaying: bool = False
+    relay: Relay | None = None
+    reminders: list[Callable[[], None]] = field(default_factory=list)
 
     async def heard(self, event: Heard) -> None:
         async with self.lock:
-            self.session, updates = step(self.session, event)
-            for update in updates:
-                await self.bridge.heard(update)
+            self.session, outcomes = step(self.session, event)
+            for outcome in outcomes:
+                if isinstance(outcome, Remind):
+                    logger.info("the agent wrote text it did not say: it is reminded to say it")
+                    for remind in self.reminders:
+                        remind()
+                else:
+                    await self.bridge.heard(outcome)
+
+    async def spoke(self, chunk: ports.AgentMessageChunk) -> None:
+        await self.heard(Spoke(chunk=chunk))
+
+    async def mcp_message(
+        self, server_id: str, request_id: str, method: str, params: dict[str, object] | None = None, **_kwargs: object
+    ) -> McpResultResponse | McpErrorResponse:
+        del request_id
+        if server_id != OWN_SERVER_ID or self.relay is None:
+            message = f"no MCP server {server_id} on this client"
+            return McpErrorResponse(error=McpError(code=UNKNOWN_SERVER, message=message))
+        return mcp_response(await self.relay(method, params))
 
     async def session_update(self, session_id: str, update: object, **_kwargs: object) -> None:
         if self.replaying:
@@ -191,11 +235,17 @@ class _Agent:
     tasks: TaskGroup
     watch: anyio.CancelScope
 
-    async def _turn(self, text: str, meta: dict[str, str]) -> None:
-        await self.client.heard(Prompted())
+    async def _answered(self, text: str, meta: dict[str, str]) -> None:
         prompt: list[Block] = [TextContentBlock(text=text, type="text")]
         await _requested(self.connection.prompt(session_id=self.session_id, prompt=prompt, **meta), "a prompt")
-        await self.client.heard(Answered())
+        await self.client.heard(Answered(stopped=self.client.stop.stopped))
+
+    async def _turn(self, text: str, meta: dict[str, str]) -> None:
+        await self.client.heard(Prompted())
+        await self._answered(text, meta)
+
+    def remind(self) -> None:
+        _ = self.tasks.start_soon(self._answered, self.client.bridge.words.unsaid, dict[str, str]())
 
     async def prompt(self, prompt: ports.Prompt, /) -> None:
         _ = self.tasks.start_soon(self._turn, prompt.text, prompt_meta(prompt))
@@ -214,9 +264,13 @@ class _Agent:
 
 
 def _servers(found: tuple[Named, ...]) -> list[HttpMcpServer | SseMcpServer | AcpMcpServer | McpServerStdio]:
+    own = AcpMcpServer(name=OWN_SERVER, server_id=OWN_SERVER_ID, type="acp")
     return [
-        McpServerStdio(name=each.name, command=each.server.command, args=list(each.server.args), env=[])
-        for each in found
+        own,
+        *(
+            McpServerStdio(name=each.name, command=each.server.command, args=list(each.server.args), env=[])
+            for each in found
+        ),
     ]
 
 
@@ -296,14 +350,27 @@ class _Opened:
     fresh: bool
 
 
+def _serves_over_acp(initialized: InitializeResponse) -> bool:
+    capabilities = initialized.agent_capabilities
+    mcp = None if capabilities is None else capabilities.mcp_capabilities
+    return mcp is not None and bool(mcp.acp)
+
+
+def _refused(initialized: InitializeResponse, agent: Agent) -> Problem | None:
+    if initialized.protocol_version != PROTOCOL_VERSION:
+        message = f"the agent speaks ACP {initialized.protocol_version}, not {PROTOCOL_VERSION}"
+        return Problem(category=Category.COULD_NOT_START, message=message, detail=agent.command)
+    if not _serves_over_acp(initialized):
+        message = "the agent takes no MCP server over ACP, so it cannot reach the bridge's own tools"
+        return Problem(category=Category.COULD_NOT_START, message=message, detail=agent.command)
+    return None
+
+
 async def _session(opening: _Opening, bridge: ports.Bridge, saved: SessionStore) -> _Opened | Problem:
     initialized = await _initialized(opening.connection, bridge)
-    if initialized.protocol_version != PROTOCOL_VERSION:
-        return Problem(
-            category=Category.COULD_NOT_START,
-            message=f"the agent speaks ACP {initialized.protocol_version}, not {PROTOCOL_VERSION}",
-            detail=opening.agent.command,
-        )
+    refused = _refused(initialized, opening.agent)
+    if refused is not None:
+        return refused
     reopened = await _reopened(opening, _reopening(initialized, saved.read()))
     if reopened is not None:
         logger.info("the agent reloaded its session %s", reopened)
@@ -339,6 +406,7 @@ async def _conversing(
             watch=anyio.CancelScope(),
         )
         stop.listeners.append(agent.cancel)
+        link.client.reminders.append(agent.remind)
         _ = tasks.start_soon(_watched, link.process, agent, context)
         if link.opened.fresh:
             _ = tasks.start_soon(_noticed, link.client, bridge)
@@ -356,17 +424,25 @@ async def served(launch: Launch, stop: Stop, context: Context, bridge: ports.Bri
     accepted = Accepted(
         prefixes=tuple(title_prefix(agent.tool_title, each.name) for each in found),
         commands=frozenset(bridge.accepted.commands),
+        own=title_prefix(agent.tool_title, OWN_SERVER),
+        after_a_stop=OWN_AFTER_A_STOP,
     )
     client = _Client(bridge=bridge, accepted=accepted, stop=stop, lock=anyio.Lock())
+    voice = Voice(bridge=bridge, spoke=client.spoke, meta=agent.tool_meta)
     try:
-        async with spawn_agent_process(
-            cast("Client", cast("object", client)),
-            agent.command,
-            *agent.args,
-            env=agent.environment,
-            cwd=agent.directory,
-            transport_kwargs={"stderr": None},
-        ) as (connection, process):
+        async with (
+            spawn_agent_process(
+                cast("Client", cast("object", client)),
+                agent.command,
+                *agent.args,
+                env=agent.environment,
+                cwd=agent.directory,
+                transport_kwargs={"stderr": None},
+                use_unstable_protocol=True,
+            ) as (connection, process),
+            relayed(voice_server(voice, OWN_SERVER)) as relay,
+        ):
+            client.relay = relay
             opening = _Opening(connection=connection, agent=agent, servers=_servers(found), client=client)
             session = await _session(opening, bridge, launch.saved)
             if isinstance(session, Problem):
