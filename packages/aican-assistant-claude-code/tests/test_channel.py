@@ -518,3 +518,18 @@ async def test_closing_without_a_claude_code_process_says_how_to_start_one(caplo
     async with sent, received:
         await ClaudeCode(write=sent, pid=None).close()
     assert "no Claude Code process to end: start the bridge with scripts/claude-voice.sh" in caplog.text
+
+
+async def test_a_cancel_sends_nothing_to_claude_code() -> None:
+    sent, received = anyio.create_memory_object_stream[SessionMessage](1)
+    async with sent, received:
+        await ClaudeCode(write=sent, pid=None).cancel()
+        assert received.statistics().current_buffer_used == 0
+
+
+async def test_a_cancel_says_that_claude_code_cannot_cancel_a_turn(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO")
+    sent, received = anyio.create_memory_object_stream[SessionMessage](1)
+    async with sent, received:
+        await ClaudeCode(write=sent, pid=None).cancel()
+    assert "Claude Code's channel cannot cancel a turn" in caplog.text

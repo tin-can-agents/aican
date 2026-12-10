@@ -137,6 +137,9 @@ class Listening:
     async def tell(self, text: str, /) -> None:
         self.said.append(text)
 
+    async def cancel(self) -> None:
+        self.said.append("cancelled")
+
     async def close(self) -> None:
         self.said.append("closed")
 
@@ -146,10 +149,12 @@ async def test_the_conversation_speaks_to_the_assistant_through_its_port() -> No
     spoken = Spoken(assistant=listening)
     await spoken.prompt(Prompt(text="hi", interrupted=True, failure=None))
     await spoken.tell("news")
+    await spoken.cancel()
     await spoken.close()
     assert listening.said == [
         ports.Prompt(text="hi", interrupted=True, failure=None),
         "news",
+        "cancelled",
         "closed",
     ]
 

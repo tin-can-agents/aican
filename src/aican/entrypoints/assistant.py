@@ -149,5 +149,8 @@ class Spoken:
     async def tell(self, text: str) -> None:
         await self.assistant.tell(text)
 
+    async def cancel(self) -> None:
+        await self.assistant.cancel()
+
     async def close(self) -> None:
         await self.assistant.close()

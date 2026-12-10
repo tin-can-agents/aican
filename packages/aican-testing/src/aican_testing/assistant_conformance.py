@@ -87,6 +87,8 @@ ACCEPTED_SERVER: Final = "notes"
 ACCEPTED_COMMAND: Final = "ls"
 BOARD: Final = "Nobody is at work."
 QUESTION: Final = "How many prompts?"
+RUNNING: Final = "running"
+CANCELLED: Final = "cancelled"
 WAIT: Final = 30.0
 WORDS: Final = Words(
     instructions="Answer with reply.",
@@ -174,6 +176,13 @@ class Crashing:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class Cancelling:
+    command: str
+    granted: str
+    refused: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class RunningASubagent:
     session_id: str
     title: str
@@ -208,6 +217,7 @@ type Scenario = (
     | AskingForACommand
     | AskingForAServerTool
     | Crashing
+    | Cancelling
     | RunningASubagent
     | Remembering
     | Forgetting
@@ -305,6 +315,15 @@ async def _until_completed(session: Session, assistant: Assistant) -> None:
 async def _asked_again(session: Session, assistant: Assistant) -> None:
     await assistant.prompt(Prompt(text="Hello.", interrupted=False, failure=None))
     await session.ended.wait()
+    await assistant.prompt(Prompt(text=QUESTION, interrupted=False, failure=None))
+    await session.ended_again.wait()
+    await assistant.close()
+
+
+async def _cancelled_then_asked_again(session: Session, assistant: Assistant) -> None:
+    await assistant.prompt(Prompt(text="Hello.", interrupted=False, failure=None))
+    await session.ended.wait()
+    await assistant.cancel()
     await assistant.prompt(Prompt(text=QUESTION, interrupted=False, failure=None))
     await session.ended_again.wait()
     await assistant.close()
@@ -532,6 +551,13 @@ class AssistantSessionConformance:
     ) -> None:
         scenario = AskingForACommand(command=ACCEPTED_COMMAND, granted=GRANTED, refused=REFUSED)
         nothing_wrong(unsaid(await held(assistant_adapter, assistant_scripted(scenario), stopped=True), [REFUSED]))
+
+    async def test_a_cancel_reaches_the_assistant_and_leaves_its_tools_allowed(
+        self, assistant_adapter: AssistantAdapter, assistant_scripted: Scripted
+    ) -> None:
+        scenario = Cancelling(command=ACCEPTED_COMMAND, granted=GRANTED, refused=REFUSED)
+        session = await held(assistant_adapter, assistant_scripted(scenario), talk=_cancelled_then_asked_again)
+        nothing_wrong(unsaid(session, [RUNNING, GRANTED, CANCELLED, GRANTED]))
 
     async def test_a_closed_session_ends_without_a_failure(
         self, assistant_adapter: AssistantAdapter, assistant_scripted: Scripted

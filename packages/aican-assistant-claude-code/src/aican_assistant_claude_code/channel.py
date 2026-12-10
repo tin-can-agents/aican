@@ -281,6 +281,10 @@ class ClaudeCode:
     async def tell(self, text: str) -> None:
         await tell(self.write, text)
 
+    async def cancel(self) -> None:
+        logger.info("Claude Code's channel cannot cancel a turn: what it says for it is dropped by the bridge")
+        await anyio.lowlevel.checkpoint()
+
     async def close(self) -> None:
         if self.pid is None:
             logger.warning("no Claude Code process to end: start the bridge with scripts/claude-voice.sh")
