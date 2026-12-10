@@ -1,7 +1,5 @@
 code = "nl"
 voice = "nl_female"
-stop_refusal = "De spreker vroeg om te stoppen: tot het volgende bericht draait geen enkel hulpmiddel behalve de hulpmiddelen die antwoorden of het werk stoppen. Probeer het niet opnieuw; zeg in één zin wat er gestopt is en wat al klaar was."
-delegation_refusal = "In een spraaksessie doe je het werk niet zelf: geef deze taak aan een agent op de achtergrond, beëindig je beurt meteen en blijf beschikbaar om te praten."
 unanswered = "Claude antwoordt niet: de sessie wacht waarschijnlijk op een bevestiging op het scherm van de computer."
 voice_lost = "Ik ben mijn stem kwijt: de spraakserver reageert niet."
 refused_tool = "De assistent vroeg om {tool} te gebruiken, dat niet bij de geaccepteerde hulpmiddelen hoort, dus het is geweigerd. Om het toe te staan, declareer het en accepteer het in de terminal met aican tools allow."

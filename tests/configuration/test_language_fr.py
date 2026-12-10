@@ -181,14 +181,6 @@ def test_the_french_neutral_acknowledgement_does_not_react_to_news(sentence: str
     assert sentence not in language_pack("fr").neutral_acknowledgements
 
 
-def test_french_refuses_tools_in_french() -> None:
-    assert "arrêter" in language_pack("fr").stop_refusal
-
-
-def test_french_asks_the_main_agent_to_delegate_in_french() -> None:
-    assert "arrière-plan" in language_pack("fr").delegation_refusal
-
-
 def test_french_announces_two_tasks_in_progress_in_french() -> None:
     assert language_pack("fr").announcements.at_work[0] == "Deux tâches en cours."
 

@@ -1,4 +1,8 @@
+import io
+import sys
 from datetime import UTC, datetime
+from pathlib import Path
+from typing import Final
 
 import anyio
 import pytest
@@ -6,8 +10,10 @@ from aican_assistant import ports
 from aican_kernel.events import Event
 
 from aican.configuration.language import language_pack
+from aican.configuration.sections import load_settings
 from aican.configuration.settings import AssistantSettings
-from aican.entrypoints.assistant import Asking, Spoken, bridge_of, unanswered_after_of, update_of
+from aican.entrypoints.assistant import Asking, Spoken, accepted_tools, bridge_of, unanswered_after_of, update_of
+from aican.entrypoints.command_line import aican
 from aican.features.conversation.abilities.hold_conversation.domain.assistant import (
     AgentMessageChunk,
     ClipStopRequested,
@@ -21,11 +27,26 @@ from aican.features.conversation.abilities.hold_conversation.domain.assistant im
 )
 from aican.features.conversation.domain.board import Task
 from aican.features.conversation.domain.turn_taking import Recording
+from aican.libraries.console.invocation import Terminal
 
 pytestmark = pytest.mark.anyio
 
 MORNING = datetime(2026, 11, 15, 9, 0, tzinfo=UTC)
 NOTHING_ACCEPTED = ports.AcceptedTools(servers=(), commands=())
+STOPWATCH: Final = """
+from mcp.server.mcpserver import MCPServer
+
+server = MCPServer("stopwatch")
+
+
+@server.tool()
+def start() -> str:
+    return "started"
+
+
+server.run()
+"""
+QUIET: Final = Terminal(incoming=io.StringIO(), outgoing=io.StringIO())
 
 
 async def publish(_event: Event, /) -> None:
@@ -162,3 +183,37 @@ async def test_the_conversation_speaks_to_the_assistant_through_its_port() -> No
 async def test_the_wait_of_a_reloaded_section_is_read_from_a_new_adapter() -> None:
     section = AssistantSettings.model_validate({"adapter": "acp", "acp": {"command": "agent", "unanswered_after": 4.0}})
     assert await unanswered_after_of(section, publish) == 4.0
+
+
+def configured_with_a_tool(home: Path) -> Path:
+    server = home / "server.py"
+    _ = server.write_text(STOPWATCH, encoding="utf-8")
+    config = home / "config.toml"
+    lines = (
+        f'log_file = "{home / "aican.log"}"',
+        "[transport]",
+        'adapter = "mumble"',
+        "[transport.mumble]",
+        'host = "voice.example.org"',
+        'password = "secret"',
+        'server_certificate = "/etc/aican/server.pem"',
+        "[assistant.acp]",
+        'command = "claude-agent-acp"',
+        "[command_sheets]",
+        f'directory = "{home / "sheets"}"',
+        "mcp = { timeout = 20.0 }",
+        "[[tools]]",
+        'alias = "chrono"',
+        f'mcp = {{ command = "{sys.executable}", args = ["{server}"] }}',
+    )
+    _ = config.write_text("\n".join(lines), encoding="utf-8")
+    aican.main(["--config", str(config), "tools", "allow", "chrono"], obj=QUIET, standalone_mode=False)
+    return config
+
+
+def test_the_bridge_hands_its_assistant_the_accepted_servers_and_commands(tmp_path: Path) -> None:
+    config = configured_with_a_tool(tmp_path)
+    assert accepted_tools(load_settings(config), scripts=Path("/venv/bin"), config=config) == ports.AcceptedTools(
+        servers=(ports.ToolServer(name="chrono", command=sys.executable, args=(str(tmp_path / "server.py"),)),),
+        commands=(),
+    )

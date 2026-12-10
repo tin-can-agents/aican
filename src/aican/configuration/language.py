@@ -90,8 +90,6 @@ class LanguagePack(_Strict):
     neutral_question_acknowledgements: tuple[str, ...]
     announcements: AgentAnnouncements
     local_control: LocalControlWording
-    stop_refusal: str
-    delegation_refusal: str
     unanswered: str
     voice_lost: str
     refused_tool: str
