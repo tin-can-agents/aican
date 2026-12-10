@@ -1,5 +1,5 @@
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, assert_never
 
 from aican_assistant.ports import (
     AgentMessageChunk,
@@ -30,11 +30,13 @@ class Child:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Session:
     running: int
-    said: str
+    wrote: bool
+    spoke: bool
+    reminding: bool
     children: tuple[Child, ...]
 
 
-QUIET: Final = Session(running=0, said="", children=())
+QUIET: Final = Session(running=0, wrote=False, spoke=False, reminding=False, children=())
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -44,12 +46,17 @@ class Prompted:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Answered:
-    pass
+    stopped: bool
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Said:
     text: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Spoke:
+    chunk: AgentMessageChunk
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -60,11 +67,6 @@ class Told:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Noticed:
     text: str
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class Acted:
-    pass
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -87,27 +89,31 @@ class ChildActed:
     at: datetime
 
 
-type Heard = Prompted | Answered | Said | Told | Noticed | Acted | ChildChanged | ChildSaid | ChildActed
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Remind:
+    pass
+
+
+type Heard = Prompted | Answered | Said | Spoke | Told | Noticed | ChildChanged | ChildSaid | ChildActed
+type Outcome = Update | Remind
 
 
 def _spoken(text: str) -> AgentMessageChunk:
     return AgentMessageChunk(text=text, recording=None, closing=False)
 
 
-def _flushed(session: Session) -> tuple[Session, tuple[Update, ...]]:
-    text = session.said.strip()
-    return replace(session, said=""), (_spoken(text),) if text else ()
+def _unsaid(session: Session, *, stopped: bool) -> bool:
+    return session.wrote and not session.spoke and not session.reminding and not stopped
 
 
-def _said(session: Session, text: str) -> tuple[Session, tuple[Update, ...]]:
-    gathered = replace(session, said=session.said + text)
-    return (gathered, ()) if session.running else _flushed(gathered)
-
-
-def _answered(session: Session) -> tuple[Session, tuple[Update, ...]]:
-    flushed, updates = _flushed(replace(session, running=max(session.running - 1, 0)))
-    ended = () if flushed.running else (TurnEnded(working=False, agents=None),)
-    return flushed, (*updates, *ended)
+def _answered(session: Session, event: Answered) -> tuple[Session, tuple[Outcome, ...]]:
+    running = max(session.running - 1, 0)
+    if running:
+        return replace(session, running=running), ()
+    if _unsaid(session, stopped=event.stopped):
+        return replace(session, running=1, wrote=False, reminding=True), (Remind(),)
+    ended = replace(session, running=0, wrote=False, spoke=False, reminding=False)
+    return ended, (TurnEnded(working=False, agents=None),)
 
 
 def _child(session: Session, session_id: str) -> Child | None:
@@ -168,26 +174,30 @@ def _for_child(session: Session, event: ChildChanged | ChildSaid | ChildActed) -
             return _child_acted(session, event)
 
 
-def _for_root(session: Session, event: Said | Told | Noticed | Acted) -> tuple[Session, tuple[Update, ...]]:
+def _for_root(session: Session, event: Said | Spoke | Told | Noticed) -> tuple[Session, tuple[Outcome, ...]]:
     match event:
         case Said(text=text):
-            return _said(session, text)
-        case Told(text=text):
-            flushed, updates = _flushed(session)
-            return flushed, (*updates, _spoken(text))
-        case Noticed(text=text):
+            return replace(session, wrote=session.wrote or (session.running > 0 and bool(text.strip()))), ()
+        case Spoke(chunk=chunk):
+            return replace(session, spoke=True), (chunk,)
+        case Told(text=text) | Noticed(text=text):
             return session, (_spoken(text),)
         case _:
-            return _flushed(session)
+            assert_never(event)
 
 
-def step(session: Session, event: Heard) -> tuple[Session, tuple[Update, ...]]:
+def _prompted(session: Session) -> tuple[Session, tuple[Outcome, ...]]:
+    if session.running:
+        return replace(session, running=session.running + 1), ()
+    return replace(session, running=1, wrote=False, spoke=False), (TurnStarted(),)
+
+
+def step(session: Session, event: Heard) -> tuple[Session, tuple[Outcome, ...]]:
     match event:
         case Prompted():
-            started = () if session.running else (TurnStarted(),)
-            return replace(session, running=session.running + 1), started
+            return _prompted(session)
         case Answered():
-            return _answered(session)
+            return _answered(session, event)
         case ChildChanged() | ChildSaid() | ChildActed():
             return _for_child(session, event)
         case _:

@@ -8,7 +8,9 @@ from aican_assistant.ports import (
     AgentMessageChunk,
     AssistantPeer,
     Bridge,
+    ClipStopRequested,
     Converse,
+    Recording,
     ToolCall,
     ToolCallCompleted,
     ToolCallUpdate,
@@ -20,25 +22,31 @@ from aican_kernel.adapter import Context, Schema, Section
 from aican_kernel.events import Failed, Ready
 from aican_kernel.problems import Category, Problem
 from aican_testing.assistant_conformance import (
+    BOARD,
     REFUSED,
     WORDS,
     AssistantConformance,
     CallingATool,
+    PlayingAClip,
     RunningASubagent,
     Session,
     bridge_of,
     failed,
     misshapen,
+    prompted,
     told_as_an_agent,
     told_from_the_history,
     told_within_the_turn,
     turn_unframed,
+    unended,
     unfailed,
     unfilled,
     unknown_live_keys,
     unnoticed,
+    unplayed,
     unrefused,
     unsaid,
+    unstopped,
     untold_subagent,
 )
 
@@ -206,8 +214,54 @@ def test_a_closed_session_told_as_failed_is_told() -> None:
 
 
 @pytest.mark.anyio
-async def test_the_bridge_of_a_session_has_an_empty_board_a_ready_voice_and_takes_every_clip() -> None:
+async def test_the_bridge_of_a_session_has_a_board_a_ready_voice_and_takes_every_clip() -> None:
     bridge = bridge_of(Session())
     await bridge.check_clip("/clip.wav")
     await bridge.until_voice_ready()
-    assert (bridge.board(), await bridge.voice_ready()) == ("{}", True)
+    assert (bridge.board(), await bridge.voice_ready()) == (BOARD, True)
+
+
+def test_an_agent_prompted_another_number_of_times_is_told() -> None:
+    assert prompted(heard(said("1")), 2) != []
+
+
+def test_an_agent_prompted_as_expected_is_not() -> None:
+    assert prompted(heard(said("2")), 2) == []
+
+
+def test_a_goodbye_that_does_not_end_the_session_is_told() -> None:
+    assert unended(heard(said("Bye.")), "Bye.") != []
+
+
+def test_a_goodbye_that_ends_the_session_is_not() -> None:
+    assert unended(heard(AgentMessageChunk(text="Bye.", recording=None, closing=True)), "Bye.") == []
+
+
+CLIP = PlayingAClip(path="/clips/take.wav", label="Here.")
+
+
+def test_a_clip_not_played_is_told() -> None:
+    assert unplayed(heard(said("Here.")), CLIP) != []
+
+
+def test_a_clip_played_is_not() -> None:
+    played = AgentMessageChunk(
+        text="Here.", recording=Recording(name="take.wav", path="/clips/take.wav"), closing=False
+    )
+    assert unplayed(heard(played), CLIP) == []
+
+
+def test_a_clip_not_stopped_is_told() -> None:
+    assert unstopped(heard()) != []
+
+
+def test_a_clip_stopped_is_not() -> None:
+    assert unstopped(heard(ClipStopRequested())) == []
+
+
+@pytest.mark.anyio
+async def test_a_second_end_of_turn_is_told_apart_from_the_first() -> None:
+    session = Session()
+    await session.heard(TurnEnded(working=False, agents=None))
+    await session.heard(TurnEnded(working=False, agents=None))
+    assert (session.ended.is_set(), session.ended_again.is_set()) == (True, True)

@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Final
 
@@ -9,12 +10,10 @@ from aican_assistant.ports import (
     ToolCallUpdate,
     TurnEnded,
     TurnStarted,
-    Update,
 )
 from aican_assistant_acp.domain.session import (
     QUIET,
     UNTITLED,
-    Acted,
     Answered,
     Child,
     ChildActed,
@@ -22,25 +21,30 @@ from aican_assistant_acp.domain.session import (
     ChildSaid,
     Heard,
     Noticed,
+    Outcome,
     Prompted,
+    Remind,
     Said,
     Session,
+    Spoke,
     Told,
     prompt_meta,
     step,
 )
 
 MORNING: Final = datetime(2026, 12, 8, 9, 0, tzinfo=UTC)
-RUNNING: Final = Session(running=1, said="", children=())
+RUNNING: Final = replace(QUIET, running=1)
 AT_WORK: Final = Child(session_id="c1", label="Explore", running=True, message="")
-WITH_A_CHILD: Final = Session(running=0, said="", children=(AT_WORK,))
-WITH_A_CHILD_DONE: Final = Session(
-    running=0, said="", children=(Child(session_id="c1", label="Explore", running=False, message=""),)
+WITH_A_CHILD: Final = replace(QUIET, children=(AT_WORK,))
+WITH_A_CHILD_DONE: Final = replace(
+    QUIET, children=(Child(session_id="c1", label="Explore", running=False, message=""),)
 )
+ENDED: Final = TurnEnded(working=False, agents=None)
+ANSWERED: Final = Answered(stopped=False)
 
 
-def heard(session: Session, *events: Heard) -> tuple[Update, ...]:
-    told: tuple[Update, ...] = ()
+def heard(session: Session, *events: Heard) -> tuple[Outcome, ...]:
+    told: tuple[Outcome, ...] = ()
     for event in events:
         session, updates = step(session, event)
         told = (*told, *updates)
@@ -55,43 +59,69 @@ def child(*, label: str | None, state: str | None) -> ChildChanged:
     return ChildChanged(session_id="c1", label=label, state=state)
 
 
+def spoke(text: str) -> Spoke:
+    return Spoke(chunk=said(text))
+
+
 def test_a_prompt_starts_a_turn() -> None:
     assert step(QUIET, Prompted()) == (RUNNING, (TurnStarted(),))
 
 
 def test_a_second_prompt_during_a_turn_starts_none() -> None:
-    assert step(RUNNING, Prompted()) == (Session(running=2, said="", children=()), ())
+    assert step(RUNNING, Prompted()) == (replace(QUIET, running=2), ())
 
 
-def test_the_chunks_of_a_turn_are_said_together_when_it_ends() -> None:
-    assert heard(QUIET, Prompted(), Said(text="Hello "), Said(text="there."), Answered()) == (
+def test_what_the_assistant_sends_to_be_said_is_said_at_once() -> None:
+    assert heard(QUIET, Prompted(), spoke("Hello there."), ANSWERED) == (TurnStarted(), said("Hello there."), ENDED)
+
+
+def test_the_text_the_assistant_writes_is_never_said() -> None:
+    assert said("Hello.") not in heard(QUIET, Prompted(), Said(text="Hello."), spoke("Hi."), ANSWERED)
+
+
+def test_a_turn_that_wrote_text_and_said_nothing_reminds_the_assistant_instead_of_ending() -> None:
+    assert heard(QUIET, Prompted(), Said(text="Done."), ANSWERED) == (TurnStarted(), Remind())
+
+
+def test_a_reminded_turn_that_says_nothing_again_ends_in_silence() -> None:
+    assert heard(QUIET, Prompted(), Said(text="Done."), ANSWERED, Said(text="Done."), ANSWERED) == (
         TurnStarted(),
-        said("Hello there."),
-        TurnEnded(working=False, agents=None),
+        Remind(),
+        ENDED,
     )
 
 
-def test_a_turn_answered_while_another_runs_says_its_text_and_does_not_end() -> None:
-    assert heard(Session(running=2, said="", children=()), Said(text="Half."), Answered()) == (said("Half."),)
+def test_the_turn_after_a_reminded_one_may_be_reminded_again() -> None:
+    reminded = (Prompted(), Said(text="Done."), ANSWERED, ANSWERED)
+    assert heard(QUIET, *reminded, *reminded).count(Remind()) == 2
 
 
-def test_a_turn_that_said_nothing_ends_in_silence() -> None:
-    assert heard(QUIET, Prompted(), Said(text="  "), Answered()) == (
-        TurnStarted(),
-        TurnEnded(working=False, agents=None),
-    )
+def test_a_turn_that_spoke_and_wrote_more_ends() -> None:
+    assert heard(QUIET, Prompted(), spoke("Here."), Said(text="Details."), ANSWERED)[-1] == ENDED
+
+
+def test_a_turn_without_text_ends_in_silence() -> None:
+    assert heard(QUIET, Prompted(), Said(text="  "), ANSWERED) == (TurnStarted(), ENDED)
+
+
+def test_a_stopped_turn_that_wrote_text_ends_without_a_reminder() -> None:
+    assert heard(QUIET, Prompted(), Said(text="Stopping."), Answered(stopped=True)) == (TurnStarted(), ENDED)
+
+
+def test_a_turn_answered_while_another_runs_does_not_end() -> None:
+    assert heard(replace(QUIET, running=2), Said(text="Half."), ANSWERED) == ()
+
+
+def test_what_was_said_in_a_turn_does_not_count_for_the_next() -> None:
+    assert heard(QUIET, Prompted(), spoke("Hi."), ANSWERED, Prompted(), Said(text="Done."), ANSWERED)[-1] == Remind()
 
 
 def test_an_answer_with_no_turn_running_ends_none_below_zero() -> None:
-    assert step(QUIET, Answered()) == (QUIET, (TurnEnded(working=False, agents=None),))
+    assert step(QUIET, ANSWERED) == (QUIET, (ENDED,))
 
 
-def test_a_chunk_outside_a_turn_is_said_at_once() -> None:
-    assert step(QUIET, Said(text="News.")) == (QUIET, (said("News."),))
-
-
-def test_the_text_gathered_is_said_at_a_tool_call_of_the_assistant_which_is_no_agent() -> None:
-    assert heard(RUNNING, Said(text="Let me look."), Acted()) == (said("Let me look."),)
+def test_text_written_outside_a_turn_is_neither_said_nor_remembered() -> None:
+    assert step(QUIET, Said(text="News.")) == (QUIET, ())
 
 
 def test_a_child_session_announced_at_work_starts_an_agent() -> None:
@@ -126,9 +156,7 @@ def test_an_idle_child_session_completes_its_agent_with_its_last_message() -> No
 
 
 def test_a_completed_agent_is_kept_at_rest_with_nothing_left_to_tell() -> None:
-    talking = Session(
-        running=0, said="", children=(Child(session_id="c1", label="Explore", running=True, message="Done."),)
-    )
+    talking = replace(QUIET, children=(Child(session_id="c1", label="Explore", running=True, message="Done."),))
     assert step(talking, child(label=None, state="idle"))[0] == WITH_A_CHILD_DONE
 
 
@@ -171,17 +199,14 @@ def test_a_child_session_at_rest_tells_no_action() -> None:
     assert heard(WITH_A_CHILD_DONE, ChildActed(session_id="c1", title="Read", at=MORNING)) == ()
 
 
-def test_a_notice_is_said_without_cutting_the_text_gathered() -> None:
-    assert step(Session(running=1, said="Half", children=()), Noticed(text="New.")) == (
-        Session(running=1, said="Half", children=()),
-        (said("New."),),
-    )
+def test_a_notice_of_the_bridge_is_said() -> None:
+    assert step(RUNNING, Noticed(text="New.")) == (RUNNING, (said("New."),))
 
 
-def test_what_the_bridge_tells_is_said_after_the_text_gathered() -> None:
-    assert heard(RUNNING, Said(text="Let me run it."), Told(text="rm is refused.")) == (
-        said("Let me run it."),
+def test_what_the_bridge_tells_is_said_and_does_not_count_as_the_assistant_speaking() -> None:
+    assert heard(RUNNING, Said(text="Let me run it."), Told(text="rm is refused."), ANSWERED) == (
         said("rm is refused."),
+        Remind(),
     )
 
 

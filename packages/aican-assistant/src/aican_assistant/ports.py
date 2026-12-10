@@ -90,6 +90,7 @@ class Words:
     stop_clip: str
     refused_tool: str
     new_session: str
+    unsaid: str
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

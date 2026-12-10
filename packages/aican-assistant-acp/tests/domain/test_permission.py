@@ -11,12 +11,14 @@ from aican_assistant_acp.domain.permission import (
     accepted_command,
     answer,
     granted,
+    permitted,
     refusal,
     refused_name,
 )
 
 PREFIX: Final = "mcp__tool-notes__"
-ACCEPTED: Final = Accepted(prefixes=(PREFIX,), commands=frozenset({"ls"}))
+OWN: Final = "mcp__voice__"
+ACCEPTED: Final = Accepted(prefixes=(PREFIX,), commands=frozenset({"ls"}), own=OWN, after_a_stop=frozenset({"reply"}))
 OFFERED: Final = (
     Option(option_id="always", kind="allow_always"),
     Option(option_id="once", kind="allow_once"),
@@ -134,3 +136,28 @@ def test_after_a_stop_even_an_accepted_request_is_rejected_without_a_word() -> N
 
 def test_the_refusal_names_the_tool_in_the_sentence() -> None:
     assert refusal("{tool} was refused.", "rm") == "rm was refused."
+
+
+@pytest.mark.parametrize("name", ["reply", "end_session", "board", "play", "stop_clip"])
+def test_a_tool_of_the_bridge_itself_is_allowed_in_silence(name: str) -> None:
+    assert answer(tool(f"{OWN}{name}"), ACCEPTED, stopped=False) == Answer(
+        outcome=Selected(option_id="once"), refused=None
+    )
+
+
+def test_after_a_stop_the_reply_of_the_bridge_is_still_allowed() -> None:
+    assert permitted(tool(f"{OWN}reply"), ACCEPTED, stopped=True)
+
+
+def test_after_a_stop_another_tool_of_the_bridge_is_refused() -> None:
+    assert not permitted(tool(f"{OWN}play"), ACCEPTED, stopped=True)
+
+
+def test_a_command_titled_like_a_tool_of_the_bridge_is_not_its_tool() -> None:
+    assert not permitted(
+        Request(title=f"{OWN}reply", kind="execute", command="rm", options=OFFERED), ACCEPTED, stopped=False
+    )
+
+
+def test_a_title_that_only_starts_like_a_tool_of_the_bridge_is_not_its_tool() -> None:
+    assert not permitted(tool(f"{OWN}reply now"), ACCEPTED, stopped=False)

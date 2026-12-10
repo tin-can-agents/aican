@@ -1,16 +1,19 @@
 from datetime import UTC, datetime
 from typing import Final
 
-from aican_assistant.ports import AgentMessageChunk, ToolCall, ToolCallCompleted, TurnEnded, TurnStarted, Update
+from aican_assistant.ports import AgentMessageChunk, ToolCall, ToolCallCompleted, TurnEnded, TurnStarted
 from aican_assistant_acp.domain.session import (
     QUIET,
     Answered,
     ChildChanged,
     ChildSaid,
     Heard,
+    Outcome,
     Prompted,
+    Remind,
     Said,
     Session,
+    Spoke,
     step,
 )
 from hypothesis import given
@@ -18,42 +21,72 @@ from hypothesis import strategies as st
 
 MORNING: Final = datetime(2026, 12, 8, 9, 0, tzinfo=UTC)
 WORDS: Final = st.text(alphabet="abc .", min_size=1)
+ANSWERED: Final = Answered(stopped=False)
 
 
-def played(events: list[Heard]) -> tuple[Session, tuple[Update, ...]]:
-    session, told = QUIET, ()
+def played_from(session: Session, events: list[Heard]) -> tuple[Session, tuple[Outcome, ...]]:
+    told: tuple[Outcome, ...] = ()
     for event in events:
         session, updates = step(session, event)
         told = (*told, *updates)
     return session, told
 
 
-def turn(chunks: list[str]) -> list[Heard]:
-    return [Prompted(), *(Said(text=chunk) for chunk in chunks), Answered()]
+def played(events: list[Heard]) -> tuple[Session, tuple[Outcome, ...]]:
+    return played_from(QUIET, events)
 
 
-def count(told: tuple[Update, ...], kind: type) -> int:
+def spoken(text: str) -> Spoke:
+    return Spoke(chunk=AgentMessageChunk(text=text, recording=None, closing=False))
+
+
+def turn(chunks: list[str], replies: list[str]) -> list[Heard]:
+    return [Prompted(), *(Said(text=chunk) for chunk in chunks), *(spoken(text) for text in replies), ANSWERED]
+
+
+def conversed(turns: list[tuple[list[str], list[str]]]) -> tuple[Session, tuple[Outcome, ...]]:
+    session, told = QUIET, ()
+    for chunks, replies in turns:
+        session, updates = played_from(session, turn(chunks, replies))
+        reminded = Remind() in updates
+        session, again = played_from(session, turn(chunks, [])[1:] if reminded else [])
+        told = (*told, *updates, *again)
+    return session, told
+
+
+def count(told: tuple[Outcome, ...], kind: type) -> int:
     return sum(isinstance(update, kind) for update in told)
 
 
-@given(turns=st.lists(st.lists(WORDS)))
-def test_every_turn_started_ends(turns: list[list[str]]) -> None:
-    _, told = played([event for chunks in turns for event in turn(chunks)])
-    assert count(told, TurnStarted) == count(told, TurnEnded) == len(turns)
+def heard_aloud(told: tuple[Outcome, ...]) -> list[str]:
+    return [update.text for update in told if isinstance(update, AgentMessageChunk)]
 
 
-@given(chunks=st.lists(WORDS))
-def test_a_turn_says_its_chunks_together_once(chunks: list[str]) -> None:
-    session, told = played(turn(chunks))
-    spoken = [update.text for update in told if isinstance(update, AgentMessageChunk)]
-    expected = "".join(chunks).strip()
-    assert (session, spoken) == (QUIET, [expected] if expected else [])
+TURNS: Final = st.lists(st.tuples(st.lists(WORDS), st.lists(WORDS)))
+
+
+@given(turns=TURNS)
+def test_every_turn_started_ends_even_when_reminded_once(turns: list[tuple[list[str], list[str]]]) -> None:
+    session, told = conversed(turns)
+    assert (count(told, TurnStarted), count(told, TurnEnded), session) == (len(turns), len(turns), QUIET)
+
+
+@given(turns=TURNS)
+def test_a_turn_is_reminded_at_most_once(turns: list[tuple[list[str], list[str]]]) -> None:
+    _, told = conversed(turns)
+    assert count(told, Remind) <= len(turns)
+
+
+@given(chunks=st.lists(WORDS), replies=st.lists(WORDS))
+def test_only_what_is_sent_to_be_said_is_said(chunks: list[str], replies: list[str]) -> None:
+    _, told = played(turn(chunks, replies))
+    assert heard_aloud(told) == replies
 
 
 STATES: Final = st.sampled_from([None, "running", "requires_action", "idle"])
 
 
-def children_told(states: list[str | None]) -> tuple[Update, ...]:
+def children_told(states: list[str | None]) -> tuple[Outcome, ...]:
     _, told = played([ChildChanged(session_id="c1", label="Explore", state=state) for state in states])
     return told
 

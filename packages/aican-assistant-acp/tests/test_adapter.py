@@ -14,11 +14,17 @@ from aican_testing.assistant_conformance import (
     CallingATool,
     Crashing,
     Forgetting,
+    PlayingAClip,
+    ReadingTheBoard,
+    ReadingTheInstructions,
     Remembering,
     Replying,
     RunningASubagent,
+    SayingGoodbye,
     Scenario,
     Scripted,
+    StoppingTheClip,
+    Writing,
 )
 from aican_testing.conformance import context
 
@@ -35,12 +41,44 @@ def subagent_of(scenario: RunningASubagent) -> dict[str, object]:
     return {"subagent": {**told, "background": "yes"} if scenario.background else told}
 
 
-def step_of(
-    scenario: Replying | CallingATool | AskingForACommand | AskingForAServerTool | Crashing,
+type Stepped = (
+    Replying
+    | SayingGoodbye
+    | ReadingTheBoard
+    | ReadingTheInstructions
+    | PlayingAClip
+    | StoppingTheClip
+    | CallingATool
+    | AskingForACommand
+    | AskingForAServerTool
+    | Crashing
+)
+
+
+def voiced(
+    scenario: SayingGoodbye | ReadingTheBoard | ReadingTheInstructions | PlayingAClip | StoppingTheClip,
 ) -> dict[str, object]:
+    match scenario:
+        case SayingGoodbye(text=text):
+            return {"goodbye": text}
+        case ReadingTheBoard():
+            return {"board": True}
+        case ReadingTheInstructions():
+            return {"instructions": True}
+        case PlayingAClip(path=path, label=label):
+            return {"play": {"path": path, "label": label}}
+        case StoppingTheClip():
+            return {"stop_clip": True}
+        case _:
+            assert_never(scenario)
+
+
+def step_of(scenario: Stepped) -> dict[str, object]:
     match scenario:
         case Replying(text=text):
             return {"say": text}
+        case SayingGoodbye() | ReadingTheBoard() | ReadingTheInstructions() | PlayingAClip() | StoppingTheClip():
+            return voiced(scenario)
         case CallingATool(tool_call_id=tool_call_id, title=title, content=content):
             return {"tool": {"id": tool_call_id, "title": title, "content": content}}
         case AskingForACommand(command=command, granted=granted, refused=refused):
@@ -64,10 +102,10 @@ def script_of(scenario: Scenario) -> dict[str, object]:
             return {"loads": True, "forgets": True, "turn": [recalling(remembered, fresh)]}
         case RunningASubagent():
             return {"turn": [subagent_of(scenario)]}
-        case Replying() | CallingATool() | AskingForACommand() | AskingForAServerTool() | Crashing():
-            return {"turn": [step_of(scenario)]}
+        case Writing(text=text, question=question):
+            return {"turn": [{"count": {"text": text, "question": question}}]}
         case _:
-            assert_never(scenario)
+            return {"turn": [step_of(scenario)]}
 
 
 def section_of(script: dict[str, object], saved: Path) -> Section:

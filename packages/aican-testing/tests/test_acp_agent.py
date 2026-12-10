@@ -5,14 +5,20 @@ from collections.abc import Mapping
 from typing import Final, cast
 
 import pytest
-from aican_testing.acp_agent import BOOT, SESSION_ID, Message, launch, run
+from aican_testing.acp_agent import BOOT, MCP_ENVELOPE, SESSION_ID, Message, launch, run
 
 INITIALIZE: Final[Message] = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 1}}
 NEW_SESSION: Final[Message] = {
     "jsonrpc": "2.0",
     "id": 2,
     "method": "session/new",
-    "params": {"cwd": "/", "mcpServers": [{"name": "tool-notes", "command": "notes", "args": [], "env": []}]},
+    "params": {
+        "cwd": "/",
+        "mcpServers": [
+            {"name": "voice", "serverId": "aican-voice", "type": "acp"},
+            {"name": "tool-notes", "command": "notes", "args": [], "env": []},
+        ],
+    },
 }
 PROMPT: Final[Message] = {
     "jsonrpc": "2.0",
@@ -90,12 +96,34 @@ def updates(sent: list[Message]) -> list[Mapping[str, object]]:
     ]
 
 
-def spoken(sent: list[Message]) -> str:
+def written(sent: list[Message]) -> str:
     return "".join(
         cast("Mapping[str, str]", update["content"])["text"]
         for update in updates(sent)
         if update["sessionUpdate"] == "agent_message_chunk"
     )
+
+
+def called(sent: list[Message]) -> list[Mapping[str, object]]:
+    return [
+        cast("Mapping[str, Mapping[str, object]]", message["params"])["params"]
+        for message in sent
+        if message.get("method") == "mcp/message"
+    ]
+
+
+def spoken(sent: list[Message]) -> str:
+    return "".join(
+        cast("Mapping[str, str]", call["arguments"])["text"] for call in called(sent) if call.get("name") == "reply"
+    )
+
+
+def answered(asked: str, result: Message) -> Message:
+    return {"jsonrpc": "2.0", "id": asked, "result": {"result": result}}
+
+
+def text_result(text: str) -> Message:
+    return {"content": [{"type": "text", "text": text}]}
 
 
 def test_the_fake_agent_is_launched_by_this_interpreter() -> None:
@@ -108,7 +136,7 @@ def test_the_fake_agent_ends_with_its_input() -> None:
 
 def test_the_fake_agent_speaks_the_protocol_of_its_script() -> None:
     _, sent = played({"protocol": 2}, INITIALIZE)
-    capabilities: Message = {"loadSession": False, "sessionCapabilities": {}}
+    capabilities: Message = {"loadSession": False, "sessionCapabilities": {}, "mcpCapabilities": {"acp": True}}
     assert results(sent) == [{"protocolVersion": 2, "agentCapabilities": capabilities, "authMethods": []}]
 
 
@@ -119,7 +147,7 @@ def test_the_fake_agent_opens_a_session_and_ends_a_turn() -> None:
 
 def test_the_fake_agent_says_the_servers_it_was_given() -> None:
     _, sent = played({"turn": [{"servers": True}]}, NEW_SESSION, PROMPT)
-    assert spoken(sent) == "tool-notes"
+    assert spoken(sent) == "voice, tool-notes"
 
 
 def test_the_fake_agent_echoes_a_prompt_and_its_meta() -> None:
@@ -144,7 +172,7 @@ def test_the_fake_agent_calls_a_tool_to_its_completion() -> None:
 
 
 def test_the_fake_agent_says_what_it_was_granted() -> None:
-    _, sent = played({"turn": [ASK]}, PROMPT, CANCEL, ALLOWED)
+    _, sent = played({"turn": [ASK]}, NEW_SESSION, PROMPT, CANCEL, ALLOWED)
     assert spoken(sent) == "ran"
 
 
@@ -183,7 +211,11 @@ def test_the_fake_agent_ignores_a_notification_it_does_not_know() -> None:
 
 def test_the_fake_agent_tells_how_it_reloads_a_session() -> None:
     _, sent = played({"loads": True, "resumes": True}, INITIALIZE)
-    capabilities: Message = {"loadSession": True, "sessionCapabilities": {"resume": {}}}
+    capabilities: Message = {
+        "loadSession": True,
+        "sessionCapabilities": {"resume": {}},
+        "mcpCapabilities": {"acp": True},
+    }
     assert results(sent) == [{"protocolVersion": 1, "agentCapabilities": capabilities, "authMethods": []}]
 
 
@@ -240,3 +272,66 @@ def test_the_fake_agent_runs_a_subagent_in_a_child_session() -> None:
 def test_the_fake_agent_ends_a_background_subagent_after_the_turn() -> None:
     _, sent = played({"turn": [{"subagent": {**SUBAGENT, "background": "yes"}}]}, SUBAGENTS, PROMPT)
     assert (results(sent[-2:-1]), kinds(sent[-1:])) == ([{"stopReason": "end_turn"}], ["subagent_update"])
+
+
+def test_the_fake_agent_speaks_through_the_server_declared_over_acp() -> None:
+    _, sent = played({"turn": [{"say": "Hello."}]}, NEW_SESSION, PROMPT)
+    requests = [message["params"] for message in sent if message.get("method") == "mcp/message"]
+    assert [cast("Mapping[str, object]", request)["serverId"] for request in requests] == ["aican-voice"]
+
+
+def test_the_fake_agent_without_a_server_over_acp_calls_none_by_name() -> None:
+    _, sent = played({"turn": [{"say": "Hello."}]}, PROMPT)
+    requests = [message["params"] for message in sent if message.get("method") == "mcp/message"]
+    assert [cast("Mapping[str, object]", request)["serverId"] for request in requests] == [""]
+
+
+def test_the_fake_agent_takes_no_mcp_server_over_acp_when_its_script_says_so() -> None:
+    _, sent = played({"mcp_over_acp": False}, INITIALIZE)
+    capabilities: Message = {"loadSession": False, "sessionCapabilities": {}, "mcpCapabilities": {"acp": False}}
+    assert results(sent) == [{"protocolVersion": 1, "agentCapabilities": capabilities, "authMethods": []}]
+
+
+def test_the_fake_agent_writes_text_without_saying_it() -> None:
+    _, sent = played({"turn": [{"write": "Found it."}]}, PROMPT)
+    assert (written(sent), spoken(sent)) == ("Found it.", "")
+
+
+def test_the_fake_agent_writes_until_it_is_asked_how_many_prompts_came_before() -> None:
+    question: Message = {
+        **PROMPT,
+        "params": {**cast("Message", PROMPT["params"]), "prompt": [{"type": "text", "text": "How many?"}]},
+    }
+    _, sent = played({"turn": [{"count": {"text": "Found it.", "question": "How many?"}}]}, PROMPT, PROMPT, question)
+    assert (written(sent), spoken(sent)) == ("Found it.Found it.", "2")
+
+
+def test_the_fake_agent_says_goodbye_through_the_end_of_the_session() -> None:
+    _, sent = played({"turn": [{"goodbye": "Bye."}]}, PROMPT)
+    assert called(sent)[0] == {"name": "end_session", "arguments": {"text": "Bye."}, "_meta": MCP_ENVELOPE}
+
+
+def test_the_fake_agent_says_what_the_board_holds() -> None:
+    _, sent = played({"turn": [{"board": True}]}, PROMPT, answered("asked-1", text_result("Nobody.")))
+    assert spoken(sent) == "Nobody."
+
+
+def test_the_fake_agent_plays_a_clip() -> None:
+    _, sent = played({"turn": [{"play": {"path": "/clips/a.wav", "label": "Here."}}]}, PROMPT)
+    assert called(sent)[0]["arguments"] == {"path": "/clips/a.wav", "label": "Here."}
+
+
+def test_the_fake_agent_stops_the_clip() -> None:
+    _, sent = played({"turn": [{"stop_clip": True}]}, PROMPT)
+    assert called(sent)[0]["name"] == "stop_clip"
+
+
+def test_the_fake_agent_says_the_instructions_its_server_gives() -> None:
+    _, sent = played({"turn": [{"instructions": True}]}, PROMPT, answered("asked-1", {"instructions": "Be brief."}))
+    assert spoken(sent) == "Be brief."
+
+
+def test_the_fake_agent_calls_the_server_its_script_names() -> None:
+    _, sent = played({"server": "elsewhere", "turn": [{"say": "Hello."}]}, NEW_SESSION, PROMPT)
+    requests = [message["params"] for message in sent if message.get("method") == "mcp/message"]
+    assert [cast("Mapping[str, object]", request)["serverId"] for request in requests] == ["elsewhere"]

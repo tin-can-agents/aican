@@ -27,7 +27,11 @@ REQUESTS: Final = st.builds(
 )
 TOOL_NAMES: Final = st.text(alphabet="abcXYZ019_-", min_size=1)
 ACCEPTED: Final = st.builds(
-    Accepted, prefixes=st.lists(st.text()).map(tuple), commands=st.frozensets(st.text(min_size=1))
+    Accepted,
+    prefixes=st.lists(st.text()).map(tuple),
+    commands=st.frozensets(st.text(min_size=1)),
+    own=st.just("mcp__voice__"),
+    after_a_stop=st.frozensets(TOOL_NAMES),
 )
 
 
@@ -44,9 +48,12 @@ def test_a_command_holding_a_shell_operator_is_never_accepted(
 
 
 @given(request=REQUESTS, accepted=ACCEPTED)
-def test_after_a_stop_nothing_is_allowed_nor_told(request: Request, accepted: Accepted) -> None:
+def test_after_a_stop_nothing_but_a_tool_of_the_bridge_is_allowed_and_nothing_is_told(
+    request: Request, accepted: Accepted
+) -> None:
     decided = answer(request, accepted, stopped=True)
-    assert (decided.refused, kind_chosen(request, decided.outcome) in {None, *REJECTING}) == (None, True)
+    rejected = kind_chosen(request, decided.outcome) in {None, *REJECTING}
+    assert (decided.refused, rejected or request.title.startswith(accepted.own)) == (None, True)
 
 
 @given(request=REQUESTS, accepted=ACCEPTED)
@@ -58,4 +65,4 @@ def test_a_request_is_either_allowed_in_silence_or_refused_aloud(request: Reques
 @given(pattern=st.text(), name=TOOL_NAMES)
 def test_a_tool_titled_after_the_pattern_of_an_accepted_server_is_granted(pattern: str, name: str) -> None:
     request = Request(title=f"{pattern}{name}", kind=None, command=None, options=())
-    assert granted(request, Accepted(prefixes=(pattern,), commands=frozenset()))
+    assert granted(request, Accepted(prefixes=(pattern,), commands=frozenset(), own="", after_a_stop=frozenset()))

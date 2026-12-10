@@ -18,10 +18,10 @@ from acp.schema import (
     ToolCallStart,
     ToolCallUpdate,
 )
-from aican_assistant.ports import AcceptedTools, Assistant, Prompt, ToolServer
+from aican_assistant.ports import AcceptedTools, Assistant, Bridge, Prompt, ToolServer
 from aican_assistant_acp.adapter import AcpAssistantAdapter
 from aican_assistant_acp.domain.permission import Option, Request
-from aican_assistant_acp.domain.session import Acted, ChildActed, ChildChanged, ChildSaid, Said
+from aican_assistant_acp.domain.session import ChildActed, ChildChanged, ChildSaid, Said
 from aican_assistant_acp.implementation.acp.engine import heard_of, request_of
 from aican_kernel.adapter import Context, Section
 from aican_kernel.events import Ready
@@ -64,13 +64,25 @@ async def nothing(_session: Session, _assistant: Assistant) -> None:
     await anyio.lowlevel.checkpoint()
 
 
+def same(bridge: Bridge) -> Bridge:
+    return bridge
+
+
+def voiceless(bridge: Bridge) -> Bridge:
+    return replace(bridge, voice_ready=never)
+
+
+def never_voiced(bridge: Bridge) -> Bridge:
+    return replace(bridge, until_voice_ready=never_ready)
+
+
 async def held(
     section: Section,
     talk: Talk,
     *,
     accepted: AcceptedTools = ACCEPTED,
     stopping: bool = False,
-    voice: Callable[[], Awaitable[None]] | None = None,
+    bridged: Callable[[Bridge], Bridge] = same,
 ) -> Session:
     session = Session()
     context = Context(brick="assistant", clock=time.monotonic, publish=session.publish)
@@ -83,14 +95,13 @@ async def held(
                 await talk(session, assistant)
 
         with anyio.fail_after(WAIT):
-            bridge = replace(bridge_of(session), accepted=accepted)
-            await peer.serve(bridge if voice is None else replace(bridge, until_voice_ready=voice), converse)
+            await peer.serve(bridged(replace(bridge_of(session), accepted=accepted)), converse)
     return session
 
 
 async def test_the_accepted_servers_are_declared_to_the_agent_under_their_own_names(tmp_path: Path) -> None:
     session = await held(section_of({"turn": [{"servers": True}]}, tmp_path), prompted)
-    assert session.spoken == ["tool-notes"]
+    assert session.spoken == ["voice, tool-notes"]
 
 
 async def test_a_prompt_reaches_the_agent_with_its_meta(tmp_path: Path) -> None:
@@ -139,6 +150,21 @@ async def test_a_thought_of_the_agent_is_not_said_aloud(tmp_path: Path) -> None:
     assert session.spoken == ["Done."]
 
 
+async def test_a_call_to_a_server_the_bridge_does_not_serve_is_not_said(tmp_path: Path) -> None:
+    session = await held(section_of({"server": "elsewhere", "turn": [{"say": "Hi."}]}, tmp_path), prompted)
+    assert session.spoken == []
+
+
+async def test_an_agent_that_takes_no_mcp_server_over_acp_could_not_start(tmp_path: Path) -> None:
+    session = await held(section_of({"mcp_over_acp": False}, tmp_path), prompted)
+    assert session.failures == [Category.COULD_NOT_START]
+
+
+async def test_a_reply_while_the_voice_does_not_answer_is_not_said(tmp_path: Path) -> None:
+    session = await held(section_of({"turn": [{"say": "Hi."}]}, tmp_path), prompted, bridged=voiceless)
+    assert session.spoken == []
+
+
 async def test_a_refused_tool_whose_request_offers_no_way_to_reject_is_cancelled(tmp_path: Path) -> None:
     asked = {"title": "`rm notes`", "kind": "execute", "rawInput": {"command": "rm notes"}}
     allowing = [{"optionId": "allow", "name": "Allow", "kind": "allow_once"}]
@@ -177,8 +203,8 @@ def test_a_chunk_that_is_not_text_says_nothing() -> None:
     assert heard_of(chunk, MORNING, None) == Said(text="")
 
 
-def test_a_tool_call_of_the_assistant_itself_is_an_action_of_no_agent() -> None:
-    assert heard_of(ToolCallProgress(tool_call_id="t1", session_update="tool_call_update"), MORNING, None) == Acted()
+def test_a_tool_call_of_the_assistant_itself_is_nothing_heard() -> None:
+    assert heard_of(ToolCallProgress(tool_call_id="t1", session_update="tool_call_update"), MORNING, None) is None
 
 
 def test_what_a_child_session_says_is_its_own() -> None:
@@ -235,6 +261,11 @@ async def never_ready() -> None:
     await anyio.sleep_forever()
 
 
+async def never() -> bool:
+    await anyio.lowlevel.checkpoint()
+    return False
+
+
 async def test_a_new_session_is_not_told_before_the_voice_is_ready(tmp_path: Path) -> None:
-    session = await held(section_of({"turn": [{"say": "Hi."}]}, tmp_path), prompted, voice=never_ready)
+    session = await held(section_of({"turn": [{"say": "Hi."}]}, tmp_path), prompted, bridged=never_voiced)
     assert (session.spoken, session.notices) == (["Hi."], 0)

@@ -37,6 +37,7 @@ WORDS: Final = Words(
     stop_clip="Stop the clip",
     refused_tool="{tool} is refused",
     new_session="A new conversation starts.",
+    unsaid="Say it with reply.",
 )
 
 

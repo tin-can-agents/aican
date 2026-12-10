@@ -2,7 +2,7 @@ from pathlib import Path
 from typing import Annotated, ClassVar
 
 from platformdirs import user_state_path
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, PositiveFloat
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, JsonValue, PositiveFloat
 
 
 def default_directory() -> Path:
@@ -48,6 +48,13 @@ class AcpSettings(BaseModel):
             "How the agent titles a tool of an MCP server the bridge declares to it, up to the tool's own name, "
             "with `{server}` for the server's name: a permission request whose title starts so, followed by a "
             "tool name, is for that server."
+        ),
+    )
+    tool_meta: dict[str, JsonValue] = Field(
+        default_factory=dict,
+        description=(
+            "Entries added to the `_meta` of each tool of the bridge's own MCP server, `voice`, for an agent that "
+            'reads hints there: `{ "anthropic/alwaysLoad" = true }` keeps Claude Code from deferring them.'
         ),
     )
     session_file: Annotated[Path, Field(strict=False), AfterValidator(Path.expanduser)] = Field(

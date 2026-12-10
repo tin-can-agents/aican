@@ -1,6 +1,6 @@
 # ADR-065 — A turn that ends with text Claude did not say is refused once
 
-**Date**: 2026-12-07
+**Date**: 2026-12-07, amended 2026-12-10
 **Status**: accepted
 
 ## Context
@@ -14,6 +14,8 @@ The [hooks reference](https://code.claude.com/docs/en/hooks.md), read on 2026-12
 - `PostToolUse` runs after a tool call that succeeded, with the tool's name and, for a subagent's call, its `agent_id`, absent from the main agent's.
 - `UserPromptSubmit` runs when a turn opens, typed, spoken or opened by Claude Code itself, before the model is called.
 
+On 2026-12-10, #391 gives the ACP adapter of [ADR-029](ADR-029-the-assistant-is-reached-through-a-port-shaped-like-acp.md) the bridge's own tools. ACP has no hook, but the bridge is the client of every prompt turn: it sees the `agent_message_chunk` the agent writes and the calls to its own tools, and it learns the end of a turn from the answer to `session/prompt`.
+
 ## Decision
 
 - `aican-spoken-hook`, a console script of `aican-assistant-claude-code` that `aican-claude-settings` registers beside the other hooks, so only in a session the launcher starts, runs on three events, and Claude Code waits for it on each:
@@ -24,7 +26,16 @@ The [hooks reference](https://code.claude.com/docs/en/hooks.md), read on 2026-12
 - A stop is never blocked twice in a row: the stop that follows a block carries `stop_hook_active` and always ends the turn, whatever Claude did meanwhile.
 - The reason is a sentence of the adapter, in each of the bridge's languages, next to the tools left after a stop: it names Claude Code's tool, `reply`.
 
+### Over ACP
+
+- The check is a mechanism of the ACP adapter, with no hook of any agent. Its domain notes, within a prompt turn, whether the agent wrote text that is not blank and whether it called `reply`, `play` or `end_session` of the bridge's own server. When the last prompt of the turn is answered with text written and nothing said, the adapter sends one more `session/prompt`, the reminder, instead of ending the turn; the turn ends when the reminder is answered, whatever it brings. A turn without text ends in silence, and a turn ended by a stop is never reminded.
+- The reminder is `Words.unsaid`, a sentence of the core's language packs, `unsaid_reminder`, in the session's language: it names only the bridge's own tool, `reply`.
+- A call of a subagent counts as speaking, since MCP-over-ACP does not always tell which session called.
+- The hook of the Claude Code adapter stays as long as ACP is not proven (#393), and goes with that adapter.
+
 ## Consequences
+
+- Over ACP, the reminder is one more prompt turn of the agent, at the cost of a model call; turn taking sees one turn, from the first prompt to the reminder's answer, so the hold music lasts until then.
 
 - A result that comes back from a background task and that Claude only wrote is said one turn later instead of never; the speaker hears it after a short wait.
 - A turn that spoke and then wrote more in the terminal still ends: the hook checks that the turn spoke, not that every word was said.
@@ -35,6 +46,9 @@ The [hooks reference](https://code.claude.com/docs/en/hooks.md), read on 2026-12
 - A future Claude Code that runs `Stop` for subagents, or stops giving `last_assistant_message`, makes the hook block a subagent once or never block: the reference is the check to repeat after an upgrade.
 
 ## Alternatives considered
+
+- **Over ACP, saying the text written**, as #389 did, every message of the agent: text written for a screen would be read aloud, and the bridge could not tell what the agent meant to say.
+- **Over ACP, a reminder sent as `TurnEnded` then a new turn**: turn taking would see the agent idle, then busy, and drop the hold music in between.
 
 - **Instructions alone**: they are what fails here.
 - **Reading the transcript on `Stop`** to find the turn's calls to `reply`: one hook instead of two events, but the reference says the transcript may lag, and a call just made could be missing.

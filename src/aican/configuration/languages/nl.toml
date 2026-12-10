@@ -6,6 +6,7 @@ unanswered = "Claude antwoordt niet: de sessie wacht waarschijnlijk op een beves
 voice_lost = "Ik ben mijn stem kwijt: de spraakserver reageert niet."
 refused_tool = "De assistent vroeg om {tool} te gebruiken, dat niet bij de geaccepteerde hulpmiddelen hoort, dus het is geweigerd. Om het toe te staan, declareer het en accepteer het in de terminal met aican tools allow."
 new_session = "Dit is een nieuw gesprek: ik kon het vorige niet hervatten."
+unsaid_reminder = "Deze beurt schreef tekst zonder die met reply te zeggen: de gebruiker heeft geen scherm en hoorde die niet. Zeg het nu met reply, geschreven voor het oor. Als je ervoor koos te zwijgen, beëindig de beurt zonder iets te schrijven."
 voice_starting = "De spraaksynthesizer wordt gestart."
 voice_ready = "Klaar om te beginnen."
 reply_tool_description = "Een antwoord hardop uitspreken in de koptelefoon van de gebruiker"

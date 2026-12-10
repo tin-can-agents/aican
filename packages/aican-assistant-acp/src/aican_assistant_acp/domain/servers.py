@@ -6,6 +6,8 @@ if TYPE_CHECKING:
     from aican_assistant.ports import ToolServer
 
 SERVER_PREFIX: Final = "tool-"
+OWN_SERVER: Final = "voice"
+OWN_AFTER_A_STOP: Final = frozenset({"reply"})
 SERVER: Final = "{server}"
 NAME_PART: Final = re.compile(r"[a-z0-9]+")
 

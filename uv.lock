@@ -372,6 +372,7 @@ dependencies = [
     { name = "aican-assistant" },
     { name = "aican-kernel" },
     { name = "anyio" },
+    { name = "mcp" },
     { name = "platformdirs" },
     { name = "pydantic" },
 ]
@@ -382,6 +383,7 @@ requires-dist = [
     { name = "aican-assistant", editable = "packages/aican-assistant" },
     { name = "aican-kernel", editable = "packages/aican-kernel" },
     { name = "anyio", specifier = ">=4.15.1" },
+    { name = "mcp", specifier = ">=2.3.0" },
     { name = "platformdirs", specifier = ">=4.14.0" },
     { name = "pydantic", specifier = ">=2.14.2" },
 ]

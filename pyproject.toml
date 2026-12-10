@@ -4071,6 +4071,7 @@ allowed_importers = [
     "aican.features.control.abilities.describe_tools.implementation.mcp_stdio",
     "aican.features.control.abilities.serve_tools.implementation.tool_server",
     "aican.features.control.implementation.served_commands",
+    "aican_assistant_acp.implementation.acp.voice",
     "aican_assistant_claude_code.channel",
 ]
 
