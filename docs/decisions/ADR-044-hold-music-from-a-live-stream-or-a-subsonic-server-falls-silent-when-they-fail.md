@@ -1,6 +1,6 @@
 # ADR-044 — Hold music from a live stream or a Subsonic server falls silent when they fail
 
-**Date**: 2026-11-30
+**Date**: 2026-11-30, amended 2026-12-10
 **Status**: accepted, details the audio sources of [ADR-027](ADR-027-every-brick-of-the-voice-chain-is-swappable-behind-a-port.md) for the hold music, amends [ADR-043](ADR-043-the-domain-is-pure-and-tools-hold-it.md) for a hold music that cannot be read at start; amended on 2026-12-06 (#330): the sources are packages of their own
 
 ## Context
@@ -43,7 +43,7 @@ Checked on 2026-11-30:
 
 - **py-opensonic as the Subsonic client**: its GPL-3.0 licence does not fit an MIT package, and it would bring aiohttp beside httpx for two endpoints.
 - **The OpenSubsonic API key instead of the password**: it spares the password, but Navidrome's support for it is not documented, and the token works with every Subsonic server. It can become a second way to authenticate once a server shows it in `getOpenSubsonicExtensions`.
-- **A password file**, such as a systemd credential: a standard alternative, but the bridge is started by the launcher from Claude Code, not by systemd, and the environment variable already keeps the password out of `config.toml`, as for Mumble.
+- **A password file**, such as a systemd credential: a standard alternative, but the bridge is started from a terminal, not by systemd, and the environment variable already keeps the password out of `config.toml`, as for Mumble.
 - **Retrying a failed source within the hold, with a backoff**: a source that fails at once would be asked again and again for the length of a hold. FFmpeg's reconnection covers a stream that drops, and the next hold tries again.
 - **Fetching the stream with httpx and handing PyAV a file object**: it would keep the token out of FFmpeg entirely, at the cost of a reader of our own between httpx and PyAV; FFmpeg's HTTP protocol, its reconnection and its timeouts are the standard way, and the token is kept out of the log instead.
 - **Keeping a radio's connection open between holds**: the radio goes on without the listener, so resuming means either a stalled stream or audio read and thrown away.

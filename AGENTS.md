@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Aican lets a person talk by voice to a coding agent, a Claude Code session or an agent reached over ACP, through a Mumble call or this machine's microphone and speakers through PipeWire. The [README](README.md) explains what it does, the [documentation](docs) how to install, configure, run and diagnose it and how the code is laid out, and the [ADRs](docs/decisions) why. This file only lists what you need to change the code without breaking its rules.
+Aican lets a person talk by voice to a coding agent reached over ACP, such as Claude Code, through a Mumble call or this machine's microphone and speakers through PipeWire. The [README](README.md) explains what it does, the [documentation](docs) how to install, configure, run and diagnose it and how the code is laid out, and the [ADRs](docs/decisions) why. This file only lists what you need to change the code without breaking its rules.
 
 ## Setup
 

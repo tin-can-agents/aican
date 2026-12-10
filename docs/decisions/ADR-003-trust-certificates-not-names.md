@@ -5,12 +5,12 @@
 
 ## Context
 
-Whatever the bridge hears becomes an instruction for a Claude Code session that acts with its owner's permissions. The [channels reference](https://code.claude.com/docs/en/channels-reference#gate-inbound-messages) says it plainly: an ungated channel is a prompt injection vector, and the gate must check the sender's identity.
+Whatever the bridge hears becomes an instruction for the agent it launches, which acts with its owner's permissions. Words that reach it from anyone else are a prompt injection, so the bridge must check the sender's identity before it forwards anything.
 
 The first bridge trusted two things it could not verify:
 
 - **The speaker's user name.** On Mumble, anyone who knows the server password can join under any unregistered name.
-- **The server.** Its TLS connection accepted any certificate, so whoever could stand between the bridge and the server could pose as the server and speak to Claude.
+- **The server.** Its TLS connection accepted any certificate, so whoever could stand between the bridge and the server could pose as the server and speak to the agent.
 
 Mumble already authenticates with asymmetric keys: every client holds a certificate, and the server passes each user's certificate hash to the others. The server in use is reachable from the LAN and a VPN only, which narrows who could stand in between without removing the risk.
 
