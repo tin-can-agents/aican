@@ -50,8 +50,7 @@ TOOLS: Final = (
             Command(name=f"{PLAYER}.Play", title="Play", action=PLAY),
             Command(name=f"{PLAYER}.Volume.Set", title="Volume", action=VOLUME),
         ),
-        declared_direct=frozenset(),
-        removed_direct=frozenset(),
+        auto={},
     ),
 )
 

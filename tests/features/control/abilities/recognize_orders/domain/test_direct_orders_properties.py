@@ -23,8 +23,7 @@ def tool(alias: str, member: str) -> ToolCommands:
     return ToolCommands(
         alias=alias,
         commands=(Command(name=f"org.example.{member}", title=member, action=action),),
-        declared_direct=frozenset({f"org.example.{member}"}),
-        removed_direct=frozenset(),
+        auto={f"org.example.{member}": True},
     )
 
 

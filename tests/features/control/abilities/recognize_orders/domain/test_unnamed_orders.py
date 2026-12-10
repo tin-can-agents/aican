@@ -39,9 +39,7 @@ def player(alias: str, destination: str, *members: str) -> ToolCommands:
         Command(name=f"{PLAYER}.{member}", title=member, action=method(destination, member)) for member in members
     )
     level = Command(name=f"{PLAYER}.Volume.Set", title="Volume", action=volume(destination))
-    return ToolCommands(
-        alias=alias, commands=(*commands, level), declared_direct=frozenset(), removed_direct=frozenset()
-    )
+    return ToolCommands(alias=alias, commands=(*commands, level), auto={})
 
 
 TOOLS: Final = (player("One", ONE, "Pause", "Play", "Next"), player("Two", TWO, "Pause", "Play"))
@@ -183,8 +181,8 @@ def test_other_orders_change_nothing_the_bridge_remembers() -> None:
     assert remembered(NEXT, frozenset({ONE}), frozenset({TWO})) == {ONE}
 
 
-def test_a_pause_does_not_run_on_a_tool_whose_pause_is_not_direct() -> None:
-    tools = (replace(TOOLS[0], removed_direct=frozenset({f"{PLAYER}.Pause"})), TOOLS[1])
+def test_a_pause_does_not_run_on_a_tool_whose_pause_is_not_auto() -> None:
+    tools = (replace(TOOLS[0], auto={f"{PLAYER}.Pause": False}), TOOLS[1])
     assert aimed(PAUSE, (ONE_PLAYING, TWO_PLAYING), NOTHING, tools) == Aimed(
         orders=(order("Two", TWO, "Pause"),),
         refusals=(

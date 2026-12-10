@@ -1,10 +1,13 @@
 import re
 from dataclasses import dataclass
 from enum import Enum
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
 from aican.features.control.domain.action import Action, DbusMethod, DbusProperty
 from aican.features.control.domain.calls import MethodCall, PropertyWrite
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 NOT_WORDS: Final = re.compile(r"[^\w]+")
 WORD_START: Final = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
@@ -112,8 +115,7 @@ class Command:
 class ToolCommands:
     alias: str
     commands: tuple[Command, ...]
-    declared_direct: frozenset[str]
-    removed_direct: frozenset[str]
+    auto: Mapping[str, bool]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -226,8 +228,7 @@ def _reads(action: Action) -> bool:
 
 
 def is_direct(tool: ToolCommands, command: Command) -> bool:
-    chosen = _direct_by_default(command.name) or command.name in tool.declared_direct
-    return chosen and command.name not in tool.removed_direct and not _reads(command.action)
+    return tool.auto.get(command.name, _direct_by_default(command.name)) and not _reads(command.action)
 
 
 def _by_title(text: str, tools: tuple[ToolCommands, ...]) -> Order | None:

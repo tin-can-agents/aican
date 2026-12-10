@@ -1142,18 +1142,13 @@ def test_a_tool_has_no_launch_command_by_default() -> None:
     assert ToolSettings(alias="VLC", dbus="org.mpris.MediaPlayer2.vlc").launch == ()
 
 
-def test_a_tool_declares_no_direct_command_by_default() -> None:
-    assert ToolSettings(alias="VLC", dbus="org.mpris.MediaPlayer2.vlc").direct == ()
+def test_a_tool_sets_no_command_to_auto_by_default() -> None:
+    assert ToolSettings(alias="VLC", dbus="org.mpris.MediaPlayer2.vlc").auto == {}
 
 
-def test_a_tool_removes_no_default_direct_command_by_default() -> None:
-    assert ToolSettings(alias="VLC", dbus="org.mpris.MediaPlayer2.vlc").not_direct == ()
-
-
-def test_a_command_both_direct_and_not_direct_is_refused() -> None:
-    quit_ = "org.mpris.MediaPlayer2.Quit"
-    with pytest.raises(ValidationError, match=f"tool 'VLC' declares {quit_} both direct and not direct"):
-        _ = ToolSettings(alias="VLC", dbus="org.mpris.MediaPlayer2.vlc", direct=(quit_,), not_direct=(quit_,))
+def test_a_tool_reads_whether_each_command_is_auto() -> None:
+    auto = {"org.mpris.MediaPlayer2.Quit": True, "org.mpris.MediaPlayer2.Player.Stop": False}
+    assert ToolSettings(alias="VLC", dbus="org.mpris.MediaPlayer2.vlc", auto=auto).auto == auto
 
 
 def test_a_launch_command_without_a_d_bus_name_is_refused() -> None:
