@@ -15,6 +15,7 @@ To work on the code and run the tests:
 - Linux
 - [Git](https://git-scm.com/)
 - [uv](https://docs.astral.sh/uv/getting-started/installation/): it brings Python 3.14 and every development tool
+- [mise](https://mise.jdx.dev/installing-mise.html): it brings the prek that the git hooks run, at the version of `mise.toml`
 - [gitleaks](https://github.com/gitleaks/gitleaks#installing): the commit hook runs it and refuses the commit without it
 - The system packages the tests need, which each member declares in `[tool.aican.tests]` of its `pyproject.toml`: `scripts/system-packages.sh` installs them with apt once the repository is cloned
 - [ShellCheck](https://www.shellcheck.net/), recommended so that the commit hook also checks the workflows' `run:` blocks; without it, only CI does. On Debian and Ubuntu:
@@ -52,15 +53,14 @@ uv refuses package versions published less than ten days ago (`exclude-newer` in
 ### 3. Install the git hooks
 
 ```bash
-uv tool install prek==0.5.11
-prek install
+mise exec -- prek install --hook-command 'mise exec -- prek'
 ```
 
 They check each commit, each commit message and each push. The test suite and the environments of the packages run in the CI only.
 
-The first command installs prek once as a global tool, at the version locked in `uv.lock`. Run the second once, from the main checkout, never from a short-lived worktree: every worktree shares the hooks of `.git/hooks/`, and each hook keeps the absolute path of the `prek` that installed it. The global `prek` needs no venv and works in every worktree, whereas a `uv run prek install` from a worktree would point the hooks at a venv that disappears with it, and they would fail with `prek: not found`.
+Each hook launches prek through `mise exec`, which runs the version of `mise.toml` in the checkout or worktree of the commit, and installs it on first use. The hooks hold no path to a venv or to a version of prek: they work in every worktree, and keep working when Renovate upgrades prek in `mise.toml`, without installing them again.
 
-`~/.local/bin` must be on the `PATH`, because some hooks run their tool through `uv run`. The global version follows `uv.lock`: `minimum_prek_version` in `.pre-commit-config.yaml` holds the same version, and prek refuses to run when the global one is older. After each upgrade of prek, run `uv tool install --force prek==<version>` with the new version ([ADR-008](docs/decisions/ADR-008-dev-tools-from-uv-and-official-hooks-pinned-with-their-version.md)).
+`~/.local/bin` must be on the `PATH`, because some hooks run their tool through `uv run` ([ADR-008](docs/decisions/ADR-008-dev-tools-from-uv-and-official-hooks-pinned-with-their-version.md)).
 
 ### 4. Check that everything passes
 
