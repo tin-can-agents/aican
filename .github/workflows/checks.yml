@@ -152,6 +152,7 @@ jobs:
         with:
           packages: libopus0 libspa-0.2-modules pipewire-bin pipewire-jack
           version: ${{ env.ImageOS }}-${{ env.ImageVersion }}
+          execute_install_scripts: true
       - run: |
           sudo cp /usr/share/doc/pipewire/examples/ld.so.conf.d/pipewire-jack-*.conf /etc/ld.so.conf.d/
           sudo ldconfig
