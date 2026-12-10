@@ -802,6 +802,21 @@ class ToolSettings(Section):
             "the output of its channel in `PULSE_SINK`."
         ),
     )
+    direct: tuple[Annotated[str, Field(min_length=1)], ...] = Field(
+        default=(),
+        description=(
+            "Accepted commands the bridge runs by itself when you say them, besides the defaults of the standard "
+            "the tool follows, named as in its command sheet, such as `org.mpris.MediaPlayer2.Quit`; a command that "
+            "reads a value still goes through the assistant."
+        ),
+    )
+    not_direct: tuple[Annotated[str, Field(min_length=1)], ...] = Field(
+        default=(),
+        description=(
+            "Defaults of the standard the bridge no longer runs by itself, named as in the command sheet, such as "
+            "`org.mpris.MediaPlayer2.Player.Stop`: said, they go to the assistant."
+        ),
+    )
     channel: ToolChannel = Field(
         default="programs",
         description=(
@@ -815,6 +830,14 @@ class ToolSettings(Section):
     def _a_tool_is_reached_some_way(self) -> Self:
         if self.command is None and self.mcp is None and self.dbus is None:
             message = f"tool {self.alias!r} needs a command, an mcp server or a dbus name"
+            raise ValueError(message)
+        return self
+
+    @model_validator(mode="after")
+    def _a_command_is_direct_or_not(self) -> Self:
+        both = sorted(set(self.direct) & set(self.not_direct))
+        if both:
+            message = f"tool {self.alias!r} declares {', '.join(both)} both direct and not direct"
             raise ValueError(message)
         return self
 

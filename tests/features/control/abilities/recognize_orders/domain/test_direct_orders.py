@@ -1,3 +1,4 @@
+from dataclasses import replace
 from typing import Final
 
 from aican.features.control.abilities.recognize_orders.domain.direct_orders import (
@@ -68,9 +69,19 @@ PLAYER_TOOL: Final = ToolCommands(
         Command(name="launch", title="Launch", action=LAUNCH),
         Command(name=f"{PLAYER}.Previous", title="Previous", action=LAUNCH),
     ),
+    declared_direct=frozenset(),
+    removed_direct=frozenset(),
 )
-TIMER_TOOL: Final = ToolCommands(alias="Timer", commands=(method(RESET),))
+TIMER_TOOL: Final = ToolCommands(
+    alias="Timer", commands=(method(RESET),), declared_direct=frozenset(), removed_direct=frozenset()
+)
 TOOLS: Final = (PLAYER_TOOL, TIMER_TOOL)
+READING_TOOL: Final = ToolCommands(
+    alias="Player",
+    commands=(method(replace(PAUSE, member="GetPosition", returns="x")),),
+    declared_direct=frozenset(),
+    removed_direct=frozenset(),
+)
 
 
 def intent(name: str, tool: str, *slots: tuple[str, float]) -> Intent:
@@ -94,8 +105,16 @@ def test_the_alias_and_the_title_of_a_command_without_arguments_is_an_order() ->
     )
 
 
+def declared(tool: ToolCommands, *names: str) -> ToolCommands:
+    return replace(tool, declared_direct=frozenset(names))
+
+
+def removed(tool: ToolCommands, *names: str) -> ToolCommands:
+    return replace(tool, removed_direct=frozenset(names))
+
+
 def test_a_command_outside_every_standard_cannot_be_undone() -> None:
-    assert recognized("Timer reset", None, TOOLS) == Order(
+    assert recognized("Timer reset", None, (declared(TIMER_TOOL, "org.example.Timer.Reset"),)) == Order(
         alias="Timer",
         command="org.example.Timer.Reset",
         call=MethodCall(action=RESET, values=()),
@@ -131,8 +150,8 @@ def test_an_intent_of_the_standard_runs_its_command_on_the_named_tool() -> None:
     )
 
 
-def test_quitting_closes_the_application_and_cannot_be_undone() -> None:
-    assert recognized("quit the player", intent("quit", "Player"), TOOLS) == Order(
+def test_quitting_declared_direct_closes_the_application_and_cannot_be_undone() -> None:
+    assert recognized("quit the player", intent("quit", "Player"), (declared(PLAYER_TOOL, f"{ROOT}.Quit"),)) == Order(
         alias="Player", command=f"{ROOT}.Quit", call=MethodCall(action=QUIT, values=()), undoable=False
     )
 
@@ -244,13 +263,15 @@ def test_an_unnamed_intent_of_a_standard_no_tool_follows_is_not_an_order() -> No
 
 
 def test_a_tool_follows_a_standard_through_the_interface_of_its_actions() -> None:
-    root_only = ToolCommands(alias="Player", commands=(method(QUIT),))
+    root_only = ToolCommands(
+        alias="Player", commands=(method(QUIT),), declared_direct=frozenset(), removed_direct=frozenset()
+    )
     assert recognized("pause", unnamed("HassMediaPause"), (root_only,)) == NotAnOrder()
 
 
 def test_the_standard_order_of_an_intent_is_found() -> None:
     assert standard_order("HassMediaNext") == StandardOrder(
-        intent="HassMediaNext", command="Next", undoable=True, level=None, aim=Aim.LATEST_ACTIVE
+        intent="HassMediaNext", command="Next", undoable=True, direct=True, level=None, aim=Aim.LATEST_ACTIVE
     )
 
 
@@ -289,3 +310,34 @@ def test_the_orders_of_level_are_speaking_louder_and_softer() -> None:
 def test_an_order_of_level_heard_with_a_channel_still_aims_at_its_own() -> None:
     heard = Intent(name="speak_louder", tool=None, channel="programs", slots=())
     assert recognized("speak louder", heard, ()) == OnChannel(intent="speak_louder", channel="voice", slots=())
+
+
+def test_a_command_outside_every_standard_said_by_its_title_is_not_an_order() -> None:
+    assert recognized("Timer reset", None, TOOLS) == NotAnOrder()
+
+
+def test_quitting_said_by_its_title_is_not_an_order() -> None:
+    assert recognized("Player quit", None, TOOLS) == NotAnOrder()
+
+
+def test_quitting_heard_as_an_intent_is_not_an_order() -> None:
+    assert recognized("quit the player", intent("quit", "Player"), TOOLS) == NotAnOrder()
+
+
+def test_a_default_removed_said_by_its_title_is_not_an_order() -> None:
+    assert recognized("Player stop", None, (removed(PLAYER_TOOL, f"{PLAYER}.Stop"),)) == NotAnOrder()
+
+
+def test_a_default_removed_heard_as_an_intent_is_not_an_order() -> None:
+    tools = (removed(PLAYER_TOOL, f"{PLAYER}.Pause"),)
+    assert recognized("pause the player", intent("HassMediaPause", "Player"), tools) == NotAnOrder()
+
+
+def test_a_default_removed_from_every_tool_is_no_unnamed_order() -> None:
+    tools = (removed(PLAYER_TOOL, f"{PLAYER}.Pause"),)
+    assert recognized("pause", unnamed("HassMediaPause"), tools) == NotAnOrder()
+
+
+def test_a_command_that_reads_a_value_is_not_an_order_even_declared_direct() -> None:
+    tool = declared(READING_TOOL, f"{PLAYER}.GetPosition")
+    assert recognized("Player get position", None, (tool,)) == NotAnOrder()

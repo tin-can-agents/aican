@@ -20,7 +20,12 @@ def tool(alias: str, member: str) -> ToolCommands:
     action = DbusMethod(
         destination="org.example.app", path="/", interface="org.example", member=member, signature="", returns=""
     )
-    return ToolCommands(alias=alias, commands=(Command(name=f"org.example.{member}", title=member, action=action),))
+    return ToolCommands(
+        alias=alias,
+        commands=(Command(name=f"org.example.{member}", title=member, action=action),),
+        declared_direct=frozenset({f"org.example.{member}"}),
+        removed_direct=frozenset(),
+    )
 
 
 def said(alias: str, member: str, mark: str) -> str:

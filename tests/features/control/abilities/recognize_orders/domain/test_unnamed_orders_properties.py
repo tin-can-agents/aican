@@ -26,8 +26,8 @@ def commands(destination: str) -> tuple[Command, ...]:
 
 
 TOOLS: Final = (
-    ToolCommands(alias="One", commands=commands(NAMES[0])),
-    ToolCommands(alias="Two", commands=commands(NAMES[2])),
+    ToolCommands(alias="One", commands=commands(NAMES[0]), declared_direct=frozenset(), removed_direct=frozenset()),
+    ToolCommands(alias="Two", commands=commands(NAMES[2]), declared_direct=frozenset(), removed_direct=frozenset()),
 )
 RUNNING = st.lists(
     st.builds(
