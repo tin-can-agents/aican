@@ -32,6 +32,7 @@ For example, away from your desk:
 - **Work in the background**: Claude hands every task to background agents, so you keep talking, and tells you what runs when you ask.
 - **Your tools by voice**: Claude plays audio files, and an order such as "pause VLC" reaches an application on D-Bus once you have accepted it in the terminal. The bridge runs by itself only the direct commands: by default play, pause, play/pause, stop, next, previous and the volume of a media player; a tool's `direct` declares another, such as quit, and its `not_direct` removes a default, as [Direct orders](docs/configuration.md#direct-orders) says. Anything else goes to Claude.
 - **Your own programs**: a timer or a task can cut the bridge off or have it say a notification, and the sound of your programs comes into the call.
+- **Other agents, as a trial**: the bridge can launch an agent itself over the [Agent Client Protocol](https://agentclientprotocol.com) and serve it its voice tools over MCP, on the ACP connection to an agent that takes MCP servers there, such as Claude Code's and Codex's ACP adapters, else on a local HTTP server protected by a token, such as for Gemini CLI or OpenCode, as [An agent over ACP](docs/configuration.md#an-agent-over-acp-as-a-trial) says.
 
 <h2 id="documentation">📚 Documentation</h2>
 

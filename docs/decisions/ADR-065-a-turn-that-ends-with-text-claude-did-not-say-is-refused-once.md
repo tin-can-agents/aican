@@ -30,7 +30,7 @@ On 2026-12-10, #391 gives the ACP adapter of [ADR-029](ADR-029-the-assistant-is-
 
 - The check is a mechanism of the ACP adapter, with no hook of any agent. Its domain notes, within a prompt turn, whether the agent wrote text that is not blank and whether it called `reply`, `play` or `end_session` of the bridge's own server. When the last prompt of the turn is answered with text written and nothing said, the adapter sends one more `session/prompt`, the reminder, instead of ending the turn; the turn ends when the reminder is answered, whatever it brings. A turn without text ends in silence, and a turn ended by a stop is never reminded.
 - The reminder is `Words.unsaid`, a sentence of the core's language packs, `unsaid_reminder`, in the session's language: it names only the bridge's own tool, `reply`.
-- A call of a subagent counts as speaking, since MCP-over-ACP does not always tell which session called.
+- A call of a subagent counts as speaking, since neither MCP-over-ACP nor the HTTP server that serves an agent without it always tells which session called.
 - The hook of the Claude Code adapter stays as long as ACP is not proven (#393), and goes with that adapter.
 
 ## Consequences

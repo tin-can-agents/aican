@@ -3820,6 +3820,12 @@ protected_modules = ["acp"]
 allowed_importers = ["aican_assistant_acp.implementation.acp.engine"]
 
 [[tool.importlinter.contracts]]
+name = "Only the loopback server of the ACP assistant imports uvicorn"
+type = "protected"
+protected_modules = ["uvicorn"]
+allowed_importers = ["aican_assistant_acp.implementation.acp.loopback"]
+
+[[tool.importlinter.contracts]]
 name = "Only the device of the PipeWire transport imports JACK-Client and cffi"
 type = "protected"
 protected_modules = ["jack", "cffi"]
@@ -4075,6 +4081,7 @@ allowed_importers = [
     "aican.features.control.abilities.describe_tools.implementation.mcp_stdio",
     "aican.features.control.abilities.serve_tools.implementation.tool_server",
     "aican.features.control.implementation.served_commands",
+    "aican_assistant_acp.implementation.acp.loopback",
     "aican_assistant_acp.implementation.acp.voice",
     "aican_assistant_claude_code.channel",
 ]
