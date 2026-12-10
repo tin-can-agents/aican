@@ -145,17 +145,7 @@ jobs:
     steps:
       - *checkout
       - *setup-uv
-      - run: |
-          echo "ImageOS=$ImageOS" >> "$GITHUB_ENV"
-          echo "ImageVersion=$ImageVersion" >> "$GITHUB_ENV"
-      - uses: awalsh128/cache-apt-pkgs-action@9b0ebd2696a96af6cadc7d8863f1facc97353a82 # v2.0.4
-        with:
-          packages: libopus0 libspa-0.2-modules pipewire-bin pipewire-jack
-          version: ${{ env.ImageOS }}-${{ env.ImageVersion }}
-          execute_install_scripts: true
-      - run: |
-          sudo cp /usr/share/doc/pipewire/examples/ld.so.conf.d/pipewire-jack-*.conf /etc/ld.so.conf.d/
-          sudo ldconfig
+      - run: scripts/system-packages.sh --install .
       - *sync
       - id: models
         run: |
