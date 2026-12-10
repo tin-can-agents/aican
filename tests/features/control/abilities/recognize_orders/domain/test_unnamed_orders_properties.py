@@ -101,3 +101,13 @@ def test_a_pause_by_name_remembers_only_names_of_its_destination(
     running: tuple[Running, ...], paused: frozenset[str]
 ) -> None:
     assert remembered_named(NAMED_PAUSE, running, paused) - paused <= {NAMES[0], NAMES[1]}
+
+
+WITH_THE_DESTINATION = RUNNING.filter(lambda running: any(each.name == NAMES[0] for each in running))
+
+
+@given(WITH_THE_DESTINATION, PAUSED)
+def test_a_pause_by_name_remembers_only_its_destination_when_it_runs(
+    running: tuple[Running, ...], paused: frozenset[str]
+) -> None:
+    assert remembered_named(NAMED_PAUSE, running, paused) - paused <= {NAMES[0]}

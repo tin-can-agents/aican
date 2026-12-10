@@ -96,10 +96,13 @@ def remembered_as(aim: Aim, paused: frozenset[str], done: frozenset[str]) -> fro
             return paused
 
 
-def _within(destination: str, name: str) -> bool:
-    return name == destination or name.startswith(f"{destination}.")
+def _reached_by_name(destination: str, running: tuple[Running, ...]) -> frozenset[str]:
+    names = frozenset(each.name for each in running)
+    if destination in names:
+        return frozenset({destination})
+    return frozenset(name for name in names if name.startswith(f"{destination}."))
 
 
 def remembered_named(order: Order, running: tuple[Running, ...], paused: frozenset[str]) -> frozenset[str]:
-    done = frozenset(each.name for each in running if _within(order.call.action.destination, each.name))
+    done = _reached_by_name(order.call.action.destination, running)
     return remembered_as(_aim(standard_intent(order.command)), paused, done)

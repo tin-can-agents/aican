@@ -195,6 +195,10 @@ def test_the_bridge_remembers_the_instance_of_a_tool_it_paused_by_name() -> None
     assert remembered_named(order("One", ONE, "Pause"), (ONE_INSTANCE_PLAYING,), NOTHING) == {ONE_INSTANCE}
 
 
+def test_the_bridge_remembers_only_the_destination_it_paused_by_name_when_an_instance_runs_too() -> None:
+    assert remembered_named(order("One", ONE, "Pause"), (ONE_PLAYING, ONE_INSTANCE_PAUSED), NOTHING) == {ONE}
+
+
 def test_the_bridge_forgets_a_tool_it_played_by_name() -> None:
     assert remembered_named(
         order("One", ONE, "Play"), (ONE_INSTANCE_PAUSED, TWO_PAUSED), frozenset({ONE_INSTANCE, TWO})
