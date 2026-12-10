@@ -227,3 +227,7 @@ def prompt_meta(prompt: Prompt) -> dict[str, str]:
     interrupted = {"interrupted": "true"} if prompt.interrupted else {}
     failure = {} if prompt.failure is None else {"order_failed": prompt.failure}
     return {**interrupted, **failure}
+
+
+def session_meta(settings: dict[str, object]) -> dict[str, object]:
+    return {"claudeCode": {"options": {"settings": settings}}} if settings else {}

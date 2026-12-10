@@ -31,6 +31,7 @@ from aican_assistant_acp.domain.session import (
     Spoke,
     Told,
     prompt_meta,
+    session_meta,
     step,
 )
 
@@ -236,3 +237,17 @@ def test_the_next_turn_may_hand_the_notice_again() -> None:
 
 def test_the_notice_sent_as_a_prompt_does_not_open_a_new_turn_that_hands_it_again() -> None:
     assert heard(QUIET, Prompted(), Blocked(), Prompted(), Blocked()).count(Delegate()) == 1
+
+
+def test_no_settings_of_the_session_send_no_meta() -> None:
+    assert session_meta({}) == {}
+
+
+def test_the_settings_of_the_session_reach_claude_code_s_options() -> None:
+    settings: dict[str, object] = {"autoCompactEnabled": True, "autoCompactWindow": 200000}
+    assert session_meta(settings) == {"claudeCode": {"options": {"settings": settings}}}
+
+
+def test_nested_settings_of_the_session_are_sent_as_they_are() -> None:
+    settings: dict[str, object] = {"permissions": {"allow": ["Bash(ls)"]}, "env": {"A": "1"}}
+    assert session_meta(settings) == {"claudeCode": {"options": {"settings": settings}}}

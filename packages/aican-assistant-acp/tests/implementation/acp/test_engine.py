@@ -330,3 +330,33 @@ async def test_a_foreground_command_of_the_main_agent_without_a_timeout_is_refus
 async def test_a_foreground_command_of_the_main_agent_within_the_limit_runs(tmp_path: Path) -> None:
     session = await held(section_of(asking_to_run({"command": "ls", "timeout": 2000}), tmp_path), prompted)
     assert session.spoken == ["ran", 'Hello. {"interrupted": "true"}']
+
+
+SETTINGS: Final = {"autoCompactEnabled": True, "autoCompactWindow": 200000}
+META: Final = '{"claudeCode": {"options": {"settings": {"autoCompactEnabled": true, "autoCompactWindow": 200000}}}}'
+
+
+def with_settings(script: dict[str, object], saved: Path) -> Section:
+    return {**section_of(script, saved), "settings": SETTINGS}
+
+
+async def test_a_new_session_carries_the_settings_of_the_session(tmp_path: Path) -> None:
+    session = await held(with_settings({"turn": [{"meta": True}]}, tmp_path), prompted)
+    assert session.spoken == [META]
+
+
+async def test_a_loaded_session_carries_the_settings_of_the_session(tmp_path: Path) -> None:
+    _ = (tmp_path / "session").write_text(SESSION_ID, encoding="utf-8")
+    session = await held(with_settings({"loads": True, "turn": [{"meta": True}]}, tmp_path), prompted)
+    assert session.spoken == [META]
+
+
+async def test_a_resumed_session_carries_the_settings_of_the_session(tmp_path: Path) -> None:
+    _ = (tmp_path / "session").write_text(SESSION_ID, encoding="utf-8")
+    session = await held(with_settings({"resumes": True, "turn": [{"meta": True}]}, tmp_path), prompted)
+    assert session.spoken == [META]
+
+
+async def test_a_session_without_settings_carries_no_meta(tmp_path: Path) -> None:
+    session = await held(section_of({"turn": [{"meta": True}]}, tmp_path), prompted)
+    assert session.spoken == ["null"]

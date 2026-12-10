@@ -77,6 +77,16 @@ class AcpSettings(BaseModel):
             "asks the bridge are checked. A change needs a restart."
         ),
     )
+    settings: dict[str, JsonValue] = Field(
+        default_factory=dict,
+        description=(
+            "Settings of the agent's Claude Code session, under the names of Claude Code's `settings.json`, sent "
+            "as they are in the `_meta.claudeCode.options.settings` of the session that `claude-agent-acp` opens, "
+            "where they override the user's own Claude Code settings for this session only, such as "
+            "`{ autoCompactEnabled = true, autoCompactWindow = 200000 }`. Empty, nothing is sent. A change needs a "
+            "restart."
+        ),
+    )
     unanswered_after: PositiveFloat = Field(
         default=10.0,
         strict=False,

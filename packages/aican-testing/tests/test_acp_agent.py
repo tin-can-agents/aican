@@ -225,6 +225,13 @@ def test_the_fake_agent_echoes_a_prompt_and_its_meta() -> None:
     assert spoken(sent) == 'Hi. {"interrupted": "true"}'
 
 
+def test_the_fake_agent_says_the_meta_of_the_session_it_was_given() -> None:
+    meta = {"claudeCode": {"options": {"settings": {"autoCompactEnabled": True}}}}
+    opened = {**NEW_SESSION, "params": {**cast("Message", NEW_SESSION["params"]), "_meta": meta}}
+    _, sent = played({"turn": [{"meta": True}]}, opened, PROMPT)
+    assert spoken(sent) == json.dumps(meta)
+
+
 def test_the_fake_agent_says_whether_it_was_cancelled() -> None:
     _, sent = played({"turn": [{"cancelled": True}]}, PROMPT, CANCEL, PROMPT)
     assert spoken(sent) == "runningcancelled"

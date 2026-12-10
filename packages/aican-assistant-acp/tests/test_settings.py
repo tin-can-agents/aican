@@ -50,3 +50,12 @@ def test_no_limit_on_the_foreground_may_be_set() -> None:
 def test_a_negative_limit_on_the_foreground_is_refused() -> None:
     with pytest.raises(ValueError, match="foreground_limit"):
         _ = AcpSettings.model_validate({"command": "agent", "foreground_limit": -1.0})
+
+
+def test_the_agent_session_gets_no_settings_of_its_own_by_default() -> None:
+    assert AcpSettings.model_validate({"command": "agent"}).settings == {}
+
+
+def test_the_settings_of_the_agent_session_are_read_as_they_are_from_the_settings_file() -> None:
+    table = {"autoCompactEnabled": True, "autoCompactWindow": 200000}
+    assert AcpSettings.model_validate({"command": "agent", "settings": table}).settings == table
