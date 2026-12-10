@@ -2,7 +2,7 @@ import logging
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import PurePath
-from typing import TYPE_CHECKING, Final, Protocol
+from typing import TYPE_CHECKING, Final, Protocol, cast
 
 import anyio
 from aican_assistant.ports import AgentMessageChunk, ClipStopRequested, Recording
@@ -33,8 +33,15 @@ VOICE_UNAVAILABLE: Final = (
 logger = logging.getLogger(__name__)
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Failure:
+    code: int
+    message: str
+    data: object
+
+
 class Relay(Protocol):
-    async def __call__(self, method: str, params: Mapping[str, object] | None, /) -> dict[str, object] | MCPError: ...
+    async def __call__(self, method: str, params: Mapping[str, object] | None, /) -> dict[str, object] | Failure: ...
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -190,11 +197,13 @@ async def relayed(server: Server[object]) -> AsyncGenerator[Relay]:
         await tasks.start(served.run, modern_on_request(server, state), ignored_notification)
         await tasks.start(caller.run, refused_request, ignored_notification)
 
-        async def relay(method: str, params: Mapping[str, object] | None, /) -> dict[str, object] | MCPError:
+        async def relay(method: str, params: Mapping[str, object] | None, /) -> dict[str, object] | Failure:
             try:
                 return await caller.send_raw_request(method, params)
             except MCPError as error:
-                return error
+                return Failure(
+                    code=error.error.code, message=error.error.message, data=cast("object", error.error.data)
+                )
 
         try:
             yield relay

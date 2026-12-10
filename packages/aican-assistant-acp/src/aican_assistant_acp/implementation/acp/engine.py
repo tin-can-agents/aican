@@ -33,7 +33,6 @@ from acp.schema import (
 )
 from aican_kernel.events import Failed, Ready
 from aican_kernel.problems import Category, Problem
-from mcp.shared.exceptions import MCPError
 
 from aican_assistant_acp.domain.permission import Accepted, Option, Request, Selected, answer, refusal
 from aican_assistant_acp.domain.reopening import Fresh, Load, Reopening, Resume, reopening
@@ -61,7 +60,7 @@ from aican_assistant_acp.domain.session import (
     prompt_meta,
     step,
 )
-from aican_assistant_acp.implementation.acp.voice import Voice, relayed, voice_server
+from aican_assistant_acp.implementation.acp.voice import Failure, Voice, relayed, voice_server
 
 if TYPE_CHECKING:
     from asyncio.subprocess import Process
@@ -142,12 +141,10 @@ def request_of(tool_call: ToolCallUpdate, options: list[PermissionOption]) -> Re
     )
 
 
-def mcp_response(relayed: dict[str, object] | MCPError) -> McpResultResponse | McpErrorResponse:
+def mcp_response(relayed: dict[str, object] | Failure) -> McpResultResponse | McpErrorResponse:
     match relayed:
-        case MCPError(error=error):
-            return McpErrorResponse(
-                error=McpError(code=error.code, message=error.message, data=cast("object", error.data))
-            )
+        case Failure(code=code, message=message, data=data):
+            return McpErrorResponse(error=McpError(code=code, message=message, data=data))
         case _:
             return McpResultResponse(result=relayed)
 

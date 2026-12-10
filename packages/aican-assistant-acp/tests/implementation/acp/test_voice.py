@@ -7,6 +7,7 @@ from aican_assistant.ports import AgentMessageChunk, Bridge
 from aican_assistant_acp.implementation.acp.engine import mcp_response
 from aican_assistant_acp.implementation.acp.voice import (
     VOICE_UNAVAILABLE,
+    Failure,
     Voice,
     called,
     ignored_notification,
@@ -102,11 +103,11 @@ async def test_the_agent_lists_the_tools_of_the_bridge() -> None:
 async def test_a_method_the_bridge_does_not_serve_is_an_mcp_error() -> None:
     async with relayed(voice_server(voice_of(bridge_of(Session()), Heard()), "voice")) as relay:
         answered = await relay("prompts/list", {"_meta": MCP_ENVELOPE})
-    assert isinstance(answered, MCPError)
+    assert answered == Failure(code=-32601, message="Method not found", data="prompts/list")
 
 
 def test_an_mcp_error_reaches_the_agent_as_an_mcp_error() -> None:
-    answered = mcp_response(MCPError(code=-32601, message="Method not found", data="x"))
+    answered = mcp_response(Failure(code=-32601, message="Method not found", data="x"))
     assert answered == McpErrorResponse(error=McpError(code=-32601, message="Method not found", data="x"))
 
 
