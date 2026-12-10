@@ -44,6 +44,6 @@ On 2026-12-07 the maintainer decided that every rule of the bridge holds for the
 
 - **Migrating every package at once.** The checks would land with thirty packages moving under them; two pilots, one rich and one empty, show the shape before the rest follows.
 - **A hand-written list of the packages in scope.** It falls behind silently when a package is added; the roles of the workspace already tell an adapter from a contract.
-- **Shape rules in alint only.** alint cannot tell an adapter from a contract by its path, `aican-echo-filter` and `aican-echo-filter-none` having the same form, and cannot fail on an exception that is no longer needed: the rules on adapters are a pytest check on the members of the workspace.
+- **Shape rules in alint only.** alint cannot tell an adapter from a contract by its path, `aican-tool-sound` and `aican-tool-sound-none` having the same form, and cannot fail on an exception that is no longer needed: the rules on adapters are a pytest check on the members of the workspace.
 - **One mutmut run for the whole workspace.** mutmut derives a module's name from its path after `src.`, so a package's module would be named after its folder and no test would reach its mutants.
 - **Adapters still publishing `Starting` and `Stopped`.** Each adapter would repeat what the core already knows from opening it, and could forget it.

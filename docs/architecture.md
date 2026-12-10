@@ -12,7 +12,7 @@ flowchart LR
         processing["Input processing<br/>echo cancelled against what was played,<br/>only when the settings turn it on"]
         ears["Ears<br/>loudness, Silero VAD,<br/>Smart Turn"]
         whisper["Transcription<br/>faster-whisper"]
-        stages["Text stages before Claude<br/>hallucinations, own words, direct orders"]
+        stages["Text stages before Claude<br/>hallucinations, direct orders"]
         turns["Turn taking<br/>pure state machine"]
         understanding["Understanding<br/>MiniLM routes, stop flag"]
         channel["Channel<br/>MCP server"]
@@ -39,7 +39,6 @@ flowchart LR
     player -->|"live channels hushed or heard again"| stages
     whisper -->|"text"| stages -->|"words, an order, or noise"| turns
     whisper -->|"a dismissed sound's text"| stages -->|"stop or not"| understanding
-    turns -->|"sentences said, from when"| stages
     turns -->|"forward"| understanding -->|"route, stop"| channel -->|"channel message"| claude
     claude -->|"reply"| channel -->|"sentences"| turns
     claude -->|"hooks over a Unix socket"| board -->|"busy, idle, agents changed"| turns
@@ -67,7 +66,7 @@ flowchart LR
     subgraph pipeline["Pipeline"]
         transport["Transport"]
         audio_in["Audio in<br/>input processing"]
-        before["Before the agent<br/>voice detection, end of turn, recognition,<br/>text stages: hallucinations, own words, direct orders"]
+        before["Before the agent<br/>voice detection, end of turn, recognition,<br/>text stages: hallucinations, direct orders"]
         agent["Agent<br/>assistant port shaped like ACP"]
         after["After the agent<br/>sentences, speech synthesis and its post-processing"]
         audio_out["Audio out<br/>the player and its mix"]
