@@ -41,6 +41,15 @@ def started(player: str, *targets: str) -> Start:
     return Start(action=ProgramLaunch(argv=(player, "--control", "dbus")), targets=targets)
 
 
+def crowded_environment() -> dict[str, str]:
+    return {f"AICAN_TEST_CROWD_{index}": "x" for index in range(20_000)}
+
+
+def children_named(name: str) -> list[str]:
+    pids = [pid for task in Path("/proc/self/task").iterdir() for pid in (task / "children").read_text().split()]
+    return [pid for pid in pids if Path(f"/proc/{pid}/comm").read_text(encoding="utf-8").strip() == name]
+
+
 async def heard(path: Path) -> str:
     return await anyio.Path(path).read_text(encoding="utf-8")
 
@@ -101,3 +110,10 @@ async def test_a_setsid_that_never_ends_fails_in_time(tmp_path: Path) -> None:
     setsid = program(tmp_path / "setsid", "time.sleep(30)")
     outcome = await ProgramStart(timeout=0.02, environment=SINK, program=setsid).start(started(recording(tmp_path)))
     assert outcome == Failed(reason="setsid did not answer in time")
+
+
+async def test_a_setsid_cut_short_while_it_starts_leaves_no_process_behind(tmp_path: Path) -> None:
+    setsid = program(tmp_path / "setsid", "time.sleep(30)")
+    start = ProgramStart(timeout=0.0001, environment=crowded_environment(), program=setsid)
+    _ = await start.start(started(recording(tmp_path)))
+    assert children_named("setsid") == []

@@ -31,19 +31,21 @@ class ProgramStart:
         if shutil.which(launched) is None:
             return Failed(reason=f"{launched} is not installed")
         try:
-            with anyio.fail_after(self.timeout):
-                ended = await anyio.run_process(
-                    setsid_argv(self.program, start),
-                    stdin=subprocess.DEVNULL,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                    check=False,
-                    env={**os.environ, **self.environment},
-                )
-        except TimeoutError:
-            return Failed(reason="setsid did not answer in time")
+            process = await anyio.open_process(
+                setsid_argv(self.program, start),
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                env={**os.environ, **self.environment},
+            )
         except OSError as error:
             return Failed(reason=f"setsid cannot be run: {error}")
-        if ended.returncode != 0:
-            return Failed(reason=f"setsid ended with code {ended.returncode}")
+        async with process:
+            with anyio.move_on_after(self.timeout):
+                _ = await process.wait()
+            if process.returncode is None:
+                process.kill()
+                return Failed(reason="setsid did not answer in time")
+        if process.returncode != 0:
+            return Failed(reason=f"setsid ended with code {process.returncode}")
         return Done(value=None)
