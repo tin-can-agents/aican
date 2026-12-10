@@ -1133,7 +1133,7 @@ class _RunningOrders:
                 return "the words are no longer an order the bridge recognises"
 
     async def _outcome(self, order: Order) -> OrderDone | str:
-        match await self.direct.run(order):
+        match await self.direct.run_named(order):
             case Done():
                 return OrderDone(order=standard_intent(order.command), channel=None, at_limit=False)
             case Failed(reason=reason):

@@ -248,6 +248,44 @@ async def test_a_pause_that_failed_is_not_resumed() -> None:
     assert await paused_then_resumed(Failed(reason="refused")) == [MethodCall(action=PAUSE, values=())]
 
 
+PLAYING_BY_NAME: Final = replace(PAUSING, command=f"{PLAYER}.Play", call=MethodCall(action=PLAY, values=()))
+
+
+async def paused_by_name_then_resumed(answer: Outcome) -> list[object]:
+    players = Players(PLAYING)
+    bus = Bus(answer=answer)
+    direct = unnamed_orders(players, bus)
+    _ = await direct.run_named(PAUSING)
+    players.running = PAUSED
+    _ = await direct.run_unnamed(RESUME)
+    return bus.received
+
+
+async def test_a_resume_runs_on_what_the_bridge_paused_by_name() -> None:
+    assert await paused_by_name_then_resumed(Done(value=None)) == [
+        MethodCall(action=PAUSE, values=()),
+        MethodCall(action=PLAY, values=()),
+    ]
+
+
+async def test_a_pause_by_name_that_failed_is_not_resumed() -> None:
+    assert await paused_by_name_then_resumed(Failed(reason="refused")) == [MethodCall(action=PAUSE, values=())]
+
+
+async def test_a_resume_leaves_what_the_bridge_played_by_name() -> None:
+    players = Players(PLAYING)
+    direct = unnamed_orders(players, Bus(answer=Done(value=None)))
+    _ = await direct.run_unnamed(PAUSE_ALL)
+    players.running = PAUSED
+    _ = await direct.run_named(PLAYING_BY_NAME)
+    assert await direct.run_unnamed(RESUME) == "the bridge paused no tool that is still paused"
+
+
+async def test_the_outcome_of_a_named_order_is_returned() -> None:
+    direct = unnamed_orders(Players(PLAYING), Bus(answer=Failed(reason="not running")))
+    assert await direct.run_named(PAUSING) == Failed(reason="not running")
+
+
 async def test_an_unnamed_order_that_reaches_no_tool_says_why() -> None:
     bus = Bus(answer=Done(value=None))
     assert await unnamed_orders(Players(PAUSED), bus).run_unnamed(PAUSE_ALL) == "no tool is active"

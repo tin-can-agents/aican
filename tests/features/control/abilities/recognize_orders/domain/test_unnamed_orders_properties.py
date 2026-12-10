@@ -3,9 +3,20 @@ from typing import Final
 from hypothesis import given
 from hypothesis import strategies as st
 
-from aican.features.control.abilities.recognize_orders.domain.direct_orders import Command, ToolCommands, Unnamed
-from aican.features.control.abilities.recognize_orders.domain.unnamed_orders import Aimed, aimed, remembered
+from aican.features.control.abilities.recognize_orders.domain.direct_orders import (
+    Command,
+    Order,
+    ToolCommands,
+    Unnamed,
+)
+from aican.features.control.abilities.recognize_orders.domain.unnamed_orders import (
+    Aimed,
+    aimed,
+    remembered,
+    remembered_named,
+)
 from aican.features.control.domain.action import DbusMethod
+from aican.features.control.domain.calls import MethodCall
 from aican.features.control.domain.running import Running
 
 PLAYER: Final = "org.mpris.MediaPlayer2.Player"
@@ -72,3 +83,31 @@ def test_a_resume_reaches_only_what_the_bridge_paused(running: tuple[Running, ..
 def test_what_was_paused_then_resumed_is_forgotten(paused: frozenset[str], done: frozenset[str]) -> None:
     pause, resume = Unnamed(intent="HassMediaPause", slots=()), Unnamed(intent="HassMediaUnpause", slots=())
     assert not remembered(resume, remembered(pause, paused, done), done) & done
+
+
+NAMED_PAUSE: Final = Order(
+    alias="One",
+    command=f"{PLAYER}.Pause",
+    call=MethodCall(
+        action=DbusMethod(destination=NAMES[0], path="/", interface=PLAYER, member="Pause", signature="", returns=""),
+        values=(),
+    ),
+    undoable=True,
+)
+
+
+@given(RUNNING, PAUSED)
+def test_a_pause_by_name_remembers_only_names_of_its_destination(
+    running: tuple[Running, ...], paused: frozenset[str]
+) -> None:
+    assert remembered_named(NAMED_PAUSE, running, paused) - paused <= {NAMES[0], NAMES[1]}
+
+
+WITH_THE_DESTINATION = RUNNING.filter(lambda running: any(each.name == NAMES[0] for each in running))
+
+
+@given(WITH_THE_DESTINATION, PAUSED)
+def test_a_pause_by_name_remembers_only_its_destination_when_it_runs(
+    running: tuple[Running, ...], paused: frozenset[str]
+) -> None:
+    assert remembered_named(NAMED_PAUSE, running, paused) - paused <= {NAMES[0]}

@@ -13,6 +13,7 @@ from aican.features.control.abilities.recognize_orders.domain.unnamed_orders imp
     Unaimed,
     aimed,
     remembered,
+    remembered_named,
 )
 from aican.features.control.domain.action import DbusMethod, DbusProperty
 from aican.features.control.domain.calls import MethodCall, PropertyWrite
@@ -179,6 +180,42 @@ def test_the_bridge_forgets_the_tools_it_resumed() -> None:
 
 def test_other_orders_change_nothing_the_bridge_remembers() -> None:
     assert remembered(NEXT, frozenset({ONE}), frozenset({TWO})) == {ONE}
+
+
+ONE_INSTANCE: Final = f"{ONE}.instance2"
+ONE_INSTANCE_PLAYING: Final = running("One", ONE_INSTANCE, active=True, rank=None)
+ONE_INSTANCE_PAUSED: Final = running("One", ONE_INSTANCE, active=False, rank=None)
+
+
+def test_the_bridge_remembers_a_tool_it_paused_by_name() -> None:
+    assert remembered_named(order("One", ONE, "Pause"), (ONE_PLAYING, TWO_PLAYING), NOTHING) == {ONE}
+
+
+def test_the_bridge_remembers_the_instance_of_a_tool_it_paused_by_name() -> None:
+    assert remembered_named(order("One", ONE, "Pause"), (ONE_INSTANCE_PLAYING,), NOTHING) == {ONE_INSTANCE}
+
+
+def test_the_bridge_remembers_only_the_destination_it_paused_by_name_when_an_instance_runs_too() -> None:
+    assert remembered_named(order("One", ONE, "Pause"), (ONE_PLAYING, ONE_INSTANCE_PAUSED), NOTHING) == {ONE}
+
+
+def test_the_bridge_forgets_a_tool_it_played_by_name() -> None:
+    assert remembered_named(
+        order("One", ONE, "Play"), (ONE_INSTANCE_PAUSED, TWO_PAUSED), frozenset({ONE_INSTANCE, TWO})
+    ) == {TWO}
+
+
+def test_a_name_that_only_starts_like_the_destination_is_another_tool() -> None:
+    other = running("Other", f"{ONE}two", active=True, rank=None)
+    assert remembered_named(order("One", ONE, "Pause"), (other,), NOTHING) == NOTHING
+
+
+def test_other_named_orders_change_nothing_the_bridge_remembers() -> None:
+    assert remembered_named(order("One", ONE, "Next"), (ONE_PLAYING,), frozenset({TWO})) == {TWO}
+
+
+def test_a_named_order_outside_the_standard_intents_changes_nothing_the_bridge_remembers() -> None:
+    assert remembered_named(order("One", ONE, "PlayPause"), (ONE_PLAYING,), frozenset({TWO})) == {TWO}
 
 
 def test_a_pause_does_not_run_on_a_tool_whose_pause_is_not_auto() -> None:
