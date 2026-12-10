@@ -30,6 +30,8 @@ VOICE_UNAVAILABLE: Final = (
     "Send it again in a minute."
 )
 
+type VoiceServer = Server[object]
+
 logger = logging.getLogger(__name__)
 
 
@@ -160,7 +162,7 @@ async def called(voice: Voice, name: str, arguments: Mapping[str, object]) -> ty
     return _error(f"unknown tool: {name}")
 
 
-def voice_server(voice: Voice, name: str) -> Server[object]:
+def voice_server(voice: Voice, name: str) -> VoiceServer:
     listed = tools_of(voice.bridge.words, voice.meta)
 
     async def list_tools(
@@ -191,7 +193,7 @@ async def ignored_notification(_context: object, _method: str, _params: Mapping[
 
 
 @asynccontextmanager
-async def relayed(server: Server[object]) -> AsyncGenerator[Relay]:
+async def relayed(server: VoiceServer) -> AsyncGenerator[Relay]:
     async with server.lifespan(server) as state, anyio.create_task_group() as tasks:
         caller, served = create_direct_dispatcher_pair(raise_handler_exceptions=False)
         await tasks.start(served.run, modern_on_request(server, state), ignored_notification)

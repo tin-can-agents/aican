@@ -27,7 +27,7 @@ from aican_kernel.adapter import Context, Section
 from aican_kernel.events import Ready
 from aican_kernel.problems import Category
 from aican_testing.acp_agent import SESSION_ID, launch
-from aican_testing.assistant_conformance import ACCEPTED, WAIT, Session, bridge_of
+from aican_testing.assistant_conformance import ACCEPTED, WAIT, WORDS, Session, bridge_of
 
 pytestmark = pytest.mark.anyio
 
@@ -155,9 +155,17 @@ async def test_a_call_to_a_server_the_bridge_does_not_serve_is_not_said(tmp_path
     assert session.spoken == []
 
 
-async def test_an_agent_that_takes_no_mcp_server_over_acp_could_not_start(tmp_path: Path) -> None:
-    session = await held(section_of({"mcp_over_acp": False}, tmp_path), prompted)
+async def test_an_agent_that_takes_mcp_servers_neither_over_acp_nor_over_http_could_not_start(tmp_path: Path) -> None:
+    session = await held(section_of({"mcp": "none"}, tmp_path), prompted)
     assert session.failures == [Category.COULD_NOT_START]
+
+
+async def test_an_agent_that_takes_mcp_servers_over_http_only_reaches_the_bridges_server_over_http(
+    tmp_path: Path,
+) -> None:
+    turn: list[object] = [{"servers": True}, {"instructions": True}, {"say": "Hello."}]
+    session = await held(section_of({"mcp": "http", "turn": turn}, tmp_path), prompted)
+    assert session.spoken == ["voice, tool-notes", WORDS.instructions, "Hello."]
 
 
 async def test_a_reply_while_the_voice_does_not_answer_is_not_said(tmp_path: Path) -> None:

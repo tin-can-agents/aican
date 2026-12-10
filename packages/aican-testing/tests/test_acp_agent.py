@@ -2,8 +2,10 @@ import io
 import json
 import sys
 from collections.abc import Mapping
-from typing import Final, cast
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from typing import Final, cast, override
 
+import anyio
 import pytest
 from aican_testing.acp_agent import BOOT, MCP_ENVELOPE, SESSION_ID, Message, launch, run
 
@@ -56,6 +58,74 @@ REPLAYED: Final = [
     "agent_message_chunk",
 ]
 SUBAGENT: Final[Mapping[str, str]] = {"id": "c1", "title": "Explore", "action": "Read", "message": "Done."}
+
+
+pytestmark = pytest.mark.anyio
+
+OVER_ACP: Final[Message] = {"acp": True, "http": False}
+GRANT: Final = "granted"
+HTTP_RESULTS: Final[Mapping[str, Message]] = {
+    "initialize": {"protocolVersion": "2025-06-18", "instructions": "Be brief."},
+    "tools/call": {"content": [{"type": "text", "text": "sent"}]},
+}
+
+type Received = tuple[str, str, Mapping[str, object]]
+
+
+class Recording(HTTPServer):
+    def __init__(self) -> None:
+        super().__init__(("127.0.0.1", 0), Answering)
+        self.received: list[Received] = []
+
+
+class Answering(BaseHTTPRequestHandler):
+    @override
+    def log_message(self, format: str, *args: object) -> None:
+        del format, args
+
+    def _received(self) -> Message:
+        body = cast("Message", json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+        params = cast("Mapping[str, object]", body.get("params", {}))
+        details = {key: value for key, value in params.items() if key in {"name", "arguments"}}
+        cast("Recording", self.server).received.append(
+            (self.headers["Authorization"], cast("str", body["method"]), details)
+        )
+        return body
+
+    def _answer(self, status: int, answer: bytes) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(answer)))
+        self.end_headers()
+        _ = self.wfile.write(answer)
+
+    def do_POST(self) -> None:
+        body = self._received()
+        if "id" not in body:
+            self._answer(202, b"")
+            return
+        result = HTTP_RESULTS[cast("str", body["method"])]
+        self._answer(200, json.dumps({"jsonrpc": "2.0", "id": body["id"], "result": result}).encode())
+
+
+def answered_over_http(server: Recording, requests: int) -> None:
+    for _ in range(requests):
+        server.handle_request()
+
+
+def declared_over_http(url: str) -> Message:
+    authorization = {"name": "Authorization", "value": f"Bearer {GRANT}"}
+    declared = {"name": "voice", "type": "http", "url": url, "headers": [authorization]}
+    return {**NEW_SESSION, "params": {"cwd": "/", "mcpServers": [declared]}}
+
+
+async def over_http(script: Message, requests: int) -> list[Received]:
+    with Recording() as server:
+        url = f"http://127.0.0.1:{server.server_address[1]}/mcp"
+        async with anyio.create_task_group() as tasks:
+            _ = tasks.start_soon(anyio.to_thread.run_sync, answered_over_http, server, requests)
+            _ = await anyio.to_thread.run_sync(played, script, declared_over_http(url), PROMPT)
+        return server.received
 
 
 def reloading(method: str, session_id: str) -> Message:
@@ -136,7 +206,7 @@ def test_the_fake_agent_ends_with_its_input() -> None:
 
 def test_the_fake_agent_speaks_the_protocol_of_its_script() -> None:
     _, sent = played({"protocol": 2}, INITIALIZE)
-    capabilities: Message = {"loadSession": False, "sessionCapabilities": {}, "mcpCapabilities": {"acp": True}}
+    capabilities: Message = {"loadSession": False, "sessionCapabilities": {}, "mcpCapabilities": OVER_ACP}
     assert results(sent) == [{"protocolVersion": 2, "agentCapabilities": capabilities, "authMethods": []}]
 
 
@@ -214,7 +284,7 @@ def test_the_fake_agent_tells_how_it_reloads_a_session() -> None:
     capabilities: Message = {
         "loadSession": True,
         "sessionCapabilities": {"resume": {}},
-        "mcpCapabilities": {"acp": True},
+        "mcpCapabilities": OVER_ACP,
     }
     assert results(sent) == [{"protocolVersion": 1, "agentCapabilities": capabilities, "authMethods": []}]
 
@@ -286,10 +356,35 @@ def test_the_fake_agent_without_a_server_over_acp_calls_none_by_name() -> None:
     assert [cast("Mapping[str, object]", request)["serverId"] for request in requests] == [""]
 
 
-def test_the_fake_agent_takes_no_mcp_server_over_acp_when_its_script_says_so() -> None:
-    _, sent = played({"mcp_over_acp": False}, INITIALIZE)
-    capabilities: Message = {"loadSession": False, "sessionCapabilities": {}, "mcpCapabilities": {"acp": False}}
+@pytest.mark.parametrize(
+    ("transport", "taken"), [("http", {"acp": False, "http": True}), ("none", {"acp": False, "http": False})]
+)
+def test_the_fake_agent_takes_the_mcp_servers_its_script_says(transport: str, taken: Message) -> None:
+    _, sent = played({"mcp": transport}, INITIALIZE)
+    capabilities: Message = {"loadSession": False, "sessionCapabilities": {}, "mcpCapabilities": taken}
     assert results(sent) == [{"protocolVersion": 1, "agentCapabilities": capabilities, "authMethods": []}]
+
+
+async def test_the_fake_agent_speaks_through_the_server_declared_over_http() -> None:
+    received = await over_http({"mcp": "http", "turn": [{"say": "Hello."}]}, 3)
+    assert received == [
+        ("Bearer granted", "initialize", {}),
+        ("Bearer granted", "notifications/initialized", {}),
+        ("Bearer granted", "tools/call", {"name": "reply", "arguments": {"text": "Hello."}}),
+    ]
+
+
+async def test_the_fake_agent_sends_the_token_its_script_forges() -> None:
+    received = await over_http({"mcp": "http", "token": "forged", "turn": [{"say": "Hello."}]}, 3)
+    assert {authorization for authorization, _, _ in received} == {"Bearer forged"}
+
+
+async def test_the_fake_agent_says_the_instructions_its_server_over_http_gives_once_it_is_initialized() -> None:
+    received = await over_http({"mcp": "http", "turn": [{"instructions": True}, {"say": "Again."}]}, 4)
+    assert [arguments for _, method, arguments in received if method == "tools/call"] == [
+        {"name": "reply", "arguments": {"text": "Be brief."}},
+        {"name": "reply", "arguments": {"text": "Again."}},
+    ]
 
 
 def test_the_fake_agent_writes_text_without_saying_it() -> None:

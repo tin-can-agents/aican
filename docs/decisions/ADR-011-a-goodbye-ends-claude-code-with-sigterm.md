@@ -17,7 +17,7 @@ On 2026-12-10, #391 gives the bridge's own tools to its ACP adapter, which reach
 - The goodbye joins the replies in order, as a reply that ends the session, and turn taking orders the bridge to leave once it has played; what a noise or words over it do are scenarios of `tests/features/conversation/domain/turn_taking.feature`.
 - Leaving sends SIGTERM to Claude Code. `claude-voice.sh` passes its own process ID to the bridge in the `env` of the MCP server it declares: the script then `exec`s `claude`, which keeps that ID.
 - `claude-voice.sh` allows `mcp__voice__end_session` without a permission prompt, as it does `reply`, since the speaker has no screen to answer one.
-- **With the ACP adapter**, `end_session` is a tool of the bridge's own MCP server, served over ACP, with the same contract. Leaving sends `session/close`, then stops the agent's process, which the bridge launched: its standard input is closed, and it is terminated, then killed, if it does not end on its own. No signal is sent to anything the bridge did not start. The adapter allows `end_session` without asking, as it does every tool of its own server, except after a stop.
+- **With the ACP adapter**, `end_session` is a tool of the bridge's own MCP server, served over ACP, or over HTTP to an agent without MCP-over-ACP, with the same contract. Leaving sends `session/close`, then stops the agent's process, which the bridge launched: its standard input is closed, and it is terminated, then killed, if it does not end on its own. No signal is sent to anything the bridge did not start. The adapter allows `end_session` without asking, as it does every tool of its own server, except after a stop.
 
 ## Consequences
 

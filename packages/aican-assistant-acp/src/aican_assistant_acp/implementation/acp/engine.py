@@ -1,4 +1,5 @@
 import logging
+from contextlib import AsyncExitStack
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import TYPE_CHECKING, Final, assert_never, cast
@@ -13,6 +14,7 @@ from acp.schema import (
     ClientCapabilities,
     DeniedOutcome,
     EmbeddedResourceContentBlock,
+    HttpHeader,
     HttpMcpServer,
     ImageContentBlock,
     Implementation,
@@ -60,6 +62,8 @@ from aican_assistant_acp.domain.session import (
     prompt_meta,
     step,
 )
+from aican_assistant_acp.domain.transport import Transport, Unreachable, transport
+from aican_assistant_acp.implementation.acp.loopback import AUTHORIZATION, served_over_http
 from aican_assistant_acp.implementation.acp.voice import Failure, Voice, relayed, voice_server
 
 if TYPE_CHECKING:
@@ -75,7 +79,7 @@ if TYPE_CHECKING:
     from aican_assistant_acp.domain.agent import Agent, Launch, SessionStore
     from aican_assistant_acp.domain.session import Heard, Session
     from aican_assistant_acp.implementation.acp.stop import Stop
-    from aican_assistant_acp.implementation.acp.voice import Relay
+    from aican_assistant_acp.implementation.acp.voice import Relay, VoiceServer
 
 CLIENT_NAME: Final = "aican"
 OWN_SERVER_ID: Final = "aican-voice"
@@ -260,8 +264,10 @@ class _Agent:
         _ = self.tasks.start_soon(self.connection.cancel, self.session_id)
 
 
-def _servers(found: tuple[Named, ...]) -> list[HttpMcpServer | SseMcpServer | AcpMcpServer | McpServerStdio]:
-    own = AcpMcpServer(name=OWN_SERVER, server_id=OWN_SERVER_ID, type="acp")
+type Declared = HttpMcpServer | SseMcpServer | AcpMcpServer | McpServerStdio
+
+
+def _servers(own: Declared, found: tuple[Named, ...]) -> list[Declared]:
     return [
         own,
         *(
@@ -307,8 +313,18 @@ def _reopening(initialized: InitializeResponse, saved: str | None) -> Reopening:
 class _Opening:
     connection: ClientSideConnection
     agent: Agent
-    servers: list[HttpMcpServer | SseMcpServer | AcpMcpServer | McpServerStdio]
+    servers: list[Declared]
     client: _Client
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _Starting:
+    connection: ClientSideConnection
+    agent: Agent
+    found: tuple[Named, ...]
+    client: _Client
+    server: VoiceServer
+    lasting: AsyncExitStack
 
 
 async def _loaded(opening: _Opening, session_id: str) -> None:
@@ -347,27 +363,52 @@ class _Opened:
     fresh: bool
 
 
-def _serves_over_acp(initialized: InitializeResponse) -> bool:
+def _transport(initialized: InitializeResponse) -> Transport | Unreachable:
     capabilities = initialized.agent_capabilities
     mcp = None if capabilities is None else capabilities.mcp_capabilities
-    return mcp is not None and bool(mcp.acp)
+    return transport(over_acp=mcp is not None and bool(mcp.acp), over_http=mcp is not None and bool(mcp.http))
 
 
-def _refused(initialized: InitializeResponse, agent: Agent) -> Problem | None:
+def _reached(initialized: InitializeResponse, agent: Agent) -> Transport | Problem:
     if initialized.protocol_version != PROTOCOL_VERSION:
         message = f"the agent speaks ACP {initialized.protocol_version}, not {PROTOCOL_VERSION}"
         return Problem(category=Category.COULD_NOT_START, message=message, detail=agent.command)
-    if not _serves_over_acp(initialized):
-        message = "the agent takes no MCP server over ACP, so it cannot reach the bridge's own tools"
+    chosen = _transport(initialized)
+    if isinstance(chosen, Unreachable):
+        message = (
+            "the agent takes no MCP server over ACP or over HTTP, so it cannot reach the bridge's own tools: "
+            "it must advertise mcpCapabilities.acp or mcpCapabilities.http"
+        )
         return Problem(category=Category.COULD_NOT_START, message=message, detail=agent.command)
-    return None
+    return chosen
 
 
-async def _session(opening: _Opening, bridge: ports.Bridge, saved: SessionStore) -> _Opened | Problem:
-    initialized = await _initialized(opening.connection, bridge)
-    refused = _refused(initialized, opening.agent)
-    if refused is not None:
-        return refused
+async def _own_server(starting: _Starting, chosen: Transport) -> Declared:
+    match chosen:
+        case Transport.ACP:
+            starting.client.relay = await starting.lasting.enter_async_context(relayed(starting.server))
+            logger.info("the bridge's own tools are served to the agent over ACP")
+            return AcpMcpServer(name=OWN_SERVER, server_id=OWN_SERVER_ID, type="acp")
+        case Transport.HTTP:
+            endpoint = await starting.lasting.enter_async_context(served_over_http(starting.server))
+            authorization = HttpHeader(name=AUTHORIZATION, value=endpoint.authorization)
+            return HttpMcpServer(name=OWN_SERVER, url=endpoint.url, headers=[authorization], type="http")
+        case _:
+            assert_never(chosen)
+
+
+async def _session(starting: _Starting, bridge: ports.Bridge, saved: SessionStore) -> _Opened | Problem:
+    initialized = await _initialized(starting.connection, bridge)
+    reached = _reached(initialized, starting.agent)
+    if isinstance(reached, Problem):
+        return reached
+    own = await _own_server(starting, reached)
+    opening = _Opening(
+        connection=starting.connection,
+        agent=starting.agent,
+        servers=_servers(own, starting.found),
+        client=starting.client,
+    )
     reopened = await _reopened(opening, _reopening(initialized, saved.read()))
     if reopened is not None:
         logger.info("the agent reloaded its session %s", reopened)
@@ -428,6 +469,7 @@ async def served(launch: Launch, stop: Stop, context: Context, bridge: ports.Bri
     voice = Voice(bridge=bridge, spoke=client.spoke, meta=agent.tool_meta)
     try:
         async with (
+            AsyncExitStack() as lasting,
             spawn_agent_process(
                 cast("Client", cast("object", client)),
                 agent.command,
@@ -437,11 +479,16 @@ async def served(launch: Launch, stop: Stop, context: Context, bridge: ports.Bri
                 transport_kwargs={"stderr": None},
                 use_unstable_protocol=True,
             ) as (connection, process),
-            relayed(voice_server(voice, OWN_SERVER)) as relay,
         ):
-            client.relay = relay
-            opening = _Opening(connection=connection, agent=agent, servers=_servers(found), client=client)
-            session = await _session(opening, bridge, launch.saved)
+            starting = _Starting(
+                connection=connection,
+                agent=agent,
+                found=found,
+                client=client,
+                server=voice_server(voice, OWN_SERVER),
+                lasting=lasting,
+            )
+            session = await _session(starting, bridge, launch.saved)
             if isinstance(session, Problem):
                 await _failed(context, session.category, session.message, session.detail)
                 return

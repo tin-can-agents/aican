@@ -77,6 +77,7 @@ async def reload_on(
 
 async def _end_on(terminations: AsyncIterable[object], scope: anyio.CancelScope) -> None:
     async for _ in terminations:
+        logger.info("termination asked: the bridge ends")
         scope.cancel()
 
 

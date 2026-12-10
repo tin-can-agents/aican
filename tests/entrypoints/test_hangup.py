@@ -2,6 +2,7 @@ import logging
 import math
 import os
 import signal
+import sys
 from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
 from typing import Final
@@ -270,3 +271,54 @@ async def test_what_ends_by_itself_leaves_nothing_waiting() -> None:
     with anyio.fail_after(5.0):
         async with ending_on_termination():
             await anyio.lowlevel.checkpoint()
+
+
+BRIDGE_SERVING_OVER_HTTP: Final = """
+import http.client, logging
+from urllib.parse import urlsplit
+import anyio
+from aican.entrypoints.hangup import ending_on_termination
+from aican_assistant_acp.implementation.acp.loopback import served_over_http
+from aican_assistant_acp.implementation.acp.voice import Voice, voice_server
+from aican_testing.assistant_conformance import Session, bridge_of
+
+async def ignored(_chunk):
+    await anyio.lowlevel.checkpoint()
+
+def reached(url):
+    split = urlsplit(url)
+    connection = http.client.HTTPConnection(split.hostname, split.port, timeout=10)
+    connection.request("GET", split.path)
+    connection.getresponse().read()
+    connection.close()
+
+async def main():
+    server = voice_server(Voice(bridge=bridge_of(Session()), spoke=ignored, meta={}), "voice")
+    async with ending_on_termination(), served_over_http(server) as endpoint:
+        await anyio.to_thread.run_sync(reached, endpoint.url)
+        print("serving", flush=True)
+        await anyio.sleep_forever()
+
+logging.basicConfig(level=logging.INFO, format="%(message)s")
+anyio.run(main)
+"""
+ENDED: Final = "termination asked: the bridge ends"
+UNSERVED: Final = "the bridge's own tools are no longer served over HTTP"
+
+
+async def terminated_while_serving_over_http() -> tuple[int | None, list[str]]:
+    async with await anyio.open_process([sys.executable, "-c", BRIDGE_SERVING_OVER_HTTP]) as process:
+        assert process.stdout is not None
+        assert process.stderr is not None
+        _ = await process.stdout.receive()
+        process.send_signal(signal.SIGTERM)
+        logged = b"".join([chunk async for chunk in process.stderr]).decode()
+        status = await process.wait()
+    return status, [line for line in logged.splitlines() if line in {ENDED, UNSERVED}]
+
+
+@pytest.mark.anyio
+async def test_a_termination_while_the_tools_are_served_over_http_ends_the_bridge_after_the_server() -> None:
+    with anyio.fail_after(30.0):
+        terminated = await terminated_while_serving_over_http()
+    assert terminated == (0, [ENDED, UNSERVED])
