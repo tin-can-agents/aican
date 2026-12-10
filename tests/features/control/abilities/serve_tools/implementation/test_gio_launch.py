@@ -22,6 +22,15 @@ def program(directory: Path, body: str) -> str:
     return str(path)
 
 
+def crowded_environment() -> dict[str, str]:
+    return {f"AICAN_TEST_CROWD_{index}": "x" for index in range(20_000)}
+
+
+def children_named(name: str) -> list[str]:
+    pids = [pid for task in Path("/proc/self/task").iterdir() for pid in (task / "children").read_text().split()]
+    return [pid for pid in pids if Path(f"/proc/{pid}/comm").read_text(encoding="utf-8").strip() == name]
+
+
 def test_gio_launches_the_entry_with_its_targets_and_nothing_else() -> None:
     assert gio_argv("gio", SONG) == ["gio", "launch", ENTRY, "/home/me/song.ogg"]
 
@@ -82,6 +91,12 @@ async def test_a_gio_that_never_ends_fails_in_time(tmp_path: Path) -> None:
     assert await GioLaunch(environment={}, timeout=0.02, program=gio).launch(SONG) == Failed(
         reason="gio did not answer in time"
     )
+
+
+async def test_a_gio_cut_short_while_it_starts_leaves_no_process_behind(tmp_path: Path) -> None:
+    gio = program(tmp_path, "time.sleep(30)")
+    _ = await GioLaunch(environment=crowded_environment(), timeout=0.0001, program=gio).launch(SONG)
+    assert children_named("gio") == []
 
 
 async def test_a_missing_gio_says_so(tmp_path: Path) -> None:

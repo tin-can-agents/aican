@@ -29,22 +29,24 @@ class GioLaunch:
     async def launch(self, launch: Launch, /) -> Outcome:
         with tempfile.TemporaryFile() as errors:
             try:
-                with anyio.fail_after(self.timeout):
-                    ended = await anyio.run_process(
-                        gio_argv(self.program, launch),
-                        stdin=subprocess.DEVNULL,
-                        stdout=subprocess.DEVNULL,
-                        stderr=errors,
-                        check=False,
-                        start_new_session=True,
-                        env={**os.environ, **self.environment},
-                    )
-            except TimeoutError:
-                return Failed(reason="gio did not answer in time")
+                process = await anyio.open_process(
+                    gio_argv(self.program, launch),
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=errors,
+                    start_new_session=True,
+                    env={**os.environ, **self.environment},
+                )
             except OSError as error:
                 return Failed(reason=f"gio cannot be run: {error}")
-            if ended.returncode != 0:
+            async with process:
+                with anyio.move_on_after(self.timeout):
+                    _ = await process.wait()
+                if process.returncode is None:
+                    process.kill()
+                    return Failed(reason="gio did not answer in time")
+            if process.returncode != 0:
                 _ = errors.seek(0)
                 said = errors.read().decode(errors="replace").strip()
-                return Failed(reason=said or f"gio launch ended with code {ended.returncode}")
+                return Failed(reason=said or f"gio launch ended with code {process.returncode}")
         return Done(value=None)
