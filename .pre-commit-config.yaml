@@ -70,9 +70,14 @@ repos:
         language: system
         types: [python]
         pass_filenames: false
+      - id: no-exception-comment
+        name: no comment that silences a check
+        entry: '#.*\b(noqa|ast-grep-ignore)\b|#\s*(type:\s*ignore|pyright:)|#\s*pragma:(?!\s*no mutate\s*$)'
+        language: pygrep
+        types_or: [python, pyi]
       - id: alint
         name: allowed folders
-        entry: uv run --frozen alint check
+        entry: uv run --frozen alint check --no-spawn
         language: system
         pass_filenames: false
         always_run: true

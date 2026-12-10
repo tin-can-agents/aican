@@ -1,7 +1,7 @@
 # ADR-041 — Only the adapters that declare a tool import it
 
-**Date**: 2026-11-30, revised 2026-12-09
-**Status**: accepted, partly supersedes [ADR-005](ADR-005-features-and-abilities-on-a-hexagonal-core.md) for its sixth rule on imports; amended on 2026-12-09 (#448): each member declares the commands that prepare the system for its tests
+**Date**: 2026-11-30, revised 2026-12-10
+**Status**: accepted, partly supersedes [ADR-005](ADR-005-features-and-abilities-on-a-hexagonal-core.md) for its sixth rule on imports; amended on 2026-12-09 (#448): each member declares the commands that prepare the system for its tests; amended on 2026-12-10 (#354): no comment silences a check, and alint starts no process
 
 ## Context
 
@@ -24,6 +24,8 @@ Two tools could hold the allow lists. [Tach](https://github.com/tach-org/tach), 
 - **Direct imports only.** Every rule checks direct imports, so a shell may import `pcm` without importing numpy itself.
 - **Model identifiers come from the settings.** A call that fetches a model, through the Hugging Face hub, pooch or faster-whisper, takes only values its caller passes in, and no string outside `configuration`, nor outside the `settings.py` of a package, holds a URL, a 40-character digest or a model file name; a pytest check reads the source of the core and of the packages for both. The adapter's values sit in its own sub-section, with their current defaults: Silero's URL and hash, Smart Turn's repository, file and revision, the encoder's repository, files and revision.
 - **Exceptions are data, one line each, next to the rule they relax, and fail once unneeded.** An import exception is an `ignore_imports` line of its contract, which import-linter refuses when it matches no import, and none is left today. A test file with no source of its name is a line of `GAPS` in `tests/architecture/test_test_files.py`, which fails when the file has its source or no longer exists.
+- **No exception in a comment.** A `pygrep` hook of prek, run on every commit and in CI, refuses in every Python file a comment that silences a check: a `noqa`, Ruff's file-wide one included, an `ast-grep-ignore`, a `type: ignore` or any `pyright:` directive, and every `pragma:` but `pragma: no mutate`, the one the maintainer accepted for a mutant that changes no behaviour and that no simpler code removes. An exception is data next to its rule, accepted by the maintainer, never a comment in the code.
+- **alint starts no process.** It runs with `--no-spawn` in prek and in CI, so that a rule, a fix or a fact of its configuration that would start a process or run Git is refused: the layout stays declared, never computed by a command.
 - **One test file per source file.** `tests/<path>/test_<name>.py`, with its `_properties` and `_scenarios` companions, exercises `src/aican/<path>/<name>.py`; the gaps are the tests of each language's pack and the French test of the echo filter.
 - **alint at a finer precision.** Its rules cover: the zones of the code, folders that hold only folders and an empty `__init__.py`, Python only in the code, snake_case names, tests that run and stay out of the code, scenarios beside a domain, stubs in `typings`, a shell's ports in `domain/ports.py`, no empty or blank file, at most 32 files per folder, no paths that differ by case alone.
 - **Settings documentation from the schema.** Each setting carries its description in its `Field`; `settings_schema()` gives the JSON Schema pydantic produces, without titles and without a default path of the machine it runs on, and [json-schema-for-humans](https://github.com/coveooss/json-schema-for-humans) renders it to Markdown with `scripts/settings-doc.sh`. Following [ADR-006](ADR-006-generated-diagrams-never-committed.md), it is never committed: the Checks workflow builds it on every run and attaches it as the `settings` artifact, and a test requires every setting to be described.
@@ -59,6 +61,8 @@ Two tools could hold the allow lists. [Tach](https://github.com/tach-org/tach), 
 
 ## Alternatives considered
 
+- **Each tool's own switch against its suppressions**: basedpyright's `all` mode disarms a `type: ignore` but still obeys a `pyright: ignore`, Ruff has no rule that refuses a `noqa` in use, only `--ignore-noqa`, which disarms it without saying so, coverage keeps its pragmas once a pattern is added with `exclude_also`, and ast-grep has no switch at all: an ast-grep rule on comments is itself silenced by an `ast-grep-ignore` written on the same line. One pattern over every Python file holds them all.
+- **The comments checked by a pytest check over the tokens of every file**: it would tell a comment from a string, which the pattern does not, but would run only in CI, where the hook runs on each commit too, and no string of the code needs one of these words today.
 - **Tach**, declaring each module's dependencies: it cannot forbid the standard library's disk and network modules to a shell, nor fail on an outside package's exception no longer needed.
 - **pytestarch**, architecture rules written as pytest assertions: another graph beside grimp's, which import-linter already builds.
 - **One list of every exception in its own file**: it would sit away from the rules it relaxes, and import-linter would still need its own `ignore_imports`.
