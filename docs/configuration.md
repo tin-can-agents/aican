@@ -178,13 +178,23 @@ dbus_description = [
 
 An order to one of your running tools, such as « pause VLC », runs on the session bus without a turn of Claude's ([ADR-054](decisions/ADR-054-the-bridge-runs-an-order-that-names-a-tool-from-its-accepted-sheet-recognised-with-hassil.md)). The bridge recognises:
 
-- the alias then the title of an accepted D-Bus method that takes no argument, such as « VLC stop » or « VLC play pause », in any case and punctuation;
+- the alias then the title of a direct D-Bus method that takes no argument, such as « VLC stop » or « VLC play pause », in any case and punctuation;
 - the sentences of [Home Assistant's intents](https://github.com/OHF-Voice/intents) that name a tool, matched with [hassil](https://github.com/OHF-Voice/hassil), for the intents of the standard tables: pause, resume, next, previous and volume on an MPRIS player;
 - the language pack's `[orders]` sentences, `stop` for the MPRIS `Stop` and `quit` for its `Quit`, and those that name a channel for a pause, a resume or a stop, which win over Home Assistant's.
 
 The sentences are matched by the grammar named in `[grammar]`, `aican-grammar-hassil` by default, and the running tools are followed by the watch named in `[tool_watch]`, `aican-tool-watch-dbus` by default. Neither starts without a tool it serves. The orders themselves are carried to your tools by the adapter named in `[tool_calls]`, `aican-tool-call-dbus` by default, and your words are compared with the routes by the encoder named in `[understanding]`, `aican-encoder-onnx` by default; both are installed like the other adapters.
 
-Only accepted commands of accepted tools run, as with `aican-serve-tool`. Once you stay silent, the bridge runs the order and says what it did, in the sentence of the language pack's `[confirmations]` for that type of order and the channel it aimed at: « Musique en pause. », « Musique relancée. », « Alarme arrêtée. » in French, « En pause. » for a pause of a tool named, and the general sentence, « C'est fait. », for a command called by its title that follows no standard. An order it cannot run, because the tool has no such accepted command or is not running, or because the call fails, reaches Claude as your words, with the reason in the `order_failed` attribute of the channel message, so that Claude does it another way. Naming the tool wins over the stop route: « stop VLC » stops the player and leaves Claude's voice alone.
+Only direct commands run this way, and only among the accepted commands of accepted tools, as with `aican-serve-tool`. The standard a tool follows says which of its commands are direct by default: for an MPRIS media player, `Play`, `Pause`, `PlayPause`, `Stop`, `Next`, `Previous` and the volume, with nothing to configure. Any other command, `Quit` and any method said by its title included, is not run by the bridge: the words reach Claude as you said them, and Claude decides. A tool's `direct` in `[[tools]]` declares more of its accepted commands direct, and its `not_direct` takes a default away, each named as in its command sheet:
+
+```toml
+[[tools]]
+alias = "VLC"
+dbus = "org.mpris.MediaPlayer2.vlc"
+direct = ["org.mpris.MediaPlayer2.Quit"]
+not_direct = ["org.mpris.MediaPlayer2.Player.Stop"]
+```
+
+A command that reads a value, a method that returns one, is never run directly, even declared: what it reads is for Claude to tell. A default taken away is no longer run by the bridge at all, not even to pause a tool while its channel is quiet. Once you stay silent, the bridge runs the order and says what it did, in the sentence of the language pack's `[confirmations]` for that type of order and the channel it aimed at: « Musique en pause. », « Musique relancée. », « Alarme arrêtée. » in French, « En pause. » for a pause of a tool named, and the general sentence, « C'est fait. », for a command called by its title that follows no standard. An order it cannot run, because the tool has no such accepted command or is not running, or because the call fails, reaches Claude as your words, with the reason in the `order_failed` attribute of the channel message, so that Claude does it another way. Naming the tool wins over the stop route: « stop VLC » stops the player and leaves Claude's voice alone.
 
 An order said without a name, such as « pause », « mets la musique en pause », « suivant » or « règle le volume à 30 % », is recognised from Home Assistant's sentences without a name, and only for an order that can be undone: stop and quit always need the name ([ADR-055](decisions/ADR-055-an-order-without-a-name-reaches-the-tools-that-play-as-the-bridge-watches-them-on-the-session-bus.md)). The bridge watches, on the session bus, which accepted tools are running, under their own name or under an instance name below it such as `org.mpris.MediaPlayer2.vlc.instance4242`, and which of them play, from the MPRIS `PlaybackStatus`:
 

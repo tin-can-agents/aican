@@ -27,7 +27,10 @@ def commands(alias: str) -> tuple[Command, ...]:
     )
 
 
-TOOLS: Final = tuple(ToolCommands(alias=alias, commands=commands(alias)) for alias in ALIASES)
+TOOLS: Final = tuple(
+    ToolCommands(alias=alias, commands=commands(alias), declared_direct=frozenset(), removed_direct=frozenset())
+    for alias in ALIASES
+)
 
 
 def running_of(active: frozenset[str]) -> tuple[Running, ...]:
@@ -77,7 +80,12 @@ VOLUME: Final = DbusProperty(
     destination="Two", path="/", interface=PLAYER, property="Volume", signature="d", operation="set"
 )
 LOUDNESS: Final = (
-    ToolCommands(alias="Two", commands=(Command(name=f"{PLAYER}.Volume.Set", title="Volume", action=VOLUME),)),
+    ToolCommands(
+        alias="Two",
+        commands=(Command(name=f"{PLAYER}.Volume.Set", title="Volume", action=VOLUME),),
+        declared_direct=frozenset(),
+        removed_direct=frozenset(),
+    ),
 )
 
 

@@ -28,6 +28,7 @@ class StandardOrder:
     intent: str | None
     command: str
     undoable: bool
+    direct: bool
     level: Level | None
     aim: Aim
 
@@ -44,29 +45,44 @@ STANDARDS: Final = (
         interface="org.mpris.MediaPlayer2.Player",
         domain="media_player",
         orders=(
-            StandardOrder(intent="HassMediaPause", command="Pause", undoable=True, level=None, aim=Aim.EVERY_ACTIVE),
             StandardOrder(
-                intent="HassMediaUnpause", command="Play", undoable=True, level=None, aim=Aim.PAUSED_BY_THE_BRIDGE
+                intent="HassMediaPause", command="Pause", undoable=True, direct=True, level=None, aim=Aim.EVERY_ACTIVE
             ),
-            StandardOrder(intent=None, command="PlayPause", undoable=True, level=None, aim=Aim.NAMED),
-            StandardOrder(intent="HassMediaNext", command="Next", undoable=True, level=None, aim=Aim.LATEST_ACTIVE),
             StandardOrder(
-                intent="HassMediaPrevious", command="Previous", undoable=True, level=None, aim=Aim.LATEST_ACTIVE
+                intent="HassMediaUnpause",
+                command="Play",
+                undoable=True,
+                direct=True,
+                level=None,
+                aim=Aim.PAUSED_BY_THE_BRIDGE,
+            ),
+            StandardOrder(intent=None, command="PlayPause", undoable=True, direct=True, level=None, aim=Aim.NAMED),
+            StandardOrder(
+                intent="HassMediaNext", command="Next", undoable=True, direct=True, level=None, aim=Aim.LATEST_ACTIVE
+            ),
+            StandardOrder(
+                intent="HassMediaPrevious",
+                command="Previous",
+                undoable=True,
+                direct=True,
+                level=None,
+                aim=Aim.LATEST_ACTIVE,
             ),
             StandardOrder(
                 intent="HassSetVolume",
                 command="Volume.Set",
                 undoable=True,
+                direct=True,
                 level=Level(slot="volume_level", scale=0.01),
                 aim=Aim.LATEST_ACTIVE,
             ),
-            StandardOrder(intent="stop", command="Stop", undoable=False, level=None, aim=Aim.NAMED),
+            StandardOrder(intent="stop", command="Stop", undoable=False, direct=True, level=None, aim=Aim.NAMED),
         ),
     ),
     Standard(
         interface="org.mpris.MediaPlayer2",
         domain="media_player",
-        orders=(StandardOrder(intent="quit", command="Quit", undoable=False, level=None, aim=Aim.NAMED),),
+        orders=(StandardOrder(intent="quit", command="Quit", undoable=False, direct=False, level=None, aim=Aim.NAMED),),
     ),
 )
 
@@ -96,6 +112,8 @@ class Command:
 class ToolCommands:
     alias: str
     commands: tuple[Command, ...]
+    declared_direct: frozenset[str]
+    removed_direct: frozenset[str]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -195,6 +213,23 @@ def _undoable(name: str) -> bool:
     )
 
 
+def _direct_by_default(name: str) -> bool:
+    return any(
+        f"{standard.interface}.{order.command}" == name and order.direct
+        for standard in STANDARDS
+        for order in standard.orders
+    )
+
+
+def _reads(action: Action) -> bool:
+    return isinstance(action, DbusMethod) and bool(action.returns)
+
+
+def is_direct(tool: ToolCommands, command: Command) -> bool:
+    chosen = _direct_by_default(command.name) or command.name in tool.declared_direct
+    return chosen and command.name not in tool.removed_direct and not _reads(command.action)
+
+
 def _by_title(text: str, tools: tuple[ToolCommands, ...]) -> Order | None:
     said = words_of(text)
     return next(
@@ -209,6 +244,7 @@ def _by_title(text: str, tools: tuple[ToolCommands, ...]) -> Order | None:
             for command in tool.commands
             if isinstance(command.action, DbusMethod)
             and not command.action.signature
+            and is_direct(tool, command)
             and words_of(f"{tool.alias} {command.title}") == said
         ),
         None,
@@ -243,10 +279,29 @@ def named_order(intent: Intent, alias: str, tools: tuple[ToolCommands, ...]) -> 
     command = next((each for each in tool.commands if each.name == name), None)
     if command is None:
         return unrunnable(f"{tool.alias} has no accepted command {name}")
+    if not is_direct(tool, command):
+        return unrunnable(f"{tool.alias} does not run {name} directly")
     call = _call(command.action, order, intent)
     if isinstance(call, str):
         return unrunnable(call)
     return Order(alias=tool.alias, command=name, call=call, undoable=order.undoable)
+
+
+def _standard_command(intent: str, tool: ToolCommands) -> Command | None:
+    found = _standard_orders().get(intent)
+    if found is None:
+        return None
+    standard, order = found
+    name = f"{standard.interface}.{order.command}"
+    return next((each for each in tool.commands if each.name == name), None)
+
+
+def _named(intent: Intent, alias: str, tools: tuple[ToolCommands, ...]) -> Order | Unrunnable | NotAnOrder:
+    tool = next((each for each in tools if each.alias == alias), None)
+    command = None if tool is None else _standard_command(intent.name, tool)
+    if tool is not None and command is not None and not is_direct(tool, command):
+        return NotAnOrder()
+    return named_order(intent, alias, tools)
 
 
 def recognized(text: str, intent: Intent | None, tools: tuple[ToolCommands, ...]) -> Recognition:
@@ -256,7 +311,7 @@ def recognized(text: str, intent: Intent | None, tools: tuple[ToolCommands, ...]
     if intent is None:
         return NotAnOrder()
     if intent.tool is not None:
-        return named_order(intent, intent.tool, tools)
+        return _named(intent, intent.tool, tools)
     level = level_order(intent.name)
     if level is not None:
         return OnChannel(intent=intent.name, channel=level.channel, slots=intent.slots)
@@ -265,20 +320,17 @@ def recognized(text: str, intent: Intent | None, tools: tuple[ToolCommands, ...]
     return _unnamed(intent, tools)
 
 
-def _followed(standard: Standard, tools: tuple[ToolCommands, ...]) -> bool:
-    return any(
-        isinstance(command.action, DbusMethod | DbusProperty) and command.action.interface == standard.interface
-        for tool in tools
-        for command in tool.commands
-    )
+def _followed(intent: str, tools: tuple[ToolCommands, ...]) -> bool:
+    found = ((tool, _standard_command(intent, tool)) for tool in tools)
+    return any(command is not None and is_direct(tool, command) for tool, command in found)
 
 
 def _unnamed(intent: Intent, tools: tuple[ToolCommands, ...]) -> Unnamed | NotAnOrder:
     found = _standard_orders().get(intent.name)
     if found is None:
         return NotAnOrder()
-    standard, order = found
-    if order.aim is Aim.NAMED or not _followed(standard, tools):
+    _, order = found
+    if order.aim is Aim.NAMED or not _followed(intent.name, tools):
         return NotAnOrder()
     return Unnamed(intent=intent.name, slots=intent.slots)
 

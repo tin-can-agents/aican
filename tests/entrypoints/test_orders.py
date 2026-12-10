@@ -67,10 +67,17 @@ PAUSE = DbusMethod(
 )
 
 
-TOOLS = (ToolCommands(alias="Player", commands=(Command(name=f"{PLAYER}.Pause", title="Pause", action=PAUSE),)),)
+TOOLS = (
+    ToolCommands(
+        alias="Player",
+        commands=(Command(name=f"{PLAYER}.Pause", title="Pause", action=PAUSE),),
+        declared_direct=frozenset(),
+        removed_direct=frozenset(),
+    ),
+)
 
 
-BARE = (ToolCommands(alias="Notes", commands=()),)
+BARE = (ToolCommands(alias="Notes", commands=(), declared_direct=frozenset(), removed_direct=frozenset()),)
 
 
 @dataclass(slots=True)
