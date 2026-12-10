@@ -1,6 +1,6 @@
 # ADR-057 — Claude Code may write the acknowledgement, and the router stays its fallback
 
-**Date**: 2026-11-30
+**Date**: 2026-11-30, amended 2026-12-10
 **Status**: accepted, as a trial; leaves [ADR-010](ADR-010-semantic-routing-chooses-the-acknowledgement-and-detects-a-stop.md) as it is: the router still detects a stop, chooses the hold music and stays the default
 
 ## Context
@@ -14,18 +14,21 @@ The maintainer asked to try a sentence written by Haiku, paid by the Claude subs
 - **A second adapter behind the acknowledgement port.** The `[acknowledgement]` section names it: `router`, the default and the only one before, or `claude_code`, each a package of its own with its own table.
 - **The fallback is a setting.** `[acknowledgement] fallback` names the adapter that speaks when the chosen one has nothing in time, `router` by default. The composition root opens it and hands it to the chosen adapter as an `Acknowledgement` port: Claude Code neither knows nor builds the router.
 - **Each owner voices its clips.** The router follows the bridge's voices: it voices its sentences when it is opened, and again each time the speech synthesis is ready or a new voice is coming. The announcements do the same. The composition root records no clip for them.
-- **The port is asynchronous.** The conversation's `Acknowledgement` port becomes asynchronous, so that the words may wait for a sentence; the router's adapter answers at once as before.
+- **The port is asynchronous.** The conversation's `Acknowledgement` port becomes asynchronous, so that a sentence may take its time; the router's adapter answers at once as before.
 - **Claude Code through the subscription only.** The adapter runs the `claude` program as a process kept open that reads stream-json, with no tool, no MCP server, no hook, no thinking, no slash command and no saved session, in an empty folder, with an environment kept to what it needs, so that no API key nor token reaches it. A session whose `init` says it is paid otherwise than by the subscription is refused. Claude Code keeps its own login; the bridge never reads it.
 - **Warm sessions, replaced.** A spare session is always started and warmed by a first message, then waits; a session writes a bounded number of sentences and is then replaced by the spare, so that what it wrote before weighs little. Without a warm session, no sentence is asked.
-- **Asked from the first piece transcribed.** As soon as a piece of what the speaker said is transcribed, its words are sent, so that the round trip runs during the settle; the words wait a bounded time for the sentence once they are forwarded, then the fallback's sentence is played.
+- **Asked from the first piece transcribed.** As soon as a piece of what the speaker said is transcribed, its words are sent, so that the round trip runs during the settle; once the speaker's turn is over, the sentence is awaited a bounded time, then the fallback's sentence is played.
 - **The domain checks the sentence.** The check stays in the core, which hands it to the adapter that writes. A pure function of the domain refuses a sentence that breaks a rule of the acknowledgements, some of them the language pack's patterns; its rules are Gherkin scenarios, with Hypothesis properties. A refused sentence is logged with the rule it broke.
 - **The router stays master.** Some routes, set in the settings, always get the router's sentence. Whether words ask to stop, bring hold music or approve is still decided from the router's meaning and the language's approvals, never from the written sentence. The sentence played becomes the router's last one, so the router does not repeat it.
 - **The prompt is a text of the language pack.** The prompt, the warm-up and the forbidden patterns sit in the `[phrasing]` table of the language pack; a language without one keeps the router with a warning.
+- **The words never wait for the acknowledgement, which never reaches the agent** (#260, decided from 2026-12-02 to 2026-12-05). Nothing is sent nor played before the end of the speaker's turn is confirmed. Then, at the same time, the words are forwarded to the agent, alone, and the acknowledgement is chosen, then played. The agent's instructions say once and for all that the bridge acknowledges every message, so that it never acknowledges receipt; when no acknowledgement can be made, nothing is told to the agent. The acknowledgement and the agent's reply race: one ready before any of the reply is heard plays, and the reply waits for its end, an acknowledgement already speaking always finishing first; a reply heard first drops it. Words heard before it is ready, or a cut, drop it too, and announcements and notifications wait for it. Once it plays, it follows the rules of every phrase the bridge says: words said over it stop it, and drop the reply held behind it as a reply cut, the words reaching the agent as an interruption.
 - **Told by telemetry.** Each acknowledgement chosen through this adapter is an event with its source and its delays.
 - **Reloaded at once.** `[acknowledgement]` is applied by a reload; the adapter needs no rebuild between turns.
 
 ## Consequences
 
+- The agent starts on the words as soon as the speaker's turn is over, up to the whole wait of the written sentence sooner than before #260. A late written sentence costs only the acknowledgement, never the agent's time.
+- Turn taking asks for the acknowledgement with a ticket and is told whether it is ready or cannot be made, so a late sentence for words already followed by others is never played.
 - With the settings unset, nothing changes but the port's signature.
 - With Smart Turn, or a sentence said in pieces, the written sentence is more often late, and the router answers.
 - Every piece of speech transcribed and every session started costs a request on the subscription: the spare's warm-up, and the pieces whose sentence is never played. When the subscription's limit is reached, Claude Code answers with an error, the router answers, and the session is replaced.
@@ -36,6 +39,10 @@ The maintainer asked to try a sentence written by Haiku, paid by the Claude subs
 
 ## Alternatives considered
 
+- **Forwarding the words with their acknowledgement**, as before #260: the agent knew what the speaker heard, but waited for the sentence, up to its whole wait with the written adapter.
+- **Holding the reply until the acknowledgement is played, with a time limit**: a limit to tune, where letting the first one ready win needs none.
+- **Telling the agent once when no acknowledgement can be made**: noise in a history written into a Claude Code session, which cannot be taken back, for an agent that never acknowledges anyway.
+- **Sending the words before the end of the turn is confirmed**, with the speculative end of turn of #261: a message written into a Claude Code session can start tools, and `session/cancel` does not take it back.
 - **`claude -p` for each sentence**: a process started for each sentence was measured too late for an acknowledgement.
 - **The Claude API with a key**: faster to start, but paid apart from the subscription, which the maintainer ruled out.
 - **The Agent SDK**: it drives the same `claude` program through the same stream-json, with a dependency more.

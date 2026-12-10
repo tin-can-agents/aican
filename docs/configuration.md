@@ -376,10 +376,10 @@ The median response latency, the wait you hear:
 zcat -f ~/.local/state/aican/telemetry/traces.jsonl* | jq -s '[.[].resourceSpans[].scopeSpans[].spans[] | select(.name == "turn") | .attributes[] | select(.key == "response.latency") | .value.doubleValue] | sort | .[length / 2 | floor]'
 ```
 
-What was said, what the bridge understood and how it acknowledged it, one line each, oldest first:
+What was said and what the bridge understood, one line each, oldest first:
 
 ```bash
-zcat -f $(ls -tr ~/.local/state/aican/telemetry/logs.jsonl*) | jq -r '.resourceLogs[].scopeLogs[].logRecords[] | select(.eventName == "aican.utterance.forwarded") | (.attributes | map({(.key): .value}) | add) as $a | [$a["aican.utterance.text"].stringValue, ($a["aican.route.name"].stringValue // $a["aican.route.fallback"].stringValue // "-"), ($a["aican.acknowledgement.sentence"].stringValue // "-")] | @tsv'
+zcat -f $(ls -tr ~/.local/state/aican/telemetry/logs.jsonl*) | jq -r '.resourceLogs[].scopeLogs[].logRecords[] | select(.eventName == "aican.utterance.forwarded") | (.attributes | map({(.key): .value}) | add) as $a | [$a["aican.utterance.text"].stringValue, ($a["aican.route.name"].stringValue // $a["aican.route.fallback"].stringValue // "-")] | @tsv'
 ```
 
 `OTEL_SDK_DISABLED=true`, the SDK's standard switch, in the [tools' environment file](#one-tool-per-signal) turns the files off; the bridge still creates them, empty.
@@ -388,7 +388,7 @@ zcat -f $(ls -tr ~/.local/state/aican/telemetry/logs.jsonl*) | jq -r '.resourceL
 
 Each utterance forwarded to Claude, and each acknowledgement played, is one [OpenTelemetry log record](https://opentelemetry.io/docs/specs/otel/logs/data-model/) named by its `eventName`, at `INFO`, timed by its `timeUnixNano`. The bridge only reports them; reading them, to build a corpus of what was said or to tune the routes, is left to tools outside it.
 
-- `aican.utterance.forwarded`, when the words reach Claude: `aican.utterance.text`, the transcription, pieces said with pauses joined; `aican.utterance.interrupted`, whether they cut Claude's voice; `aican.voice.end_time_unix_nano`, the end of the last voice; `aican.route.name`, the route taken, left out when none is; `aican.route.fallback`, when no route is taken, the pool the acknowledgement came from instead, `neutral` or `neutral_question`; `aican.route.ranking`, the three closest routes, closest first, each a `route` and its cosine `score`; `aican.acknowledgement.sentence`, the acknowledgement played after the words, left out when none is.
+- `aican.utterance.forwarded`, when the words reach Claude: `aican.utterance.text`, the transcription, pieces said with pauses joined; `aican.utterance.interrupted`, whether they cut Claude's voice; `aican.voice.end_time_unix_nano`, the end of the last voice; `aican.route.name`, the route taken, left out when none is; `aican.route.fallback`, when no route is taken, the pool the acknowledgement came from instead, `neutral` or `neutral_question`; `aican.route.ranking`, the three closest routes, closest first, each a `route` and its cosine `score`. The words are forwarded before their acknowledgement is chosen, so the sentence played is told by the next event.
 - `aican.acknowledgement.played`, when an acknowledgement is played: `aican.acknowledgement.sentence` and the `aican.utterance.text` it answers.
 - `aican.acknowledgement.chosen`, with `acknowledgement.adapter = "claude_code"`, when the acknowledgement is chosen: the `aican.utterance.text`; `aican.acknowledgement.source`, `phrased` when the model wrote it or `routed` when the router gave it; `aican.acknowledgement.reason`, why the router gave it, such as `late`, `no phrase`, `markup`, `forbidden`, `unvoiced` or `kept by the router`; `aican.acknowledgement.sentence`, left out when none plays; and, in seconds, `aican.acknowledgement.wait.duration`, how long your words waited for it, `aican.acknowledgement.phrasing.duration`, how long the model took, and `aican.acknowledgement.voicing.duration`, how long its voice took, each left out when that step did not happen or had not ended.
 
