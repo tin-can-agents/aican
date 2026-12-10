@@ -53,10 +53,7 @@ def commands(alias: str) -> tuple[Command, ...]:
     )
 
 
-TOOLS: Final = tuple(
-    ToolCommands(alias=alias, commands=commands(alias), declared_direct=frozenset(), removed_direct=frozenset())
-    for alias in NAMES
-)
+TOOLS: Final = tuple(ToolCommands(alias=alias, commands=commands(alias), auto={}) for alias in NAMES)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

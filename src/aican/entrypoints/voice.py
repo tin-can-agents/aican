@@ -1006,8 +1006,7 @@ def _tool_commands(settings: Settings) -> tuple[ToolCommands, ...]:
                 Command(name=each.tool.name, title=each.tool.title or each.tool.name, action=each.action)
                 for each in accepted_commands(settings.command_sheets, tool)
             ),
-            declared_direct=frozenset(declared.direct),
-            removed_direct=frozenset(declared.not_direct),
+            auto=declared.auto,
         )
         for declared, tool in zip(settings.tools, declared_tools(settings), strict=True)
     )

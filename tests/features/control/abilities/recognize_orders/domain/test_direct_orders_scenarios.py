@@ -62,17 +62,17 @@ INTENTS: Final = {
 
 @pytest.fixture
 def radio() -> ToolCommands:
-    return ToolCommands(alias="radio", commands=COMMANDS, declared_direct=frozenset(), removed_direct=frozenset())
+    return ToolCommands(alias="radio", commands=COMMANDS, auto={})
 
 
-@given(parsers.parse("the configuration declares {command} of the radio direct"), target_fixture="radio")
-def declared(radio: ToolCommands, command: str) -> ToolCommands:
-    return replace(radio, declared_direct=frozenset({command}))
+@given(parsers.parse("the configuration sets {command} of the radio to auto"), target_fixture="radio")
+def auto_on(radio: ToolCommands, command: str) -> ToolCommands:
+    return replace(radio, auto={command: True})
 
 
-@given(parsers.parse("the configuration removes {command} of the radio from direct"), target_fixture="radio")
-def removed(radio: ToolCommands, command: str) -> ToolCommands:
-    return replace(radio, removed_direct=frozenset({command}))
+@given(parsers.parse("the configuration sets {command} of the radio not to auto"), target_fixture="radio")
+def auto_off(radio: ToolCommands, command: str) -> ToolCommands:
+    return replace(radio, auto={command: False})
 
 
 @when(parsers.parse('the speaker says "{words}"'), target_fixture="recognition")
