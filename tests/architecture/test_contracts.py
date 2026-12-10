@@ -64,6 +64,18 @@ def test_the_rule_sees_what_a_contract_imports(graph: grimp.ImportGraph) -> None
     }
 
 
+def _without_discovery() -> list[str]:
+    return [
+        member.name
+        for member in contract_members()
+        if not (member.folder / "src" / member.module / "discovery.py").is_file()
+    ]
+
+
+def test_every_contract_holds_the_discovery_its_conformance_suite_is_paired_with() -> None:
+    assert _without_discovery() == []
+
+
 def test_the_rules_find_the_contracts_of_the_workspace() -> None:
     assert {"aican_transport", "aican_speech"} <= set(CONTRACTS)
 
