@@ -8,8 +8,6 @@ from aican_acknowledgement.settings import DEFAULT_FALLBACK as ACKNOWLEDGEMENT_D
 from aican_acknowledgement.settings import SCHEMA as ACKNOWLEDGEMENT_SCHEMA
 from aican_assistant.settings import DEFAULT_ADAPTER as ASSISTANT_DEFAULT_ADAPTER
 from aican_assistant.settings import SCHEMA as ASSISTANT_SCHEMA
-from aican_echo_filter.settings import DEFAULT_ADAPTER as ECHO_FILTER_DEFAULT_ADAPTER
-from aican_echo_filter.settings import SCHEMA as ECHO_FILTER_SCHEMA
 from aican_encoder.settings import DEFAULT_ADAPTER as ENCODER_DEFAULT_ADAPTER
 from aican_encoder.settings import SCHEMA as ENCODER_SCHEMA
 from aican_grammar.settings import DEFAULT_ADAPTER as GRAMMAR_DEFAULT_ADAPTER
@@ -278,18 +276,6 @@ class EndOfTurnSettings(AdaptedSection):
             "so a pause mid-thought is neither answered nor sent in pieces. Every reply comes that much "
             "later."
         ),
-    )
-
-
-class EchoFilterSettings(AdaptedSection):
-    replaced: ClassVar[bool] = True
-    adapter: Annotated[str, Field(min_length=1)] = Field(
-        default=ECHO_FILTER_DEFAULT_ADAPTER, description=_shared(ECHO_FILTER_SCHEMA, "adapter")
-    )
-    window: PositiveFloat = Field(default=20.0, description=_shared(ECHO_FILTER_SCHEMA, "window"))
-    fewest_words: PositiveInt = Field(default=4, description=_shared(ECHO_FILTER_SCHEMA, "fewest_words"))
-    likeness: Annotated[float, Field(gt=0.0, le=1.0)] = Field(
-        default=0.75, description=_shared(ECHO_FILTER_SCHEMA, "likeness")
     )
 
 
@@ -942,7 +928,6 @@ class Settings(BaseSettings):
             "voice_activity",
             "end_of_turn",
             "speech_recognition",
-            "echo_filter",
             "acknowledgement",
             "input_processing",
             "hold_music",
@@ -1005,11 +990,6 @@ class Settings(BaseSettings):
     end_of_turn: EndOfTurnSettings = Field(
         default=EndOfTurnSettings(),
         description="What ends a sentence, through the adapter it names.",
-        json_schema_extra=_without_default,
-    )
-    echo_filter: EchoFilterSettings = Field(
-        default=EchoFilterSettings(),
-        description="What recognises the bridge's own sentences heard back by the speaker's microphone.",
         json_schema_extra=_without_default,
     )
     hold_music: HoldMusicSettings = Field(

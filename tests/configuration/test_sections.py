@@ -30,7 +30,7 @@ host = "voice.example.org"
 password = "secret"
 server_certificate = "/etc/aican/server.pem"
 """
-TWO_WRONG_SECTIONS: Final = MUMBLE + "[voice_activity]\nbarge_in = 'soon'\n[echo_filter]\nlikeness = 2.0\n"
+TWO_WRONG_SECTIONS: Final = MUMBLE + "[voice_activity]\nbarge_in = 'soon'\n[tool_sound]\nheld = 0.0\n"
 
 
 def file_of(text: str) -> dict[str, object]:
@@ -52,11 +52,11 @@ def test_a_valid_file_gives_the_settings() -> None:
 
 
 def test_every_section_that_is_wrong_is_reported_at_once() -> None:
-    assert list(refused(TWO_WRONG_SECTIONS).problems) == ["voice_activity", "echo_filter"]
+    assert list(refused(TWO_WRONG_SECTIONS).problems) == ["voice_activity", "tool_sound"]
 
 
 def test_a_problem_names_the_key_it_is_about() -> None:
-    assert [each.detail for each in refused(TWO_WRONG_SECTIONS).problems["echo_filter"]] == ["echo_filter.likeness"]
+    assert [each.detail for each in refused(TWO_WRONG_SECTIONS).problems["tool_sound"]] == ["tool_sound.held"]
 
 
 def test_a_missing_section_the_bridge_needs_is_reported() -> None:
@@ -99,7 +99,7 @@ def test_a_problem_leaves_the_value_out() -> None:
 def test_the_report_lists_the_problems_section_by_section() -> None:
     assert report(refused(TWO_WRONG_SECTIONS)).splitlines()[::2] == [
         "[voice_activity]",
-        "[echo_filter]",
+        "[tool_sound]",
     ]
 
 

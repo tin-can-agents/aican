@@ -18,7 +18,6 @@ from aican.configuration.settings import (
     CompletionSheetSettings,
     CompressorSettings,
     DuckingSettings,
-    EchoFilterSettings,
     InputProcessingSettings,
     LocalControlSettings,
     McpServerSettings,
@@ -855,67 +854,6 @@ def test_the_removed_word_limit_of_the_acknowledgement_says_it_is_gone(tmp_path:
 def test_an_unknown_acknowledgement_adapter_stops_the_start(tmp_path: Path) -> None:
     with pytest.raises(SystemExit, match="ollama"):
         _ = acknowledgement_of(tmp_path, 'adapter = "ollama"\n')
-
-
-def echo_filter_of(tmp_path: Path, section: str) -> EchoFilterSettings:
-    path = tmp_path / "config.toml"
-    _ = path.write_text(MINIMAL + "[echo_filter]\n" + section, encoding="utf-8")
-    return load_settings(path).echo_filter
-
-
-def test_the_bridge_drops_its_own_words_heard_back_by_default(config_file: Path) -> None:
-    assert load_settings(config_file).echo_filter == EchoFilterSettings()
-
-
-def test_the_echo_filter_keeps_sentences_twenty_seconds_by_default() -> None:
-    assert EchoFilterSettings().window == 20.0
-
-
-def test_the_echo_filter_compares_four_words_or_more_as_a_fragment_by_default() -> None:
-    assert EchoFilterSettings().fewest_words == 4
-
-
-def test_the_echo_filter_takes_words_three_quarters_alike_for_an_echo_by_default() -> None:
-    assert EchoFilterSettings().likeness == 0.75
-
-
-def test_the_echo_filter_is_turned_off_in_its_section(tmp_path: Path) -> None:
-    assert echo_filter_of(tmp_path, 'adapter = "none"\n') == EchoFilterSettings(adapter="none")
-
-
-def test_the_echo_filters_rules_come_from_its_section(tmp_path: Path) -> None:
-    assert echo_filter_of(tmp_path, "window = 10.0\nfewest_words = 3\nlikeness = 0.9\n") == (
-        EchoFilterSettings(window=10.0, fewest_words=3, likeness=0.9)
-    )
-
-
-def test_a_table_of_an_echo_filter_that_is_not_chosen_stops_the_start(tmp_path: Path) -> None:
-    with pytest.raises(SystemExit, match="rapidfuzz"):
-        _ = echo_filter_of(tmp_path, 'adapter = "none"\n[echo_filter.rapidfuzz]\n')
-
-
-def test_an_unknown_echo_filter_stops_the_start(tmp_path: Path) -> None:
-    with pytest.raises(SystemExit, match="webrtc"):
-        _ = echo_filter_of(tmp_path, 'adapter = "webrtc"\n')
-
-
-def test_a_likeness_above_one_stops_the_start() -> None:
-    with pytest.raises(ValidationError, match="likeness"):
-        _ = EchoFilterSettings(likeness=1.1)
-
-
-def test_a_likeness_of_zero_stops_the_start() -> None:
-    with pytest.raises(ValidationError, match="likeness"):
-        _ = EchoFilterSettings(likeness=0.0)
-
-
-def test_a_likeness_of_one_is_accepted() -> None:
-    assert EchoFilterSettings(likeness=1.0).likeness == 1.0
-
-
-def test_the_echo_filter_is_turned_off_from_the_environment(config_file: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("AICAN_ECHO_FILTER__ADAPTER", "none")
-    assert load_settings(config_file).echo_filter == EchoFilterSettings(adapter="none")
 
 
 def tool_sound_of(tmp_path: Path, section: str) -> ToolSoundSettings:

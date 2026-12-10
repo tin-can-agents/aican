@@ -18,7 +18,6 @@ from aican.configuration.telemetry import run_attributes
 from aican.entrypoints.acknowledgement import Acknowledged, Opening, bridge_of, request_of
 from aican.entrypoints.adapters import section_of
 from aican.entrypoints.assistant import unanswered_after_of
-from aican.entrypoints.echo_filter import Filtering, opened_echo_filter
 from aican.entrypoints.hearing import (
     Detecting,
     Judging,
@@ -109,10 +108,7 @@ from aican.features.hearing.abilities.listen.domain.heard import (
 from aican.features.hearing.abilities.listen.domain.voicing import Voicing
 from aican.features.hearing.abilities.listen.implementation.listen import Ears, Tuning, listen
 from aican.features.hearing.abilities.transcribe.domain.rescue import Begun, Dropped, Ended, Rescue, Said, Unheard
-from aican.features.hearing.abilities.transcribe.implementation.text_filters import (
-    HallucinationFilter,
-    OwnWordsFilter,
-)
+from aican.features.hearing.abilities.transcribe.implementation.text_filters import HallucinationFilter
 from aican.features.hearing.abilities.transcribe.implementation.transcribe import (
     Rescuing,
     Transcription,
@@ -178,7 +174,6 @@ if TYPE_CHECKING:
     )
     from aican.features.conversation.abilities.hold_conversation.implementation.work_board import WorkBoard
     from aican.features.conversation.domain.turn_trace import Report
-    from aican.features.hearing.abilities.transcribe.domain.ports import OwnWords
     from aican.features.speaking.abilities.hold_music.implementation.hold_music import HoldMusic
     from aican.features.speaking.abilities.mix.domain.channels import Channel
     from aican.features.speaking.abilities.mix.domain.played import Pause, Played
@@ -282,9 +277,9 @@ def _tuning(settings: Settings, ports: _Ports) -> Tuning:
 type _Reply = Order | Unrunnable | Unnamed | OnChannel
 
 
-def _text_stages(language: LanguagePack, echo_filter: OwnWords, orders: DirectOrders) -> tuple[TextStage[_Reply], ...]:
+def _text_stages(language: LanguagePack, orders: DirectOrders) -> tuple[TextStage[_Reply], ...]:
     hallucinations = Hallucinations(texts=language.hallucinations, prefixes=language.hallucination_prefixes)
-    return (HallucinationFilter(hallucinations), OwnWordsFilter(echo_filter), orders)
+    return (HallucinationFilter(hallucinations), orders)
 
 
 async def _route(
@@ -522,7 +517,6 @@ class _Local:
 class _BeforeTheAgent:
     ports: _Ports
     stages: tuple[TextStage[_Reply], ...]
-    echo_filter: Filtering
     orders: DirectOrders
     understanding: Understanding
     scores: Switched[Scores]
@@ -843,8 +837,6 @@ async def _rebuild_input(tunable: _Tunable, running: Settings, settings: Setting
     pipeline, publish = tunable.kit.pipeline, tunable.kit.sides.bus.publish
     if not await pipeline.audio_in.reload(running.input_processing, settings.input_processing, publish):
         settings = kept(settings, running, "input_processing")
-    if not await pipeline.before_the_agent.echo_filter.reload(running.echo_filter, settings.echo_filter, publish):
-        settings = kept(settings, running, "echo_filter")
     return settings
 
 
@@ -1166,7 +1158,6 @@ def _base_mouth(settings: Settings, kit: _Kit) -> Mouth:
         unanswered=sentences_of(language.unanswered),
         unanswered_after=agent.unanswered_after,
         telemetry=kit.sides.telemetry,
-        said_aloud=before.echo_filter.said,
         refuse_tools=agent.tool_refusal.hoist,
         news=_news(language),
         notification_voice=partial(voice_of, engine),
@@ -1279,7 +1270,6 @@ class _Entered:
     recording: _Recorded
     tool_sound: ToolSound | None
     input_processing: Processing
-    echo_filter: Filtering
     voice_watch: Watch
     voice: Switched[Synthesis]
     ports: _Ports
@@ -1316,11 +1306,6 @@ async def _entered(
         settings.input_processing,
         RATE,
     )
-    echo_filter = Filtering(
-        switch=await adapters.enter_async_context(
-            switched(opened_echo_filter(settings.echo_filter, bus.publish), _draining(settings, "echo_filter"))
-        )
-    )
     voice_watch = await adapters.enter_async_context(watching(bus, SPEECH_SYNTHESIS))
     voice = await adapters.enter_async_context(
         switched(opened_speech(settings, language, bus.publish), _draining(settings, SPEECH_SYNTHESIS))
@@ -1342,7 +1327,6 @@ async def _entered(
         recording=recording,
         tool_sound=tool_sound,
         input_processing=input_processing,
-        echo_filter=echo_filter,
         voice_watch=voice_watch,
         voice=voice,
         ports=ports,
@@ -1357,8 +1341,7 @@ def _before_the_agent(language: LanguagePack, entered: _Entered) -> _BeforeTheAg
     understanding = entered.understanding
     return _BeforeTheAgent(
         ports=entered.ports,
-        stages=_text_stages(language, entered.echo_filter, entered.orders),
-        echo_filter=entered.echo_filter,
+        stages=_text_stages(language, entered.orders),
         orders=entered.orders,
         understanding=understanding,
         scores=entered.scores,

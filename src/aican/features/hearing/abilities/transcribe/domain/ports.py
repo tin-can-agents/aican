@@ -19,10 +19,6 @@ class Report(Protocol):
     async def __call__(self, text: str, /) -> None: ...
 
 
-class OwnWords(Protocol):
-    def __call__(self, text: str, /) -> bool: ...
-
-
 class Stops(Protocol):
     def __call__(self, text: str, /) -> bool: ...
 

@@ -34,7 +34,6 @@ UNMIGRATED: Final = frozenset(
         "aican-audio-source-none",
         "aican-audio-source-stream",
         "aican-audio-source-subsonic",
-        "aican-echo-filter-rapidfuzz",
         "aican-encoder-onnx",
         "aican-error-reporter-sentry",
         "aican-grammar-hassil",

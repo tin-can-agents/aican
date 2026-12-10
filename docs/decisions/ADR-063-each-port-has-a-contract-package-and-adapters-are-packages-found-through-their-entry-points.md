@@ -1,7 +1,7 @@
 # ADR-063 — Each port has a contract package, and adapters are packages found through their entry points
 
 **Date**: 2026-12-06, revised 2026-12-08
-**Status**: accepted; amended on 2026-12-09 (#252): the grammar is also built when the language pack words an order to the bridge's own channel; amended on 2026-12-10: the kernel reads the entry points once and forgets them when the settings are read again
+**Status**: accepted; amended on 2026-12-09 (#252): the grammar is also built when the language pack words an order to the bridge's own channel; amended on 2026-12-10: the kernel reads the entry points once and forgets them when the settings are read again; amended on 2026-12-10 (#293): the echo filter's port, its adapters and its conformance suite are gone
 
 ## Context
 
@@ -131,13 +131,12 @@ Provisional: the future mixing console (#253) may move where the music is played
 - **Only what is used runs.** The tool watch opens only when a declared tool has an accepted D-Bus command, and the grammar only when one follows a standard or the language pack words an order to the bridge's own channel, so with no declared tool the bridge opens no session bus connection for the tools; it still builds the grammar, since every pack words speaking louder and softer. The local control is chosen by its own setting, whatever the tools: the user's programs reach the bridge without any declared tool.
 - **Reload and availability.** A change of the adapter or of its table opens a new one behind the generic switch of the lifecycle and then leaves the old one; one that cannot start leaves the running section. `Ready` follows the opening, and `Failed` the real operation that failed: the name already owned, or the bus gone. Nothing polls.
 
-### Input processing and echo filter (#327)
+### Input processing (#327)
 
-- **Two ports, two contracts.** `aican-input-processor` (group `aican.input_processors`), named after what it does as decision 14 asks, and `aican-echo-filter` (`aican.echo_filters`). Their sections keep their names, `[input_processing]` and `[echo_filter]`.
-- **Four adapters.** `aican-input-processor-livekit` and `-none`, `aican-echo-filter-rapidfuzz` and `-none`, each engine loaded in `opened`.
+- **A port and its contract.** `aican-input-processor` (group `aican.input_processors`), named after what it does as decision 14 asks. Its section keeps its name, `[input_processing]`.
+- **Two adapters.** `aican-input-processor-livekit` and `-none`, the engine loaded in `opened`.
 - **Input processing.** The keys every adapter shares, `reference_delay`, `jitter` and `[input_processing.follow]`, stay with the bridge, which aligns the reference and follows the delay (ADR-052, ADR-058) and applies them in place. The adapter's table is its own: the stream delay and what estimates the delay of the echo. A processor is called in the transport's loop, which cannot await, so it publishes no failure of its own.
-- **Echo filter.** The rule, what it remembers and the likeness are the adapter's. The values of the rule speak of the need (ADR-034), so they stay in `[echo_filter]`, and the bridge hands them to the adapter with its table. A change to the section builds a new filter.
-- **Conformance.** `InputProcessorConformance` and `EchoFilterConformance` in `aican-testing`.
+- **Conformance.** `InputProcessorConformance` in `aican-testing`.
 
 ### Telemetry, recording and error reports (#331)
 

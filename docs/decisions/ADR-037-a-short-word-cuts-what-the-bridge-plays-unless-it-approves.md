@@ -1,7 +1,7 @@
 # ADR-037 — A short word cuts what the bridge plays unless it approves, and the hold music yields to the speaker and to the tools
 
 **Date**: 2026-11-29
-**Status**: proposed, amends [ADR-035](ADR-035-the-sound-of-the-users-tools-comes-back-through-an-output-the-bridge-creates-and-goes-down-under-every-voice.md) for the hold music over the tools' sound
+**Status**: proposed, amends [ADR-035](ADR-035-the-sound-of-the-users-tools-comes-back-through-an-output-the-bridge-creates-and-goes-down-under-every-voice.md) for the hold music over the tools' sound; amended on 2026-12-10 (#293): the words of a clip heard back are no longer dropped on the text, only cancelled on the sound
 
 ## Context
 
@@ -9,7 +9,7 @@
 
 - A first piece shorter than the voice that interrupts is transcribed while the bridge plays; `_interrupt` then began with `if state.hearing: return`, so no later voice cut anything until the words were forwarded.
 - A voice that cut a reply left a wait for the hold music scheduled, and that wait started the music without looking at the speaker, nor at the music already playing: about 14 s of music over six pieces of speech, and the music started twice in a row.
-- Acknowledgements, announcements and the warning that the voice is lost were played by the conversation's shell without turn taking knowing it: the voice never cut them, and the reply's planned end, which times the echo filter of [ADR-034](ADR-034-the-bridge-drops-its-own-sentences-heard-back-in-the-transcripts.md) and the hold music, left them out.
+- Acknowledgements, announcements and the warning that the voice is lost were played by the conversation's shell without turn taking knowing it: the voice never cut them, and the reply's planned end, which times the echo filter of [ADR-034](ADR-034-the-text-stages-before-the-agent-share-one-shape-and-none-of-them-filters-the-bridges-own-words.md) and the hold music, left them out.
 
 The maintainer decided, to be reassessed with use on 2026-11-30: while the bridge talks or plays, a short word of approval, such as « oui », « hm » or « d'accord », does not cut; any other short word cuts; a long sentence always cuts; the hold music does not play while the sound of a tool ([ADR-035](ADR-035-the-sound-of-the-users-tools-comes-back-through-an-output-the-bridge-creates-and-goes-down-under-every-voice.md)) plays, and fades when a tool starts to sound.
 
@@ -19,7 +19,7 @@ The maintainer decided, to be reassessed with use on 2026-11-30: while the bridg
 - **Approval is a list per language, decided outside the router.** The words of approval are a list in each language's pack. The domain only receives the verdict; the entry point computes it, outside the router, so that no threshold of the router decides whether the voice is cut.
 - **The tools' sound is told to turn taking.** The relay of ADR-035 tells the sound it relays, at a bounded rate, as `ToolsSounded`, so that turn taking can keep the hold music from playing over it.
 - **The clips the shell plays are told back.** After it plays an acknowledgement, an announcement or the warning, the shell steps turn taking at once with `Interjected`, the clip's length and moment, before any other event, so that turn taking times what follows after it.
-- **Only words cut a clip, never the voice alone.** Without headphones a clip comes back to the microphone and is detected as voice before it is transcribed; cut then, it would cut itself, and nothing could resume it as a reply is resumed. Its words, once transcribed, are the bridge's own, which ADR-034 drops as noise, so words that cut a clip are the speaker's.
+- **Only words cut a clip, never the voice alone.** Without headphones a clip comes back to the microphone and is detected as voice before it is transcribed; cut then, it would cut itself, and nothing could resume it as a reply is resumed. Its echo is taken out of the sound before voice detection, as far as the cancellation of the echo can, so words that cut a clip are taken for the speaker's.
 
 ## Consequences
 

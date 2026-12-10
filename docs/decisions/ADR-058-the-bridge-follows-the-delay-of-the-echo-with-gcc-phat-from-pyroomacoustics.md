@@ -1,7 +1,7 @@
 # ADR-058 — The bridge follows the delay of the echo, with GCC-PHAT from pyroomacoustics
 
 **Date**: 2026-11-30
-**Status**: proposed, amends [ADR-052](ADR-052-the-sound-heard-goes-through-an-input-processing-stage-and-cancelling-the-echo-is-its-first-adapter.md): `reference_delay` and `stream_delay` become the delay the following starts from; amended on 2026-12-06 (#327): the estimator is part of the LiveKit adapter's package
+**Status**: proposed, amends [ADR-052](ADR-052-the-sound-heard-goes-through-an-input-processing-stage-and-cancelling-the-echo-is-its-first-adapter.md): `reference_delay` and `stream_delay` become the delay the following starts from; amended on 2026-12-06 (#327): the estimator is part of the LiveKit adapter's package; amended on 2026-12-10 (#293): the filter on the words this relied on is gone
 
 ## Context
 
@@ -21,7 +21,7 @@ WebRTC estimates the delay itself, but only within a narrow window after the one
 
 ## Consequences
 
-- Replayed offline on the takes of 2026-11-30, the echo that looped no longer reaches voice detection, and the voice detected at the start of a reprise nearly vanishes; on takes where the fixed delay was already right, little changes, and the echo that still gets through there is not a matter of delay, so the echo filter on the words is still needed.
+- Replayed offline on the takes of 2026-11-30, the echo that looped no longer reaches voice detection, and the voice detected at the start of a reprise nearly vanishes; on takes where the fixed delay was already right, little changes, and the echo that still gets through there is not a matter of delay.
 - The speaker's voice keeps its level, as with the delay fixed.
 - Until estimates agree, at the start of a session or when the delay jumps, the reference stays where it was, and some echo may get through, as before.
 - A spurious estimate could move the reference where there is no echo; with headphones, where nothing comes back, that costs nothing, and the next echo moves it back. The threshold of strength is set above the spurious peaks seen in the replays.

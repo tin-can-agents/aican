@@ -15,7 +15,6 @@ dependencies = [
     "aican-acknowledgement>=0.1,<1",
     "aican-assistant>=0.1,<1",
     "aican-audio-source>=0.1,<1",
-    "aican-echo-filter>=0.1,<1",
     "aican-encoder>=0.1,<1",
     "aican-error-reporter>=0.1,<1",
     "aican-input-processor>=0.1,<1",
@@ -48,7 +47,6 @@ Issues = "https://github.com/tin-can-agents/aican/issues"
 aican-acknowledgement = { workspace = true }
 aican-assistant = { workspace = true }
 aican-input-processor = { workspace = true }
-aican-echo-filter = { workspace = true }
 aican-audio-source = { workspace = true }
 aican-error-reporter = { workspace = true }
 aican-grammar = { workspace = true }

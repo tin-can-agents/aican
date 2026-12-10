@@ -38,11 +38,6 @@ SMART_TURN: Final = """
 adapter = "smart_turn"
 """
 
-NO_ECHO_FILTER: Final = """
-[echo_filter]
-adapter = "none"
-"""
-
 NO_TOOL_SOUND: Final = """
 [tool_sound]
 adapter = "none"
@@ -70,8 +65,8 @@ path = "/music.mp3"
 
 NO_ENVIRONMENT: dict[str, str] = {}
 
-LATE_ECHO_FILTER: Final = """
-[echo_filter]
+LATE_TOOL_SOUND: Final = """
+[tool_sound]
 adapter = "late"
 """
 
@@ -87,7 +82,7 @@ before = type(read_settings(config)).__name__
 distribution = site / "late-0.dist-info"
 distribution.mkdir(parents=True)
 _ = (distribution / "METADATA").write_text("Metadata-Version: 2.1\\nName: late\\nVersion: 0\\n", encoding="utf-8")
-entries = "[aican.echo_filters]\\nlate = aican_echo_filter_none.adapter:NoEchoFilterAdapter\\n"
+entries = "[aican.tool_sounds]\\nlate = aican_tool_sound_none.adapter:NoToolSoundAdapter\\n"
 _ = (distribution / "entry_points.txt").write_text(entries, encoding="utf-8")
 _ = sys.stdout.write(f"{before} {type(read_settings(config)).__name__}")
 """
@@ -215,18 +210,6 @@ def test_the_table_of_an_adapter_left_behind_goes_with_it() -> None:
 def test_a_new_voice_detector_table_is_applied() -> None:
     reload = changed("", "[voice_activity.silero]\nvoice_probability = 0.6")
     assert reload.applied == ("voice_activity.silero.voice_probability",)
-
-
-def test_the_echo_filter_rules_are_applied() -> None:
-    reload = changed("", "[echo_filter]\nwindow = 30.0\nfewest_words = 5\nlikeness = 0.8")
-    assert reload.applied == ("echo_filter.fewest_words", "echo_filter.likeness", "echo_filter.window")
-
-
-def test_a_new_echo_filter_adapter_is_applied_with_its_rules() -> None:
-    assert changed(NO_ECHO_FILTER, "[echo_filter]\nlikeness = 0.8").applied == (
-        "echo_filter.adapter",
-        "echo_filter.likeness",
-    )
 
 
 def test_a_new_acknowledgement_adapter_is_applied_with_its_settings() -> None:
@@ -530,7 +513,7 @@ def test_an_invalid_value_is_refused_with_the_path_to_it(tmp_path: Path) -> None
 
 async def read_before_and_after_an_install(tmp_path: Path) -> str:
     site = tmp_path / "site"
-    config = written(tmp_path, MUMBLE + LATE_ECHO_FILTER)
+    config = written(tmp_path, MUMBLE + LATE_TOOL_SOUND)
     ran = await anyio.run_process(
         [sys.executable, "-B", "-c", INSTALLED_WHILE_RUNNING, str(site), str(config)],
         cwd=tmp_path,
