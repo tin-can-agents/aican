@@ -3433,6 +3433,108 @@ modules = [
 ]
 
 [[tool.importlinter.contracts]]
+name = "A domain reaches no outside package, even through another module"
+type = "forbidden"
+source_modules = [
+    "aican.features.*.domain",
+    "aican.features.*.abilities.*.domain",
+    "aican_assistant_acp.domain",
+    "aican_speech_openai.domain",
+]
+forbidden_modules = [
+    "acp",
+    "anyio",
+    "av",
+    "cffi",
+    "click",
+    "dbus_fast",
+    "faster_whisper",
+    "hassil",
+    "home_assistant_intents",
+    "httpx",
+    "huggingface_hub",
+    "jack",
+    "livekit",
+    "mcp",
+    "mcp_types",
+    "numpy",
+    "onnxruntime",
+    "opentelemetry",
+    "platformdirs",
+    "pooch",
+    "pydantic",
+    "pydantic_settings",
+    "pymumble_rev",
+    "pyroomacoustics",
+    "pytest",
+    "rich",
+    "sentry_sdk",
+    "soxr",
+    "stamina",
+    "tokenizers",
+    "transformers",
+    "uvicorn",
+]
+
+[[tool.importlinter.contracts]]
+name = "The kernel and the contracts reach no outside package but anyio, even through another module"
+type = "forbidden"
+source_modules = [
+    "aican_kernel",
+    "aican_acknowledgement",
+    "aican_assistant",
+    "aican_audio_source",
+    "aican_encoder",
+    "aican_error_reporter",
+    "aican_grammar",
+    "aican_input_processor",
+    "aican_local_control",
+    "aican_recording",
+    "aican_speech",
+    "aican_telemetry_sink",
+    "aican_tool_call",
+    "aican_tool_sound",
+    "aican_tool_watch",
+    "aican_transcriber",
+    "aican_transport",
+    "aican_turn_detector",
+    "aican_voice_detector",
+]
+forbidden_modules = [
+    "acp",
+    "av",
+    "cffi",
+    "click",
+    "dbus_fast",
+    "faster_whisper",
+    "hassil",
+    "home_assistant_intents",
+    "httpx",
+    "huggingface_hub",
+    "jack",
+    "livekit",
+    "mcp",
+    "mcp_types",
+    "numpy",
+    "onnxruntime",
+    "opentelemetry",
+    "platformdirs",
+    "pooch",
+    "pydantic",
+    "pydantic_settings",
+    "pymumble_rev",
+    "pyroomacoustics",
+    "pytest",
+    "rich",
+    "sentry_sdk",
+    "soxr",
+    "stamina",
+    "tokenizers",
+    "transformers",
+    "uvicorn",
+]
+
+[[tool.importlinter.contracts]]
 name = "Feature-level code never imports an ability"
 type = "forbidden"
 source_modules = ["aican.features.*.domain", "aican.features.*.implementation"]

@@ -1,7 +1,7 @@
 # ADR-066 — An adapter package has one shape, checked on every package
 
-**Date**: 2026-12-08
-**Status**: accepted
+**Date**: 2026-12-08, revised 2026-12-10
+**Status**: accepted; amended on 2026-12-10 (#354): a domain no longer imports the audio functions of `aican-audio`
 
 ## Context
 
@@ -20,7 +20,7 @@ On 2026-12-07 the maintainer decided that every rule of the bridge holds for the
 - A heavy engine, one the adapter loading test refuses at import, lives in `implementation/<technique>/engine.py`, the only module that imports it, loaded through the kernel's `deferred`.
 - `resources/` holds the data the package ships, never code, read through `importlib.resources`, so that an installed wheel finds it; no module of a package reads `__file__`. The Voxtral server script and its locked project are the first ([ADR-062](ADR-062-voxtral-starts-offline-from-a-locked-environment-and-its-unit-fails-when-it-dies.md)).
 
-**Layers.** An import-linter `layers` contract, exhaustive, holds every package of the shape as a container: `adapter | commands`, then `settings`, then `implementation`, then `domain`, each importing only what lies below. An `independence` contract keeps the techniques of a package apart. A pytest check on grimp's graph holds the base of each layer: a domain imports the reviewed standard library of ADR-043, the values of its own contract and the pure functions of `aican-audio`; the settings the standard library, pydantic, the settings of their contract and their domain; a technique the standard library, the tools outside the workspace, its own technique, its domain, its contract, the kernel and the shared packages. Every other import is a named exception, one pair per line, which fails once unused; there is none.
+**Layers.** An import-linter `layers` contract, exhaustive, holds every package of the shape as a container: `adapter | commands`, then `settings`, then `implementation`, then `domain`, each importing only what lies below. An `independence` contract keeps the techniques of a package apart. A pytest check on grimp's graph holds the base of each layer: a domain imports the reviewed standard library of ADR-043 and the values of its own contract, and reaches no outside package even through another module, as [ADR-041](ADR-041-only-the-adapters-that-declare-a-tool-import-it.md) holds, so not the audio functions of `aican-audio`, which compute with numpy; the settings the standard library, pydantic, the settings of their contract and their domain; a technique the standard library, the tools outside the workspace, its own technique, its domain, its contract, the kernel and the shared packages. Every other import is a named exception, one pair per line, which fails once unused; there is none.
 
 **Who says a brick starts and stops.** The core alone publishes `Starting` and `Stopped`, around the opening of each brick, without knowing anything of the implementation; an adapter publishes only `Ready` and `Failed`, and an ast-grep rule refuses `Starting(` and `Stopped(` in every package but the kernel and `aican-testing`. The speech synthesis says itself when its voice answers, so the core opens it with a variant that publishes `Starting` and `Stopped` and leaves `Ready` to the adapter.
 
