@@ -40,7 +40,7 @@ ITEMS: st.SearchStrategy[Event | Command] = st.one_of(
     st.builds(SynthesisFailed, ticket=TICKETS),
     st.builds(Play, pcm=st.just(b"")),
     st.builds(StopPlaying, heard_at=MOMENTS),
-    st.builds(Forward, text=st.just("Hello."), interrupted=st.booleans(), acknowledging=st.booleans()),
+    st.builds(Forward, text=st.just("Hello."), interrupted=st.booleans()),
 )
 MOMENTS_OBSERVED = st.lists(st.tuples(MOMENTS, ITEMS), max_size=50)
 

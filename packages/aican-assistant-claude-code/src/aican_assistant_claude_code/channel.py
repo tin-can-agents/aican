@@ -308,8 +308,6 @@ async def forward(write: MessageSender, prompt: Prompt) -> None:
     meta = {"interrupted": "true"} if prompt.interrupted else {}
     if prompt.failure is not None:
         meta["order_failed"] = prompt.failure
-    if prompt.acknowledgement is not None:
-        meta["acknowledgement"] = prompt.acknowledgement
     notification = types.JSONRPCNotification(
         jsonrpc="2.0", method=CHANNEL_NOTIFICATION, params={"content": prompt.text, "meta": meta}
     )

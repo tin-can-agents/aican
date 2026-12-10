@@ -207,5 +207,4 @@ def step(session: Session, event: Heard) -> tuple[Session, tuple[Outcome, ...]]:
 def prompt_meta(prompt: Prompt) -> dict[str, str]:
     interrupted = {"interrupted": "true"} if prompt.interrupted else {}
     failure = {} if prompt.failure is None else {"order_failed": prompt.failure}
-    acknowledgement = {} if prompt.acknowledgement is None else {"acknowledgement": prompt.acknowledgement}
-    return {**interrupted, **failure, **acknowledgement}
+    return {**interrupted, **failure}

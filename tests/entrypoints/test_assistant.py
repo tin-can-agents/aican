@@ -144,11 +144,11 @@ class Listening:
 async def test_the_conversation_speaks_to_the_assistant_through_its_port() -> None:
     listening = Listening()
     spoken = Spoken(assistant=listening)
-    await spoken.prompt(Prompt(text="hi", interrupted=True, acknowledgement="Yes.", failure=None))
+    await spoken.prompt(Prompt(text="hi", interrupted=True, failure=None))
     await spoken.tell("news")
     await spoken.close()
     assert listening.said == [
-        ports.Prompt(text="hi", interrupted=True, acknowledgement="Yes.", failure=None),
+        ports.Prompt(text="hi", interrupted=True, failure=None),
         "news",
         "closed",
     ]

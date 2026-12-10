@@ -32,7 +32,6 @@ REPORTS: Final[tuple[Report, ...]] = (
         text="Where are we?",
         interrupted=False,
         understood=Understood(route=None, ranking=(("question", 0.5),), fallback=None),
-        acknowledgement=None,
         voice_end=1.0,
         at=1.5,
     ),

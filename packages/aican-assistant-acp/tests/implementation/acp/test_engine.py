@@ -32,7 +32,7 @@ from aican_testing.assistant_conformance import ACCEPTED, WAIT, WORDS, Session, 
 pytestmark = pytest.mark.anyio
 
 MORNING: Final = datetime(2026, 12, 8, 9, 0, tzinfo=UTC)
-HELLO: Final = Prompt(text="Hello.", interrupted=True, acknowledgement="Yes.", failure=None)
+HELLO: Final = Prompt(text="Hello.", interrupted=True, failure=None)
 
 type Talk = Callable[[Session, Assistant], Awaitable[None]]
 
@@ -106,7 +106,7 @@ async def test_the_accepted_servers_are_declared_to_the_agent_under_their_own_na
 
 async def test_a_prompt_reaches_the_agent_with_its_meta(tmp_path: Path) -> None:
     session = await held(section_of({"turn": [{"echo": True}]}, tmp_path), prompted)
-    assert session.spoken == ['Hello. {"acknowledgement": "Yes.", "interrupted": "true"}']
+    assert session.spoken == ['Hello. {"interrupted": "true"}']
 
 
 async def test_what_the_bridge_tells_reaches_the_agent_as_a_prompt(tmp_path: Path) -> None:

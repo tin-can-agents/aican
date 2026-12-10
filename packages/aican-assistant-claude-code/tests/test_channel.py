@@ -371,14 +371,10 @@ async def test_calling_reply_without_text_is_an_error() -> None:
     assert result.is_error
 
 
-async def notification(
-    text: str, *, interrupted: bool, acknowledgement: str | None = None, failure: str | None = None
-) -> types.JSONRPCMessage:
+async def notification(text: str, *, interrupted: bool, failure: str | None = None) -> types.JSONRPCMessage:
     sent, received = anyio.create_memory_object_stream[SessionMessage](1)
     async with sent, received:
-        await forward(
-            sent, Prompt(text=text, interrupted=interrupted, acknowledgement=acknowledgement, failure=failure)
-        )
+        await forward(sent, Prompt(text=text, interrupted=interrupted, failure=failure))
         return (await received.receive()).message
 
 
@@ -393,16 +389,6 @@ async def test_forwarding_an_interruption_flags_it() -> None:
         jsonrpc="2.0",
         method="notifications/claude/channel",
         params={"content": "attends", "meta": {"interrupted": "true"}},
-    )
-
-
-async def test_forwarding_tells_the_acknowledgement_the_speaker_hears() -> None:
-    assert await notification(
-        "how far along are you", interrupted=False, acknowledgement="Let me see."
-    ) == types.JSONRPCNotification(
-        jsonrpc="2.0",
-        method="notifications/claude/channel",
-        params={"content": "how far along are you", "meta": {"acknowledgement": "Let me see."}},
     )
 
 
@@ -464,7 +450,7 @@ async def exchanged(*requests: Mapping[str, object]) -> list[types.JSONRPCMessag
     written = io.StringIO()
 
     async def converse(assistant: Assistant) -> None:
-        await assistant.prompt(Prompt(text="hello", interrupted=False, acknowledgement=None, failure=None))
+        await assistant.prompt(Prompt(text="hello", interrupted=False, failure=None))
 
     async with replies_in, replies_out:
         await serve_over_stdio(
@@ -508,7 +494,7 @@ async def test_prompting_claude_code_sends_a_channel_notification() -> None:
     sent, received = anyio.create_memory_object_stream[SessionMessage](1)
     async with sent, received:
         await ClaudeCode(write=sent, pid=None).prompt(
-            Prompt(text="how far along are you", interrupted=False, acknowledgement=None, failure=None)
+            Prompt(text="how far along are you", interrupted=False, failure=None)
         )
         message = (await received.receive()).message
     assert message == types.JSONRPCNotification(

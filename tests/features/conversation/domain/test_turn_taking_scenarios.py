@@ -5,6 +5,8 @@ from pytest_bdd import given, parsers, scenarios, then, when
 
 from aican.features.conversation.domain.turn_taking import (
     Acknowledge,
+    AcknowledgementMissed,
+    AcknowledgementReady,
     AgentsChanged,
     Announce,
     AnswerLasted,
@@ -42,6 +44,7 @@ from aican.features.conversation.domain.turn_taking import (
     Ordering,
     OrderRan,
     Play,
+    PlayAcknowledgement,
     PlaybackPaused,
     PlaybackResumed,
     Rebuilt,
@@ -105,6 +108,8 @@ CUT_AT = 2.0
 NOTICE = b"notice"
 EXPIRY = 60.0
 READY_TO_START = "Ready to start."
+ACKNOWLEDGEMENT = "Sure."
+ACKNOWLEDGED = b"acknowledged"
 
 
 @dataclass(frozen=True)
@@ -115,6 +120,7 @@ class Turn:
     holds: tuple[int, ...] = ()
     answers: tuple[int, ...] = ()
     notifications: tuple[tuple[str, int], ...] = ()
+    asked: tuple[Acknowledge, ...] = ()
 
 
 def kinds(commands: tuple[Command, ...]) -> tuple[type[Command], ...]:
@@ -140,6 +146,7 @@ def after(turn: Turn, event: Event) -> Turn:
         holds=(*turn.holds, *holds),
         answers=(*turn.answers, *answers),
         notifications=(*turn.notifications, *notifications),
+        asked=(*turn.asked, *acknowledgements(commands)),
     )
 
 
@@ -746,19 +753,33 @@ def claude_says_nothing_yet(turn: Turn) -> None:
     assert not any(isinstance(command, Synthesize) for command in turn.commands)
 
 
-@then(parsers.parse('the assistant hears "{words}" with an acknowledgement to come'))
-def claude_hears_with_an_acknowledgement(turn: Turn, words: str) -> None:
-    assert (forwarded(turn).text, forwarded(turn).acknowledging) == (words, True)
-
-
-@then(parsers.parse('the assistant hears "{words}" with no acknowledgement to come'))
-def claude_hears_without_an_acknowledgement(turn: Turn, words: str) -> None:
-    assert (forwarded(turn).text, forwarded(turn).acknowledging) == (words, False)
-
-
 @then(parsers.parse('the bridge acknowledges "{words}"'))
 def the_bridge_acknowledges(turn: Turn, words: str) -> None:
-    assert Acknowledge(words=words) in turn.commands
+    assert [command.words for command in acknowledgements(turn.commands)] == [words]
+
+
+def ready(asked: Acknowledge) -> AcknowledgementReady:
+    return AcknowledgementReady(ticket=asked.ticket, words=asked.words, sentence=ACKNOWLEDGEMENT, pcm=ACKNOWLEDGED)
+
+
+@when("the acknowledgement is ready", target_fixture="turn")
+def the_acknowledgement_is_ready(turn: Turn) -> Turn:
+    return after(turn, ready(turn.asked[-1]))
+
+
+@when("the acknowledgement cannot be made", target_fixture="turn")
+def the_acknowledgement_cannot_be_made(turn: Turn) -> Turn:
+    return after(turn, AcknowledgementMissed(ticket=turn.asked[-1].ticket))
+
+
+@then("the bridge plays the acknowledgement")
+def the_bridge_plays_the_acknowledgement(turn: Turn) -> None:
+    assert PlayAcknowledgement(sentence=ACKNOWLEDGEMENT, words=turn.asked[-1].words, pcm=ACKNOWLEDGED) in turn.commands
+
+
+@then("the bridge plays no acknowledgement")
+def the_bridge_plays_no_acknowledgement(turn: Turn) -> None:
+    assert not any(isinstance(command, PlayAcknowledgement) for command in turn.commands)
 
 
 @then("the bridge acknowledges nothing")
@@ -885,7 +906,7 @@ def the_announcement_follows_claudes_voice(turn: Turn) -> None:
 
 @then("the announcement follows the acknowledgement")
 def the_announcement_follows_the_acknowledgement(turn: Turn) -> None:
-    assert position(turn.commands, Acknowledge) < position(turn.commands, Announce)
+    assert position(turn.commands, PlayAcknowledgement) < position(turn.commands, Announce)
 
 
 @then("the hold music stops before the announcement")
@@ -1202,7 +1223,7 @@ def the_assistant_is_told_a_notification_was_never_said(turn: Turn, kind: str) -
 
 @then("the notification follows the acknowledgement")
 def the_notification_follows_the_acknowledgement(turn: Turn) -> None:
-    assert position(turn.commands, Acknowledge) < position(turn.commands, SayNotification)
+    assert position(turn.commands, PlayAcknowledgement) < position(turn.commands, SayNotification)
 
 
 @then("the notification follows the assistant's voice")

@@ -142,7 +142,6 @@ class Spoken:
             ports.Prompt(
                 text=prompt.text,
                 interrupted=prompt.interrupted,
-                acknowledgement=prompt.acknowledgement,
                 failure=prompt.failure,
             )
         )

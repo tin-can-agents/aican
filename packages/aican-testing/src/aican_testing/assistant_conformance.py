@@ -290,28 +290,28 @@ def bridge_of(session: Session) -> Bridge:
 
 
 async def _until_closed(session: Session, assistant: Assistant) -> None:
-    await assistant.prompt(Prompt(text="Hello.", interrupted=False, acknowledgement=None, failure=None))
+    await assistant.prompt(Prompt(text="Hello.", interrupted=False, failure=None))
     await session.ended.wait()
     await assistant.close()
 
 
 async def _until_completed(session: Session, assistant: Assistant) -> None:
-    await assistant.prompt(Prompt(text="Hello.", interrupted=False, acknowledgement=None, failure=None))
+    await assistant.prompt(Prompt(text="Hello.", interrupted=False, failure=None))
     await session.ended.wait()
     await session.completed.wait()
     await assistant.close()
 
 
 async def _asked_again(session: Session, assistant: Assistant) -> None:
-    await assistant.prompt(Prompt(text="Hello.", interrupted=False, acknowledgement=None, failure=None))
+    await assistant.prompt(Prompt(text="Hello.", interrupted=False, failure=None))
     await session.ended.wait()
-    await assistant.prompt(Prompt(text=QUESTION, interrupted=False, acknowledgement=None, failure=None))
+    await assistant.prompt(Prompt(text=QUESTION, interrupted=False, failure=None))
     await session.ended_again.wait()
     await assistant.close()
 
 
 async def _forever(_session: Session, assistant: Assistant) -> None:
-    await assistant.prompt(Prompt(text="Hello.", interrupted=False, acknowledgement=None, failure=None))
+    await assistant.prompt(Prompt(text="Hello.", interrupted=False, failure=None))
     await anyio.sleep_forever()
 
 

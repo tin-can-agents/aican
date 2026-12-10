@@ -37,7 +37,6 @@ class Forwarded:
     text: str
     interrupted: bool
     understood: Understood
-    acknowledgement: str | None
     voice_end: float
     at: float
 

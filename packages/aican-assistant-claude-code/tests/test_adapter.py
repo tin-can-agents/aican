@@ -147,7 +147,7 @@ def test_the_tools_of_the_channel_take_the_words_and_the_calls_of_the_bridge() -
 
 
 async def prompting(assistant: Assistant) -> None:
-    await assistant.prompt(Prompt(text="hello", interrupted=False, acknowledgement=None, failure=None))
+    await assistant.prompt(Prompt(text="hello", interrupted=False, failure=None))
 
 
 def served_settings(tmp_path: Path) -> ClaudeCodeSettings:

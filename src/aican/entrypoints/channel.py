@@ -68,12 +68,7 @@ class _Logged:
     board: WorkBoard
 
     async def prompt(self, prompt: Prompt) -> None:
-        logger.info(
-            "forwarded %r%s, acknowledged with %r",
-            prompt.text,
-            " after an interruption" if prompt.interrupted else "",
-            prompt.acknowledgement,
-        )
+        logger.info("forwarded %r%s", prompt.text, " after an interruption" if prompt.interrupted else "")
         self.board.forwarded()
         await self.assistant.prompt(prompt)
 

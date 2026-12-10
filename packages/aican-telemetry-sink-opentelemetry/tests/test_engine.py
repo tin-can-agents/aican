@@ -60,7 +60,6 @@ QUESTION = Forwarded(
     text="Where are we?",
     interrupted=True,
     understood=Understood(route="question", ranking=(("question", 0.8), ("idea", 0.3)), fallback=None),
-    acknowledgement="Let me see.",
     voice_end=1.5,
     at=2.0,
 )
@@ -68,7 +67,6 @@ UNKNOWN = Forwarded(
     text="Hmm.",
     interrupted=False,
     understood=Understood(route=None, ranking=(("idea", 0.2),), fallback=None),
-    acknowledgement=None,
     voice_end=1.5,
     at=2.0,
 )
@@ -76,7 +74,6 @@ UNROUTED_QUESTION = Forwarded(
     text="Are the new thresholds on?",
     interrupted=False,
     understood=Understood(route=None, ranking=(("question", 0.55),), fallback="neutral_question"),
-    acknowledgement="Looking.",
     voice_end=1.5,
     at=2.0,
 )
@@ -253,18 +250,17 @@ def test_a_forwarded_utterance_is_one_event_at_the_time_it_was_forwarded(exporte
     assert event_of(exported, QUESTION) == ("aican.utterance.forwarded", 2 * NANOSECONDS)
 
 
-def test_a_forwarded_utterance_tells_what_was_said_understood_and_acknowledged(exported: Exported) -> None:
+def test_a_forwarded_utterance_tells_what_was_said_and_understood(exported: Exported) -> None:
     assert attributes_of(exported, QUESTION) == {
         "aican.utterance.text": "Where are we?",
         "aican.utterance.interrupted": True,
         "aican.voice.end_time_unix_nano": round(1.5 * NANOSECONDS),
         "aican.route.name": "question",
         "aican.route.ranking": ({"route": "question", "score": 0.8}, {"route": "idea", "score": 0.3}),
-        "aican.acknowledgement.sentence": "Let me see.",
     }
 
 
-def test_an_utterance_without_route_nor_acknowledgement_leaves_them_out(exported: Exported) -> None:
+def test_an_utterance_without_route_leaves_it_out(exported: Exported) -> None:
     assert attributes_of(exported, UNKNOWN) == {
         "aican.utterance.text": "Hmm.",
         "aican.utterance.interrupted": False,

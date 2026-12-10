@@ -574,6 +574,76 @@ Feature: Turn taking
       When the speaker only makes a noise
       Then the bridge acknowledges nothing
 
+  Rule: The acknowledgement and the reply race once the words are sent
+    The words reach the assistant as soon as the speaker's turn is over, and their acknowledgement is
+    chosen at the same time, never waited for. An acknowledgement ready before any of the reply is heard
+    plays, and the reply plays after it; a reply heard first makes it useless, and it is dropped. Words
+    heard meanwhile, or a cut, drop it too. Announcements and notifications wait for it, so that it
+    comes first.
+
+    Scenario: An acknowledgement ready before the reply plays
+      Given the assistant is silent
+      And the speaker said "Where are we?"
+      And the speaker stayed silent
+      When the acknowledgement is ready
+      Then the bridge plays the acknowledgement
+
+    Scenario: An acknowledgement ready while the reply is still being voiced plays first
+      Given the assistant is silent
+      And the speaker said "Where are we?"
+      And the speaker stayed silent
+      And the assistant replied "I found three of them."
+      When the acknowledgement is ready
+      Then the bridge plays the acknowledgement
+
+    Scenario: A reply heard before the acknowledgement drops it
+      Given the assistant is silent
+      And the speaker said "Where are we?"
+      And the speaker stayed silent
+      And the assistant replied "Good."
+      And the assistant's voice for "Good." was ready
+      When the acknowledgement is ready
+      Then the bridge plays no acknowledgement
+
+    Scenario: Words heard before the acknowledgement is ready drop it
+      Given the assistant is silent
+      And the speaker said "Where are we?"
+      And the speaker stayed silent
+      And the speaker said "And the logs too."
+      When the acknowledgement is ready
+      Then the bridge plays no acknowledgement
+
+    Scenario: A cut before the acknowledgement is ready drops it
+      Given the assistant is silent
+      And the speaker said "Where are we?"
+      And the speaker stayed silent
+      And a program cut the bridge off
+      When the acknowledgement is ready
+      Then the bridge plays no acknowledgement
+
+    Scenario: An announcement waits for the acknowledgement to come
+      Given the speaker is talking
+      And an agent started and 2 are at work
+      And the speaker said "Where are we?"
+      When the speaker stays silent
+      Then the bridge announces nothing
+
+    Scenario: An acknowledgement that cannot be made lets the announcement waiting for it be made
+      Given the speaker is talking
+      And an agent started and 2 are at work
+      And the speaker said "Where are we?"
+      And the speaker stayed silent
+      When the acknowledgement cannot be made
+      Then the bridge announces 2 at work
+
+    Scenario: An acknowledgement that cannot be made for words already followed by others changes nothing
+      Given the assistant is silent
+      And the speaker said "Where are we?"
+      And the speaker stayed silent
+      And the speaker said "And the logs too."
+      When the acknowledgement cannot be made
+      Then nothing happens
+
   Rule: Only one acknowledgement is played until the assistant replies
 
     Scenario: Words already acknowledged are not acknowledged again before the assistant replies
@@ -592,20 +662,6 @@ Feature: Turn taking
       And the speaker said "And the logs too."
       When the speaker stays silent
       Then the bridge acknowledges "And the logs too."
-
-    Scenario: The assistant learns that the words it hears will be acknowledged
-      Given the assistant is silent
-      And the speaker said "Where are we?"
-      When the speaker stays silent
-      Then the assistant hears "Where are we?" with an acknowledgement to come
-
-    Scenario: The assistant learns that words heard after an acknowledgement will not be acknowledged again
-      Given the assistant is silent
-      And the speaker said "The repository is clean."
-      And the speaker stayed silent
-      And the speaker said "And the logs too."
-      When the speaker stays silent
-      Then the assistant hears "And the logs too." with no acknowledgement to come
 
   Rule: Words are not acknowledged while the assistant is already replying
 
@@ -1273,7 +1329,8 @@ Feature: Turn taking
       And an agent finished and 2 are left at work
       And an agent was resumed and 3 are at work
       And the speaker said "Where are we?"
-      When the speaker stays silent
+      And the speaker stayed silent
+      When the acknowledgement is ready
       Then the bridge announces 3 at work only
 
     Scenario: A count falling below two drops the announcement still waiting
@@ -1316,7 +1373,8 @@ Feature: Turn taking
       Given the speaker is talking
       And an agent started and 2 are at work
       And the speaker said "Where are we?"
-      When the speaker stays silent
+      And the speaker stayed silent
+      When the acknowledgement is ready
       Then the announcement follows the acknowledgement
 
     Scenario: The announcement is made after a sound too short to be heard
@@ -1337,7 +1395,8 @@ Feature: Turn taking
       And an agent started and 2 are at work
       And an agent started and 3 are at work
       And the speaker said "Where are we?"
-      When the speaker stays silent
+      And the speaker stayed silent
+      When the acknowledgement is ready
       Then the bridge announces 3 at work only
 
     Scenario: An announcement is made once
@@ -1421,7 +1480,8 @@ Feature: Turn taking
       And a program asked to say "Your tea is ready." as a timer
       And the voice of the notification "Your tea is ready." was ready
       And the speaker said "Where are we?"
-      When the speaker stays silent
+      And the speaker stayed silent
+      When the acknowledgement is ready
       Then the notification follows the acknowledgement
 
     Scenario: A notification is not said over the assistant's reply
@@ -1472,7 +1532,8 @@ Feature: Turn taking
       And the voice of the notification "The tests pass." was ready
       And the voice of the notification "Your tea is ready." was ready
       And the speaker said "Where are we?"
-      When the speaker stays silent
+      And the speaker stayed silent
+      When the acknowledgement is ready
       Then the bridge says "Your tea is ready." then "The tests pass."
 
     Scenario: A notification is said once
@@ -1488,7 +1549,8 @@ Feature: Turn taking
       And the voice of the notification "Your tea is ready." was ready
       And a program cut the bridge off
       And the speaker said "Where are we?"
-      When the speaker stays silent
+      And the speaker stayed silent
+      When the acknowledgement is ready
       Then the bridge says the notification "Your tea is ready."
 
     Scenario: A notification that finds no pause before its delay is never said
