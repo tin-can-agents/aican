@@ -1,11 +1,11 @@
 # ADR-068 — One aican command, built with Click and Rich
 
-**Date**: 2026-12-09
+**Date**: 2026-12-09, amended 2026-12-10
 **Status**: proposed
 
 ## Context
 
-The bridge shipped one executable per command, in the core and in the Claude Code adapter: `aican-channel`, `aican-assistant-launch`, `aican-authorize`, `aican-sheets`, `aican-serve-tool` and `aican-reload` in the core, the hooks and `aican-claude-settings` in the adapter, each parsing its arguments with `argparse`. A person running the bridge had to know them all, and an adapter had no way to offer a command of its own.
+The bridge shipped one executable per command, in the core and in an assistant adapter: `aican-channel`, `aican-authorize`, `aican-sheets`, `aican-serve-tool` and `aican-reload` in the core, and the commands of the adapter, each parsing its arguments with `argparse`. A person running the bridge had to know them all, and an adapter had no way to offer a command of its own.
 
 The maintainer decided on 2026-12-07 (#387, decisions 11 and 12) and named the commands on 2026-12-08 (#400): one command, `aican`; a command of the core written noun then verb; a command of an adapter written `aican <port> <adapter> <verb>`, registered in an entry point group `aican.commands`; a complete help at every level; Click for the command line, with Rich for the output; no question without a terminal; and a command that nobody types stays an executable of its own. The maintainer settled the remaining questions on 2026-12-09.
 
@@ -13,7 +13,7 @@ The maintainer decided on 2026-12-07 (#387, decisions 11 and 12) and named the c
 
 **One command, `aican`.** The core declares it in its `[project.scripts]`, as a Click group. `--config`, the settings file, is an option of the group, given once, before the noun. A command of the core is a noun, then a verb, added straight to the group, as the coming `service` (#392) and `history` (#394) will be:
 
-- `aican tools allow` and `aican tools deny` allow or refuse the named tools at once, without a question. Without a name, in a terminal only, `allow` and `deny` ask about each tool neither allowed nor refused; without a terminal, nothing is decided. The launcher runs `aican tools allow`.
+- `aican tools allow` and `aican tools deny` allow or refuse the named tools at once, without a question. Without a name, in a terminal only, `allow` and `deny` ask about each tool neither allowed nor refused; without a terminal, nothing is decided. A person runs `aican tools allow` before starting a voice session.
 - `aican tools list` shows each declared tool and its state: allowed, refused or pending.
 - `aican tools refresh` draws up the command sheets again. A new or changed command is asked about in a terminal; `--accept-new` and `--refuse-new` answer beforehand; without either and without a terminal, nothing new is allowed.
 - `aican settings reload` asks the running bridge to reload its settings.
@@ -32,7 +32,7 @@ The maintainer decided on 2026-12-07 (#387, decisions 11 and 12) and named the c
 
 **A complete help.** Every command, noun and verb, says what it does, every option what it is for, and a command that takes arguments describes them in its epilog; a test walks the whole tree.
 
-**An internal command stays apart.** A command internal to an implementation, that nobody types, stays an executable of its own, declared in the `[project.scripts]` of its package, and is not reached through `aican`. `tests/architecture/test_workspace.py` allows the core only `aican`, and refuses any other executable in any member but those named in `INTERNAL_EXECUTABLES`, each failing once no longer declared: Claude Code's hooks and `aican-claude-settings` in its adapter, and, until ACP replaces them (#393), `aican-channel`, `aican-assistant-launch` and `aican-serve-tool` in the core.
+**An internal command stays apart.** A command internal to an implementation, that nobody types, stays an executable of its own, declared in the `[project.scripts]` of its package, and is not reached through `aican`. `tests/architecture/test_workspace.py` allows the core only `aican`, and refuses any other executable in any member but those named in `INTERNAL_EXECUTABLES`, each failing once no longer declared: `aican-channel` and `aican-serve-tool` in the core.
 
 **Checks of the adapters' commands.** `tests/architecture/test_entry_points.py` refuses a command whose name does not start with the port and the adapter of its package, or whose symbol lives outside its `commands`; `tests/integration/test_adapter_loading.py` imports each registered command alone, which loads no engine and does no I/O.
 

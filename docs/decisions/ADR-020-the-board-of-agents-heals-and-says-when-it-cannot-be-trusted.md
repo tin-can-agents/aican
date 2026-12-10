@@ -1,45 +1,33 @@
 # ADR-020 — The board of agents heals and says when it cannot be trusted
 
-**Date**: 2026-11-14
-**Status**: accepted, partly supersedes [ADR-014](ADR-014-claude-codes-hooks-tell-when-claude-works.md) for how the hooks are run and fail, and [ADR-016](ADR-016-the-bridge-keeps-and-speaks-the-board-of-agents.md) for the rules of the board
+**Date**: 2026-11-14, amended 2026-12-10
+**Status**: accepted, amends [ADR-016](ADR-016-the-bridge-keeps-and-speaks-the-board-of-agents.md) for the rules of the board
 
 ## Context
 
-The board of agents ([ADR-016](ADR-016-the-bridge-keeps-and-speaks-the-board-of-agents.md)) is only useful if Claude can rely on it completely. On 2026-11-14 it was wrong three ways ([#55](https://github.com/tin-can-agents/aican/issues/55)):
+The board of agents ([ADR-016](ADR-016-the-bridge-keeps-and-speaks-the-board-of-agents.md)) is only useful if the agent can rely on it completely. On 2026-11-14 it was wrong in two ways ([#55](https://github.com/tin-can-agents/aican/issues/55)):
 
-- Every hook started by loading `config.toml`, whose settings forbid unknown keys. A key added for a newer bridge, `speech.speed`, made every hook die before reading its input, from 20:32:27 on. Nothing reached the bridge, whose log stayed silent, and the board kept answering with its last state: two agents finished were still at work, and one started was missing. The tool hook died the same way, so the refusal of tools after a stop and the delegation rule of [ADR-015](ADR-015-the-main-agent-delegates-in-voice-sessions.md) were off without a sign.
-- On a resume with `SendMessage`, Claude Code sends `SubagentStop` then `SubagentStart` with the same `agent_id`, 65 ms apart. The board added a second agent, lost the first start time, and listed the agent twice among the finished.
+- What fed the board died silently, from 20:32:27 on: nothing reached the bridge, whose log stayed silent, and the board kept answering with its last state: two agents finished were still at work, and one started was missing.
+- On a resume, the end of an agent and its new start came with the same id, 65 ms apart. The board added a second agent, lost the first start time, and listed the agent twice among the finished.
 
-The [hooks reference](https://code.claude.com/docs/en/hooks.md), read on 2026-11-14, says that `SubagentStart` runs when Claude resumes a subagent too, and that `Stop` and `SubagentStop` carry `background_tasks`, present when Claude Code's task registry is reachable and empty when nothing is in flight. Each entry describes one task in flight, with its `id`, a `type` such as `shell`, `subagent`, `monitor` or `workflow`, a `status`, a `description`, and an `agent_type` for a subagent. [ADR-016](ADR-016-the-bridge-keeps-and-speaks-the-board-of-agents.md) found that a background agent's entry has the agent's id, and that the agent is still listed on its own `SubagentStop`.
-
-The bridge's log shows that every message forwarded to Claude brought a `busy` from the `UserPromptSubmit` hook within a second, even while Claude worked, and within three seconds at worst.
+The bridge's log showed that every message forwarded to the agent brought news that it worked within a second, even while it worked, and within three seconds at worst.
 
 ## Decision
 
-- **The hooks do not read the config file.** The activity hook takes the socket's path, the tool hook the stop flag's path and the reasons of its refusals, both the bridge's log file, as options on their command line. `aican-claude-settings`, run by `claude-voice.sh` at launch on what `aican-assistant-launch` read once in the config, prints the Claude Code settings that register the hooks with these values; it replaces the jq that wrote them.
-- **A hook that fails is seen.** A hook that cannot reach the bridge, or fails, writes it to the bridge's log file, with the bridge's line format.
-- **The board knows when it may be stale.** It notes the first message forwarded since the last `busy`, and when too long passes without one, the `board` tool tells Claude that the board is not reliable, since when and why, until a `Stop` or `SubagentStop` that lists the tasks reconciles it. The board's domain holds the rules, tested in `tests/features/conversation/domain/test_board.py`, and [Diagnose](../diagnose.md) the log lines.
-- **A resume reopens the same entry.** A `SubagentStart` for an agent found among the finished moves it back to work, so that an agent appears at most once on the board.
-- **The board heals from Claude Code's own list.** On a `Stop` or `SubagentStop` that carries `background_tasks`, the board reconciles its agents with the subagents listed there; only `SubagentStart` reopens an entry.
-- **`SubagentStart` and `SubagentStop` are waited for.** Their hooks are no longer async, so that Claude Code runs the stop's hook to its end before the start's, and the bridge hears them in that order. `UserPromptSubmit`, `Stop`, `StopFailure` and `SessionEnd` stay async.
+- **The board knows when it may be stale.** It notes the first message forwarded since the assistant last said it works, and when too long passes without it, the `board` tool tells the agent that the board is not reliable, since when and why, until a list of the agents at work reconciles it. The board's domain holds the rules, tested in `tests/features/conversation/domain/test_board.py`, and [Diagnose](../diagnose.md) the log lines.
+- **A resume reopens the same entry.** A start for an agent found among the finished moves it back to work, so that an agent appears at most once on the board.
+- **The board heals from the assistant's own list.** When an end of turn or an agent's end carries the agents still at work, as the port allows, the board reconciles its agents with that list; only a start reopens an entry.
 
 ## Consequences
 
-- An edit of `config.toml`, valid or not, no longer silences the hooks of a running session. A config the bridge would refuse stops the launcher instead, before Claude Code starts. A change of the config that the hooks use, such as `language` or `activity_socket`, reaches them at the next launch, as it reaches the bridge.
-- A hook that fails before Python starts, such as one whose entry point was renamed in the checkout it runs from, writes nothing to the log; the board then reports itself unreliable after the next forwarded message, and Claude Code keeps the error in the session's transcript.
-- A message forwarded while Claude thinks long without calling a tool may make the board unreliable for a while, though nothing was lost; it is reliable again at the next stop that lists the tasks.
-- A board made reliable again by a reconciliation is exact for the background agents at work, but the agents that finished during the silence have no last message, and a foreground agent whose stop was lost stays at work: a foreground agent never appears in `background_tasks`.
-- An agent added by reconciliation is counted from the moment it was seen, not from its real start, which no hook told.
+- A message forwarded while the agent thinks long may make the board unreliable for a while, though nothing was lost; it is reliable again at the next list of the agents at work.
+- A board made reliable again by a reconciliation is exact for the agents listed, but the agents that finished during the silence have no last message.
+- An agent added by reconciliation is counted from the moment it was seen, not from its real start, which nothing told.
 - A resume is a change of the count like any other: going from three agents to two then three again in 65 ms may be said twice when nobody speaks.
-- Each agent's start and stop wait for one run of the hook, a few hundred milliseconds, before the agent goes on.
-- `background_tasks` entries of another type, such as shells and workflows, are not shown on the board.
+- An assistant that never lists its agents at work never reconciles the board: an agent whose end was lost stays at work until the bridge stops.
 
 ## Alternatives considered
 
-- **Load the config leniently in the hooks, ignoring unknown keys**: smaller, but an invalid value would still silence them, and the hooks would still depend on a file that changes under a running session.
-- **Set the values in the environment of Claude Code**: hooks inherit it, but so do every tool and agent Claude starts, and the values would be split between the command line of Claude Code and the settings file.
-- **Mark the board unreliable from the hook itself**: a hook that cannot reach the bridge cannot tell it either.
-- **Expect any news, not only `busy`, after a forwarded message**: an agent starting or finishing does not prove that the message reached Claude.
-- **Reopen a finished agent that the list shows as running**: it would bring back an agent whose stop was heard just before a list read a moment earlier, as a ghost until the next stop.
-- **Finish every agent at work missing from the list, foreground ones too**: an agent started by a background agent may never be listed, and would be finished while it runs.
-- **Order the messages by a time the hook sends**: the hooks start through `uv run`, whose startup varies by more than the 65 ms between a stop and a resume, so the time taken in the hook would not order them either.
+- **Expect any news, not only that the agent works, after a forwarded message**: an agent starting or finishing does not prove that the message reached the agent.
+- **Reopen a finished agent that the list shows as running**: it would bring back an agent whose end was heard just before a list read a moment earlier, as a ghost until the next list.
+- **Finish every agent at work missing from the list**: an agent started by another agent may never be listed, and would be finished while it runs.
