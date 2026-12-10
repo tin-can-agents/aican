@@ -41,11 +41,17 @@ if [ "$install" = false ]; then
   echo "${packages[*]}"
   exit 0
 fi
-if [ "${#packages[@]}" -eq 0 ]; then
-  echo "no system package needed"
+missing=()
+for package in "${packages[@]}"; do
+  if [ "$(dpkg-query --show --showformat='${db:Status-Status}' "$package" 2>/dev/null)" != installed ]; then
+    missing+=("$package")
+  fi
+done
+if [ "${#missing[@]}" -eq 0 ]; then
+  echo "no system package to install"
 else
   sudo apt-get update
-  sudo apt-get install --yes --no-install-recommends "${packages[@]}"
+  sudo apt-get install --yes --no-install-recommends "${missing[@]}"
 fi
 for command in "${commands[@]}"; do
   bash -euo pipefail -c "$command"

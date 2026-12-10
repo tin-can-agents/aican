@@ -48,7 +48,7 @@ uv sync
 scripts/system-packages.sh --install .
 ```
 
-uv refuses package versions published less than ten days ago (`exclude-newer` in `pyproject.toml`). The script installs with apt the system packages the core and every member declare for their tests, then runs the commands they declare in `prepare` to set the system up; `scripts/system-packages.sh .` only lists the packages.
+uv refuses package versions published less than ten days ago (`exclude-newer` in `pyproject.toml`). The script installs with apt the system packages the core and every member declare for their tests that dpkg does not list as installed, then runs the commands they declare in `prepare` to set the system up; `scripts/system-packages.sh .` only lists the packages.
 
 ### 3. Install the git hooks
 
