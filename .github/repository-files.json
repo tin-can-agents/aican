@@ -10,6 +10,7 @@
     "CONTRIBUTING.md",
     "SECURITY.md",
     "docs",
+    "mise.toml",
     "packages/*/pyproject.toml",
     "pyproject.toml",
     "renovate.json",
