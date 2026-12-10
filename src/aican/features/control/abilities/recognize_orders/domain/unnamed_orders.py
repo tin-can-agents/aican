@@ -9,6 +9,7 @@ from aican.features.control.abilities.recognize_orders.domain.direct_orders impo
     Unnamed,
     Unrunnable,
     named_order,
+    standard_intent,
     standard_order,
 )
 
@@ -28,7 +29,7 @@ class Unaimed:
     reason: str
 
 
-def _aim(intent: str) -> Aim:
+def _aim(intent: str | None) -> Aim:
     order = standard_order(intent)
     return Aim.NAMED if order is None else order.aim
 
@@ -93,3 +94,12 @@ def remembered_as(aim: Aim, paused: frozenset[str], done: frozenset[str]) -> fro
             return paused - done
         case _:
             return paused
+
+
+def _within(destination: str, name: str) -> bool:
+    return name == destination or name.startswith(f"{destination}.")
+
+
+def remembered_named(order: Order, running: tuple[Running, ...], paused: frozenset[str]) -> frozenset[str]:
+    done = frozenset(each.name for each in running if _within(order.call.action.destination, each.name))
+    return remembered_as(_aim(standard_intent(order.command)), paused, done)

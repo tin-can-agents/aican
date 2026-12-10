@@ -190,7 +190,7 @@ def level_intents() -> frozenset[str]:
     return frozenset(order.intent for order in LEVEL_ORDERS)
 
 
-def standard_order(intent: str) -> StandardOrder | None:
+def standard_order(intent: str | None) -> StandardOrder | None:
     found = _standard_orders().get(intent)
     return None if found is None else found[1]
 

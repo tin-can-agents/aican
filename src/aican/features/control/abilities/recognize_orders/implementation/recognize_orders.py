@@ -24,6 +24,7 @@ from aican.features.control.abilities.recognize_orders.domain.unnamed_orders imp
     Unaimed,
     aimed,
     remembered,
+    remembered_named,
 )
 from aican.features.control.domain.calls import MethodCall, PropertyWrite
 from aican.features.control.domain.ports import Done, Failed
@@ -78,6 +79,13 @@ class DirectOrders:
                 return await self.bus.write(order.call)
             case _:
                 assert_never(order.call)
+
+    async def run_named(self, order: Order) -> Outcome:
+        running = self.players()
+        outcome = await self.run(order)
+        if isinstance(outcome, Done):
+            self.paused = remembered_named(order, running, self.paused)
+        return outcome
 
     async def _reached(self, aim: Aimed) -> tuple[frozenset[str], str | None]:
         outcomes = [(order, await self.run(order)) for order in aim.orders]
