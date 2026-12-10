@@ -33,10 +33,11 @@ class Session:
     wrote: bool
     spoke: bool
     reminding: bool
+    delegated: bool
     children: tuple[Child, ...]
 
 
-QUIET: Final = Session(running=0, wrote=False, spoke=False, reminding=False, children=())
+QUIET: Final = Session(running=0, wrote=False, spoke=False, reminding=False, delegated=False, children=())
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -90,12 +91,22 @@ class ChildActed:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class Blocked:
+    pass
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Remind:
     pass
 
 
-type Heard = Prompted | Answered | Said | Spoke | Told | Noticed | ChildChanged | ChildSaid | ChildActed
-type Outcome = Update | Remind
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Delegate:
+    pass
+
+
+type Heard = Prompted | Answered | Said | Spoke | Told | Noticed | Blocked | ChildChanged | ChildSaid | ChildActed
+type Outcome = Update | Remind | Delegate
 
 
 def _spoken(text: str) -> AgentMessageChunk:
@@ -189,7 +200,13 @@ def _for_root(session: Session, event: Said | Spoke | Told | Noticed) -> tuple[S
 def _prompted(session: Session) -> tuple[Session, tuple[Outcome, ...]]:
     if session.running:
         return replace(session, running=session.running + 1), ()
-    return replace(session, running=1, wrote=False, spoke=False), (TurnStarted(),)
+    return replace(session, running=1, wrote=False, spoke=False, delegated=False), (TurnStarted(),)
+
+
+def _blocked(session: Session) -> tuple[Session, tuple[Outcome, ...]]:
+    if session.delegated:
+        return session, ()
+    return replace(session, delegated=True), (Delegate(),)
 
 
 def step(session: Session, event: Heard) -> tuple[Session, tuple[Outcome, ...]]:
@@ -198,6 +215,8 @@ def step(session: Session, event: Heard) -> tuple[Session, tuple[Outcome, ...]]:
             return _prompted(session)
         case Answered():
             return _answered(session, event)
+        case Blocked():
+            return _blocked(session)
         case ChildChanged() | ChildSaid() | ChildActed():
             return _for_child(session, event)
         case _:

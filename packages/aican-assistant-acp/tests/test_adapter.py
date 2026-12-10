@@ -30,6 +30,7 @@ from aican_testing.assistant_conformance import (
 from aican_testing.conformance import context
 
 CRASH: Final = 3
+QUICK: Final = 1000
 
 
 def recalling(remembered: str, fresh: str) -> dict[str, object]:
@@ -83,7 +84,8 @@ def step_of(scenario: Stepped) -> dict[str, object]:
         case CallingATool(tool_call_id=tool_call_id, title=title, content=content):
             return {"tool": {"id": tool_call_id, "title": title, "content": content}}
         case AskingForACommand(command=command, granted=granted, refused=refused):
-            asked: dict[str, object] = {"title": f"`{command}`", "kind": "execute", "rawInput": {"command": command}}
+            raw: dict[str, object] = {"command": command, "timeout": QUICK}
+            asked: dict[str, object] = {"title": f"`{command}`", "kind": "execute", "rawInput": raw}
             return {"ask": asked, "granted": granted, "refused": refused}
         case AskingForAServerTool(server=server, tool=tool, granted=granted, refused=refused):
             asked = {"title": f"mcp__tool-{server}__{tool}", "kind": "other", "rawInput": {}}

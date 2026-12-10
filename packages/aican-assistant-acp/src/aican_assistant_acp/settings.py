@@ -2,7 +2,7 @@ from pathlib import Path
 from typing import Annotated, ClassVar
 
 from platformdirs import user_state_path
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, JsonValue, PositiveFloat
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, JsonValue, NonNegativeFloat, PositiveFloat
 
 
 def default_directory() -> Path:
@@ -65,6 +65,17 @@ class AcpSettings(BaseModel):
             "says so."
         ),
         json_schema_extra={"default": "~/.local/state/aican/acp-session"},
+    )
+    foreground_limit: NonNegativeFloat = Field(
+        default=3.0,
+        strict=False,
+        description=(
+            "The longest a command the main agent runs in its shell may hold the conversation, in seconds: a "
+            "command run in the foreground without a timeout, or with a longer one, is refused, and the agent is "
+            "told to run it in the background or hand it to a sub-agent; the commands of its sub-agents and those "
+            "run in the background are not limited. 0 sets no limit. Only the commands whose permission the agent "
+            "asks the bridge are checked. A change needs a restart."
+        ),
     )
     unanswered_after: PositiveFloat = Field(
         default=10.0,

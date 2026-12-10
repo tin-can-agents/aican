@@ -7,6 +7,7 @@ EXECUTE: Final = "execute"
 ALLOWING: Final = ("allow_once", "allow_always")
 REJECTING: Final = ("reject_once", "reject_always")
 TOOL: Final = "{tool}"
+SECONDS: Final = "{seconds}"
 TOOL_NAME: Final = re.compile(r"[\w-]+")
 
 
@@ -22,6 +23,9 @@ class Request:
     kind: str | None
     command: str | None
     options: tuple[Option, ...]
+    main: bool
+    background: bool
+    timeout: float | None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -30,6 +34,7 @@ class Accepted:
     commands: frozenset[str]
     own: str
     after_a_stop: frozenset[str]
+    foreground_limit: float
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -46,6 +51,7 @@ class Cancelled:
 class Answer:
     outcome: Selected | Cancelled
     refused: str | None
+    blocking: bool
 
 
 def _tool_name(rest: str) -> bool:
@@ -96,13 +102,33 @@ def _option(options: tuple[Option, ...], kinds: tuple[str, ...]) -> Selected | C
     return Selected(option_id=chosen[0].option_id) if chosen else Cancelled()
 
 
+def _beyond(timeout: float | None, limit: float) -> bool:
+    return timeout is None or timeout > limit
+
+
+def blocks(request: Request, limit: float) -> bool:
+    foreground = request.kind == EXECUTE and request.main and not request.background
+    return foreground and limit > 0 and _beyond(request.timeout, limit)
+
+
+def _rejected(request: Request, refused: str | None, *, blocking: bool) -> Answer:
+    return Answer(outcome=_option(request.options, REJECTING), refused=refused, blocking=blocking)
+
+
 def answer(request: Request, accepted: Accepted, *, stopped: bool) -> Answer:
-    if permitted(request, accepted, stopped=stopped):
-        allowed = _option(request.options, ALLOWING)
-        if isinstance(allowed, Selected):
-            return Answer(outcome=allowed, refused=None)
-    return Answer(outcome=_option(request.options, REJECTING), refused=None if stopped else refused_name(request))
+    if not permitted(request, accepted, stopped=stopped):
+        return _rejected(request, None if stopped else refused_name(request), blocking=False)
+    if blocks(request, accepted.foreground_limit):
+        return _rejected(request, None, blocking=True)
+    allowed = _option(request.options, ALLOWING)
+    if isinstance(allowed, Selected):
+        return Answer(outcome=allowed, refused=None, blocking=False)
+    return _rejected(request, None if stopped else refused_name(request), blocking=False)
 
 
 def refusal(sentence: str, tool: str) -> str:
     return sentence.replace(TOOL, tool)
+
+
+def foreground_notice(sentence: str, limit: float) -> str:
+    return sentence.replace(SECONDS, f"{limit:g}")

@@ -37,3 +37,16 @@ def test_the_schema_gives_no_state_directory_of_the_machine_it_is_generated_on()
 def test_the_hints_of_the_bridge_s_own_tools_are_read_from_the_settings_file() -> None:
     settings = AcpSettings.model_validate({"command": "agent", "tool_meta": {"anthropic/alwaysLoad": True}})
     assert settings.tool_meta == {"anthropic/alwaysLoad": True}
+
+
+def test_a_command_of_the_main_agent_may_run_in_the_foreground_for_three_seconds_by_default() -> None:
+    assert AcpSettings.model_validate({"command": "agent"}).foreground_limit == 3.0
+
+
+def test_no_limit_on_the_foreground_may_be_set() -> None:
+    assert AcpSettings.model_validate({"command": "agent", "foreground_limit": 0}).foreground_limit == 0.0
+
+
+def test_a_negative_limit_on_the_foreground_is_refused() -> None:
+    with pytest.raises(ValueError, match="foreground_limit"):
+        _ = AcpSettings.model_validate({"command": "agent", "foreground_limit": -1.0})
