@@ -7,6 +7,7 @@ from aican.features.control.abilities.serve_tools.domain.one_instance import (
     Opening,
     Presence,
     Unopened,
+    instances_of,
     next_step,
     presence_of,
 )
@@ -92,15 +93,30 @@ def test_the_first_accepted_opening_command_is_used() -> None:
     assert running(OPEN_URI, other) == Opening(call=MethodCall(action=OPEN_URI, values=(FIP,)))
 
 
-def test_a_stray_instance_of_the_name_is_reported() -> None:
+def test_an_instance_name_of_the_tool_may_be_a_stray() -> None:
     names = (":1.4", NAME, f"{NAME}.instance2047177", "org.freedesktop.Notifications")
-    assert presence_of(NAME, names, owned=True) == Presence(owned=True, strays=(f"{NAME}.instance2047177",))
+    assert instances_of(NAME, names) == (f"{NAME}.instance2047177",)
 
 
-def test_stray_instances_are_sorted() -> None:
+def test_instance_names_are_sorted() -> None:
     names = (f"{NAME}.instance9", f"{NAME}.instance10")
-    assert presence_of(NAME, names, owned=False).strays == (f"{NAME}.instance10", f"{NAME}.instance9")
+    assert instances_of(NAME, names) == (f"{NAME}.instance10", f"{NAME}.instance9")
 
 
-def test_a_longer_name_is_not_a_stray_instance() -> None:
-    assert presence_of(NAME, (f"{NAME}2", f"{NAME}.other"), owned=False) == Presence(owned=False, strays=())
+def test_a_longer_name_is_not_an_instance_name() -> None:
+    assert instances_of(NAME, (f"{NAME}2", f"{NAME}.other")) == ()
+
+
+def test_an_instance_name_held_by_another_owner_is_a_stray() -> None:
+    owners = ((f"{NAME}.instance2047177", ":1.9"),)
+    assert presence_of(owners, owner=":1.4") == Presence(owned=True, strays=(f"{NAME}.instance2047177",))
+
+
+def test_an_instance_name_held_by_the_owner_of_the_name_is_no_stray() -> None:
+    owners = ((f"{NAME}.instance2047177", ":1.4"),)
+    assert presence_of(owners, owner=":1.4") == Presence(owned=True, strays=())
+
+
+def test_an_instance_name_of_a_tool_whose_name_is_free_is_a_stray() -> None:
+    owners = ((f"{NAME}.instance2047177", ":1.9"),)
+    assert presence_of(owners, owner=None) == Presence(owned=False, strays=(f"{NAME}.instance2047177",))

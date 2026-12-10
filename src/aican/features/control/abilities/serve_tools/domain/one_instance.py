@@ -68,6 +68,10 @@ def next_step(name: str, *, owned: bool, actions: tuple[Action, ...], uris: tupl
     return Unopened(uris=uris) if call is None else Opening(call=call)
 
 
-def presence_of(name: str, names: tuple[str, ...], *, owned: bool) -> Presence:
-    stray = f"{name}.instance"
-    return Presence(owned=owned, strays=tuple(sorted(each for each in names if each.startswith(stray))))
+def instances_of(name: str, names: tuple[str, ...]) -> tuple[str, ...]:
+    instance = f"{name}.instance"
+    return tuple(sorted(each for each in names if each.startswith(instance)))
+
+
+def presence_of(owners: tuple[tuple[str, str], ...], *, owner: str | None) -> Presence:
+    return Presence(owned=owner is not None, strays=tuple(name for name, its in owners if its != owner))

@@ -1,11 +1,15 @@
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Final, cast
+from typing import TYPE_CHECKING, Final, Protocol, cast
 
 import anyio
 from dbus_fast import DBusError, DBusFastError, Message, MessageType
 from dbus_fast.aio import MessageBus
 
-from aican.features.control.abilities.serve_tools.domain.one_instance import Presence, presence_of
+from aican.features.control.abilities.serve_tools.domain.one_instance import (
+    Presence,
+    instances_of,
+    presence_of,
+)
 from aican.features.control.domain.ports import Done, Failed, Outcome
 
 if TYPE_CHECKING:
@@ -13,9 +17,14 @@ if TYPE_CHECKING:
 
 BUS: Final = "org.freedesktop.DBus"
 BUS_PATH: Final = "/org/freedesktop/DBus"
+NO_OWNER: Final = "org.freedesktop.DBus.Error.NameHasNoOwner"
 
 
-async def _ask(bus: MessageBus, member: str, signature: str, body: list[object]) -> list[object]:
+class Caller(Protocol):
+    async def call(self, message: Message, /) -> Message: ...
+
+
+async def _ask(bus: Caller, member: str, signature: str, body: list[object]) -> list[object]:
     reply = await bus.call(
         Message(destination=BUS, path=BUS_PATH, interface=BUS, member=member, signature=signature, body=body)
     )
@@ -27,6 +36,24 @@ async def _ask(bus: MessageBus, member: str, signature: str, body: list[object])
 async def _owned(bus: MessageBus, name: str) -> bool:
     (owned,) = await _ask(bus, "NameHasOwner", "s", [name])
     return owned is True
+
+
+async def _owner(bus: Caller, name: str) -> str:
+    (owner,) = await _ask(bus, "GetNameOwner", "s", [name])
+    return cast("str", owner)
+
+
+async def _held(bus: Caller, name: str) -> tuple[tuple[str, str], ...]:
+    try:
+        return ((name, await _owner(bus, name)),)
+    except DBusError as error:
+        if error.type != NO_OWNER:
+            raise
+        return ()
+
+
+async def owners_of(bus: Caller, names: tuple[str, ...]) -> tuple[tuple[str, str], ...]:
+    return tuple([each for name in names for each in await _held(bus, name)])
 
 
 def _taken(name: str, event: anyio.Event) -> Callable[[Message], None]:
@@ -64,9 +91,10 @@ class BusNames:
 
     async def presence(self, name: str, /) -> Presence | Failed:
         async def run(bus: MessageBus) -> Presence:
-            owned = await _owned(bus, name)
+            owner = await _owner(bus, name) if await _owned(bus, name) else None
             (names,) = await _ask(bus, "ListNames", "", [])
-            return presence_of(name, tuple(cast("list[str]", names)), owned=owned)
+            instances = instances_of(name, tuple(cast("list[str]", names)))
+            return presence_of(await owners_of(bus, instances), owner=owner)
 
         return await self._on_bus(run, "the session bus did not answer in time")
 
