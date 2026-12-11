@@ -67,10 +67,10 @@ class LiveKitTransportAdapter:
 
     def problems(self, section: Section, /) -> list[Problem]:
         try:
-            settings = LiveKitSettings.model_validate(dict(section))
+            _ = LiveKitSettings.model_validate(dict(section))
         except ValidationError as error:
             return _problems(error)
-        return [NO_KEY] if self.tickets(settings) is None else []
+        return []
 
     @asynccontextmanager
     async def opened(self, section: Section, context: Context, /) -> AsyncGenerator[Transport]:

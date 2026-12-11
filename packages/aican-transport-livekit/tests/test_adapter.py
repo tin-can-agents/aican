@@ -113,8 +113,8 @@ def test_a_wrong_setting_is_a_problem_that_names_it() -> None:
     assert [(problem.category, problem.detail) for problem in problems] == [(Category.COULD_NOT_START, "url")]
 
 
-def test_a_call_no_phone_holds_a_key_for_is_a_problem() -> None:
-    assert LiveKitTransportAdapter().problems(SECTION) == [NO_KEY]
+def test_the_settings_are_right_before_a_phone_is_paired() -> None:
+    assert LiveKitTransportAdapter().problems(SECTION) == []
 
 
 @pytest.mark.anyio

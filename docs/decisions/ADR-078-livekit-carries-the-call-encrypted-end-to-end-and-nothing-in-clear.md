@@ -23,7 +23,7 @@ Read in the code of `livekit` 1.3.0 and of the Rust SDK it wraps:
 
 **The bridge never carries a call in clear.** Encryption is not a setting:
 
-- a call is made only with a key: without one, `problems()` says so, and opening the transport fails;
+- a call is made only with a key: without one, opening the transport fails; `problems()` says nothing of it, since the settings are right and `aican` runs no command, the one that pairs a phone included, while it reports a problem;
 - the bridge subscribes by itself to no track, and asks only for the voices published as encrypted;
 - a participant is heard only from the moment the key has decrypted its sound, and no more once it does not, once its track ends or once it leaves; its identity alone proves nothing;
 - a voice of the bridge that the server publishes as clear, at first or after a reconnection, ends the call before any sound is sent;
