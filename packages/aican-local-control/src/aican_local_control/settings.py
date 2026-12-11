@@ -4,6 +4,7 @@ if TYPE_CHECKING:
     from aican_kernel.adapter import Schema
 
 DEFAULT_ADAPTER: Final = "dbus"
+DEFAULT_UNINTERRUPTIBLE_FOR: Final = 3.0
 
 SCHEMA: Final[Schema] = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -31,6 +32,24 @@ SCHEMA: Final[Schema] = {
             "description": (
                 "The kinds of notification a program may ask the bridge to say, each with the seconds it may"
                 " wait for a pause; after them it is never said, and Claude is told so."
+            ),
+        },
+        "uninterruptible": {
+            "type": "array",
+            "items": {"type": "string"},
+            "uniqueItems": True,
+            "description": (
+                "The kinds of `notifications` whose sentence goes on when you speak over it, such as an alarm or a "
+                "warning before an irreversible action; none by default. What you say meanwhile is heard as usual."
+            ),
+        },
+        "uninterruptible_for": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "default": DEFAULT_UNINTERRUPTIBLE_FOR,
+            "description": (
+                "The seconds for which such a sentence cannot be cut by your words, counted from its start: "
+                "what it still holds past them is cut as any other sentence is."
             ),
         },
     },

@@ -74,6 +74,7 @@ from aican.features.control.abilities.recognize_orders.domain.direct_orders impo
 )
 from aican.features.control.abilities.recognize_orders.implementation.follow_hushes import follow_hushes
 from aican.features.control.abilities.recognize_orders.implementation.recognize_orders import DirectOrders
+from aican.features.control.abilities.take_orders.domain.orders import Terms
 from aican.features.control.abilities.take_orders.implementation.take_orders import TakenOrders
 from aican.features.control.domain.ports import Done, Failed
 from aican.features.conversation.abilities.hold_conversation.domain.assistant import (
@@ -1025,8 +1026,15 @@ async def _entered_local(
     language: LanguagePack,
     bus: Bus,
 ) -> _Local:
-    def expiries() -> Mapping[str, float]:
-        return running.settings.local_control.notifications
+    def terms() -> Mapping[str, Terms]:
+        control = running.settings.local_control
+        return {
+            kind: Terms(
+                expires_after=expires_after,
+                uninterruptible_for=control.uninterruptible_for if kind in control.uninterruptible else 0.0,
+            )
+            for kind, expires_after in control.notifications.items()
+        }
 
     local = _Local(
         tools=_tool_commands(running.settings),
@@ -1038,7 +1046,7 @@ async def _entered_local(
         calls=await adapters.enter_async_context(
             switched(_tool_calls_opened(running.settings, bus), _draining(running.settings, "tool_calls"))
         ),
-        orders=TakenOrders(bridge=AskedOfTheConversation(events=events), expiries=expiries),
+        orders=TakenOrders(bridge=AskedOfTheConversation(events=events), terms=terms),
     )
     _ = await _open_grammar(local, running.settings, language, bus)
     return local

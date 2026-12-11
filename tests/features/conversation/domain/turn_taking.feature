@@ -1990,6 +1990,63 @@ Feature: Turn taking
       When the speaker only makes a noise
       Then the bridge plays no acknowledgement
 
+  Rule: An uninterruptible notification goes on over the speaker, for a bounded time
+    The settings may name kinds of notification whose sentence the speaker's words do not cut, such as a
+    warning before an irreversible action, for a few seconds from its start. What the sentence still holds
+    past them is cut as any other is. What is said over it is heard and reaches the assistant as usual, and
+    a program of the user still cuts it.
+
+    Scenario: A notification asked as uninterruptible is said as such
+      Given the assistant is silent
+      And a program asked to say "The disk will be erased." as a warning, uninterruptible for 3.0 s
+      When the voice of the notification "The disk will be erased." is ready
+      Then the bridge says the notification "The disk will be erased.", uninterruptible for 3.0 s
+
+    Scenario: Words said over an uninterruptible notification do not cut it
+      Given the assistant is silent
+      And the notification played for 2.0 s, uninterruptible for 3.0 s
+      When the speaker says "No." over the notification
+      Then the notification is not stopped
+
+    Scenario: Words said over an uninterruptible notification reach the assistant
+      Given the assistant is silent
+      And the notification played for 2.0 s, uninterruptible for 3.0 s
+      And the speaker said "No." over the notification
+      When the speaker stays silent
+      Then the assistant hears "No."
+
+    Scenario: Words said over a notification longer than it is uninterruptible cut what is past it
+      Given the assistant is silent
+      And the notification played for 5.0 s, uninterruptible for 3.0 s
+      When the speaker says "No." over the notification
+      Then the notification stops
+
+    Scenario: A reply waits for the uninterruptible part of a notification that words cut
+      Given the assistant is silent
+      And the notification played for 5.0 s, uninterruptible for 3.0 s
+      And the speaker said "No." over the notification
+      And the speaker stayed silent
+      And the assistant replied "I stopped."
+      When the assistant's voice for "I stopped." is ready
+      Then the assistant's voice for "I stopped." plays until 9.0 s
+
+    Scenario: A notification is cut by words said past the time it is uninterruptible for
+      Given the assistant is silent
+      And the notification played for 5.0 s, uninterruptible for 0.5 s
+      And the speaker said "No." over the notification
+      And the speaker stayed silent
+      And the assistant replied "I stopped."
+      When the assistant's voice for "I stopped." is ready
+      Then the assistant's voice for "I stopped." plays until 7.0 s
+
+    Scenario: A program cuts even an uninterruptible notification
+      Given the assistant is silent
+      And the notification played for 5.0 s, uninterruptible for 3.0 s
+      And a program cut the bridge off
+      And the assistant replied "I stopped."
+      When the assistant's voice for "I stopped." is ready
+      Then the assistant's voice for "I stopped." plays until 6.0 s
+
   Rule: A goodbye ends the session once the speaker has heard it
 
     Scenario: The goodbye ends the session when its voice ends

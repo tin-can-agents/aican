@@ -109,13 +109,19 @@ EVENTS: st.SearchStrategy[Event] = st.one_of(
     st.builds(HoldLasted, ticket=TICKETS),
     st.builds(AnswerLasted, ticket=TICKETS),
     st.builds(AgentsChanged, at_work=st.integers(min_value=0, max_value=8), at=MOMENTS),
-    st.builds(Interjected, duration=st.floats(min_value=0.0, max_value=5.0), at=MOMENTS),
+    st.builds(
+        Interjected,
+        duration=st.floats(min_value=0.0, max_value=5.0),
+        uninterruptible_for=st.floats(min_value=0.0, max_value=5.0),
+        at=MOMENTS,
+    ),
     st.builds(CutAsked, at=MOMENTS),
     st.builds(
         NotificationAsked,
         sentence=st.text(min_size=1),
         kind=st.sampled_from(("timer", "task")),
         expires_after=st.floats(min_value=0.0, max_value=600.0),
+        uninterruptible_for=st.floats(min_value=0.0, max_value=5.0),
     ),
     st.builds(NotificationVoiced, ticket=TICKETS, pcm=st.just(b"notice")),
     st.builds(NotificationUnvoiced, ticket=TICKETS),
@@ -511,3 +517,8 @@ def acknowledged_otherwise(events: list[Event]) -> list[Event]:
 @given(st.lists(EVENTS, max_size=50))
 def test_an_acknowledgement_plays_only_once_ready_or_again_after_a_noise(events: list[Event]) -> None:
     assert acknowledged_otherwise(events) == []
+
+
+@given(st.lists(EVENTS, max_size=50), MOMENTS)
+def test_a_cut_by_a_program_leaves_no_phrase_to_finish(events: list[Event], at: float) -> None:
+    assert step(state_after(events), CutAsked(at=at))[0].uninterruptible == ()

@@ -7,6 +7,7 @@ from aican.features.speaking.abilities.mix.domain.levels import AtLimit
 from aican.features.speaking.abilities.mix.domain.mixing import (
     Mix,
     ahead,
+    drop,
     empty_mix,
     gain,
     hear,
@@ -15,6 +16,7 @@ from aican.features.speaking.abilities.mix.domain.mixing import (
     pause_listening,
     pull,
     queue,
+    queue_uninterruptible,
     retuned,
     set_aside,
     stop,
@@ -56,13 +58,23 @@ class Player:
     paused: bool = False
     hushed: frozenset[Kind] = frozenset()
 
-    def play(self, kind: Kind, pcm: bytes) -> None:
+    def _tell_start(self, kind: Kind) -> None:
         if self.mix.channels[kind].flow is Flow.IN_TURN and not ahead(self.mix):
             logger.info("playback starts")
+
+    def play(self, kind: Kind, pcm: bytes) -> None:
+        self._tell_start(kind)
         self.mix = queue(self.mix, kind, pcm)
+
+    def play_uninterruptible(self, kind: Kind, pcm: bytes) -> None:
+        self._tell_start(kind)
+        self.mix = queue_uninterruptible(self.mix, kind, pcm)
 
     def stop(self, kind: Kind) -> None:
         self.mix = stop(self.mix, kind)
+
+    def drop(self, kind: Kind) -> None:
+        self.mix = drop(self.mix, kind)
 
     def queued(self, kind: Kind) -> int:
         return left(self.mix, kind)
@@ -131,8 +143,14 @@ class Outlet:
     def play(self, pcm: bytes) -> None:
         self.player.play(self.kind, pcm)
 
+    def play_uninterruptible(self, pcm: bytes) -> None:
+        self.player.play_uninterruptible(self.kind, pcm)
+
     def stop(self) -> None:
         self.player.stop(self.kind)
+
+    def drop(self) -> None:
+        self.player.drop(self.kind)
 
     def queued(self) -> int:
         return self.player.queued(self.kind)

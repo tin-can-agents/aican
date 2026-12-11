@@ -11,9 +11,11 @@ from aican.features.speaking.abilities.mix.domain.mixing import (
     empty_mix,
     gain,
     hushed,
+    left,
     pause_listening,
     pull,
     queue,
+    queue_uninterruptible,
     queued,
     retuned,
     stop,
@@ -177,3 +179,13 @@ def test_a_reload_holds_the_voice_within_the_new_ceiling(directions: list[Direct
         held=0,
     )
     assert mix.offsets[Kind.VOICE] <= ceiling
+
+
+@given(st.lists(SOUND), SOUND, SOUND, st.integers(min_value=0, max_value=24))
+def test_a_stop_before_an_uninterruptible_sound_leaves_it_whole(
+    sounds: list[bytes], insisted: bytes, after: bytes, played: int
+) -> None:
+    said = mix_of([(Kind.VOICE, pcm) for pcm in sounds])
+    mix = queue(queue_uninterruptible(said, Kind.VOICE, insisted), Kind.VOICE, after)
+    _, sounding = pull(mix, min(played * 2, queued(said)))
+    assert left(stop(sounding, Kind.VOICE), Kind.VOICE) == len(insisted)

@@ -152,6 +152,7 @@ class AgentsChanged:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Interjected:
     duration: float
+    uninterruptible_for: float
     at: float
 
 
@@ -165,6 +166,7 @@ class NotificationAsked:
     sentence: str
     kind: str
     expires_after: float
+    uninterruptible_for: float
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -415,6 +417,7 @@ class AwaitExpiry:
 class SayNotification:
     sentence: str
     pcm: bytes
+    uninterruptible_for: float
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -515,6 +518,7 @@ class Notification:
     ticket: int
     sentence: str
     kind: str
+    uninterruptible_for: float
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -522,6 +526,7 @@ class VoicedNotification:
     ticket: int
     sentence: str
     kind: str
+    uninterruptible_for: float
     pcm: bytes
 
 
@@ -552,6 +557,12 @@ class Aside:
     waiting: tuple[Said, ...]
     answering: bool
     coming_back: int | None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Uninterruptible:
+    lasting: float
+    until: float
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -592,6 +603,7 @@ class Conversation:
     unanswered: tuple[Said, ...]
     unanswered_after: float
     interjected_until: float
+    uninterruptible: tuple[Uninterruptible, ...]
     notifications: tuple[Notification | VoicedNotification, ...]
     next_notification: int
     rebuilt: bool
@@ -647,6 +659,7 @@ def new_conversation(
         unanswered=unanswered,
         unanswered_after=unanswered_after,
         interjected_until=0.0,
+        uninterruptible=(),
         notifications=(),
         next_notification=0,
         rebuilt=False,
@@ -676,6 +689,20 @@ def is_talking(state: Conversation, at: float) -> bool:
 
 def _heard_until(state: Conversation, at: float) -> float:
     return max((at, state.interjected_until, *(scheduled.ends_at for scheduled in state.playing)))
+
+
+def _uninterruptible_for(state: Conversation, at: float) -> float:
+    played = _played_until(state, at)
+    return sum(min(phrase.lasting, max(0.0, phrase.until - played)) for phrase in state.uninterruptible)
+
+
+def _left_by_a_cut(state: Conversation, at: float) -> tuple[Uninterruptible, ...]:
+    lasting = _uninterruptible_for(state, at)
+    return (Uninterruptible(lasting=lasting, until=_played_until(state, at) + lasting),) if lasting else ()
+
+
+def _silent_after_a_cut(state: Conversation, at: float) -> float:
+    return max(at, _played_until(state, at) + _uninterruptible_for(state, at))
 
 
 def _sounds(state: Conversation, at: float) -> bool:
@@ -786,7 +813,7 @@ def _notify(state: Conversation, commands: tuple[Command, ...]) -> Step:
         command
         for each in ready
         for command in (
-            SayNotification(sentence=each.sentence, pcm=each.pcm),
+            SayNotification(sentence=each.sentence, pcm=each.pcm, uninterruptible_for=each.uninterruptible_for),
             Tell(news=NotificationSaid(kind=each.kind)),
         )
     )
@@ -950,7 +977,8 @@ def _interrupt(state: Conversation, at: float) -> Step:
         interrupted=True,
         hearing=True,
         awaiting_hold=None,
-        interjected_until=at,
+        interjected_until=_silent_after_a_cut(state, at),
+        uninterruptible=_left_by_a_cut(state, at),
     )
     return replace(silenced, paused=_paused(state, stopped, at)), (
         *_cancelled(state),
@@ -1021,13 +1049,16 @@ def _cut(state: Conversation, event: Transcribed) -> Step:
             synthesizing=None,
             playing=(),
             interrupted=True,
-            interjected_until=event.at,
+            interjected_until=_silent_after_a_cut(state, event.at),
+            uninterruptible=_left_by_a_cut(state, event.at),
             aside=None,
         )
         return silenced, (*_cancelled(state), *_aside_dropped(state), StopPlaying(heard_at=event.at))
-    if event.approving or _ordered(event) or _clip_sounds(state, event.at) or state.interjected_until <= event.at:
+    silent = _silent_after_a_cut(state, event.at)
+    if event.approving or _ordered(event) or _clip_sounds(state, event.at) or state.interjected_until <= silent:
         return state, ()
-    return replace(state, interjected_until=event.at), (StopPlaying(heard_at=event.at),)
+    left = _left_by_a_cut(state, event.at)
+    return replace(state, interjected_until=silent, uninterruptible=left), (StopPlaying(heard_at=event.at),)
 
 
 def _hear(state: Conversation, event: Transcribed) -> Step:
@@ -1236,6 +1267,7 @@ def _resume_playback(state: Conversation, at: float) -> Step:
         playing=tuple(replace(each, ends_at=_moved(each.ends_at, since, by)) for each in state.playing),
         synthesizing=_synthesis_moved(state.synthesizing, since, by),
         interjected_until=_moved(state.interjected_until, since, by),
+        uninterruptible=tuple(replace(each, until=_moved(each.until, since, by)) for each in state.uninterruptible),
         held_since=None,
     )
     if state.awaiting_hold is None:
@@ -1318,8 +1350,17 @@ def _ending(acknowledgement: Acknowledgement | None, until: float) -> Acknowledg
 
 
 def _interject(state: Conversation, event: Interjected) -> Step:
-    until = _heard_until(state, event.at) + event.duration
-    interjected = replace(state, interjected_until=until, acknowledgement=_ending(state.acknowledgement, until))
+    start = _heard_until(state, event.at)
+    until = start + event.duration
+    lasting = min(event.duration, event.uninterruptible_for)
+    phrase = (Uninterruptible(lasting=lasting, until=start + lasting),) if lasting else ()
+    left = tuple(each for each in state.uninterruptible if each.until > _played_until(state, event.at))
+    interjected = replace(
+        state,
+        interjected_until=until,
+        uninterruptible=(*left, *phrase),
+        acknowledgement=_ending(state.acknowledgement, until),
+    )
     if state.awaiting_hold is None:
         return interjected, ()
     return _await_hold(interjected, (), after=interjected.interjected_until - event.at)
@@ -1374,6 +1415,7 @@ def _cut_off(state: Conversation, at: float) -> Step:
         awaiting_hold=None,
         awaiting_acknowledgement=None,
         interjected_until=at,
+        uninterruptible=(),
         ending=False,
     )
     told = Tell(news=BridgeCut(talking=is_talking(state, at) or state.aside is not None))
@@ -1382,7 +1424,9 @@ def _cut_off(state: Conversation, at: float) -> Step:
 
 def _ask(state: Conversation, event: NotificationAsked) -> Step:
     ticket = state.next_notification
-    asked = Notification(ticket=ticket, sentence=event.sentence, kind=event.kind)
+    asked = Notification(
+        ticket=ticket, sentence=event.sentence, kind=event.kind, uninterruptible_for=event.uninterruptible_for
+    )
     return replace(state, notifications=(*state.notifications, asked), next_notification=ticket + 1), (
         VoiceNotification(ticket=ticket, sentence=event.sentence),
         AwaitExpiry(ticket=ticket, after=event.expires_after),
@@ -1394,7 +1438,13 @@ def _with_voice(
 ) -> Notification | VoicedNotification:
     if each.ticket != event.ticket:
         return each
-    return VoicedNotification(ticket=each.ticket, sentence=each.sentence, kind=each.kind, pcm=event.pcm)
+    return VoicedNotification(
+        ticket=each.ticket,
+        sentence=each.sentence,
+        kind=each.kind,
+        uninterruptible_for=each.uninterruptible_for,
+        pcm=event.pcm,
+    )
 
 
 def _ready(state: Conversation, event: NotificationVoiced) -> Step:

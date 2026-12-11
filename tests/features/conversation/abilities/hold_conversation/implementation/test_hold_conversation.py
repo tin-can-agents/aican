@@ -68,6 +68,8 @@ STATEMENT_CLIP = b"\x03\x00" * 480
 MUSIC = b"\x04\x00" * 480
 FADE = b"\x05\x00" * 48
 ANNOUNCEMENT_CLIP = b"\x06\x00" * 480
+INSISTED = b"insisted"
+DROPPED = b"dropped"
 RECORDED = b"\x07\x00" * 4800
 WARNING_CLIP = b"\x08\x00" * 480
 SOUND_DURATION = 0.1
@@ -85,6 +87,12 @@ class StreamedSpeaker:
 
     def stop(self) -> None:
         self.played.send_nowait(b"")
+
+    def play_uninterruptible(self, pcm: bytes) -> None:
+        self.played.send_nowait(INSISTED + pcm)
+
+    def drop(self) -> None:
+        self.played.send_nowait(DROPPED)
 
     def set_aside(self, *, aside: bool) -> None:
         self.played.send_nowait(SET_ASIDE if aside else BROUGHT_BACK)
@@ -917,7 +925,7 @@ async def test_a_cut_stops_what_the_bridge_plays() -> None:
         _ = await talk.played.receive()
         await talk.say.send(CutAsked(at=0.0))
         stopped = await talk.played.receive()
-    assert stopped == b""
+    assert stopped == DROPPED
 
 
 async def test_a_cut_refuses_the_assistant_s_tools() -> None:
@@ -942,23 +950,53 @@ async def test_a_cut_is_logged(caplog: pytest.LogCaptureFixture) -> None:
     assert "cut off by a local program: tools refused until the next message" in caplog.text
 
 
+def notification(sentence: str, *, kind: str, expires_after: float) -> NotificationAsked:
+    return NotificationAsked(sentence=sentence, kind=kind, expires_after=expires_after, uninterruptible_for=0.0)
+
+
 async def test_a_notification_asked_while_all_is_silent_is_played() -> None:
     async with talking() as talk:
-        await talk.say.send(NotificationAsked(sentence="Your tea is ready.", kind="timer", expires_after=LATER))
+        await talk.say.send(
+            NotificationAsked(sentence="Your tea is ready.", kind="timer", expires_after=LATER, uninterruptible_for=0.0)
+        )
         played = await talk.played.receive()
     assert played == NOTIFICATION_CLIP
 
 
+async def test_an_uninterruptible_notification_is_played_to_its_end_as_one() -> None:
+    async with talking() as talk:
+        await talk.say.send(
+            NotificationAsked(sentence="Your tea is ready.", kind="timer", expires_after=LATER, uninterruptible_for=3.0)
+        )
+        played = await talk.played.receive()
+    assert played == INSISTED + NOTIFICATION_CLIP
+
+
+async def test_a_notification_longer_than_it_is_uninterruptible_is_played_in_two_parts() -> None:
+    async with talking() as talk:
+        await talk.say.send(
+            NotificationAsked(
+                sentence="Your tea is ready.", kind="timer", expires_after=LATER, uninterruptible_for=0.0025
+            )
+        )
+        played = (await talk.played.receive(), await talk.played.receive())
+    assert played == (INSISTED + NOTIFICATION_CLIP[:240], NOTIFICATION_CLIP[240:])
+
+
 async def test_the_assistant_is_told_the_kind_of_a_notification_said() -> None:
     async with talking() as talk:
-        await talk.say.send(NotificationAsked(sentence="Your tea is ready.", kind="timer", expires_after=LATER))
+        await talk.say.send(
+            NotificationAsked(sentence="Your tea is ready.", kind="timer", expires_after=LATER, uninterruptible_for=0.0)
+        )
         told = await talk.told.receive()
     assert told == "Said a timer."
 
 
 async def test_the_assistant_is_told_of_a_notification_that_could_not_be_voiced() -> None:
     async with talking() as talk:
-        await talk.say.send(NotificationAsked(sentence="Silent tea.", kind="timer", expires_after=LATER))
+        await talk.say.send(
+            NotificationAsked(sentence="Silent tea.", kind="timer", expires_after=LATER, uninterruptible_for=0.0)
+        )
         told = await talk.told.receive()
     assert told == "Missed a timer."
 
@@ -966,7 +1004,9 @@ async def test_the_assistant_is_told_of_a_notification_that_could_not_be_voiced(
 async def test_the_assistant_is_told_of_a_notification_that_expired_before_a_pause() -> None:
     async with talking() as talk:
         await talk.say.send(VoiceDetected(at=0.0))
-        await talk.say.send(NotificationAsked(sentence="Your tea is ready.", kind="task", expires_after=0.0))
+        await talk.say.send(
+            NotificationAsked(sentence="Your tea is ready.", kind="task", expires_after=0.0, uninterruptible_for=0.0)
+        )
         told = await talk.told.receive()
     assert told == "Missed a task."
 
@@ -974,7 +1014,9 @@ async def test_the_assistant_is_told_of_a_notification_that_expired_before_a_pau
 async def test_a_notification_that_could_not_be_voiced_is_logged(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level("INFO")
     async with talking() as talk:
-        await talk.say.send(NotificationAsked(sentence="Silent tea.", kind="timer", expires_after=LATER))
+        await talk.say.send(
+            NotificationAsked(sentence="Silent tea.", kind="timer", expires_after=LATER, uninterruptible_for=0.0)
+        )
         _ = await talk.told.receive()
     assert "the notification 'Silent tea.' could not be voiced" in caplog.text
 
@@ -1037,7 +1079,9 @@ async def test_a_rebuilt_mouth_passed_over_for_a_later_one_retires_what_it_repla
 async def retired_while_the_old_mouth_voices_a_notification(*, voiced: bool) -> bool:
     held, retired = HeldNotification(), Retired()
     async with talking(voices=Voices(notification=held)) as talk:
-        await talk.say.send(NotificationAsked(sentence="Your tea is ready.", kind="timer", expires_after=LATER))
+        await talk.say.send(
+            NotificationAsked(sentence="Your tea is ready.", kind="timer", expires_after=LATER, uninterruptible_for=0.0)
+        )
         await held.voicing.wait()
         await talk.rebuild.send(replace(talk.mouth, retiring=retired))
         await talk.say.send(Rebuilt())

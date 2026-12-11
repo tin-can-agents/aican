@@ -6,19 +6,20 @@ from aican.features.control.abilities.take_orders.domain.orders import Notificat
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
+    from aican.features.control.abilities.take_orders.domain.orders import Terms
     from aican.features.control.abilities.take_orders.domain.ports import Bridge
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class TakenOrders:
     bridge: Bridge
-    expiries: Callable[[], Mapping[str, float]]
+    terms: Callable[[], Mapping[str, Terms]]
 
     def cut(self) -> None:
         self.bridge.cut()
 
     def notify(self, sentence: str, kind: str, /) -> Refused | None:
-        match notification_of(sentence, kind, self.expiries()):
+        match notification_of(sentence, kind, self.terms()):
             case Notification() as notification:
                 self.bridge.notify(notification)
                 return None

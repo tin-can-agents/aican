@@ -1082,6 +1082,7 @@ def the_speaker_says_over_the_voice(turn: Turn, words: str) -> Turn:
     return after(turn, plain_words(words, at=SPEAKING_AT))
 
 
+@given(parsers.parse('the speaker said "{words}" over the notification'), target_fixture="turn")
 @given(parsers.parse('the speaker said "{words}" over the acknowledgement'), target_fixture="turn")
 def the_speaker_said_over_the_acknowledgement(turn: Turn, words: str) -> Turn:
     return after(
@@ -1090,6 +1091,7 @@ def the_speaker_said_over_the_acknowledgement(turn: Turn, words: str) -> Turn:
     )
 
 
+@when(parsers.parse('the speaker says "{words}" over the notification'), target_fixture="turn")
 @when(parsers.parse('the speaker says "{words}" over the acknowledgement'), target_fixture="turn")
 def the_speaker_says_over_the_acknowledgement(turn: Turn, words: str) -> Turn:
     return after(
@@ -1123,19 +1125,29 @@ def the_acknowledgement_plays_again_before_the_reply(turn: Turn) -> None:
     target_fixture="turn",
 )
 def a_clip_played(turn: Turn, duration: str) -> Turn:
-    return after(turn, Interjected(duration=float(duration), at=SILENT_AT))
+    return after(turn, Interjected(duration=float(duration), uninterruptible_for=0.0, at=SILENT_AT))
+
+
+@given(
+    parsers.parse("the notification played for {duration:f} s, uninterruptible for {seconds:f} s"),
+    target_fixture="turn",
+)
+def an_uninterruptible_notification_played(turn: Turn, duration: float, seconds: float) -> Turn:
+    return after(turn, Interjected(duration=duration, uninterruptible_for=seconds, at=SILENT_AT))
 
 
 @when(parsers.re(r"the (?:acknowledgement|announcement) plays for (?P<duration>[\d.]+) s"), target_fixture="turn")
 def the_acknowledgement_plays(turn: Turn, duration: str) -> Turn:
-    return after(turn, Interjected(duration=float(duration), at=SILENT_AT))
+    return after(turn, Interjected(duration=float(duration), uninterruptible_for=0.0, at=SILENT_AT))
 
 
+@then("the notification stops")
 @then("the acknowledgement stops")
 def the_acknowledgement_stops(turn: Turn) -> None:
     assert StopPlaying(heard_at=OVER_THE_ACKNOWLEDGEMENT) in turn.commands
 
 
+@then("the notification is not stopped")
 @then("the acknowledgement is not stopped")
 def the_acknowledgement_is_not_stopped(turn: Turn) -> None:
     assert not any(isinstance(command, StopPlaying) for command in turn.commands)
@@ -1186,10 +1198,21 @@ def notification_ticket(turn: Turn, sentence: str) -> int:
 
 
 def asked_to_say(turn: Turn, sentence: str, kind: str) -> Turn:
-    return after(turn, NotificationAsked(sentence=sentence, kind=kind, expires_after=EXPIRY))
+    return after(turn, NotificationAsked(sentence=sentence, kind=kind, expires_after=EXPIRY, uninterruptible_for=0.0))
 
 
-@given(parsers.parse('a program asked to say "{sentence}" as a {kind}'), target_fixture="turn")
+@given(
+    parsers.parse('a program asked to say "{sentence}" as a warning, uninterruptible for {seconds:f} s'),
+    target_fixture="turn",
+)
+def a_program_asked_to_warn(turn: Turn, sentence: str, seconds: float) -> Turn:
+    return after(
+        turn,
+        NotificationAsked(sentence=sentence, kind="warning", expires_after=EXPIRY, uninterruptible_for=seconds),
+    )
+
+
+@given(parsers.re(r'a program asked to say "(?P<sentence>[^"]*)" as a (?P<kind>\w+)'), target_fixture="turn")
 def a_program_asked_to_say(turn: Turn, sentence: str, kind: str) -> Turn:
     return asked_to_say(turn, sentence, kind)
 
@@ -1242,9 +1265,14 @@ def the_notification_waits_at_most(turn: Turn, seconds: float) -> None:
     assert [command.after for command in turn.commands if isinstance(command, AwaitExpiry)] == [seconds]
 
 
-@then(parsers.parse('the bridge says the notification "{sentence}"'))
+@then(parsers.parse('the bridge says the notification "{sentence}", uninterruptible for {seconds:f} s'))
+def the_bridge_says_the_uninterruptible_notification(turn: Turn, sentence: str, seconds: float) -> None:
+    assert SayNotification(sentence=sentence, pcm=NOTICE, uninterruptible_for=seconds) in turn.commands
+
+
+@then(parsers.re(r'the bridge says the notification "(?P<sentence>[^"]*)"'))
 def the_bridge_says_the_notification(turn: Turn, sentence: str) -> None:
-    assert SayNotification(sentence=sentence, pcm=NOTICE) in turn.commands
+    assert SayNotification(sentence=sentence, pcm=NOTICE, uninterruptible_for=0.0) in turn.commands
 
 
 @then("the bridge says no notification")
@@ -1279,7 +1307,10 @@ def the_notification_follows_the_assistants_voice(turn: Turn) -> None:
 
 @then("the hold music stops before the notification")
 def the_hold_music_stops_before_the_notification(turn: Turn) -> None:
-    assert turn.commands[:2] == (StopHoldMusic(), SayNotification(sentence="Your tea is ready.", pcm=NOTICE))
+    assert turn.commands[:2] == (
+        StopHoldMusic(),
+        SayNotification(sentence="Your tea is ready.", pcm=NOTICE, uninterruptible_for=0.0),
+    )
 
 
 RELOADED = (

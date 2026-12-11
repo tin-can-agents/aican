@@ -415,3 +415,24 @@ def test_a_player_at_its_ceiling_logs_it(caplog: pytest.LogCaptureFixture) -> No
     _ = player.trim(Kind.VOICE, Direction.LOUDER)
     _ = player.trim(Kind.VOICE, Direction.LOUDER)
     assert "voice already at its ceiling, 20.0 dB from its settings" in caplog.text
+
+
+def test_a_channel_stopped_plays_its_uninterruptible_sound_to_the_end() -> None:
+    player = Player(clock=lambda: 0.0)
+    player.output(Kind.VOICE).play_uninterruptible(samples(1, 2))
+    player.output(Kind.VOICE).play(samples(3, 4))
+    player.output(Kind.VOICE).stop()
+    assert player(FRAME, DUE) + player(FRAME, DUE) == samples(1, 2)
+
+
+def test_a_channel_dropped_plays_not_even_its_uninterruptible_sound() -> None:
+    player = Player(clock=lambda: 0.0)
+    player.output(Kind.VOICE).play_uninterruptible(samples(1, 2))
+    player.output(Kind.VOICE).drop()
+    assert player(FRAME, DUE) == b""
+
+
+def test_an_uninterruptible_sound_played_first_is_logged(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO")
+    Player(clock=lambda: 0.0).output(Kind.VOICE).play_uninterruptible(samples(1))
+    assert "playback starts" in caplog.text

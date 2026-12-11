@@ -42,7 +42,7 @@ from aican.features.control.abilities.recognize_orders.domain.direct_orders impo
     ToolCommands,
     standard_domains,
 )
-from aican.features.control.abilities.take_orders.domain.orders import Notification
+from aican.features.control.abilities.take_orders.domain.orders import Notification, Terms
 from aican.features.control.abilities.watch_tools.implementation.tool_watch import ToolWatch
 from aican.features.control.domain.action import DbusMethod, DbusProperty
 from aican.features.control.domain.calls import MethodCall, PropertyRead, PropertyWrite
@@ -186,19 +186,22 @@ class NoOrder:
     def notify(self, _sentence: str, _kind: str, /) -> None: ...
 
 
+TEA: Final = Terms(expires_after=60.0, uninterruptible_for=3.0)
+
+
 async def asked() -> list[TurnEvent]:
     sending, receiving = anyio.create_memory_object_stream[TurnEvent](2)
     with sending, receiving:
         bridge = AskedOfTheConversation(events=sending)
         bridge.cut()
-        bridge.notify(Notification(sentence="Tea.", kind="timer", expires_after=60.0))
+        bridge.notify(Notification(sentence="Tea.", kind="timer", terms=TEA))
         return [await receiving.receive(), await receiving.receive()]
 
 
 async def test_what_a_program_asks_reaches_the_conversation() -> None:
     cut, notified = await asked()
     assert isinstance(cut, CutAsked)
-    assert notified == NotificationAsked(sentence="Tea.", kind="timer", expires_after=60.0)
+    assert notified == NotificationAsked(sentence="Tea.", kind="timer", expires_after=60.0, uninterruptible_for=3.0)
 
 
 async def test_a_local_control_serves_while_it_is_held_and_says_its_lifecycle() -> None:

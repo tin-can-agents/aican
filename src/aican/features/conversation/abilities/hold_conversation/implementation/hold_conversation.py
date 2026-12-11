@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, assert_never
 
 import anyio
-from aican_audio.pcm import duration
+from aican_audio.pcm import SAMPLE_BYTES, duration
 
 from aican.features.conversation.abilities.hold_conversation.domain.assistant import Prompt
 from aican.features.conversation.abilities.hold_conversation.domain.news import told
@@ -92,11 +92,11 @@ if TYPE_CHECKING:
         Orders,
         Recordings,
         Retiring,
-        Speaker,
         Telemetry,
         ToolsRefusal,
         Voice,
         VoiceLostWarning,
+        VoiceSpeaker,
         VoiceStartingNotice,
     )
     from aican.features.conversation.domain.end_of_turn import EndOfTurn
@@ -109,7 +109,7 @@ logger = logging.getLogger(__name__)
 class Mouth:
     voice: Voice
     recordings: Recordings
-    speaker: Speaker
+    speaker: VoiceSpeaker
     clip_speaker: ClipSpeaker
     assistant: Assistant
     rate: int
@@ -271,7 +271,7 @@ async def _run_order(mouth: Mouth, emit: ObjectSendStream[Event], order: RunOrde
 def _interject(mouth: Mouth, pcm: bytes) -> Interjected:
     at = mouth.clock()
     mouth.speaker.play(pcm)
-    return Interjected(duration=duration(pcm, mouth.rate), at=at)
+    return Interjected(duration=duration(pcm, mouth.rate), uninterruptible_for=0.0, at=at)
 
 
 def _acknowledge(mouth: Mouth, order: PlayAcknowledgement) -> Interjected:
@@ -468,7 +468,7 @@ def _voice(
 
 
 def _cut_off(mouth: Mouth) -> None:
-    mouth.speaker.stop()
+    mouth.speaker.drop()
     logger.info("cut off by a local program: everything the bridge played stopped")
 
 
@@ -484,7 +484,13 @@ async def _tell(mouth: Mouth, command: Tell) -> None:
 
 def _say_notification(mouth: Mouth, order: SayNotification) -> Interjected:
     logger.info("said the notification %r", order.sentence)
-    return _interject(mouth, order.pcm)
+    at = mouth.clock()
+    insisted = round(order.uninterruptible_for * mouth.rate) * SAMPLE_BYTES
+    if order.pcm[:insisted]:
+        mouth.speaker.play_uninterruptible(order.pcm[:insisted])
+    if order.pcm[insisted:]:
+        mouth.speaker.play(order.pcm[insisted:])
+    return Interjected(duration=duration(order.pcm, mouth.rate), uninterruptible_for=order.uninterruptible_for, at=at)
 
 
 def _clip(

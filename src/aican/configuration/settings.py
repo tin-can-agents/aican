@@ -15,6 +15,7 @@ from aican_grammar.settings import SCHEMA as GRAMMAR_SCHEMA
 from aican_input_processor.settings import DEFAULT_ADAPTER as INPUT_PROCESSOR_DEFAULT_ADAPTER
 from aican_input_processor.settings import SCHEMA as INPUT_PROCESSOR_SCHEMA
 from aican_local_control.settings import DEFAULT_ADAPTER as LOCAL_CONTROL_DEFAULT_ADAPTER
+from aican_local_control.settings import DEFAULT_UNINTERRUPTIBLE_FOR
 from aican_local_control.settings import SCHEMA as LOCAL_CONTROL_SCHEMA
 from aican_recording.settings import DEFAULT_ADAPTER as RECORDING_DEFAULT_ADAPTER
 from aican_recording.settings import (
@@ -569,6 +570,20 @@ class LocalControlSettings(AdaptedSection):
     notifications: Annotated[dict[str, PositiveFloat], Field(min_length=1)] = Field(
         default={"timer": 60.0, "task": 600.0}, description=_shared(LOCAL_CONTROL_SCHEMA, "notifications")
     )
+    uninterruptible: frozenset[str] = Field(
+        default=frozenset(), description=_shared(LOCAL_CONTROL_SCHEMA, "uninterruptible")
+    )
+    uninterruptible_for: PositiveFloat = Field(
+        default=DEFAULT_UNINTERRUPTIBLE_FOR, description=_shared(LOCAL_CONTROL_SCHEMA, "uninterruptible_for")
+    )
+
+    @model_validator(mode="after")
+    def _only_a_kind_of_notification_is_uninterruptible(self) -> Self:
+        unknown = sorted(self.uninterruptible - self.notifications.keys())
+        if unknown:
+            message = f"uninterruptible names {', '.join(unknown)}, which notifications does not"
+            raise ValueError(message)
+        return self
 
 
 class ToolWatchSettings(AdaptedSection):
