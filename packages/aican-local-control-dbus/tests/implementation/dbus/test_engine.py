@@ -9,7 +9,7 @@ import pytest
 from aican_kernel.adapter import Context
 from aican_kernel.events import Event, Failed
 from aican_kernel.problems import Category
-from aican_local_control.ports import Orders
+from aican_local_control.ports import Orders, Unreached
 from aican_local_control_dbus.domain.orders import INTERFACE, NAME, PATH
 from aican_local_control_dbus.implementation.dbus.engine import opened_control
 from aican_testing.session_bus import running_bus
@@ -141,6 +141,23 @@ async def test_a_resume_is_logged_with_its_caller(bus: str, caplog: pytest.LogCa
     caplog.set_level("INFO")
     _ = await called(bus, order("Resume"))
     assert "local control: the conversation resumed, as :1." in caplog.text
+
+
+async def resumed_by_another(address: str) -> tuple[Unreached | None, list[str]]:
+    orders = FakeOrders()
+    async with serving(address, orders), opened_control(address, context(Published())) as other:
+        resumed = await other.resume_bridge()
+    return resumed, orders.orders
+
+
+async def test_a_resume_asked_from_another_program_reaches_the_running_bridge(bus: str) -> None:
+    assert await resumed_by_another(bus) == (None, ["resume"])
+
+
+async def test_without_a_bridge_on_the_session_bus_a_resume_says_so(bus: str) -> None:
+    async with opened_control(bus, context(Published())) as control:
+        resumed = await control.resume_bridge()
+    assert resumed == Unreached(reason=f"no bridge answers as {NAME}: org.freedesktop.DBus.Error.ServiceUnknown")
 
 
 async def test_an_announcement_reaches_the_bridge_with_its_kind(bus: str) -> None:

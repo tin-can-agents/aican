@@ -11,7 +11,7 @@ from aican_grammar.vocabulary import Vocabulary
 from aican_kernel.adapter import Context, Schema, Section
 from aican_kernel.events import Event, Ready, Starting, Stopped
 from aican_kernel.problems import Problem
-from aican_local_control.ports import LocalControl, LocalControlAdapter, Orders
+from aican_local_control.ports import LocalControl, LocalControlAdapter, Orders, Unreached
 from aican_tool_call import ports
 from aican_tool_watch.ports import ToolWatch as ToolWatchPort
 from aican_tool_watch.ports import ToolWatchAdapter, Watching
@@ -128,6 +128,9 @@ class Control:
             await anyio.sleep_forever()
         finally:
             self.log.entries.append("served")
+
+    async def resume_bridge(self) -> Unreached | None:
+        return Unreached(reason="this fake serves only")
 
 
 @dataclass(frozen=True, slots=True)

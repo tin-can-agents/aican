@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Final, cast, override
 import anyio
 from aican_kernel.events import Failed
 from aican_kernel.problems import Category, Problem
-from aican_local_control.ports import LocalControl
+from aican_local_control.ports import LocalControl, Unreached
 from dbus_fast import ArgDirection, DBusFastError, ErrorType, Message, MessageType, NameFlag, RequestNameReply
 from dbus_fast.aio import MessageBus
 from dbus_fast.introspection import Arg, Interface, Method, Node
@@ -132,6 +132,13 @@ class DbusLocalControl(LocalControl):
         task_status.started()
         await _until_gone(self.bus)
         await self._failed(Category.STOPPED_WHILE_RUNNING, "the session bus went away")
+
+    @override
+    async def resume_bridge(self) -> Unreached | None:
+        reply = await self.bus.call(Message(destination=NAME, path=PATH, interface=INTERFACE, member="Resume"))
+        if reply.message_type is MessageType.ERROR:
+            return Unreached(reason=f"no bridge answers as {NAME}: {reply.error_name}")
+        return None
 
 
 @asynccontextmanager

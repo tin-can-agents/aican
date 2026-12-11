@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from aican_kernel.adapter import Adapter
@@ -13,6 +14,11 @@ class Refused(Protocol):
     def reason(self) -> str: ...
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Unreached:
+    reason: str
+
+
 class Orders(Protocol):
     def cut(self) -> None: ...
     def notify(self, sentence: str, kind: str, /) -> Refused | None: ...
@@ -21,6 +27,7 @@ class Orders(Protocol):
 
 class LocalControl(Protocol):
     async def serve(self, orders: Orders, /, *, task_status: TaskStatus[None]) -> None: ...
+    async def resume_bridge(self) -> Unreached | None: ...
 
 
 @runtime_checkable
