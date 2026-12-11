@@ -251,7 +251,7 @@ adapter = ["kernel", "its-contract", "shared"]
 testing = ["kernel", "contracts"]
 
 [tool.aican.architecture.imports]
-domain = ["array", "collections", "dataclasses", "datetime", "enum", "functools", "itertools", "json", "re", "typing"]
+domain = ["array", "collections", "dataclasses", "datetime", "difflib", "enum", "functools", "itertools", "json", "re", "typing"]
 language-extensions = []
 pure-audio = ["aican_audio.pcm", "aican_audio.wav"]
 shell = ["anyio"]
