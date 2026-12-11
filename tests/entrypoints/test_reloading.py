@@ -1,0 +1,144 @@
+from typing import Final
+
+import anyio
+import pytest
+from aican_acknowledgement.ports import Voice
+from aican_kernel.events import Ready
+
+from aican.configuration.language import LanguagePack, language_pack
+from aican.configuration.settings import Settings
+from aican.entrypoints.hearing.hearing import end_of_turn_of
+from aican.entrypoints.lifecycle import unheard
+from aican.entrypoints.reloading import CLIPS, rebuilt_into_the_mouth, retune
+from aican.entrypoints.speaking.audio_out import HOLD_MUSIC
+from aican.entrypoints.speaking.mixing import channels_of
+from aican.entrypoints.speaking.speech import SPEECH_SYNTHESIS, opened_speech
+from aican.entrypoints.speaking.voicing import VOICE
+from aican.features.conversation.domain.turn_taking import Rebuilt, Reconfigured
+from tests.entrypoints.conftest import SettingsOf, Voiced, Wire, Wired, speech_server, taken
+
+pytestmark = pytest.mark.anyio
+
+AGENT: Final[dict[str, object]] = {"adapter": "acp", "acp": {"command": "agent", "unanswered_after": 4.0}}
+
+
+async def reloaded(wired: Wired, loaded: Settings) -> tuple[Settings, list[str]]:
+    async with wired.bus.subscribed(Ready) as readies:
+        settings = await retune(wired.tunable, loaded)
+        return settings, [event.brick for event in taken(readies)]
+
+
+async def test_a_reload_hands_its_settings_to_turn_taking_and_to_the_listening(
+    wire: Wire, settings_of: SettingsOf
+) -> None:
+    loaded = settings_of(hold_music={"adapter": "none", "delay": 9.0})
+    async with wire() as wired:
+        _ = await reloaded(wired, loaded)
+        assert (taken(wired.events), len(taken(wired.tunings))) == (
+            [Reconfigured(end_of_turn=end_of_turn_of(loaded.end_of_turn), hold_music_delay=9.0, unanswered_after=30.0)],
+            1,
+        )
+
+
+async def test_a_reload_without_a_brick_to_rebuild_is_taken_whole(wire: Wire, settings_of: SettingsOf) -> None:
+    loaded = settings_of(hold_music={"adapter": "none", "delay": 9.0})
+    async with wire() as wired:
+        assert await reloaded(wired, loaded) == (loaded, [])
+
+
+async def test_a_reload_becomes_what_the_next_one_is_compared_with(wire: Wire, settings_of: SettingsOf) -> None:
+    loaded = settings_of(hold_music={"adapter": "none", "delay": 9.0})
+    async with wire() as wired:
+        _ = await reloaded(wired, loaded)
+        assert wired.settings == loaded
+
+
+async def test_a_reload_tunes_the_mix_under_way(wire: Wire, settings_of: SettingsOf) -> None:
+    loaded = settings_of(channels={"clip": {"gain": 0.25}})
+    async with wire() as wired:
+        _ = await reloaded(wired, loaded)
+        assert wired.pipeline.audio_out.player.mix.channels == channels_of(loaded.channels)
+
+
+@pytest.mark.parametrize(("ceiling", "replaced"), [(-1.0, False), (-2.0, True)])
+async def test_a_reload_replaces_the_master_when_its_ceiling_changed(
+    wire: Wire, settings_of: SettingsOf, ceiling: float, *, replaced: bool
+) -> None:
+    async with wire(master={"ceiling": -1.0}) as wired:
+        master = wired.pipeline.audio_out.player.master
+        _ = await reloaded(wired, settings_of(master={"ceiling": ceiling}))
+        assert (wired.pipeline.audio_out.player.master is not master) is replaced
+
+
+async def test_a_reload_reads_the_wait_of_the_assistant_again(wire: Wire, settings_of: SettingsOf) -> None:
+    async with wire() as wired:
+        _ = await reloaded(wired, settings_of(assistant=AGENT))
+        assert wired.tunable.running.unanswered_after == 4.0
+
+
+async def test_the_hold_music_and_the_clips_that_changed_are_told_ready(wire: Wire, settings_of: SettingsOf) -> None:
+    loaded = settings_of(hold_music={"adapter": "file"}, clips={"source": {"adapter": "none"}})
+    async with wire(clips={"source": {"adapter": "before"}}) as wired:
+        _, ready = await reloaded(wired, loaded)
+    assert ready[-2:] == [HOLD_MUSIC, CLIPS]
+
+
+async def voice_of(settings: Settings, language: LanguagePack) -> Voiced:
+    async with opened_speech(settings, language, unheard) as synthesis:
+        return Voiced(fingerprint=synthesis.fingerprint)
+
+
+async def test_a_voice_that_sounds_the_same_is_told_ready_at_once(wire: Wire, settings_of: SettingsOf) -> None:
+    async with speech_server() as url:
+        loaded = settings_of(speech_synthesis={"openai": {"url": url, "health": ""}})
+        async with wire(engine=await voice_of(loaded, language_pack("en"))) as wired:
+            _, ready = await reloaded(wired, loaded)
+    assert ready[-1] == VOICE
+
+
+async def test_effects_and_an_input_processor_that_cannot_start_leave_the_running_ones(
+    wire: Wire, settings_of: SettingsOf
+) -> None:
+    loaded = settings_of(
+        input_processing={"adapter": "no-such-processor"}, channels={"clip": {"effects": {"adapter": "no-such-effect"}}}
+    )
+    async with wire() as wired:
+        running = wired.settings
+        assert await reloaded(wired, loaded) == (running, [])
+
+
+async def rebuilt(wired: Wired, *bricks: str) -> None:
+    async with wired.bus.subscribed(Ready) as readies, anyio.create_task_group() as tasks:
+        _ = tasks.start_soon(rebuilt_into_the_mouth, readies, wired.tunable)
+        for brick in bricks:
+            await wired.bus.publish(Ready(brick=brick))
+        await anyio.wait_all_tasks_blocked()
+        tasks.cancel_scope.cancel()
+
+
+@pytest.mark.parametrize("brick", [VOICE, HOLD_MUSIC, CLIPS])
+async def test_a_brick_of_the_mouth_rebuilt_gives_it_a_new_one(wire: Wire, brick: str) -> None:
+    async with wire() as wired:
+        await rebuilt(wired, brick)
+        assert (len(taken(wired.rebuilds)), taken(wired.events)) == (1, [Rebuilt()])
+
+
+async def test_another_brick_rebuilt_leaves_the_mouth_alone(wire: Wire) -> None:
+    async with wire() as wired:
+        await rebuilt(wired, "tool_sound")
+        assert (taken(wired.rebuilds), taken(wired.events)) == ([], [])
+
+
+async def test_a_speech_server_that_answers_again_has_the_clips_voiced(wire: Wire) -> None:
+    prepared: list[str] = []
+
+    async def prepare(voice: Voice, /, *, live: str) -> None:
+        prepared.append(f"{voice.fingerprint} while {live} speaks")
+
+    async with wire() as wired:
+        voices = wired.pipeline.after_the_agent.voices
+        async with voices.following(prepare):
+            voices.ready = True
+            await rebuilt(wired, SPEECH_SYNTHESIS)
+            await anyio.wait_all_tasks_blocked()
+    assert prepared == ["voiced while voiced speaks"]

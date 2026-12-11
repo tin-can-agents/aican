@@ -35,3 +35,7 @@ def section_of(settings: AdaptedSection) -> Mapping[str, object]:
 
 def context_of(brick: str, publish: Publish) -> Context:
     return Context(brick=brick, clock=anyio.current_time, publish=publish)
+
+
+def tables_changed(before: AdaptedSection, after: AdaptedSection) -> bool:
+    return (before.adapter, before.tables()) != (after.adapter, after.tables())

@@ -1,0 +1,161 @@
+import logging
+
+import pytest
+
+from aican.features.control.abilities.recognize_orders.domain.direct_orders import Intent
+from aican.features.conversation.domain.turn_taking import (
+    Event,
+    Ordering,
+    SoundDismissed,
+    SpeechEnded,
+    SpeechStarted,
+    Transcribed,
+    VoiceDetected,
+)
+from aican.features.hearing.abilities.listen.domain.heard import Heard, Speaking, TurnChecked, Utterance, VoiceStarted
+from aican.features.hearing.abilities.transcribe.domain.rescue import Begun, Dropped, Ended, Rescue, Said, Unheard
+from aican.features.hearing.domain.utterance import Dismissed
+from tests.entrypoints.conftest import Wire, taken
+
+pytestmark = pytest.mark.anyio
+
+DISMISSED = Dismissed(voice=0.1, duration=0.3, pcm=b"\x01\x00", ended=2.0)
+EARLY = TurnChecked(probability=0.9, pause=0.2, finished=True)
+
+
+def louder(_text: str, /) -> Intent | None:
+    return Intent(name="speak_louder", tool=None, channel="voice", slots=())
+
+
+async def heard(wire: Wire, each: Heard) -> tuple[list[Event], list[bytes | Dismissed]]:
+    async with wire() as wired:
+        await wired.heard.heard(each)
+        return taken(wired.events), taken(wired.utterances)
+
+
+async def test_a_voice_that_starts_is_told_to_the_conversation(wire: Wire) -> None:
+    assert await heard(wire, VoiceStarted(at=1.0)) == ([SpeechStarted(at=1.0)], [])
+
+
+async def test_a_voice_that_goes_on_is_told_to_the_conversation(wire: Wire) -> None:
+    assert await heard(wire, Speaking(at=1.0)) == ([VoiceDetected(at=1.0)], [])
+
+
+async def test_an_utterance_ends_the_speech_and_goes_to_the_transcription(wire: Wire) -> None:
+    utterance = Utterance(pcm=b"\x01\x00", ended=2.0, turn_probability=0.8)
+    assert await heard(wire, utterance) == ([SpeechEnded(at=2.0, turn_probability=0.8)], [b"\x01\x00"])
+
+
+async def test_a_dismissed_sound_goes_to_the_transcription_alone(wire: Wire) -> None:
+    assert await heard(wire, DISMISSED) == ([], [DISMISSED])
+
+
+@pytest.mark.parametrize(
+    ("finished", "told"),
+    [
+        (EARLY, "turn finished (p=0.90) after 0.20 s of silence, 0.80 s sooner than the silence rule"),
+        (
+            TurnChecked(probability=0.1, pause=0.2, finished=False),
+            "turn not finished (p=0.10) after 0.20 s of silence",
+        ),
+    ],
+)
+async def test_the_end_of_turn_judged_is_logged(
+    wire: Wire, caplog: pytest.LogCaptureFixture, finished: TurnChecked, told: str
+) -> None:
+    async with wire(end_of_turn={"silence": 1.0}) as wired:
+        with caplog.at_level(logging.INFO):
+            await wired.heard.heard(finished)
+    assert told in caplog.messages
+
+
+@pytest.mark.parametrize(("text", "stops"), [("stop", True), ("question", False), ("thanks for watching", False)])
+async def test_a_text_stops_when_its_meaning_does(wire: Wire, text: str, *, stops: bool) -> None:
+    async with wire() as wired:
+        assert wired.heard.stops(text) is stops
+
+
+async def test_an_order_that_means_no_stop_does_not_stop(wire: Wire) -> None:
+    async with wire() as wired:
+        wired.pipeline.before_the_agent.orders.grammar = louder
+        assert not wired.heard.stops("speak louder")
+
+
+async def told(wire: Wire, rescue: Rescue) -> list[Event]:
+    async with wire() as wired:
+        await wired.heard.told(rescue)
+        return taken(wired.events)
+
+
+@pytest.mark.parametrize(
+    ("rescue", "events"),
+    [
+        (Begun(at=1.0), [SpeechStarted(at=1.0)]),
+        (Ended(at=2.0), [SpeechEnded(at=2.0, turn_probability=None)]),
+        (Dropped(voice=0.1, duration=0.3), [SoundDismissed()]),
+        (Unheard(duration=0.3), []),
+    ],
+)
+async def test_what_becomes_of_a_dismissed_sound_is_told_to_the_conversation(
+    wire: Wire, rescue: Rescue, events: list[Event]
+) -> None:
+    assert await told(wire, rescue) == events
+
+
+async def transcribed(wire: Wire, text: str) -> Transcribed:
+    async with wire() as wired:
+        await wired.heard.transcribed(text)
+        (event,) = taken(wired.events)
+    assert isinstance(event, Transcribed)
+    return event
+
+
+async def test_a_dismissed_sound_that_asks_to_stop_is_taken_as_said(wire: Wire) -> None:
+    (event,) = await told(wire, Said(text="stop"))
+    assert isinstance(event, Transcribed)
+    assert (event.text, event.stops) == ("stop", True)
+
+
+async def test_words_are_transcribed_with_what_they_mean(wire: Wire) -> None:
+    event = await transcribed(wire, "presence")
+    assert (event.text, event.noise, event.stops, event.answered, event.ordered) == (
+        "presence",
+        False,
+        False,
+        True,
+        None,
+    )
+
+
+async def test_a_hallucination_is_transcribed_as_noise(wire: Wire) -> None:
+    event = await transcribed(wire, "Thanks for watching.")
+    assert (event.noise, event.stops, event.answered, event.approving) == (True, False, False, False)
+
+
+async def test_a_word_of_approval_is_transcribed_as_approving(wire: Wire) -> None:
+    assert (await transcribed(wire, "okay")).approving
+
+
+async def test_an_order_is_transcribed_with_how_it_was_asked(wire: Wire) -> None:
+    async with wire() as wired:
+        orders = wired.pipeline.before_the_agent.orders
+        orders.grammar = louder
+        await wired.heard.transcribed("speak louder")
+        (event,) = taken(wired.events)
+    assert isinstance(event, Transcribed)
+    assert event.ordered is Ordering.NAMED
+
+
+async def anticipated(wire: Wire, text: str, *, voice_ready: bool) -> list[str]:
+    async with wire() as wired:
+        wired.tunable.running.voice_ready = voice_ready
+        await wired.heard.transcribed(text)
+        return [request.words for request in wired.acknowledging.anticipated]
+
+
+async def test_the_acknowledgement_is_prepared_as_soon_as_the_words_are_known(wire: Wire) -> None:
+    assert await anticipated(wire, "question", voice_ready=True) == ["question"]
+
+
+async def test_no_acknowledgement_is_prepared_before_the_voice_is_ready(wire: Wire) -> None:
+    assert await anticipated(wire, "question", voice_ready=False) == []

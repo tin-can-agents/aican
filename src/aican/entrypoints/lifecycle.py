@@ -17,6 +17,8 @@ if TYPE_CHECKING:
     from aican_kernel.events import Event
     from anyio.abc import TaskGroup, TaskStatus
 
+    from aican.configuration.settings import Settings
+
 logger = logging.getLogger(__name__)
 LAST_WORD: Final = 1.0
 
@@ -331,3 +333,7 @@ async def tried[P](
         return Tried(standby=standby, trial=trial)
     standby.drop()
     return Refusal(reason=trial.refusal)
+
+
+def draining_of(settings: Settings, port: str) -> Draining:
+    return Draining(port=port, after=settings.drain_after)
