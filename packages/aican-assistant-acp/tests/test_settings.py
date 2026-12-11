@@ -19,14 +19,13 @@ def test_the_schema_gives_no_directory_of_the_machine_it_is_generated_on() -> No
     assert properties["directory"]["default"] == "the directory the bridge started in"
 
 
-def test_the_session_is_kept_under_the_state_directory_of_the_user(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("XDG_STATE_HOME", "/state")
-    assert AcpSettings.model_validate({"command": "agent"}).session_file == Path("/state/aican/acp-session")
+def test_no_session_file_is_chosen_by_default() -> None:
+    assert AcpSettings.model_validate({"command": "agent"}).chosen_session_file is None
 
 
 def test_a_session_file_under_the_home_directory_is_expanded() -> None:
     settings = AcpSettings.model_validate({"command": "agent", "session_file": "~/session"})
-    assert settings.session_file == Path.home() / "session"
+    assert settings.chosen_session_file == Path.home() / "session"
 
 
 def test_the_schema_gives_no_state_directory_of_the_machine_it_is_generated_on() -> None:

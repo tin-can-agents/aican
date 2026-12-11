@@ -10,6 +10,7 @@ from pydantic import ValidationError
 from aican_assistant_acp.domain.agent import Agent, Launch
 from aican_assistant_acp.implementation.acp.stop import Stop
 from aican_assistant_acp.implementation.file.saved_session import SavedSession
+from aican_assistant_acp.implementation.file.state import session_file_of
 from aican_assistant_acp.settings import AcpSettings
 
 if TYPE_CHECKING:
@@ -94,7 +95,7 @@ class AcpAssistantAdapter:
         served = cast("_Served", await anyio.to_thread.run_sync(deferred, ENGINE))
         settings = AcpSettings.model_validate(dict(section))
         yield AcpPeer(
-            launch=Launch(agent=agent_of(settings), saved=SavedSession(settings.session_file)),
+            launch=Launch(agent=agent_of(settings), saved=SavedSession(session_file_of(settings.chosen_session_file))),
             unanswered_after=settings.unanswered_after,
             stop=Stop(),
             context=context,

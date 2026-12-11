@@ -26,7 +26,6 @@ MEMBERS: Final = all_members()
 UNMIGRATED: Final = frozenset(
     {
         "aican-acknowledgement-claude-code",
-        "aican-assistant-acp",
     }
 )
 IMPORT_EXCEPTIONS: Final = frozenset(
