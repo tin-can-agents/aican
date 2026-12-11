@@ -1,7 +1,6 @@
 import json
-import logging
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Final, assert_never
+from typing import TYPE_CHECKING, assert_never
 
 from aican.features.conversation.abilities.hold_conversation.domain.assistant import (
     Activity,
@@ -19,26 +18,14 @@ from aican.features.conversation.domain.board import (
     Task,
     act,
     finish,
-    forwarded,
-    heard,
     reconcile,
     start,
-    unreliable_since,
 )
 from aican.features.conversation.domain.turn_taking import AgentsChanged, AssistantBusy, AssistantIdle, Event, TurnOver
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from datetime import datetime
-
-
-logger = logging.getLogger(__name__)
-
-UNRELIABLE: Final = (
-    "No news from the assistant for a message forwarded at {since}: agents may be missing from the board, "
-    "or still listed at work after they finished, until the assistant next ends a turn and lists its tasks. "
-    "The bridge's log tells whether the assistant failed."
-)
 
 
 def _time(moment: datetime | None) -> str | None:
@@ -82,23 +69,11 @@ class WorkBoard:
             return self.board
         return reconcile(self.board, agents, at=self.clock(), leaving=leaving)[0]
 
-    def forwarded(self) -> None:
-        self.board = forwarded(self.board, at=self.clock())
-
-    def _heard(self) -> None:
-        now = self.clock()
-        late = heard(self.board, at=now)
-        if late.gap_since != self.board.gap_since:
-            logger.warning("no news from the assistant from %s to %s", _time(late.gap_since), _time(now))
-        self.board = late
-
     def events_of(self, activity: Activity, at: float) -> tuple[Event, ...]:
         match activity:
             case TurnStarted():
-                self._heard()
                 return (AssistantBusy(at=at),)
             case TurnEnded(working=True, agents=agents):
-                self._heard()
                 return (AssistantBusy(at=at), TurnOver(), *self._counted(self._reconciled(agents), at))
             case TurnEnded(agents=agents):
                 return (AssistantIdle(), TurnOver(), *self._counted(self._reconciled(agents), at))
@@ -115,21 +90,12 @@ class WorkBoard:
             case _:
                 assert_never(activity)
 
-    def _reliability(self) -> dict[str, str | bool]:
-        since = unreliable_since(self.board, now=self.clock())
-        if since is None:
-            return {"reliable": True}
-        moment = since.isoformat(timespec="seconds")
-        logger.warning("board read while unreliable since %s", moment)
-        return {"reliable": False, "unreliable_since": moment, "reason": UNRELIABLE.format(since=moment)}
-
     def report(self) -> str:
         return json.dumps(
             {
                 "now": self.clock().isoformat(timespec="seconds"),
                 "at_work": [_agent(agent) for agent in self.board.at_work],
                 "finished": [_finished(finished) for finished in self.board.finished],
-                **self._reliability(),
             },
             ensure_ascii=False,
         )

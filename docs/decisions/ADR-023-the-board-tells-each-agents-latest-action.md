@@ -1,7 +1,7 @@
 # ADR-023 — The board tells each agent's latest action
 
 **Date**: 2026-11-15, amended 2026-12-10 and 2026-12-11
-**Status**: accepted, extends [ADR-016](ADR-016-the-bridge-keeps-and-speaks-the-board-of-agents.md) and [ADR-020](ADR-020-the-board-of-agents-heals-and-says-when-it-cannot-be-trusted.md)
+**Status**: accepted, extends [ADR-016](ADR-016-the-bridge-keeps-and-speaks-the-board-of-agents.md) and [ADR-020](ADR-020-the-board-of-agents-reopens-a-resumed-agent-and-heals-from-the-assistants-list.md)
 
 ## Context
 
