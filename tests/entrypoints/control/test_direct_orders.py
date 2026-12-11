@@ -1,0 +1,131 @@
+import logging
+from dataclasses import dataclass, replace
+from typing import Final
+
+import pytest
+
+from aican.configuration.settings import Settings, ToolCallsSettings
+from aican.entrypoints.control.direct_orders import RunningOrders, direct_orders_of
+from aican.entrypoints.control.orders import standards_of, tool_calls_of
+from aican.entrypoints.control.tools import STATE_FILE, declared_tools
+from aican.entrypoints.speaking.mixing import Levels
+from aican.features.control.abilities.authorize_tools.domain.authorization import acceptance
+from aican.features.control.abilities.authorize_tools.implementation.ledger_file import LedgerFile
+from aican.features.control.abilities.recognize_orders.domain.direct_orders import (
+    Command,
+    Intent,
+    Repertoire,
+    ToolCommands,
+)
+from aican.features.control.abilities.recognize_orders.implementation.recognize_orders import DirectOrders
+from aican.features.control.domain.calls import Call
+from aican.features.control.domain.ports import Done, Failed, Outcome
+from aican.features.control.domain.running import Running
+from aican.features.conversation.domain.turn_taking import OrderDone
+from tests.entrypoints.conftest import SettingsOf, Wire
+
+pytestmark = pytest.mark.anyio
+
+PLAYER: Final = "org.mpris.MediaPlayer2.Player"
+STANDARDS: Final = standards_of(tool_calls_of(ToolCallsSettings()))
+WIRED: Final = ToolCommands(
+    alias="player",
+    commands=tuple(
+        Command(name=f"{PLAYER}.{name}", title=name, action={"member": name}, parameters={}, orderable=True)
+        for name in ("Pause", "Next")
+    ),
+    auto={},
+)
+NEXT_OF_THE_PLAYER: Final = Intent(name="HassMediaNext", tool="player", channel=None, slots=())
+PAUSE: Final = Intent(name="HassMediaPause", tool=None, channel=None, slots=())
+PAUSE_OF_THE_MUSIC: Final = Intent(name="HassMediaPause", tool=None, channel="programs", slots=())
+PAUSE_OF_A_GHOST: Final = Intent(name="HassMediaPause", tool="ghost", channel=None, slots=())
+DONE: Final = Done(value=None)
+LOUDER: Final = Intent(name="speak_louder", tool=None, channel=None, slots=())
+
+
+@dataclass(slots=True, kw_only=True)
+class Carried:
+    outcome: Outcome
+
+    async def call(self, _call: Call, /) -> Outcome:
+        return self.outcome
+
+
+async def ran(intent: Intent | None, *, outcome: Outcome = DONE, moves: bool = True) -> OrderDone | str:
+    def grammar(_text: str, /) -> Intent | None:
+        return intent
+
+    def players() -> tuple[Running, ...]:
+        return (Running(alias="player", name="the player", active=True, rank=0, main=True),)
+
+    def levels(_channel: str, /, *, louder: bool) -> bool:
+        return moves and louder
+
+    direct = DirectOrders(
+        grammar=grammar,
+        repertoire=Repertoire(tools=(WIRED,), standards=STANDARDS),
+        calls=Carried(outcome=outcome),
+        players=players,
+        channels={"programs": frozenset({"player"})},
+        levels=levels,
+    )
+    return await RunningOrders(direct=direct).run("do it")
+
+
+@pytest.mark.parametrize(
+    ("intent", "done"),
+    [
+        (NEXT_OF_THE_PLAYER, OrderDone(order="HassMediaNext", channel=None, at_limit=False)),
+        (PAUSE, OrderDone(order="HassMediaPause", channel=None, at_limit=False)),
+        (PAUSE_OF_THE_MUSIC, OrderDone(order="HassMediaPause", channel="programs", at_limit=False)),
+        (LOUDER, OrderDone(order="speak_louder", channel="voice", at_limit=False)),
+        (PAUSE_OF_A_GHOST, "no tool is named ghost"),
+        (None, "the words are no longer an order the bridge recognises"),
+    ],
+)
+async def test_an_order_run_tells_what_was_done(intent: Intent | None, done: OrderDone | str) -> None:
+    assert await ran(intent) == done
+
+
+@pytest.mark.parametrize(
+    ("intent", "reason"),
+    [
+        (NEXT_OF_THE_PLAYER, "it hung"),
+        (PAUSE, "player: it hung"),
+        (PAUSE_OF_THE_MUSIC, "player: it hung"),
+    ],
+)
+async def test_an_order_that_fails_tells_why(intent: Intent, reason: str) -> None:
+    assert await ran(intent, outcome=Failed(reason="it hung")) == reason
+
+
+async def test_a_channel_at_its_limit_is_told() -> None:
+    assert await ran(LOUDER, moves=False) == OrderDone(order="speak_louder", channel="voice", at_limit=True)
+
+
+def shelved(settings: Settings) -> Settings:
+    directory = settings.command_sheets.directory
+    directory.mkdir(parents=True, exist_ok=True)
+    accepted, _ = declared_tools(settings)
+    LedgerFile(directory / STATE_FILE).save({accepted.alias: acceptance(accepted, None, ())})
+    _ = (directory / f"{accepted.alias}.json").write_text('{"tools": []}', encoding="utf-8")
+    return settings
+
+
+async def test_the_orders_of_the_tools_are_reported_at_the_start(
+    wire: Wire, settings_of: SettingsOf, caplog: pytest.LogCaptureFixture
+) -> None:
+    settings = shelved(settings_of(tools=[{"alias": "player", "command": "a"}, {"alias": "radio", "command": "b"}]))
+    async with wire() as wired:
+        local = wired.tunable.kit.sides.local
+        tools = tuple(ToolCommands(alias=alias, commands=(), auto={}) for alias in ("player", "radio"))
+        served = replace(local, repertoire=Repertoire(tools=tools, standards=()))
+        caplog.clear()
+        with caplog.at_level(logging.INFO):
+            _ = direct_orders_of(served, settings, Levels(player=None))
+    assert [" ".join(message.split()[:4]) for message in caplog.messages] == [
+        "direct orders: 2 tools",
+        "direct orders: player serves",
+        "the sheet of player",
+    ]

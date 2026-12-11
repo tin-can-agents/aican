@@ -19,8 +19,9 @@ from aican.configuration.sections import validated
 from aican.configuration.settings import Settings, default_config_file
 from aican.entrypoints.bridge import Reloading, config_file, main, now, relogged, serve, watched
 from aican.entrypoints.commands.reload import pid_file
+from aican.entrypoints.conversation.updates import AssistantSide
 from aican.entrypoints.speaking.speech import SPEECH_SYNTHESIS
-from aican.entrypoints.voice import AssistantSide, Conversing, Wiring
+from aican.entrypoints.voice import Conversing, Wiring
 from aican.features.conversation.abilities.hold_conversation.domain.assistant import (
     AgentMessageChunk,
     Prompt,
