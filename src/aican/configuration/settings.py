@@ -988,7 +988,7 @@ class Settings(BaseSettings):
     )
     local_control: LocalControlSettings = Field(
         default=LocalControlSettings(),
-        description="How your own programs cut the bridge off or have it say a notification.",
+        description="How your own programs cut the bridge off, have it say a notification or resume the conversation.",
         json_schema_extra=_without_default,
     )
     tool_watch: ToolWatchSettings = Field(

@@ -39,7 +39,8 @@ if TYPE_CHECKING:
 
     from aican_grammar.ports import GrammarAdapter, Recognizer
     from aican_kernel.adapter import Publish, Section
-    from aican_local_control.ports import LocalControlAdapter, Orders
+    from aican_kernel.events import Event as KernelEvent
+    from aican_local_control.ports import LocalControlAdapter, Orders, Unreached
     from aican_tool_watch.ports import ToolWatchAdapter
     from anyio.streams.memory import MemoryObjectSendStream
 
@@ -90,6 +91,15 @@ async def controlled(
         await tasks.start(control.serve, orders)
         yield
         tasks.cancel_scope.cancel()
+
+
+async def _unpublished(_event: KernelEvent, /) -> None: ...
+
+
+async def resumed_bridge(settings: AdaptedSection) -> Unreached | None:
+    adapter = adapter_of(local_control_adapter, settings, "local control")
+    async with adapter.opened(section_of(settings), context_of(LOCAL_CONTROL, _unpublished)) as control:
+        return await control.resume_bridge()
 
 
 def watched_tools(settings: ToolWatchSettings, tools: tuple[ToolCommands, ...]) -> tuple[WatchedTool, ...]:

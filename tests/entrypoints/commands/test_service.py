@@ -1,14 +1,19 @@
 import sysconfig
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Never
 
+import anyio
 import click
 import pytest
+from aican_kernel.events import Event
 from aican_kernel.launches import Launch, no_variables
 from click.testing import CliRunner, Result
 
+from aican.configuration.settings import LocalControlSettings
 from aican.entrypoints.command_line import aican
 from aican.entrypoints.commands.service import launched, launches_of, run_bridge, unit
+from aican.entrypoints.control.orders import opened_local_control
 
 if TYPE_CHECKING:
     from aican_kernel.launches import Environment
@@ -21,6 +26,18 @@ command = "agent"
 adapter = "{transport}"
 """
 COMMAND: Final = ("bridge", "--config", "config.toml")
+VALID: Final = """
+[assistant.acp]
+command = "agent"
+
+[transport]
+adapter = "mumble"
+
+[transport.mumble]
+host = "voice.example.org"
+password = "secret"
+server_certificate = "/etc/aican/server.pem"
+"""
 REFUSED: Final = '[transport]\nadapter = ""\n'
 
 
@@ -195,3 +212,59 @@ def test_a_service_uninstalled_is_removed(machine: Path) -> None:
 def test_a_machine_without_systemd_is_told_so(programs: Path) -> None:
     result = serviced(programs.parent, "stop")
     assert (result.exit_code, "systemctl --user stop aican.service failed" in result.stderr) == (1, True)
+
+
+@dataclass(slots=True)
+class Resumes:
+    count: int = 0
+
+    def cut(self) -> None: ...
+    def notify(self, _sentence: str, _kind: str, /) -> None: ...
+
+    def resume(self) -> None:
+        self.count += 1
+
+
+async def unpublished(_event: Event, /) -> None: ...
+
+
+@pytest.fixture
+def session_bus(bus: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", bus)
+    return tmp_path
+
+
+def resumed(home: Path) -> Result:
+    config = str(config_with(home, VALID))
+    return CliRunner().invoke(aican, ["--config", config, "service", "resume"])
+
+
+async def resumed_while_served(home: Path) -> tuple[Result, int]:
+    orders = Resumes()
+    async with opened_local_control(LocalControlSettings(), orders, unpublished):
+        result = await anyio.to_thread.run_sync(resumed, home)
+    return result, orders.count
+
+
+@pytest.mark.anyio
+async def test_a_resume_reaches_the_running_bridge(session_bus: Path) -> None:
+    _, resumes = await resumed_while_served(session_bus)
+    assert resumes == 1
+
+
+@pytest.mark.anyio
+async def test_a_resume_says_that_the_conversation_resumes(session_bus: Path) -> None:
+    result, _ = await resumed_while_served(session_bus)
+    assert "asked the bridge to resume the conversation" in result.output
+
+
+@pytest.mark.anyio
+async def test_without_a_running_bridge_a_resume_fails_with_the_reason(session_bus: Path) -> None:
+    result = await anyio.to_thread.run_sync(resumed, session_bus)
+    assert (result.exit_code, "no bridge answers as io.github.tin_can_agents.Aican" in result.stderr) == (1, True)
+
+
+def test_without_a_session_bus_a_resume_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", f"unix:path={tmp_path / 'none'}")
+    result = resumed(tmp_path)
+    assert (result.exit_code, "the session bus cannot be reached" in result.stderr) == (1, True)
