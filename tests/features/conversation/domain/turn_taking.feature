@@ -1699,6 +1699,7 @@ Feature: Turn taking
       And an agent started and 1 is at work
       And an agent finished and 0 are left at work
       And the assistant replied "The tests pass."
+      And the assistant's voice for "The tests pass." was ready
       When the assistant is done
       Then the bridge announces nothing
 

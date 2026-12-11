@@ -3,6 +3,7 @@ from functools import reduce
 from aican.features.conversation.domain.end_of_turn import Combination, EndOfTurn
 from aican.features.conversation.domain.turn_taking import (
     Acknowledge,
+    AgentsChanged,
     AnswerLasted,
     Asked,
     AssistantBusy,
@@ -987,6 +988,20 @@ def test_a_rebuilt_voice_is_taken_at_once_after_an_order_ran() -> None:
 def test_an_order_that_ran_leaves_the_conversation_neither_hearing_nor_ordering() -> None:
     ran = state_after(*AN_ORDER_RAN)
     assert (ran.hearing, ran.ordering) == (False, False)
+
+
+def test_no_work_ends_when_none_was_at_work() -> None:
+    assert state_after(AgentsChanged(at_work=0, at=1.0)).work_ended is False
+
+
+def test_the_end_of_the_last_work_is_no_longer_to_say_once_said() -> None:
+    ended = (AgentsChanged(at_work=1, at=1.0), AgentsChanged(at_work=0, at=2.0), AssistantIdle())
+    assert state_after(*ended).work_ended is False
+
+
+def test_a_count_of_one_drops_the_announcement_still_waiting() -> None:
+    waiting = (SpeechStarted(at=0.5), AgentsChanged(at_work=2, at=1.0), AgentsChanged(at_work=1, at=2.0))
+    assert state_after(*waiting).announcing is None
 
 
 def test_words_forwarded_after_a_reply_have_no_reply_yet() -> None:
