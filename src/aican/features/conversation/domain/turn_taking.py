@@ -64,6 +64,7 @@ class Transcribed:
     stops: bool
     answered: bool
     approving: bool
+    confirming: bool
     ordered: Ordering | None
 
 
@@ -117,6 +118,11 @@ class HoldLasted:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class AnswerLasted:
+    ticket: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ConfirmationLasted:
     ticket: int
 
 
@@ -283,6 +289,7 @@ type Event = (
     | SilenceLasted
     | HoldLasted
     | AnswerLasted
+    | ConfirmationLasted
     | AssistantBusy
     | AssistantIdle
     | TurnOver
@@ -404,8 +411,31 @@ class StopHoldMusic:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class AwaitConfirmation:
+    ticket: int
+    until: float
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Leave:
     until: float
+    confirmed: bool
+
+
+class Kept(Enum):
+    DECLINED = "declined"
+    EXPIRED = "expired"
+    REPLIED = "replied"
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class KeepSession:
+    kept: Kept
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Confirmation:
+    awaited: int | None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -557,7 +587,9 @@ type Command = (
     | AwaitAnswer
     | StartHoldMusic
     | StopHoldMusic
+    | AwaitConfirmation
     | Leave
+    | KeepSession
     | Announce
     | WarnVoiceLost
     | WarnWorkRunning
@@ -683,6 +715,9 @@ class Conversation:
     heard_from_claude_code: bool
     awaiting_answer: int | None
     ending: bool
+    confirmation: Confirmation | None
+    end_question: tuple[Said, ...]
+    confirm_within: float
     announcing: Announce | None
     voice_lost: bool
     end_of_turn: EndOfTurn
@@ -705,11 +740,18 @@ class Conversation:
     aside: Aside | None
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Ending:
+    question: tuple[Said, ...]
+    within: float
+
+
 def new_conversation(
     *,
     voice_ready: bool,
     unanswered: tuple[Said, ...],
     settings: TurnSettings,
+    ending: Ending,
 ) -> Conversation:
     return Conversation(
         waiting=(),
@@ -743,6 +785,9 @@ def new_conversation(
         heard_from_claude_code=False,
         awaiting_answer=None,
         ending=False,
+        confirmation=None,
+        end_question=ending.question,
+        confirm_within=ending.within,
         announcing=None,
         voice_lost=False,
         end_of_turn=settings.end_of_turn,
@@ -960,6 +1005,54 @@ def _played(state: Conversation, synthesis: Synthesis) -> tuple[Scheduled, ...]:
     return (*state.playing, Scheduled(sentence=synthesis.sentence, ends_at=synthesis.ends_at))
 
 
+ASKING: Final = Confirmation(awaited=None)
+
+
+def _closing(state: Conversation) -> bool:
+    return state.ending or state.confirmation == ASKING
+
+
+def _awaited(state: Conversation) -> int | None:
+    return None if state.confirmation is None else state.confirmation.awaited
+
+
+def _await_confirmation(state: Conversation, commands: tuple[Command, ...], until: float) -> Step:
+    ticket = state.next_silence
+    awaiting = replace(state, confirmation=Confirmation(awaited=ticket), next_silence=ticket + 1)
+    return awaiting, (*commands, AwaitConfirmation(ticket=ticket, until=until + state.confirm_within))
+
+
+def _ask_to_end(state: Conversation, commands: tuple[Command, ...], until: float) -> Step:
+    asking = replace(state, ending=False, confirmation=ASKING, waiting=state.end_question)
+    asked, more = _synthesize_next(asking, commands)
+    if unspoken(asked):
+        return asked, more
+    return _await_confirmation(asked, more, until)
+
+
+def _close(state: Conversation, commands: tuple[Command, ...], until: float) -> Step:
+    if state.ending:
+        return _ask_to_end(state, commands, until)
+    return _await_confirmation(state, commands, until)
+
+
+def _keep_session(state: Conversation, kept: Kept) -> Step:
+    if state.confirmation is None:
+        return state, ()
+    return replace(state, confirmation=None), (KeepSession(kept=kept),)
+
+
+def _expire(state: Conversation, ticket: int) -> Step:
+    if _awaited(state) != ticket:
+        return state, ()
+    return _await_hold(*_keep_session(state, Kept.EXPIRED), after=0.0)
+
+
+def _leave_on_yes(state: Conversation, event: Transcribed) -> Step:
+    left = replace(_transcribed(state), confirmation=None)
+    return left, (Leave(until=event.at, confirmed=True),)
+
+
 def _finish(state: Conversation, event: Synthesized) -> Step:
     synthesis = state.synthesizing
     if synthesis is None or synthesis.ticket != event.ticket:
@@ -971,8 +1064,8 @@ def _finish(state: Conversation, event: Synthesized) -> Step:
     )
     if unspoken(voiced):
         return voiced, commands
-    if voiced.ending:
-        return voiced, (*commands, Leave(until=synthesis.ends_at))
+    if _closing(voiced):
+        return _close(voiced, commands, synthesis.ends_at)
     return _await_hold(voiced, commands, after=synthesis.ends_at - event.at)
 
 
@@ -983,12 +1076,10 @@ def _skip(state: Conversation, ticket: int) -> Step:
     skipped, commands = _synthesize_next(
         replace(state, synthesizing=None, playing=_played(state, synthesis)), commands=()
     )
-    if unspoken(skipped):
+    if unspoken(skipped) or not _closing(skipped):
         return skipped, commands
-    if skipped.ending:
-        until = max((scheduled.ends_at for scheduled in skipped.playing), default=0.0)
-        return skipped, (*commands, Leave(until=until))
-    return skipped, commands
+    until = max((scheduled.ends_at for scheduled in skipped.playing), default=0.0)
+    return _close(skipped, commands, until)
 
 
 def _fail(state: Conversation, ticket: int) -> Step:
@@ -1157,7 +1248,8 @@ def _cut(state: Conversation, event: Transcribed) -> Step:
 
 
 def _hear(state: Conversation, event: Transcribed) -> Step:
-    cut, commands = _cut(state, event)
+    declined, kept = _keep_session(state, Kept.DECLINED)
+    cut, commands = _cut(declined, event)
     heard = replace(
         _transcribed(cut),
         heard=(*cut.heard, event.text),
@@ -1169,7 +1261,15 @@ def _hear(state: Conversation, event: Transcribed) -> Step:
         awaiting_acknowledgement=None,
     )
     stopped = (StopRequestedMusic(),) if event.stops and not _ordered(event) else ()
-    return _settle(heard, (*commands, *stopped))
+    return _settle(heard, (*kept, *commands, *stopped))
+
+
+def _take(state: Conversation, event: Transcribed) -> Step:
+    if event.noise:
+        return _noise(state)
+    if event.confirming and _awaited(state) is not None:
+        return _leave_on_yes(state, event)
+    return _hear(state, event)
 
 
 def _words_in(text: str) -> int:
@@ -1312,7 +1412,7 @@ def _hold_the_end(state: Conversation) -> Step:
 def _leave(state: Conversation, at: float) -> Step:
     if _busy(state) and state.voice_ready and not state.confirming:
         return _hold_the_end(state)
-    return state, (Leave(until=at),)
+    return state, (Leave(until=at, confirmed=False),)
 
 
 def _asked(state: Conversation, event: Asked) -> Step:
@@ -1320,16 +1420,17 @@ def _asked(state: Conversation, event: Asked) -> Step:
         return state, ()
     if event.ending and state.at_work > 0 and not state.confirming:
         return _hold_the_end(state)
+    kept, commands = _keep_session(state, Kept.REPLIED)
     return _synthesize_next(
         replace(
-            _work_answered(state),
-            waiting=(*state.waiting, *event.sentences),
+            _work_answered(kept),
+            waiting=(*kept.waiting, *event.sentences),
             acknowledged=False,
             awaiting_hold=None,
             ending=event.ending,
             replied=True,
         ),
-        commands=(),
+        commands,
     )
 
 
@@ -1356,10 +1457,8 @@ def _on_speaker(
     match event:
         case VoiceDetected(at=at):
             return _interrupt(state, at)
-        case Transcribed(noise=True):
-            return _noise(state)
         case Transcribed():
-            return _hear(state, event)
+            return _take(state, event)
         case SoundDismissed():
             return _dismiss(state)
         case SpeechStarted():
@@ -1423,11 +1522,22 @@ def _on_order(state: Conversation, event: OrderFailed | OrderRan) -> Step:
             assert_never(event)
 
 
+def _on_lasted(state: Conversation, event: AnswerLasted | ConfirmationLasted) -> Step:
+    match event:
+        case AnswerLasted(ticket=ticket):
+            return _unanswered(state, ticket)
+        case ConfirmationLasted(ticket=ticket):
+            return _expire(state, ticket)
+        case _:
+            assert_never(event)
+
+
 def _on_wait(
     state: Conversation,
     event: SilenceLasted
     | HoldLasted
     | AnswerLasted
+    | ConfirmationLasted
     | OrderFailed
     | OrderRan
     | AcknowledgementReady
@@ -1438,8 +1548,8 @@ def _on_wait(
             return _forward(state, ticket, at)
         case HoldLasted(ticket=ticket):
             return _hold(state, ticket)
-        case AnswerLasted(ticket=ticket):
-            return _unanswered(state, ticket)
+        case AnswerLasted() | ConfirmationLasted():
+            return _on_lasted(state, event)
         case OrderFailed() | OrderRan():
             return _on_order(state, event)
         case AcknowledgementReady() | AcknowledgementMissed():
@@ -1581,7 +1691,8 @@ def _ended(state: Conversation) -> Step:
         unanswered_after=state.unanswered_after,
         answered_most_words=state.answered_most_words,
     )
-    fresh = new_conversation(voice_ready=False, unanswered=state.unanswered, settings=settings)
+    ending = Ending(question=state.end_question, within=state.confirm_within)
+    fresh = new_conversation(voice_ready=False, unanswered=state.unanswered, settings=settings, ending=ending)
     ended = replace(
         fresh,
         next_ticket=state.next_ticket,
@@ -1615,6 +1726,7 @@ def _cut_off(state: Conversation, at: float) -> Step:
         interjected_until=at,
         uninterruptible=(),
         ending=False,
+        confirmation=None,
     )
     told = Tell(news=BridgeCut(talking=is_talking(state, at) or state.aside is not None))
     cut = (CutOff(at=at), StopRequestedMusic(), RefuseTools(), told)
@@ -1833,6 +1945,7 @@ def _step(state: Conversation, event: Event) -> Step:
             SilenceLasted()
             | HoldLasted()
             | AnswerLasted()
+            | ConfirmationLasted()
             | OrderFailed()
             | OrderRan()
             | AcknowledgementReady()

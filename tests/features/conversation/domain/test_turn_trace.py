@@ -46,7 +46,9 @@ QUESTION = Understood(route="question", ranking=(("question", 0.8), ("idea", 0.4
 
 
 def plain_words(text: str, *, at: float) -> Transcribed:
-    return Transcribed(ordered=None, text=text, at=at, noise=False, stops=False, answered=False, approving=False)
+    return Transcribed(
+        ordered=None, text=text, at=at, noise=False, stops=False, answered=False, approving=False, confirming=False
+    )
 
 
 def advance(history: History, moment: Moment) -> History:
@@ -284,7 +286,16 @@ def test_a_noise_after_the_words_does_not_move_the_end_of_the_voice() -> None:
             (3.5, SpeechEnded(at=3.5, turn_probability=None)),
             (
                 3.8,
-                Transcribed(ordered=None, text="", at=LATER, noise=True, stops=False, answered=False, approving=False),
+                Transcribed(
+                    ordered=None,
+                    text="",
+                    at=LATER,
+                    noise=True,
+                    stops=False,
+                    answered=False,
+                    approving=False,
+                    confirming=False,
+                ),
             ),
             (4.0, FORWARD),
             *answered(ready=7.0),
@@ -368,7 +379,16 @@ def test_a_noise_alone_does_not_start_the_next_turn() -> None:
             (1.0, SpeechEnded(at=1.0, turn_probability=None)),
             (
                 1.5,
-                Transcribed(ordered=None, text="", at=LATER, noise=True, stops=False, answered=False, approving=False),
+                Transcribed(
+                    ordered=None,
+                    text="",
+                    at=LATER,
+                    noise=True,
+                    stops=False,
+                    answered=False,
+                    approving=False,
+                    confirming=False,
+                ),
             ),
             *heard(ended=2.0),
             (4.0, FORWARD),
@@ -384,7 +404,16 @@ def test_a_noise_after_words_keeps_the_start_of_the_turn() -> None:
             (2.5, SpeechEnded(at=2.5, turn_probability=None)),
             (
                 3.5,
-                Transcribed(ordered=None, text="", at=LATER, noise=True, stops=False, answered=False, approving=False),
+                Transcribed(
+                    ordered=None,
+                    text="",
+                    at=LATER,
+                    noise=True,
+                    stops=False,
+                    answered=False,
+                    approving=False,
+                    confirming=False,
+                ),
             ),
             (4.0, FORWARD),
         ).start
@@ -395,7 +424,19 @@ def test_a_noise_after_words_keeps_the_start_of_the_turn() -> None:
 def test_a_noise_is_not_a_transcription_step() -> None:
     assert step_names(
         (1.0, SpeechEnded(at=1.0, turn_probability=None)),
-        (1.5, Transcribed(ordered=None, text="", at=LATER, noise=True, stops=False, answered=False, approving=False)),
+        (
+            1.5,
+            Transcribed(
+                ordered=None,
+                text="",
+                at=LATER,
+                noise=True,
+                stops=False,
+                answered=False,
+                approving=False,
+                confirming=False,
+            ),
+        ),
         (4.0, FORWARD),
     ) == ["settle"]
 
@@ -435,7 +476,19 @@ def turns_of(*moments: Moment) -> list[FinishedTurn]:
 def test_words_after_a_noise_are_transcribed_from_their_own_arrival() -> None:
     assert steps_of(
         (1.0, SpeechEnded(at=1.0, turn_probability=None)),
-        (1.5, Transcribed(ordered=None, text="", at=LATER, noise=True, stops=False, answered=False, approving=False)),
+        (
+            1.5,
+            Transcribed(
+                ordered=None,
+                text="",
+                at=LATER,
+                noise=True,
+                stops=False,
+                answered=False,
+                approving=False,
+                confirming=False,
+            ),
+        ),
         (3.0, plain_words("Hello.", at=LATER)),
         (4.0, FORWARD),
     )[0] == Span(name="transcription", start=3.0, end=3.0, attributes=())

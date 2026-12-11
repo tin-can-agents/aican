@@ -90,6 +90,11 @@ class AgentAnnouncements(_Strict):
     many_at_work: str
 
 
+class EndingWording(_Strict):
+    question: str
+    yes: frozenset[str]
+
+
 class LocalControlWording(_Strict):
     cut_while_talking: str
     cut_while_silent: str
@@ -106,6 +111,7 @@ class LanguagePack(_Strict):
     neutral_question_acknowledgements: tuple[str, ...]
     announcements: AgentAnnouncements
     listening: Annotated[ListeningWording, AfterValidator(_distinct)]
+    ending: EndingWording
     local_control: LocalControlWording
     unanswered: str
     voice_lost: str

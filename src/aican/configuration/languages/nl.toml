@@ -22,7 +22,7 @@ voice_failed = "De spraaksynthesizer kon niet starten: kijk het na op de compute
 voice_ready = "Klaar om te beginnen."
 reply_tool_description = "Een antwoord hardop uitspreken in de koptelefoon van de gebruiker"
 reply_text_description = "De tekst om uit te spreken, geschreven voor het oor"
-end_tool_description = "Hardop gedag zeggen en daarna de hele spraaksessie beëindigen: de brug en deze Claude Code-sessie"
+end_tool_description = "Hardop gedag zeggen en daarna de hele spraaksessie beëindigen, de brug en deze Claude Code-sessie, zodra de gebruiker het met ja bevestigt"
 end_text_description = "Het korte afscheid dat wordt uitgesproken voordat de sessie eindigt"
 board_tool_description = "Het bord lezen van de agenten aan het werk en van die klaar zijn: hun type, sinds wanneer ze werken, hun laatste actie en wanneer ze die deden, en het laatste bericht van elke agent die klaar is. Gebruik het om te zeggen wat er loopt en wat elke taak nu doet, ook nadat het gesprek is samengevat"
 play_tool_description = "Een audiobestand afspelen in de headset van de gebruiker, zoals een opname, een fragment of voorbeelden om te vergelijken, na wat nog gezegd moet worden; als de gebruiker eroverheen spreekt, pauzeert het terwijl hij antwoord krijgt en speelt het daarna verder"
@@ -167,6 +167,22 @@ at_work = [
   "Tien taken lopen.",
 ]
 many_at_work = "Meer dan tien taken lopen."
+
+[ending]
+question = "Zal ik de sessie beëindigen? Zeg ja om te bevestigen."
+yes = [
+  "ja",
+  "jazeker",
+  "zeker",
+  "graag",
+  "bevestigd",
+  "ik bevestig",
+  "doe maar",
+  "klopt",
+  "inderdaad",
+  "natuurlijk",
+  "sluit maar af",
+]
 
 [local_control]
 cut_while_talking = "Dit zijn niet de woorden van de gebruiker: een programma van de gebruiker heeft de brug onderbroken, en de gebruiker heeft het einde van je antwoord niet gehoord. Elk hulpmiddel behalve reply, TaskStop, ToolSearch, SubagentHandback en die van de toepassingen van de gebruiker, waarvan de naam begint met mcp__tool-, wordt geweigerd tot het volgende bericht: stop het lopende werk, stop de achtergrondtaken ervan met TaskStop, geladen met ToolSearch als het uitgesteld is, en wacht dan op het volgende bericht zonder reply aan te roepen."

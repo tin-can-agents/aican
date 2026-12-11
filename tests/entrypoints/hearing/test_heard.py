@@ -146,6 +146,18 @@ async def test_a_word_of_approval_is_transcribed_as_approving(wire: Wire) -> Non
     assert (await transcribed(wire, "okay")).approving
 
 
+async def test_a_yes_is_transcribed_as_confirming(wire: Wire) -> None:
+    assert (await transcribed(wire, "Yes.")).confirming
+
+
+async def test_a_word_of_approval_that_is_no_yes_does_not_confirm(wire: Wire) -> None:
+    assert not (await transcribed(wire, "okay")).confirming
+
+
+async def test_a_yes_heard_as_a_hallucination_does_not_confirm(wire: Wire) -> None:
+    assert not (await transcribed(wire, "Thanks for watching.")).confirming
+
+
 async def test_an_order_is_transcribed_with_how_it_was_asked(wire: Wire) -> None:
     async with wire() as wired:
         orders = wired.pipeline.before_the_agent.orders

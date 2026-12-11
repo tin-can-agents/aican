@@ -1,4 +1,4 @@
-Feature: Confirming an order that ran
+Feature: Confirmation an order that ran
   Once an order to the user's tools has run, the bridge says what it did, in a short sentence of the
   language pack for that type of order: a pause, a resume, a stop, a volume set. An order aimed at a channel
   names the channel it reached, « Musique en pause. », « Alarme arrêtée. »; an order of the same type that

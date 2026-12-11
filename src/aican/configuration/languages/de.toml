@@ -22,7 +22,7 @@ voice_failed = "Der Sprachsynthesizer konnte nicht starten: Bitte am Computer na
 voice_ready = "Bereit zum Start."
 reply_tool_description = "Eine Antwort laut im Kopfhörer des Nutzers sprechen"
 reply_text_description = "Der zu sprechende Text, für das Ohr geschrieben"
-end_tool_description = "Laut auf Wiedersehen sagen und dann die ganze Sprachsitzung beenden: die Brücke und diese Claude-Code-Sitzung"
+end_tool_description = "Laut auf Wiedersehen sagen und dann die ganze Sprachsitzung beenden, die Brücke und diese Claude-Code-Sitzung, sobald der Nutzer es mit einem Ja bestätigt"
 end_text_description = "Das kurze Auf Wiedersehen, das vor dem Ende der Sitzung gesprochen wird"
 board_tool_description = "Die Tafel der arbeitenden und der fertigen Agenten lesen: ihr Typ, seit wann sie arbeiten, ihre letzte Aktion und wann sie sie ausgeführt haben, und die letzte Nachricht jedes fertigen. Damit sagen, was läuft und was jede Aufgabe gerade tut, auch nachdem das Gespräch zusammengefasst wurde"
 play_tool_description = "Eine Audiodatei im Headset des Nutzers abspielen, etwa eine Aufnahme, einen Ausschnitt oder Hörproben zum Vergleichen, nach dem, was noch zu sagen ist; spricht der Nutzer darüber, pausiert sie, während ihm geantwortet wird, und läuft dann weiter"
@@ -166,6 +166,25 @@ at_work = [
   "Zehn Aufgaben laufen.",
 ]
 many_at_work = "Mehr als zehn Aufgaben laufen."
+
+[ending]
+question = "Soll ich die Sitzung beenden? Sag ja, um es zu bestätigen."
+yes = [
+  "ja",
+  "jawohl",
+  "jap",
+  "jep",
+  "genau",
+  "klar",
+  "sicher",
+  "natürlich",
+  "bitte",
+  "bestätigt",
+  "ich bestätige",
+  "beende sie",
+  "mach das",
+  "richtig",
+]
 
 [local_control]
 cut_while_talking = "Nicht die Worte des Nutzers: Ein Programm des Nutzers hat die Brücke unterbrochen, und der Nutzer hat das Ende deiner Antwort nicht gehört. Bis zu seiner nächsten Nachricht ist jedes Werkzeug außer reply, TaskStop, ToolSearch, SubagentHandback und denen der Anwendungen des Nutzers, deren Namen mit mcp__tool- beginnen, gesperrt: Brich die laufende Arbeit ab, beende ihre Hintergrundaufgaben mit TaskStop, das du mit ToolSearch lädst, wenn es zurückgestellt ist, und warte dann ohne reply auf seine nächste Nachricht."

@@ -2542,13 +2542,30 @@ Feature: Turn taking
       When the assistant's voice for "I stopped." is ready
       Then the assistant's voice for "I stopped." plays until 6.0 s
 
-  Rule: A goodbye ends the session once the speaker has heard it
+  Rule: A goodbye ends the session only once the speaker says yes
+    The bridge never ends a session on its own: a noise heard as a goodbye must not cut the speaker off
+    from the work under way. Once the goodbye is said, the bridge asks whether to end the session, and
+    only a yes the speaker says ends it. Anything else, a no, other words or a silence that lasts, keeps
+    the session going as if no goodbye had been said.
 
-    Scenario: The goodbye ends the session when its voice ends
+    Scenario: The goodbye asks the speaker whether to end the session
       Given the assistant is silent
       And the assistant said goodbye with "See you tomorrow."
       When the assistant's voice for "See you tomorrow." is ready
-      Then the bridge leaves when that voice ends
+      Then the assistant starts saying "Shall I end the session?"
+
+    Scenario: The goodbye alone never ends the session
+      Given the assistant is silent
+      And the assistant said goodbye with "See you tomorrow."
+      When the assistant's voice for "See you tomorrow." is ready
+      Then the bridge does not leave yet
+
+    Scenario: The bridge waits a while for the speaker's yes once the question is said
+      Given the assistant is silent
+      And the assistant said goodbye with "See you tomorrow."
+      And the assistant's voice for "See you tomorrow." was ready
+      When the assistant's voice for "Shall I end the session?" is ready
+      Then the bridge waits for the speaker's yes until 17.0 s
 
     Scenario: The goodbye waits for the sentences before it
       Given the assistant is silent
@@ -2558,11 +2575,162 @@ Feature: Turn taking
       Then the bridge does not leave yet
       And the assistant starts saying "See you tomorrow."
 
-    Scenario: A goodbye that cannot be voiced still ends the session
+    Scenario: A goodbye that cannot be voiced still asks whether to end the session
       Given the assistant is silent
       And the assistant said goodbye with "See you tomorrow."
       When the assistant's voice for "See you tomorrow." fails
-      Then the bridge leaves at once
+      Then the assistant starts saying "Shall I end the session?"
+
+    Scenario: A question that cannot be voiced still waits for the speaker's yes
+      Given the assistant is silent
+      And the assistant said goodbye with "See you tomorrow."
+      And the assistant's voice for "See you tomorrow." was ready
+      When the assistant's voice for "Shall I end the session?" fails
+      Then the bridge waits for the speaker's yes until 16.0 s
+
+    Scenario: With no voice at all, the wait for the yes starts at once
+      Given the assistant is silent
+      And the assistant said goodbye with "See you tomorrow."
+      And the assistant's voice for "See you tomorrow." failed
+      When the assistant's voice for "Shall I end the session?" fails
+      Then the bridge waits for the speaker's yes until 10.0 s
+
+    Scenario: A goodbye sentence that cannot be voiced leaves the question for after the next one
+      Given the assistant is silent
+      And the assistant said a goodbye in two sentences, "See you." and "Talk tomorrow."
+      When the assistant's voice for "See you." fails
+      Then the assistant has only "Talk tomorrow." left to say
+
+    Scenario: The next conversation asks too before a goodbye ends it
+      Given the assistant is silent
+      And the conversation ended
+      And the next conversation started
+      And the assistant said goodbye with "See you tomorrow."
+      And the assistant's voice for "See you tomorrow." was ready
+      When the assistant's voice for "Shall I end the session?" is ready
+      Then the bridge waits for the speaker's yes until 17.0 s
+
+    Scenario: A yes ends the session
+      Given the assistant is silent
+      And the bridge asked whether to end the session
+      When the speaker says yes with "Yes."
+      Then the bridge leaves once the yes is heard
+
+    Scenario: A second yes does not leave twice
+      Given the assistant is silent
+      And the bridge asked whether to end the session
+      And the speaker said yes with "Yes."
+      When the speaker says yes with "Yes."
+      Then the bridge does not leave yet
+
+    Scenario: A yes that ends the session never reaches the assistant
+      Given the assistant is silent
+      And the bridge asked whether to end the session
+      And the speaker said yes with "Yes."
+      When the speaker stays silent
+      Then the assistant hears nothing yet
+
+    Scenario: A yes said while the question still plays ends the session
+      Given the assistant is silent
+      And the bridge is asking whether to end the session
+      When the speaker says yes with "Yes."
+      Then the bridge leaves once the yes is heard
+
+    Scenario: A yes said before the question is voiced is only words
+      Given the assistant is silent
+      And the assistant said goodbye with "See you tomorrow."
+      And the assistant's voice for "See you tomorrow." was ready
+      And the first piece of the assistant's voice for "Shall I end the session?" was ready
+      And the speaker cut the assistant off
+      When the speaker says yes with "Yes."
+      Then the bridge does not leave yet
+
+    Scenario: A yes said over the goodbye is only words
+      Given the assistant is silent
+      And the assistant is saying goodbye with "See you tomorrow."
+      And the speaker cut the assistant off
+      When the speaker says yes with "Yes."
+      Then the bridge does not leave yet
+
+    Scenario: A yes with no goodbye behind it is only words
+      Given the assistant is silent
+      And the speaker said yes with "Yes."
+      When the speaker stays silent
+      Then the assistant hears "Yes."
+
+    Scenario: A noise while the bridge waits for the yes keeps it waiting
+      Given the assistant is silent
+      And the bridge asked whether to end the session
+      And the speaker only made a noise
+      When the speaker says yes with "Yes."
+      Then the bridge leaves once the yes is heard
+
+    Scenario: Other words keep the session going
+      Given the assistant is silent
+      And the bridge asked whether to end the session
+      And the speaker said "No, one more thing."
+      When the speaker stays silent
+      Then the assistant hears "No, one more thing."
+
+    Scenario: Other words decline the end of the session
+      Given the assistant is silent
+      And the bridge asked whether to end the session
+      When the speaker says "No, one more thing."
+      Then the bridge keeps the session, since the speaker declined
+
+    Scenario: A yes once the end was declined is only words
+      Given the assistant is silent
+      And the bridge asked whether to end the session
+      And the speaker said "No, one more thing."
+      And the speaker stayed silent
+      When the speaker says yes with "Yes."
+      Then the bridge does not leave yet
+
+    Scenario: A silence that lasts keeps the session going
+      Given the assistant is silent
+      And the bridge asked whether to end the session
+      When the wait for the speaker's yes ends
+      Then the bridge keeps the session, since no yes came in time
+
+    Scenario: A yes once the wait ended is only words
+      Given the assistant is silent
+      And the bridge asked whether to end the session
+      And the wait for the speaker's yes ended
+      When the speaker says yes with "Yes."
+      Then the bridge does not leave yet
+
+    Scenario: The end of a wait already answered changes nothing
+      Given the assistant is silent
+      And the bridge asked whether to end the session
+      And the speaker said "No, one more thing."
+      When the wait for the speaker's yes ends
+      Then nothing happens
+
+    Scenario: A reply of the assistant while the bridge waits for the yes keeps the session going
+      Given the assistant is silent
+      And the bridge asked whether to end the session
+      When the assistant replies "One more thing."
+      Then the bridge keeps the session, since the assistant spoke again
+
+    Scenario: A yes once the assistant spoke again is only words
+      Given the assistant is silent
+      And the bridge asked whether to end the session
+      And the assistant replied "One more thing."
+      When the speaker says yes with "Yes."
+      Then the bridge does not leave yet
+
+    Scenario: The hold music comes back when the wait for a yes ends while agents work
+      Given the assistant is silent
+      And the bridge asked whether to end the session
+      And an agent started and 1 is at work
+      When the wait for the speaker's yes ends
+      Then the bridge waits for the hold music from now on
+
+    Scenario: A cut while the bridge waits for the yes keeps the session going
+      Given the assistant is silent
+      And the bridge asked whether to end the session
+      When a program cuts the bridge off
+      Then the session goes on
 
     Scenario: Words said over the goodbye keep the session going
       Given the assistant is silent
@@ -2573,13 +2741,23 @@ Feature: Turn taking
       Then the assistant hears "Wait, one more thing." as an interruption
       And the session goes on
 
-    Scenario: A noise over the goodbye still ends the session
+    Scenario: Words said over the question keep the session going
+      Given the assistant is silent
+      And the assistant said goodbye with "See you tomorrow."
+      And the assistant's voice for "See you tomorrow." was ready
+      And the first piece of the assistant's voice for "Shall I end the session?" was ready
+      And the speaker cut the assistant off
+      And the speaker said "Wait, one more thing."
+      When the speaker stays silent
+      Then the session goes on
+
+    Scenario: A noise over the goodbye still asks whether to end the session
       Given the assistant is silent
       And the assistant said goodbye with "See you tomorrow."
       And the speaker cut the assistant off
       And the speaker only made a noise
       When the assistant's voice for "See you tomorrow." is ready
-      Then the bridge leaves when that voice ends
+      Then the assistant starts saying "Shall I end the session?"
 
   Rule: An end asked while work is running waits for a confirmation
     Ending the session stops everything. While agents are at work, the bridge asks aloud whether to stop
@@ -2655,7 +2833,7 @@ Feature: Turn taking
       Then the bridge leaves as soon as asked
 
   Rule: Once the conversation ended, nothing is taken until the next one starts
-    After a goodbye the bridge stays up and waits for a new call, which launches a new assistant.
+    After a goodbye the speaker confirmed, the bridge stays up and waits for a new call, which launches a new assistant.
     Until then there is nobody to hear the speaker, and nothing of the conversation that ended is left:
     neither words, replies nor agents at work.
 

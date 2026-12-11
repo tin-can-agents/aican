@@ -232,6 +232,20 @@ def test_french_words_that_say_more_do_not_approve(words: str) -> None:
     assert not approves(words, language_pack("fr").approvals)
 
 
+def test_french_asks_whether_to_end_the_session_in_french() -> None:
+    assert language_pack("fr").ending.question.startswith("Je ferme la session ?")
+
+
+@pytest.mark.parametrize("words", ["Oui.", "Oui, oui.", "Ouais.", "Oui, vas-y.", "Je confirme.", "Oui, ferme."])
+def test_a_french_yes_confirms_the_end_of_the_session(words: str) -> None:
+    assert approves(words, language_pack("fr").ending.yes)
+
+
+@pytest.mark.parametrize("words", ["Hm.", "Non.", "Attends.", "Bye.", "Merci.", "Oui, mais attends."])
+def test_french_words_other_than_a_yes_do_not_confirm_the_end_of_the_session(words: str) -> None:
+    assert not approves(words, language_pack("fr").ending.yes)
+
+
 def french_phrase(phrase: str) -> str | PhraseRefused:
     phrasing = language_pack("fr").phrasing
     assert phrasing is not None
