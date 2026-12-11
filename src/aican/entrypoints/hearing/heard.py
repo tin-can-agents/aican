@@ -110,7 +110,7 @@ class HearingSide:
                 await self.events.send(SpeechEnded(at=at, turn_probability=None))
             case Said(text=text):
                 logger.info("kept a dismissed sound, since it asks to stop")
-                await self.transcribed(text)
+                await self.transcribed(text, None)
             case Dropped(voice=voice, duration=lasted):
                 logger.info("dismissed a sound of %.2f s holding %.2f s of voice", lasted, voice)
                 await self.events.send(SoundDismissed())
@@ -119,28 +119,28 @@ class HearingSide:
             case _:
                 assert_never(rescue)
 
-    async def transcribed(self, text: str, /) -> None:
+    async def transcribed(self, text: str, confidence: float | None, /) -> None:
         wording = self.language.listening
         if is_said(text, wording.pause):
             await self.events.send(PauseAsked(spoken=True))
         elif is_said(text, wording.resume):
             await self.events.send(ResumeAsked(spoken=True, at=anyio.current_time()))
         else:
-            await self._words(text)
+            await self._words(text, confidence)
 
-    async def _words(self, text: str, /) -> None:
+    async def _words(self, text: str, confidence: float | None, /) -> None:
         match through(self.before.stages, text):
             case None:
-                await self._send(text, noise=True, ordered=None)
+                await self._send(text, confidence, noise=True, ordered=None)
             case str() as words:
-                await self._send(words, noise=False, ordered=None)
+                await self._send(words, confidence, noise=False, ordered=None)
             case reply:
-                await self._send(text, noise=False, ordered=ordering_of(reply))
+                await self._send(text, confidence, noise=False, ordered=ordering_of(reply))
 
-    async def _send(self, text: str, *, noise: bool, ordered: Ordering | None) -> None:
+    async def _send(self, text: str, confidence: float | None, *, noise: bool, ordered: Ordering | None) -> None:
         if not noise:
             self.spoke()
-        meaning = None if noise else self.before.understanding(text)
+        meaning = None if noise else self.before.understanding.heard(text, confidence)
         stops = meaning is not None and meaning.stops
         answered = meaning is not None and meaning.answers
         approving = not noise and approves(text, self.language.approvals)

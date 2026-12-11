@@ -5,3 +5,4 @@ from dataclasses import dataclass
 class Transcript:
     text: str
     scores: str
+    confidence: float | None

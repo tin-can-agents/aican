@@ -750,6 +750,18 @@ class UnderstandingSettings(AdaptedSection):
             "goodbye. A reload applies it from the next sentence."
         ),
     )
+    end_least_confidence: float = Field(
+        default=-0.8,
+        le=0.0,
+        description=(
+            "The lowest confidence of the speech recognizer, the mean log probability of what it heard for "
+            "faster-whisper, at which a sentence may take the end route; a less certain one close to it goes on "
+            "as words of no route, and a recognizer that gives no confidence leaves every sentence to the other "
+            "rules. -0.8 by default: Whisper heard « Au revoir. » at -1.03 in a voice that was not the speaker's, "
+            "where the goodbyes the speaker really said held -0.71 to -0.18. A reload applies it from the next "
+            "sentence."
+        ),
+    )
     answered_most_words: int = Field(
         default=5,
         ge=1,

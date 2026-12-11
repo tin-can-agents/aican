@@ -114,10 +114,24 @@ async def test_what_becomes_of_a_dismissed_sound_is_told_to_the_conversation(
 
 async def transcribed(wire: Wire, text: str) -> Transcribed:
     async with wire() as wired:
-        await wired.heard.transcribed(text)
+        await wired.heard.transcribed(text, None)
         (event,) = taken(wired.events)
     assert isinstance(event, Transcribed)
     return event
+
+
+async def route_heard(wire: Wire, confidence: float) -> str | None:
+    async with wire(understanding={"end_least_words": 1, "end_least_confidence": -0.8}) as wired:
+        await wired.heard.transcribed("end", confidence)
+        return wired.pipeline.before_the_agent.route_of("end")
+
+
+async def test_a_goodbye_heard_with_too_little_confidence_takes_no_route(wire: Wire) -> None:
+    assert await route_heard(wire, -1.03) is None
+
+
+async def test_a_goodbye_heard_with_enough_confidence_takes_the_end_route(wire: Wire) -> None:
+    assert await route_heard(wire, -0.5) == "end"
 
 
 async def test_a_dismissed_sound_that_asks_to_stop_is_taken_as_said(wire: Wire) -> None:
@@ -162,7 +176,7 @@ async def test_an_order_is_transcribed_with_how_it_was_asked(wire: Wire) -> None
     async with wire() as wired:
         orders = wired.pipeline.before_the_agent.orders
         orders.grammar = louder
-        await wired.heard.transcribed("speak louder")
+        await wired.heard.transcribed("speak louder", None)
         (event,) = taken(wired.events)
     assert isinstance(event, Transcribed)
     assert event.ordered is Ordering.NAMED
@@ -171,7 +185,7 @@ async def test_an_order_is_transcribed_with_how_it_was_asked(wire: Wire) -> None
 async def anticipated(wire: Wire, text: str, *, voice_ready: bool) -> list[str]:
     async with wire() as wired:
         wired.tunable.running.voice_ready = voice_ready
-        await wired.heard.transcribed(text)
+        await wired.heard.transcribed(text, None)
         return [request.words for request in wired.acknowledging.anticipated]
 
 
@@ -185,7 +199,7 @@ async def test_no_acknowledgement_is_prepared_before_the_voice_is_ready(wire: Wi
 
 async def switched(wire: Wire, text: str) -> list[Event]:
     async with wire() as wired:
-        await wired.heard.transcribed(text)
+        await wired.heard.transcribed(text, None)
         return taken(wired.events)
 
 
@@ -203,7 +217,7 @@ async def test_no_acknowledgement_is_prepared_while_the_listening_is_paused(wire
     async with wire() as wired:
         wired.tunable.running.voice_ready = True
         wired.tunable.running.listening_paused = True
-        await wired.heard.transcribed("question")
+        await wired.heard.transcribed("question", None)
         assert wired.acknowledging.anticipated == []
 
 
@@ -223,7 +237,7 @@ async def test_nothing_said_while_the_listening_is_paused_is_logged(
 async def test_an_order_to_resume_is_transcribed_as_such(wire: Wire) -> None:
     async with wire() as wired:
         wired.pipeline.before_the_agent.orders.grammar = resuming
-        await wired.heard.transcribed("let's resume")
+        await wired.heard.transcribed("let's resume", None)
         (event,) = taken(wired.events)
     assert isinstance(event, Transcribed)
     assert event.ordered is Ordering.RESUME
@@ -235,6 +249,6 @@ async def test_an_order_to_resume_has_its_acknowledgement_prepared_as_words_once
     async with wire() as wired:
         wired.tunable.running.voice_ready = True
         wired.pipeline.before_the_agent.orders.grammar = resuming
-        await wired.heard.transcribed("let's resume")
+        await wired.heard.transcribed("let's resume", None)
         prepared = [request.words for request in wired.acknowledging.anticipated]
     assert prepared == ["let's resume"]

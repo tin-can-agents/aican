@@ -1,7 +1,15 @@
 from hypothesis import given
 from hypothesis import strategies as st
 
-from aican.features.understanding.domain.meaning import Meaning, Route, TooFewWords, certain, meaning_of, words_in
+from aican.features.understanding.domain.meaning import (
+    Meaning,
+    Route,
+    TooFewWords,
+    TooUnsure,
+    certain,
+    meaning_of,
+    words_in,
+)
 
 UNIT = st.floats(min_value=-1.0, max_value=1.0)
 SCORED_ROUTES = st.lists(st.tuples(UNIT, UNIT, st.booleans()), max_size=8)
@@ -9,7 +17,7 @@ SCORED_ROUTES = st.lists(st.tuples(UNIT, UNIT, st.booleans()), max_size=8)
 
 def routes_of(scored: list[tuple[float, float, bool]]) -> tuple[Route, ...]:
     return tuple(
-        Route(name=str(index), threshold=threshold, least_words=0, stops=stops, answers=False)
+        Route(name=str(index), threshold=threshold, least_words=0, least_confidence=None, stops=stops, answers=False)
         for index, (_, threshold, stops) in enumerate(scored)
     )
 
@@ -46,54 +54,79 @@ def test_only_a_stopping_route_stops(scored: list[tuple[float, float, bool]]) ->
 
 
 LEAST = st.integers(min_value=0, max_value=6)
-ASKING_ROUTES = st.lists(st.tuples(UNIT, UNIT, LEAST), min_size=1, max_size=8)
+CONFIDENCE = st.floats(min_value=-3.0, max_value=0.0)
+FLOOR = st.none() | CONFIDENCE
+HEARD_CONFIDENCE = st.none() | CONFIDENCE
+ASKING_ROUTES = st.lists(st.tuples(UNIT, UNIT, LEAST, FLOOR), min_size=1, max_size=8)
 TEXT = st.text(alphabet=st.sampled_from(("a", "1", " ", ".", "é", "\t", "-")), max_size=30)
 
+type Asking = list[tuple[float, float, int, float | None]]
+type Checked = Meaning | TooFewWords | TooUnsure
 
-def asking_routes_of(scored: list[tuple[float, float, int]]) -> tuple[Route, ...]:
+
+def asking_routes_of(scored: Asking) -> tuple[Route, ...]:
     return tuple(
-        Route(name=str(index), threshold=threshold, least_words=least, stops=False, answers=False)
-        for index, (_, threshold, least) in enumerate(scored)
+        Route(
+            name=str(index), threshold=threshold, least_words=least, least_confidence=floor, stops=False, answers=False
+        )
+        for index, (_, threshold, least, floor) in enumerate(scored)
     )
 
 
-def certain_of(scored: list[tuple[float, float, int]], text: str) -> tuple[Meaning, Meaning | TooFewWords]:
+def certain_of(scored: Asking, text: str, confidence: float | None) -> tuple[Meaning, Checked]:
     routes = asking_routes_of(scored)
-    meaning = meaning_of(tuple(score for score, _, _ in scored), routes)
-    return meaning, certain(meaning, routes, text)
+    meaning = meaning_of(tuple(score for score, _, _, _ in scored), routes)
+    return meaning, certain(meaning, routes, text, confidence)
 
 
-def kept_meaning(checked: Meaning | TooFewWords) -> Meaning:
+def kept_meaning(checked: Checked) -> Meaning:
     match checked:
-        case TooFewWords(meaning=meaning):
+        case TooFewWords(meaning=meaning) | TooUnsure(meaning=meaning):
             return meaning
         case meaning:
             return meaning
 
 
-@given(ASKING_ROUTES, TEXT)
-def test_a_kept_route_holds_at_least_the_words_it_asks(scored: list[tuple[float, float, int]], text: str) -> None:
-    kept = kept_meaning(certain_of(scored, text)[1])
+def sure_enough(confidence: float | None, floor: float | None) -> bool:
+    return floor is None or confidence is None or confidence >= floor
+
+
+@given(ASKING_ROUTES, TEXT, HEARD_CONFIDENCE)
+def test_a_kept_route_holds_at_least_the_words_it_asks(scored: Asking, text: str, confidence: float | None) -> None:
+    kept = kept_meaning(certain_of(scored, text, confidence)[1])
     assert kept.route is None or words_in(text) >= scored[kept.route][2]
 
 
-@given(ASKING_ROUTES, TEXT)
-def test_a_demotion_leaves_no_route(scored: list[tuple[float, float, int]], text: str) -> None:
-    checked = certain_of(scored, text)[1]
-    assert not isinstance(checked, TooFewWords) or checked.meaning.route is None
+@given(ASKING_ROUTES, TEXT, HEARD_CONFIDENCE)
+def test_a_kept_route_holds_at_least_the_confidence_it_asks(
+    scored: Asking, text: str, confidence: float | None
+) -> None:
+    kept = kept_meaning(certain_of(scored, text, confidence)[1])
+    assert kept.route is None or sure_enough(confidence, scored[kept.route][3])
 
 
-@given(ASKING_ROUTES, TEXT)
-def test_certainty_keeps_the_score_and_the_ranking(scored: list[tuple[float, float, int]], text: str) -> None:
-    meaning, checked = certain_of(scored, text)
+@given(ASKING_ROUTES, TEXT, HEARD_CONFIDENCE)
+def test_a_demotion_leaves_no_route(scored: Asking, text: str, confidence: float | None) -> None:
+    checked = certain_of(scored, text, confidence)[1]
+    assert not isinstance(checked, TooFewWords | TooUnsure) or checked.meaning.route is None
+
+
+@given(ASKING_ROUTES, TEXT, HEARD_CONFIDENCE)
+def test_certainty_keeps_the_score_and_the_ranking(scored: Asking, text: str, confidence: float | None) -> None:
+    meaning, checked = certain_of(scored, text, confidence)
     kept = kept_meaning(checked)
     assert (kept.score, kept.ranking) == (meaning.score, meaning.ranking)
 
 
-@given(ASKING_ROUTES, TEXT)
-def test_certainty_never_chooses_another_route(scored: list[tuple[float, float, int]], text: str) -> None:
-    meaning, checked = certain_of(scored, text)
+@given(ASKING_ROUTES, TEXT, HEARD_CONFIDENCE)
+def test_certainty_never_chooses_another_route(scored: Asking, text: str, confidence: float | None) -> None:
+    meaning, checked = certain_of(scored, text, confidence)
     assert kept_meaning(checked).route in {None, meaning.route}
+
+
+@given(ASKING_ROUTES, TEXT)
+def test_an_unknown_confidence_never_demotes(scored: Asking, text: str) -> None:
+    assert not isinstance(certain_of(scored, text, None)[1], TooUnsure)
 
 
 @given(TEXT)

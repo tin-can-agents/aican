@@ -70,7 +70,7 @@ class Words:
         return {}
 
     async def recognize(self, pcm: bytes, *, rate: int, language: str) -> Transcript:
-        return Transcript(text=self.words, scores=f"{len(pcm)} bytes at {rate} Hz in {language}")
+        return Transcript(text=self.words, scores=f"{len(pcm)} bytes at {rate} Hz in {language}", confidence=None)
 
 
 def detecting(port: VoiceDetector) -> AbstractAsyncContextManager[VoiceDetector]:
@@ -234,5 +234,5 @@ async def recognized_while_replaced() -> list[Transcript]:
 
 async def test_a_sentence_cut_by_a_reload_past_the_delay_is_heard_as_nothing() -> None:
     assert await recognized_while_replaced() == [
-        Transcript(text="", scores="cut: the speech_recognition was replaced by a reload")
+        Transcript(text="", scores="cut: the speech_recognition was replaced by a reload", confidence=None)
     ]

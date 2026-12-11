@@ -41,6 +41,7 @@ def route_of(encoder: Encoder) -> Callable[[Language, str], str]:
                 name=each.name,
                 threshold=UnderstandingSettings().threshold if each.threshold is None else each.threshold,
                 least_words=UnderstandingSettings().end_least_words if each.ends else 0,
+                least_confidence=UnderstandingSettings().end_least_confidence if each.ends else None,
                 stops=each.stops,
                 answers=each.answers,
             )

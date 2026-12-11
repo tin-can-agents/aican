@@ -113,6 +113,6 @@ class Recognizing:
 
         match await self.switch.call(recognized):
             case Cut(port=port):
-                return Transcript(text="", scores=f"cut: the {port} was replaced by a reload")
+                return Transcript(text="", scores=f"cut: the {port} was replaced by a reload", confidence=None)
             case transcript:
                 return transcript

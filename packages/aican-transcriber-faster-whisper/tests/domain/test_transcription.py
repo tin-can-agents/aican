@@ -29,4 +29,8 @@ def test_the_scores_of_each_segment_are_described() -> None:
 
 
 def test_no_segment_is_said_plainly() -> None:
-    assert transcript(()) == Transcript(text="", scores="no segment")
+    assert transcript(()) == Transcript(text="", scores="no segment", confidence=None)
+
+
+def test_the_confidence_is_the_mean_of_the_segments() -> None:
+    assert transcript(HEARD).confidence == -0.25

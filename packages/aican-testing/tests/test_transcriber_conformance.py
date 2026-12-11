@@ -20,7 +20,7 @@ class Saying:
         return {}
 
     async def recognize(self, pcm: bytes, *, rate: int, language: str) -> Transcript:
-        return Transcript(text="hello", scores=f"{len(pcm)} bytes at {rate} Hz in {language}")
+        return Transcript(text="hello", scores=f"{len(pcm)} bytes at {rate} Hz in {language}", confidence=-0.2)
 
 
 class ScriptedAdapter:
@@ -49,16 +49,25 @@ class TestATranscriberConforms(TranscriberConformance):
         return {}
 
 
-def test_a_transcript_of_texts_is_right() -> None:
-    assert malformed(Transcript(text="hello", scores="0.9")) == []
+def test_a_transcript_of_texts_and_a_confidence_is_right() -> None:
+    assert malformed(Transcript(text="hello", scores="0.9", confidence=-0.2)) == []
+
+
+def test_a_transcript_without_a_confidence_is_right() -> None:
+    assert malformed(Transcript(text="hello", scores="0.9", confidence=None)) == []
 
 
 def test_a_transcript_that_is_not_made_of_texts_is_wrong() -> None:
-    broken = Transcript(text=cast("str", cast("object", 1)), scores=cast("str", cast("object", None)))
+    broken = Transcript(text=cast("str", cast("object", 1)), scores=cast("str", cast("object", None)), confidence=None)
     assert malformed(broken) == [
         "the text of the transcript is not a text",
         "the scores of the transcript is not a text",
     ]
+
+
+def test_a_confidence_that_is_not_a_number_is_wrong() -> None:
+    broken = Transcript(text="hello", scores="0.9", confidence=cast("float", cast("object", "sure")))
+    assert malformed(broken) == ["the confidence of the transcript is neither a number nor nothing"]
 
 
 def test_an_adapter_that_fills_the_port_is_right() -> None:

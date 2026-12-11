@@ -1,8 +1,8 @@
 import logging
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
-from aican.features.understanding.domain.meaning import Meaning, Route, TooFewWords, certain, meaning_of
+from aican.features.understanding.domain.meaning import Meaning, Route, TooFewWords, TooUnsure, certain, meaning_of
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -11,6 +11,8 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+HEARD_KEPT: Final = 8
+
 
 @dataclass(slots=True, kw_only=True)
 class Understanding:
@@ -18,23 +20,39 @@ class Understanding:
     routes: tuple[Route, ...]
     written: Callable[[], bool]
     last: tuple[str, Meaning] | None = None
+    confidences: tuple[tuple[str, float | None], ...] = ()
 
     def __call__(self, words: str) -> Meaning:
         if self.last is not None and self.last[0] == words:
             return self.last[1]
         text = words.strip()
-        checked = certain(meaning_of(self.scores(text), self.routes), self.routes, text)
+        confidence = dict(self.confidences).get(text)
+        checked = certain(meaning_of(self.scores(text), self.routes), self.routes, text, confidence)
         if self.written():
             self._log(words, checked)
-        meaning = checked.meaning if isinstance(checked, TooFewWords) else checked
+        meaning = checked.meaning if isinstance(checked, TooFewWords | TooUnsure) else checked
         self.last = (words, meaning)
         return meaning
 
-    def _log(self, words: str, checked: Meaning | TooFewWords) -> None:
+    def heard(self, words: str, confidence: float | None) -> Meaning:
+        self.confidences = (*self.confidences, (words.strip(), confidence))[-HEARD_KEPT:]
+        self.last = None
+        return self(words)
+
+    def _log(self, words: str, checked: Meaning | TooFewWords | TooUnsure) -> None:
         match checked:
             case TooFewWords(route=route, words=held, least=least, meaning=meaning):
                 logger.info(
                     "understood %r as nothing (%.2f): %s asks at least %d words, it holds %d",
+                    words,
+                    meaning.score,
+                    route,
+                    least,
+                    held,
+                )
+            case TooUnsure(route=route, confidence=held, least=least, meaning=meaning):
+                logger.info(
+                    "understood %r as nothing (%.2f): %s asks a confidence of at least %.2f, it holds %.2f",
                     words,
                     meaning.score,
                     route,

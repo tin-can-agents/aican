@@ -25,7 +25,7 @@ class Broken:
 @dataclass(frozen=True)
 class Echoing:
     async def recognize(self, pcm: bytes, *, rate: int, language: str) -> Transcript:
-        return Transcript(text=language, scores=f"{len(pcm)} {rate}")
+        return Transcript(text=language, scores=f"{len(pcm)} {rate}", confidence=None)
 
 
 def told_on(bus: Bus) -> Context:
@@ -48,7 +48,9 @@ async def test_a_sentence_it_cannot_transcribe_is_told_on_the_bus_and_raised() -
 
 async def test_a_sentence_transcribed_is_given_as_it_is() -> None:
     recognizer = Reporting(recognizer=Echoing(), context=told_on(Bus(buffer=8)), model="tiny")
-    assert await recognizer.recognize(SOUND, rate=48000, language="en") == Transcript(text="en", scores="96000 48000")
+    assert await recognizer.recognize(SOUND, rate=48000, language="en") == Transcript(
+        text="en", scores="96000 48000", confidence=None
+    )
 
 
 async def test_the_telemetry_is_told_the_model() -> None:
