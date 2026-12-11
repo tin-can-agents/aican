@@ -130,6 +130,9 @@ class Device:
     def capabilities(self) -> Capabilities:
         return replace(NO_CAPABILITIES, overlaps=True)
 
+    async def write(self, _text: str, /) -> bool:
+        return False
+
     def discard(self) -> None:
         self._playback.discard()
         if self._session is not None:

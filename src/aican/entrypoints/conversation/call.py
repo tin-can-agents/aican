@@ -3,7 +3,13 @@ import secrets
 from typing import TYPE_CHECKING
 
 from aican.entrypoints.control.tools import declared_tools, waiting_notice
-from aican.features.conversation.domain.turn_taking import Asked, ConversationEnded, VoiceLoading, VoiceReady
+from aican.features.conversation.domain.turn_taking import (
+    Asked,
+    ConversationEnded,
+    VoiceFailed,
+    VoiceLoading,
+    VoiceReady,
+)
 from aican.features.speaking.domain.text import sentences_of
 
 if TYPE_CHECKING:
@@ -17,9 +23,12 @@ async def call_started(tunable: Tunable) -> None:
     greeting = secrets.choice(kit.language.greetings)
     kit.pipeline.before_the_agent.acknowledging.current.said(greeting)
     watch = kit.sides.voice_watch
-    if not await watch.settled():
+    if not await watch.settled() and not watch.given_up:
         logger.info("the speech server is loading: what is heard is dropped until it is ready")
         await tunable.events.send(VoiceLoading())
+    if not await watch.until_ready_or_given_up():
+        logger.warning("the speech server could not start: what is heard is dropped until it is ready")
+        await tunable.events.send(VoiceFailed())
     await watch.until_ready()
     running.voice_ready = True
     logger.info("the speech server is ready: what is heard is taken from now on")

@@ -2517,6 +2517,32 @@ Feature: Turn taking
       When the voice becomes ready
       Then the assistant starts saying "Ready to start."
 
+    Scenario: The bridge says that the voice could not start
+      Given the voice is loading
+      When the voice is found unable to start
+      Then the startup music stops and the bridge says that the voice could not start
+
+    Scenario: A voice unable to start before it was found loading is said too
+      Given the bridge started before the voice
+      When the voice is found unable to start
+      Then the bridge only says that the voice could not start
+
+    Scenario: Words said while the voice cannot start are dropped
+      Given the voice could not start
+      When the speaker says "Where are we?"
+      Then the bridge drops "Where are we?"
+
+    Scenario: A voice that starts at last after failing is not announced as ready
+      Given the voice could not start
+      When the voice becomes ready
+      Then nothing happens
+
+    Scenario: A voice already ready cannot fail to start
+      Given the voice is loading
+      And the voice became ready
+      When the voice is found unable to start
+      Then nothing happens
+
     Scenario: A voice ready at once says nothing of its readiness
       Given the bridge started before the voice
       When the voice becomes ready

@@ -27,7 +27,7 @@ Marc decided on 2026-12-02 to start in parallel and to stop Voxtral with the ses
 - The agent is up within seconds, and the speaker hears a notice, then music, instead of silence.
 - A request said during the load is lost and must be repeated; the sentence that says the voice is ready invites it.
 - Voxtral starts cold only with the bridge, and holds the GPU between two calls, until the standby of #414. A second bridge loses its voice when the first one ends.
-- A Voxtral that never becomes ready fails its unit; the bridge then keeps waiting with its music, and only the log and `voxtral.sh logs` say why.
+- A Voxtral that never becomes ready fails its unit; the bridge then stops its music and says so.
 - Two more sentences in each language pack; the translations other than French and English wait for a review by a speaker of each language.
 
 ## Alternatives considered

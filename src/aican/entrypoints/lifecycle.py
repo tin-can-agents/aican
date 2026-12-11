@@ -229,10 +229,12 @@ async def switched[P](opening: AbstractAsyncContextManager[P], draining: Drainin
 class Watch:
     def __init__(self) -> None:
         self.ready: bool | None = None
+        self.given_up: bool = False
         self._changed: anyio.Event = anyio.Event()
 
-    def record(self, *, ready: bool) -> None:
+    def record(self, *, ready: bool, given_up: bool = False) -> None:
         self.ready = ready
+        self.given_up = not ready and (self.given_up or given_up)
         changed, self._changed = self._changed, anyio.Event()
         changed.set()
 
@@ -244,6 +246,11 @@ class Watch:
     async def until_ready(self) -> None:
         while self.ready is not True:
             await self._changed.wait()
+
+    async def until_ready_or_given_up(self) -> bool:
+        while self.ready is not True and not self.given_up:
+            await self._changed.wait()
+        return self.ready is True
 
     async def is_ready(self) -> bool:
         return self.ready is True
@@ -258,7 +265,7 @@ async def _readies(events: AsyncIterable[Ready], brick: str, watch: Watch) -> No
 async def _failures(events: AsyncIterable[Failed], brick: str, watch: Watch) -> None:
     async for event in events:
         if event.brick == brick:
-            watch.record(ready=False)
+            watch.record(ready=False, given_up=event.problem.category is Category.COULD_NOT_START)
 
 
 @asynccontextmanager

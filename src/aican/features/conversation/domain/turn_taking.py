@@ -233,6 +233,11 @@ class VoiceReady:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class VoiceFailed:
+    pass
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class ConversationEnded:
     pass
 
@@ -270,6 +275,7 @@ type Event = (
     | OrderRan
     | VoiceLoading
     | VoiceReady
+    | VoiceFailed
     | ConversationEnded
     | AcknowledgementReady
     | AcknowledgementMissed
@@ -453,6 +459,11 @@ class SayVoiceStarting:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class SayVoiceFailed:
+    pass
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class StartStartupMusic:
     pass
 
@@ -506,6 +517,7 @@ type Command = (
     | TakeRebuilt
     | Dropped
     | SayVoiceStarting
+    | SayVoiceFailed
     | StartStartupMusic
     | StopStartupMusic
     | SetClipAside
@@ -1411,6 +1423,7 @@ def _on_bridge(
     | PlaybackResumed
     | VoiceLoading
     | VoiceReady
+    | VoiceFailed
     | ConversationEnded,
 ) -> Step:
     match event:
@@ -1424,7 +1437,7 @@ def _on_bridge(
             return replace(state, rebuilt=True), ()
         case PlaybackPaused() | PlaybackResumed():
             return _on_playback(state, event)
-        case VoiceLoading() | VoiceReady() | ConversationEnded():
+        case VoiceLoading() | VoiceReady() | VoiceFailed() | ConversationEnded():
             return _on_readiness(state, event)
         case _:
             assert_never(event)
@@ -1554,12 +1567,21 @@ def _voice_ready(state: Conversation, event: VoiceReady) -> Step:
     return _synthesize_next(replace(ready, waiting=(*event.sentences, *ready.waiting)), (StopStartupMusic(),))
 
 
-def _on_readiness(state: Conversation, event: VoiceLoading | VoiceReady | ConversationEnded) -> Step:
+def _voice_failed(state: Conversation) -> Step:
+    if state.voice_ready:
+        return state, ()
+    silenced = (StopStartupMusic(),) if state.loading else ()
+    return replace(state, loading=False), (*silenced, SayVoiceFailed())
+
+
+def _on_readiness(state: Conversation, event: VoiceLoading | VoiceReady | VoiceFailed | ConversationEnded) -> Step:
     match event:
         case VoiceLoading():
             return _loading(state)
         case VoiceReady():
             return _voice_ready(state, event)
+        case VoiceFailed():
+            return _voice_failed(state)
         case ConversationEnded():
             return _ended(state)
         case _:
@@ -1601,6 +1623,7 @@ def _step(state: Conversation, event: Event) -> Step:
             | PlaybackResumed()
             | VoiceLoading()
             | VoiceReady()
+            | VoiceFailed()
             | ConversationEnded()
         ):
             return _on_bridge(state, event)

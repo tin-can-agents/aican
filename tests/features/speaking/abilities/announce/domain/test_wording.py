@@ -6,6 +6,7 @@ WORDING = Wording(
     many_at_work="Many at work.",
     voice_lost="The voice is lost.",
     voice_starting="The voice is starting.",
+    voice_failed="The voice could not start.",
     confirmations=Confirmations(
         general="Done.",
         by_order={
@@ -42,6 +43,7 @@ def test_every_sentence_is_listed_to_be_voiced() -> None:
         "Many at work.",
         "The voice is lost.",
         "The voice is starting.",
+        "The voice could not start.",
         "Done.",
         "Paused.",
         "Music paused.",

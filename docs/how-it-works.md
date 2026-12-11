@@ -76,6 +76,9 @@ sequenceDiagram
         bridge->>voxtral: queue its unit, without waiting
         bridge->>you: the voice is starting, recorded at an earlier start, then the startup music
         Note over bridge: what you say is dropped:<br/>nothing reaches the agent, no order runs
+        opt its unit fails for good
+            bridge->>you: the voice could not start, recorded earlier or written in the channel
+        end
         voxtral-->>bridge: health answers, then a first sentence is voiced
         bridge->>you: ready to start, then the greeting, in the voice
     end

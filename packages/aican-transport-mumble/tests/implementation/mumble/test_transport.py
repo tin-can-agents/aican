@@ -1,4 +1,4 @@
-from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Iterable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
 
@@ -9,7 +9,7 @@ from aican_kernel.problems import Category, Problem
 from aican_transport.capabilities import NO_CAPABILITIES
 from aican_transport.received import Frame, Received, Speaker, SpeakerJoined, SpeakerLeft, Stalled, TransmissionEnded
 from aican_transport_mumble.implementation.mumble.transport import Client, Counted, Mumble, pump, speaker_of
-from pymumble_rev import ServerState, User, events, opus
+from pymumble_rev import MumbleError, ServerState, User, events, opus
 from pymumble_rev.audio import AudioSource
 
 pytestmark = pytest.mark.anyio
@@ -24,6 +24,7 @@ USERS = {
 MARC = Speaker(id=SPEAKER_HASH, name="marc")
 TWENTY_MS = bytes(1920)
 PATIENCE = 5.0
+GONE = "the connection is gone"
 READY = Ready(brick="transport")
 FAILED = Failed(
     brick="transport",
@@ -52,13 +53,22 @@ class FakeClient:
     state: ServerState = field(default_factory=lambda: ServerState(session=3, users=USERS))
     close_reason: str | None = "server shut down"
     playing: list[AudioSource] = field(default_factory=list[AudioSource])
+    written: list[tuple[str, tuple[int, ...]]] = field(default_factory=list[tuple[str, tuple[int, ...]]])
+    staying: anyio.Event | None = None
 
     async def events(self) -> AsyncIterator[events.Event]:
         for event in self.received:
             yield event
+        if self.staying is not None:
+            await self.staying.wait()
 
     def play(self, source: AudioSource, /) -> None:
         self.playing.append(source)
+
+    async def send_text(self, message: str, /, *, channel_ids: Iterable[int]) -> None:
+        if self.close_reason == GONE:
+            raise MumbleError(GONE)
+        self.written.append((message, tuple(channel_ids)))
 
 
 def clocked(*arrivals: float) -> Callable[[], float]:
@@ -355,3 +365,35 @@ async def test_a_disconnection_and_a_reconnection_are_logged(caplog: pytest.LogC
         "reconnected to the transport",
         "disconnected from the transport ('server shut down'), reconnecting",
     ]
+
+
+async def written_on(client: FakeClient, text: str) -> bool:
+    client.staying, wrote = anyio.Event(), list[bool]()
+    mumble = mumble_over(client)
+    async with anyio.create_task_group() as tasks:
+        _ = tasks.start_soon(mumble.run)
+        await anyio.wait_all_tasks_blocked()
+        wrote.append(await mumble.write(text))
+        client.staying.set()
+    return wrote[0]
+
+
+async def test_a_message_is_written_in_the_channel_of_the_bridge() -> None:
+    client = FakeClient()
+    assert (await written_on(client, "It's <b> & down."), client.written) == (
+        True,
+        [("It's &lt;b&gt; &amp; down.", (USERS[3].channel_id,))],
+    )
+
+
+async def test_a_message_a_closing_connection_refuses_is_not_written(caplog: pytest.LogCaptureFixture) -> None:
+    wrote = await written_on(FakeClient(close_reason=GONE), "Down.")
+    assert (wrote, "the message could not be written" in caplog.text) == (False, True)
+
+
+async def test_no_message_is_written_before_the_server_says_who_the_bridge_is() -> None:
+    assert not await written_on(FakeClient(state=ServerState()), "Down.")
+
+
+async def test_no_message_is_written_without_a_connection() -> None:
+    assert not await mumble_over().write("Down.")

@@ -44,6 +44,7 @@ from aican.features.conversation.domain.turn_taking import (
     RunOrder,
     Said,
     SayNotification,
+    SayVoiceFailed,
     SayVoiceStarting,
     SetClipAside,
     SilenceLasted,
@@ -96,9 +97,11 @@ if TYPE_CHECKING:
         Telemetry,
         ToolsRefusal,
         Voice,
+        VoiceFailedNotice,
         VoiceLostWarning,
         VoiceSpeaker,
         VoiceStartingNotice,
+        Written,
     )
     from aican.features.conversation.domain.end_of_turn import EndOfTurn
     from aican.features.conversation.domain.turn_trace import Report
@@ -134,6 +137,8 @@ class Mouth:
     order_done: OrderConfirmation
     voice_ready: bool
     voice_starting: VoiceStartingNotice
+    voice_failed: VoiceFailedNotice
+    voice_failed_written: Written
     startup_music: HoldMusic | None
     retiring: Retiring
 
@@ -306,6 +311,29 @@ def _say_voice_starting(mouth: Mouth) -> Interjected | None:
     sentence, pcm = clip
     logger.info("the voice is starting, said with %r", sentence)
     return _interject(mouth, pcm)
+
+
+async def _say_voice_failed(mouth: Mouth) -> Interjected | None:
+    clip = mouth.voice_failed()
+    if clip is not None:
+        sentence, pcm = clip
+        logger.warning("the voice could not start, said with %r", sentence)
+        return _interject(mouth, pcm)
+    if await mouth.voice_failed_written():
+        logger.warning("the voice could not start, written on the transport: no recorded notice says it yet")
+    else:
+        logger.warning("the voice could not start, and neither a recorded notice nor the transport can say so")
+    return None
+
+
+async def _say_readiness(mouth: Mouth, order: SayVoiceStarting | SayVoiceFailed) -> Interjected | None:
+    match order:
+        case SayVoiceStarting():
+            return _say_voice_starting(mouth)
+        case SayVoiceFailed():
+            return await _say_voice_failed(mouth)
+        case _:
+            assert_never(order)
 
 
 def _confirm_order(mouth: Mouth, order: ConfirmOrder) -> Interjected | None:
@@ -500,13 +528,19 @@ def _say_notification(mouth: Mouth, order: SayNotification) -> Interjected:
     return Interjected(duration=duration(order.pcm, mouth.rate), uninterruptible_for=order.uninterruptible_for, at=at)
 
 
-def _clip(
+async def _clip(
     mouth: Mouth,
-    command: PlayAcknowledgement | Announce | WarnVoiceLost | SayNotification | SayVoiceStarting | ConfirmOrder,
+    command: PlayAcknowledgement
+    | Announce
+    | WarnVoiceLost
+    | SayNotification
+    | SayVoiceStarting
+    | SayVoiceFailed
+    | ConfirmOrder,
 ) -> Interjected | None:
     match command:
-        case SayVoiceStarting():
-            return _say_voice_starting(mouth)
+        case SayVoiceStarting() | SayVoiceFailed():
+            return await _say_readiness(mouth, command)
         case PlayAcknowledgement():
             return _acknowledge(mouth, command)
         case Announce():
@@ -573,9 +607,10 @@ async def _execute(
             | WarnVoiceLost()
             | SayNotification()
             | SayVoiceStarting()
+            | SayVoiceFailed()
             | ConfirmOrder()
         ):
-            return _clip(mouth, command)
+            return await _clip(mouth, command)
         case StartHoldMusic() | StopHoldMusic() | StartStartupMusic() | StopStartupMusic():
             await _music(mouth, shell, tasks, command)
         case Forward() | CancelTurn():

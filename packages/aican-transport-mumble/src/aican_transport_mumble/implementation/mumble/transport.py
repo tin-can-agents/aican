@@ -1,6 +1,7 @@
 import logging
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Iterator
 from dataclasses import dataclass, field, replace
+from html import escape
 from itertools import count
 from typing import TYPE_CHECKING, Protocol
 
@@ -8,7 +9,7 @@ from aican_kernel.events import Failed, Ready
 from aican_kernel.problems import Category, Problem
 from aican_transport.capabilities import NO_CAPABILITIES, Capabilities
 from aican_transport.received import Frame, SpeakerJoined, SpeakerLeft, Stalled, TransmissionEnded
-from pymumble_rev import events, opus
+from pymumble_rev import MumbleError, events, opus
 
 from aican_transport_mumble.domain.speakers import identified, removal
 from aican_transport_mumble.domain.stalls import NOTHING_HEARD, RECOVERY_WINDOW, Following, Heard, followed
@@ -75,6 +76,7 @@ class Client(Protocol):
     def close_reason(self) -> str | None: ...
     def events(self) -> AsyncIterator[events.Event]: ...
     def play(self, source: Sent, /) -> object: ...
+    async def send_text(self, message: str, /, *, channel_ids: Iterable[int]) -> None: ...
 
 
 type Session = Callable[[Client], Awaitable[None]]
@@ -148,6 +150,7 @@ class Mumble:
     brick: str
     carrying: Outgoing | None = None
     inbox: Inbox | None = None
+    client: Client | None = None
     counted: Counted = field(default_factory=Counted)
     connections: Iterator[int] = field(default_factory=count)
 
@@ -163,7 +166,11 @@ class Mumble:
             logger.info("reconnected to the transport")
         _ = client.play(Sent(outgoing=self._outgoing, clock=self.clock))
         await self.publish(Ready(brick=self.brick))
-        await pump(client, self._deliver, self.clock, self.counted)
+        self.client = client
+        try:
+            await pump(client, self._deliver, self.clock, self.counted)
+        finally:
+            self.client = None
         reason = client.close_reason
         logger.info("disconnected from the transport (%r), reconnecting", reason)
         problem = Problem(
@@ -191,3 +198,14 @@ class Mumble:
 
     def discard(self) -> None:
         return None
+
+    async def write(self, text: str, /) -> bool:
+        here = None if self.client is None else self.client.state.myself
+        if self.client is None or here is None:
+            return False
+        try:
+            await self.client.send_text(escape(text, quote=False), channel_ids=(here.channel_id,))
+        except MumbleError as error:
+            logger.warning("the message could not be written on the Mumble server: %s", error)
+            return False
+        return True

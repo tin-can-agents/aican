@@ -71,6 +71,12 @@ async def pulled_while_opening(adapter: TransportAdapter, section: Section) -> l
     return [f"opening pulled {size} bytes due at {due}" for size, due in outgoing.asked]
 
 
+async def unsaid(adapter: TransportAdapter, section: Section) -> list[str]:
+    async with adapter.opened(section, context()) as transport:
+        written = await transport.write("A message.")
+    return [] if written in {True, False} else [f"writing a message said {written!r}"]
+
+
 def undescribed(adapter: TransportAdapter) -> list[str]:
     properties = adapter.schema.get("properties")
     named: Mapping[str, object] = cast("Mapping[str, object]", properties) if isinstance(properties, Mapping) else {}
@@ -158,6 +164,11 @@ class TransportConformance:
     ) -> None:
         frames, _ = await carried(transport_adapter, transport_section, FRAMES)
         nothing_wrong(anonymous(frames))
+
+    async def test_a_message_is_written_or_said_not_to_be(
+        self, transport_adapter: TransportAdapter, transport_section: Section
+    ) -> None:
+        nothing_wrong(await unsaid(transport_adapter, transport_section))
 
     async def test_the_sound_still_comes_after_a_discard(
         self, transport_adapter: TransportAdapter, transport_section: Section

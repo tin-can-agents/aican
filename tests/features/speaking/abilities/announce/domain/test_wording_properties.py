@@ -12,6 +12,7 @@ WORDINGS = st.builds(
     many_at_work=SENTENCES,
     voice_lost=SENTENCES,
     voice_starting=SENTENCES,
+    voice_failed=SENTENCES,
     confirmations=st.builds(Confirmations, general=SENTENCES, by_order=st.just(NO_ORDER)),
 )
 

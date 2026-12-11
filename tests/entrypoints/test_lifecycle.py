@@ -19,6 +19,7 @@ from aican.entrypoints.lifecycle import (
     Switched,
     Trial,
     Tried,
+    Watch,
     announced,
     published,
     switched,
@@ -524,3 +525,41 @@ async def test_a_voice_adopted_before_saying_anything_says_nothing() -> None:
     events = Published()
     await Trial(events).adopted()
     assert events == []
+
+
+async def given_up_after(*failures: Failed) -> bool:
+    bus = Bus(buffer=4)
+    async with watching(bus, BRICK) as watch:
+        for failure in failures:
+            await told_to(bus, failure)
+        return watch.given_up
+
+
+def failed_for(category: Category) -> Failed:
+    return Failed(brick=BRICK, problem=Problem(category=category, message="no voice", detail=""))
+
+
+async def test_a_watch_whose_brick_could_not_start_has_given_up() -> None:
+    assert await given_up_after(failed_for(Category.COULD_NOT_START), failed_for(Category.RECOVERING))
+
+
+async def test_a_watch_whose_brick_recovers_has_not_given_up() -> None:
+    assert not await given_up_after(failed_for(Category.RECOVERING))
+
+
+async def test_a_watch_ready_at_last_has_not_given_up() -> None:
+    watch = Watch()
+    watch.record(ready=False, given_up=True)
+    watch.record(ready=True)
+    assert (watch.given_up, await watch.until_ready_or_given_up()) == (False, True)
+
+
+async def test_a_watch_waits_for_its_brick_to_be_ready_or_to_give_up() -> None:
+    watch = Watch()
+    async with anyio.create_task_group() as tasks:
+        _ = tasks.start_soon(watch.until_ready_or_given_up)
+        await anyio.wait_all_tasks_blocked()
+        watch.record(ready=False)
+        await anyio.wait_all_tasks_blocked()
+        watch.record(ready=False, given_up=True)
+    assert watch.given_up

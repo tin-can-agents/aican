@@ -60,6 +60,9 @@ class Spoken:
     def voice_starting(self) -> tuple[str, bytes] | None:
         return self._clip(self.announcements.wording.voice_starting)
 
+    def voice_failed(self) -> tuple[str, bytes] | None:
+        return self._clip(self.announcements.wording.voice_failed)
+
     def order_done(self, order: str | None, channel: str | None, /, *, at_limit: bool) -> tuple[str, bytes] | None:
         confirmations = self.announcements.wording.confirmations
         return self._clip(confirmation_for(confirmations, order, channel, at_limit=at_limit))

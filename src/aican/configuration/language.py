@@ -104,6 +104,7 @@ class LanguagePack(_Strict):
     search_action: str
     web_action: str
     voice_starting: str
+    voice_failed: str
     voice_ready: str
     confirmations: ConfirmationWording
     reply_tool_description: str

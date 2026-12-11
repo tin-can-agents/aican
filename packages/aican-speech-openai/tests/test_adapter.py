@@ -2,6 +2,7 @@ from pathlib import Path
 from typing import Final, cast, override
 
 import anyio
+import anyio.lowlevel
 import pytest
 from aican_kernel.adapter import Section
 from aican_kernel.events import Event, Failed, Starting, Stopped
@@ -187,7 +188,7 @@ async def test_a_local_server_is_started_on_opening_and_released_on_leaving() ->
     async with OpenAISpeechAdapter(local=local).opened(LOCAL_AND_UNANSWERED, context(Told())):
         with anyio.fail_after(5.0):
             await local.started.wait()
-    assert local.asked == ["start", "release"]
+    assert (local.asked[0], local.asked[-1]) == ("start", "release")
 
 
 async def test_a_server_that_cannot_start_is_said_on_the_bus() -> None:
@@ -212,3 +213,37 @@ async def test_a_server_that_already_answers_is_not_started(monkeypatch: pytest.
     async with OpenAISpeechAdapter(local=local).opened(section, context(Told())):
         await probed.wait()
     assert local.asked == ["release"]
+
+
+class Failing(Recorded):
+    @override
+    async def up(self) -> str | None:
+        return "its unit has stopped"
+
+
+async def test_a_server_whose_unit_fails_is_said_on_the_bus_in_the_place_of_its_start() -> None:
+    told = UntilFailed()
+    async with OpenAISpeechAdapter(local=Failing()).opened(LOCAL_AND_UNANSWERED, context(told)):
+        with anyio.fail_after(5.0):
+            await told.failed.wait()
+    failures = [event.problem for event in told.events if isinstance(event, Failed)]
+    assert (failures[0].category, failures[0].detail) == (Category.COULD_NOT_START, "its unit has stopped")
+
+
+async def test_a_server_whose_unit_failed_is_still_asked_for_its_health(monkeypatch: pytest.MonkeyPatch) -> None:
+    told = UntilFailed()
+    asked_again = anyio.Event()
+
+    async def silent(*_asked: object) -> bool:
+        await anyio.lowlevel.checkpoint()
+        if Category.COULD_NOT_START in [event.problem.category for event in told.events if isinstance(event, Failed)]:
+            asked_again.set()
+        return False
+
+    monkeypatch.setattr("aican_speech_openai.adapter.health_answers", silent)
+    monkeypatch.setattr("aican_speech_openai.implementation.http.speech.health_answers", silent)
+    section = {**LOCAL_AND_UNANSWERED, "health": "/health"}
+    async with OpenAISpeechAdapter(local=Failing()).opened(section, context(told)):
+        with anyio.fail_after(5.0):
+            await asked_again.wait()
+    assert told.failed.is_set()

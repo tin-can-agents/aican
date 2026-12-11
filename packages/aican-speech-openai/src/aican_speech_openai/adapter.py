@@ -11,12 +11,12 @@ from pydantic import ValidationError
 from aican_speech_openai.implementation.bus.readiness import Announcer
 from aican_speech_openai.implementation.disk.cache import Clips
 from aican_speech_openai.implementation.http.client import client, health_answers
-from aican_speech_openai.implementation.http.speech import OpenAICompatibleSpeech, Unshaped
+from aican_speech_openai.implementation.http.speech import ONCE_FAILED, WHILE_STARTING, OpenAICompatibleSpeech, Unshaped
 from aican_speech_openai.implementation.process.local_server import LOCAL, LocalServer
 from aican_speech_openai.settings import Handed, OpenAISettings, handed, own
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Awaitable, Callable
+    from collections.abc import AsyncGenerator, Awaitable, Callable, Coroutine
 
     from aican_kernel.adapter import Context, Schema, Section
     from aican_speech.ports import Synthesis
@@ -37,12 +37,29 @@ async def _unasked() -> bool:
     return False
 
 
-async def _launch(local: LocalServer, answering: Callable[[], Awaitable[bool]], announcer: Announcer) -> None:
+async def _not_launched() -> None:
+    return None
+
+
+async def _launched(local: LocalServer, answering: Callable[[], Awaitable[bool]]) -> str | None:
     if await answering():
-        return
-    reason = await local.start()
-    if reason is not None:
+        return None
+    return await local.start() or await local.up()
+
+
+async def _until_ready(
+    asking: Callable[[float], Coroutine[None, None, None]],
+    launching: Callable[[], Awaitable[str | None]],
+    announcer: Announcer,
+) -> None:
+    async with anyio.create_task_group() as tasks:
+        _ = tasks.start_soon(asking, WHILE_STARTING)
+        reason = await launching()
+        if reason is None:
+            return
         await announcer.not_started(reason)
+        tasks.cancel_scope.cancel()
+    await asking(ONCE_FAILED)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -84,10 +101,13 @@ class OpenAISpeechAdapter:
                 readiness=announcer,
                 clips=Clips(directory=given.cache_directory),
             )
-            _ = tasks.start_soon(speech.announce, settings.health, given.probe_sentence)
-            if settings.launches:
-                answering = partial(health_answers, http, settings.health) if settings.health else _unasked
-                _ = tasks.start_soon(_launch, self.local, answering, announcer)
+            answering = partial(health_answers, http, settings.health) if settings.health else _unasked
+            _ = tasks.start_soon(
+                _until_ready,
+                partial(speech.announce, settings.health, given.probe_sentence),
+                partial(_launched, self.local, answering) if settings.launches else _not_launched,
+                announcer,
+            )
             try:
                 yield speech
             finally:
