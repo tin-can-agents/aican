@@ -1,4 +1,4 @@
-from hypothesis import given
+from hypothesis import example, given
 from hypothesis import strategies as st
 
 from aican.features.control.abilities.serve_tools.domain.one_instance import Presence, Step, next_step, told
@@ -23,7 +23,12 @@ def test_strays_never_change_a_success_into_a_failure(outcome: Done | Failed, st
     assert type(told(outcome, strays)) is type(outcome)
 
 
+def words_of(outcome: Done | Failed) -> str:
+    return outcome.reason if isinstance(outcome, Failed) else str(outcome.value)
+
+
 @given(OUTCOMES, STRAYS)
+@example(Done(value=None), ("0'", '"'))
 def test_every_stray_is_told(outcome: Done | Failed, strays: tuple[str, ...]) -> None:
-    said = str(told(outcome, strays))
-    assert all(repr(stray)[1:-1] in said or stray in said for stray in strays)
+    said = words_of(told(outcome, strays))
+    assert all(stray in said for stray in strays)
