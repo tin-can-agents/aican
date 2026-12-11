@@ -7,6 +7,7 @@ from aican.features.speaking.abilities.mix.domain.channels import UNTREATED, Flo
 from aican.features.speaking.abilities.mix.domain.ducking import DuckingRules
 from aican.features.speaking.abilities.mix.domain.levels import FIXED, Direction, Trim
 from aican.features.speaking.abilities.mix.domain.mixing import (
+    SAMPLE,
     Mix,
     empty_mix,
     gain,
@@ -31,6 +32,14 @@ LAYER = st.sampled_from([Kind.VOICE, Kind.CLIP])
 HELD = st.integers(min_value=0, max_value=24)
 
 
+def summed(pcm: bytes) -> bytes:
+    return array("f", array("h", pcm)).tobytes()
+
+
+def samples_of(frame: bytes) -> int:
+    return len(array("f", frame))
+
+
 def mix_of(sounds: list[tuple[Kind, bytes]]) -> Mix:
     mix = empty_mix(channels=CHANNELS, ducking=None, held=None)
     for layer, pcm in sounds:
@@ -49,20 +58,22 @@ def drained(mix: Mix, size: int) -> bytes:
 @given(st.lists(SOUND), FRAME)
 def test_one_layer_plays_its_sounds_unchanged_one_after_the_other(sounds: list[bytes], size: int) -> None:
     whole = b"".join(sounds)
-    assert drained(mix_of([(Kind.VOICE, pcm) for pcm in sounds]), size) == whole[: len(whole) - len(whole) % size]
+    assert drained(mix_of([(Kind.VOICE, pcm) for pcm in sounds]), size) == summed(
+        whole[: len(whole) - len(whole) % size]
+    )
 
 
 @given(st.lists(st.tuples(LAYER, SOUND)), FRAME)
 def test_every_whole_frame_queued_is_pulled(sounds: list[tuple[Kind, bytes]], size: int) -> None:
     mix = mix_of(sounds)
-    assert len(drained(mix, size)) == queued(mix) - queued(mix) % size
+    assert samples_of(drained(mix, size)) * SAMPLE == queued(mix) - queued(mix) % size
 
 
 @given(st.lists(st.tuples(LAYER, SOUND)), FRAME)
 def test_a_frame_pulled_leaves_one_frame_less_queued(sounds: list[tuple[Kind, bytes]], size: int) -> None:
     mix = mix_of(sounds)
     frame, rest = pull(mix, size)
-    assert queued(rest) == queued(mix) - len(frame)
+    assert queued(rest) == queued(mix) - samples_of(frame) * SAMPLE
 
 
 def tools_of(sounds: list[bytes], held: int) -> Mix:
@@ -130,7 +141,7 @@ def test_every_frame_is_pulled_whole_whatever_the_gains_of_the_channels(
     treatments: dict[Kind, Treatment], sounds: list[tuple[Kind, bytes]], size: int
 ) -> None:
     frame, _ = pull(treated_mix_of(treatments, sounds), size)
-    assert len(frame) in {0, size}
+    assert samples_of(frame) * SAMPLE in {0, size}
 
 
 ANY_LAYER = st.sampled_from(list(Kind))

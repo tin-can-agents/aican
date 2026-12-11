@@ -5,6 +5,10 @@ if TYPE_CHECKING:
     from aican.features.speaking.abilities.mix.domain.played import Pause, Played
 
 
+class Master(Protocol):
+    def __call__(self, summed: bytes, size: int, /) -> bytes: ...
+
+
 class Reference(Protocol):
     def __call__(self, played: Played, /) -> None: ...
 

@@ -1373,3 +1373,11 @@ def test_the_input_processing_is_chosen_from_the_environment(
 def test_channels_that_are_not_a_table_stop_the_start() -> None:
     with pytest.raises(ValidationError, match="channels"):
         _ = Settings.model_validate({"transport": {"adapter": "mumble"}, "channels": 3})
+
+
+@pytest.mark.parametrize("ceiling", [-2.5, -0.5])
+def test_a_ceiling_of_the_master_out_of_its_bounds_is_refused(tmp_path: Path, ceiling: float) -> None:
+    path = tmp_path / "config.toml"
+    _ = path.write_text(MINIMAL + f"[master]\nceiling = {ceiling}\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match="master"):
+        _ = load_settings(path)

@@ -128,6 +128,7 @@ It sends `SIGHUP`, the standard signal for a reload, to the bridge named by its 
 - `input_processing.reference_delay` and `jitter`, and `every`, `window`, `longest`, `strength` and `agreement` of `[input_processing.follow]`, which keep the delay followed;
 - `lowered`, `drop`, `fade`, `quiet` and `rise` of `[ducking]`, and `tool_sound.held`;
 - the `gain` and `during_pause` of each channel of `[channels]`, from the next frame, the sound already queued included;
+- the `ceiling` of `[master]`;
 - `hold_music.delay`, `assistant.acp.unanswered_after` and `understanding.threshold`.
 
 A wait already under way, such as the settle after your words, keeps the length it started with. These are rebuilt, and taken between turns, once nothing is said, heard or held:

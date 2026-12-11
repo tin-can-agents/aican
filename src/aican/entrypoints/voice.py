@@ -7,6 +7,7 @@ from functools import partial
 from typing import TYPE_CHECKING, Final, assert_never
 
 import anyio
+from aican_audio.limiting import limiter
 from aican_audio.pcm import SAMPLE_BYTES
 from aican_kernel.adapter import Context
 from aican_kernel.events import Ready
@@ -879,6 +880,8 @@ async def _retune(tunable: _Tunable, settings: Settings) -> Settings:
     pipeline.audio_out.player.retune(
         channels=_channels(taken.channels), ducking=_ducking(taken.ducking, RATE), held=_held(taken.tool_sound, RATE)
     )
+    if taken.master != running.master:
+        pipeline.audio_out.player.master = limiter(ceiling=taken.master.ceiling, rate=RATE)
     pipeline.before_the_agent.understanding.reroute(_routes(taken, tunable.kit.language))
     await tunable.tunings.send(_tuning(taken, pipeline.before_the_agent.ports))
     await tunable.events.send(
@@ -1470,6 +1473,7 @@ async def converse(
         entered = await _entered(adapters, language, flows.events_in, running, bus)
         player = Player(
             clock=anyio.current_time,
+            master=limiter(ceiling=settings.master.ceiling, rate=RATE),
             reference=_reference_loop(entered.input_processing, entered.recording),
             pauses=_told_pauses(flows.events_in),
             hushes=_told_hushes(flows.hushes_in),

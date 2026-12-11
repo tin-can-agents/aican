@@ -19,8 +19,12 @@ def context() -> Context:
     return Context(brick="hold_music", clock=time.monotonic, publish=Bus(buffer=1).publish)
 
 
+def unchanged(summed: bytes, _size: int, /) -> bytes:
+    return summed
+
+
 def music_channel() -> Outlet:
-    return Player(clock=lambda: 0.0).output(Kind.HOLD_MUSIC)
+    return Player(master=unchanged, clock=lambda: 0.0).output(Kind.HOLD_MUSIC)
 
 
 def settings_of(**values: object) -> HoldMusicSettings:
