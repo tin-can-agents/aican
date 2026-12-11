@@ -30,6 +30,7 @@ rules:
       - "!src/aican/features/*/implementation"
       - "!src/aican/libraries"
       - "!src/aican/libraries/*"
+      - "!src/aican/resources"
       - "!**/__pycache__"
 
   - id: allowed-test-folders
@@ -199,7 +200,7 @@ rules:
     kind: file_absent
     level: error
     message: "The resources of a package hold the data it ships, read through importlib.resources, never code (ADR-066)."
-    paths: ["packages/*/src/*/resources/**/*.py"]
+    paths: ["packages/*/src/*/resources/**/*.py", "src/aican/resources/*.py"]
 
   - id: the-tests-of-a-package-mirror-its-folders
     kind: dir_absent
@@ -291,6 +292,7 @@ rules:
       - "packages/*/src/*"
       - "packages/*/src/*/**"
       - "!src/aican/configuration/languages"
+      - "!src/aican/resources"
       - "!packages/aican-audio-source-file/src/aican_audio_source_file/music"
       - "!packages/*/src/*/resources"
       - "!packages/*/src/*/resources/**"

@@ -111,9 +111,11 @@ src/aican/
     control/       your tools: accepted or refused in the terminal before the session, their command sheets, drawn up from their MCP server, the D-Bus descriptions they link or their introspection (dbus-fast), their desktop entry, or the completion of cobra and argcomplete programs, the orders your own programs give, what the bridge knows of your running tools, and the service that serves the accepted commands of an application on D-Bus over MCP (MCP SDK, dbus-fast, gio launch, or setsid for its own launch command)
   libraries/
     rotation/      the name a [logging] section gives the daily file of the aican-rotation package
+    user_unit/     a systemd user unit, installed, stopped and removed with systemctl and loginctl
     pid_file/      a PID file held with flock while its process runs, which tells a running process from a stale file
+  resources/       the systemd unit of the service
   configuration/   settings (pydantic-settings), their sections, languages, default instructions, and what a reloaded file changes
-  entrypoints/     the aican command (service run, tools allow, deny, list, refresh, settings reload, and the commands adapters register), aican-channel, aican-serve-tool
+  entrypoints/     the aican command (service install, run, stop and uninstall, tools allow, deny, list, refresh, settings reload, and the commands adapters register), aican-channel, aican-serve-tool
 ```
 
 The bridge is moving to adapters that live in packages of their own, found by name through their entry points, as [ADR-063](decisions/ADR-063-each-port-has-a-contract-package-and-adapters-are-packages-found-through-their-entry-points.md) decides. The packages sit in a uv workspace under `packages/`, each with its `src` and `tests`; the adapters move there one port at a time:
