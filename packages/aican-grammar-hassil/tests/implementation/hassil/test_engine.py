@@ -2,7 +2,7 @@ from typing import Final
 
 import pytest
 from aican_grammar.vocabulary import Intent, Named, Vocabulary
-from aican_grammar_hassil.engine import hassil_grammar
+from aican_grammar_hassil.implementation.hassil.engine import hassil_grammar
 
 NAMED: Final = (Named(alias="Player", domains=("media_player",)), Named(alias="Timer", domains=()))
 OWN: Final = {
