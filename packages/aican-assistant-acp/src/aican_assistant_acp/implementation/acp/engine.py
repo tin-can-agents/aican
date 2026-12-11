@@ -260,8 +260,12 @@ class _Agent:
         logger.info("ending the agent")
         self.tasks.cancel_scope.cancel()
 
-    def cancel(self) -> None:
+    def interrupt(self) -> None:
         _ = self.tasks.start_soon(self.connection.cancel, self.session_id)
+
+    async def cancel(self) -> None:
+        logger.info("cancelling the agent's turn")
+        await self.connection.cancel(session_id=self.session_id)
 
 
 type Declared = HttpMcpServer | SseMcpServer | AcpMcpServer | McpServerStdio
@@ -443,7 +447,7 @@ async def _conversing(
             tasks=tasks,
             watch=anyio.CancelScope(),
         )
-        stop.listeners.append(agent.cancel)
+        stop.listeners.append(agent.interrupt)
         link.client.reminders.append(agent.remind)
         _ = tasks.start_soon(_watched, link.process, agent, context)
         if link.opened.fresh:

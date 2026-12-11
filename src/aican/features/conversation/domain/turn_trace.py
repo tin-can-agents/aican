@@ -64,7 +64,6 @@ class Forwarded:
     text: str
     interrupted: bool
     understood: Understood
-    acknowledgement: str | None
     voice_end: float
     at: float
 
@@ -134,14 +133,11 @@ def _finished(turn: Turn) -> FinishedTurn:
     return FinishedTurn(start=turn.start, end=end, steps=steps, interrupted=turn.interrupted, response=response)
 
 
-def forwarded(
-    trace: Trace, at: float, command: Forward, understood: Understood, acknowledgement: str | None
-) -> Forwarded:
+def forwarded(trace: Trace, at: float, command: Forward, understood: Understood) -> Forwarded:
     return Forwarded(
         text=command.text,
         interrupted=command.interrupted,
         understood=understood,
-        acknowledgement=acknowledgement,
         voice_end=at if trace.turn is None else trace.turn.spoken_until,
         at=at,
     )

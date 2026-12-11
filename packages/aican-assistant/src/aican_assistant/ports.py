@@ -12,7 +12,6 @@ if TYPE_CHECKING:
 class Prompt:
     text: str
     interrupted: bool
-    acknowledgement: str | None
     failure: str | None
 
 
@@ -121,6 +120,7 @@ class Bridge:
 class Assistant(Protocol):
     async def prompt(self, prompt: Prompt, /) -> None: ...
     async def tell(self, text: str, /) -> None: ...
+    async def cancel(self) -> None: ...
     async def close(self) -> None: ...
 
 

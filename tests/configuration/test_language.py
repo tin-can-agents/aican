@@ -367,6 +367,13 @@ def test_only_presence_thanks_and_compliments_are_answered_by_their_acknowledgem
     assert answered == {"presence", "thanks", "compliment"}
 
 
+def test_english_asking_whether_the_assistant_still_works_is_never_closed_by_the_acknowledgement(
+    route_of: RouteOf,
+) -> None:
+    answered = {route.name for route in language_pack("en").acknowledgements if route.answers}
+    assert route_of("en", "Are you still working or am I waiting for nothing?") not in answered
+
+
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_a_stop_needs_a_close_match(language: Language) -> None:
     stop = next(route for route in language_pack(language).acknowledgements if route.name == "stop")

@@ -86,3 +86,10 @@ def test_portuguese_a_request_to_stop_one_of_the_users_tools_takes_the_route_of_
     words: str, expected: str, route_of: RouteOf
 ) -> None:
     assert route_of("pt", words) == expected
+
+
+def test_portuguese_asking_whether_the_assistant_still_works_is_never_closed_by_the_acknowledgement(
+    route_of: RouteOf,
+) -> None:
+    answered = {route.name for route in language_pack("pt").acknowledgements if route.answers}
+    assert route_of("pt", "Ainda está trabalhando ou estou esperando à toa?") not in answered

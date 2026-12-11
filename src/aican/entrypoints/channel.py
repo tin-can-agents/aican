@@ -68,18 +68,17 @@ class _Logged:
     board: WorkBoard
 
     async def prompt(self, prompt: Prompt) -> None:
-        logger.info(
-            "forwarded %r%s, acknowledged with %r",
-            prompt.text,
-            " after an interruption" if prompt.interrupted else "",
-            prompt.acknowledgement,
-        )
+        logger.info("forwarded %r%s", prompt.text, " after an interruption" if prompt.interrupted else "")
         self.board.forwarded()
         await self.assistant.prompt(prompt)
 
     async def tell(self, text: str) -> None:
         logger.info("told the assistant %r", text)
         await self.assistant.tell(text)
+
+    async def cancel(self) -> None:
+        logger.info("cancelled the assistant's turn: its acknowledgement answered the words")
+        await self.assistant.cancel()
 
     async def close(self) -> None:
         await self.assistant.close()

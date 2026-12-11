@@ -1,6 +1,7 @@
 from functools import reduce
 
 from aican.features.conversation.domain.turn_taking import (
+    Acknowledge,
     AnswerLasted,
     Asked,
     AssistantBusy,
@@ -800,10 +801,16 @@ def test_a_conversation_starts_silent_idle_and_with_the_rules_it_is_given() -> N
         reply_heard=False,
         voice_ended_at=None,
         acknowledged=False,
+        awaiting_acknowledgement=None,
+        next_acknowledgement=0,
+        closing=False,
+        replied=False,
+        discarding=False,
         next_silence=0,
         awaiting_hold=None,
         holding=False,
         working=False,
+        at_work=0,
         heard_from_claude_code=False,
         awaiting_answer=None,
         ending=False,
@@ -927,7 +934,7 @@ def ordered(text: str, *, at: float) -> Transcribed:
 
 AN_ORDER_RAN = (ordered("Pause the music.", at=5.0), SilenceLasted(ticket=0, at=5.0))
 WORDS_AFTER = (plain_words("Hello.", at=6.0), SilenceLasted(ticket=1, at=6.0))
-FORWARDED_ALONE = Forward(text="Hello.", interrupted=False, acknowledging=True, pieces=1, failure=None)
+FORWARDED_ALONE = Forward(text="Hello.", interrupted=False, pieces=1, failure=None)
 
 
 def test_words_after_an_order_reach_the_assistant_alone() -> None:
@@ -960,7 +967,7 @@ def test_a_failed_order_reaches_the_assistant_and_waits_for_its_answer() -> None
         ),
         OrderFailed(text="Pause the music.", reason="no player", at=5.0),
     )[1] == (
-        Forward(text="Pause the music.", interrupted=False, acknowledging=False, pieces=1, failure="no player"),
+        Forward(text="Pause the music.", interrupted=False, pieces=1, failure="no player"),
         AwaitHold(ticket=0, after=0.0),
         AwaitAnswer(ticket=1, after=10.0),
     )
@@ -1236,3 +1243,15 @@ def test_the_speaker_talking_once_the_answer_over_a_paused_clip_has_ended_stops_
 
 def test_a_cut_by_a_program_leaves_nothing_waiting_to_be_said() -> None:
     assert unspoken(state_after(Asked(sentences=(FIRST, SECOND), ending=False), CutAsked(at=1.0))) == ()
+
+
+def test_each_acknowledgement_asked_takes_the_next_ticket() -> None:
+    commands = commands_of(
+        plain_words("Where are we?", at=1.0),
+        SilenceLasted(ticket=0, at=2.0),
+        Asked(sentences=("Good.",), ending=False),
+        *voice(ticket=0, pcm=SOUND, duration=1.0, at=3.0),
+        plain_words("And the logs.", at=10.0),
+        SilenceLasted(ticket=3, at=10.0),
+    )
+    assert [command.ticket for command in commands if isinstance(command, Acknowledge)] == [0, 1]

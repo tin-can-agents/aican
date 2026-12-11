@@ -574,6 +574,151 @@ Feature: Turn taking
       When the speaker only makes a noise
       Then the bridge acknowledges nothing
 
+  Rule: The acknowledgement and the reply race once the words are sent
+    The words reach the assistant as soon as the speaker's turn is over, and their acknowledgement is
+    chosen at the same time, never waited for. An acknowledgement ready before any of the reply is heard
+    plays, and the reply plays after it; a reply heard first makes it useless, and it is dropped. Words
+    heard meanwhile, or a cut, drop it too. Announcements and notifications wait for it, so that it
+    comes first.
+
+    Scenario: An acknowledgement ready before the reply plays
+      Given the assistant is silent
+      And the speaker said "Where are we?"
+      And the speaker stayed silent
+      When the acknowledgement is ready
+      Then the bridge plays the acknowledgement
+
+    Scenario: An acknowledgement ready while the reply is still being voiced plays first
+      Given the assistant is silent
+      And the speaker said "Where are we?"
+      And the speaker stayed silent
+      And the assistant replied "I found three of them."
+      When the acknowledgement is ready
+      Then the bridge plays the acknowledgement
+
+    Scenario: A reply heard before the acknowledgement drops it
+      Given the assistant is silent
+      And the speaker said "Where are we?"
+      And the speaker stayed silent
+      And the assistant replied "Good."
+      And the assistant's voice for "Good." was ready
+      When the acknowledgement is ready
+      Then the bridge plays no acknowledgement
+
+    Scenario: Words heard before the acknowledgement is ready drop it
+      Given the assistant is silent
+      And the speaker said "Where are we?"
+      And the speaker stayed silent
+      And the speaker said "And the logs too."
+      When the acknowledgement is ready
+      Then the bridge plays no acknowledgement
+
+    Scenario: A cut before the acknowledgement is ready drops it
+      Given the assistant is silent
+      And the speaker said "Where are we?"
+      And the speaker stayed silent
+      And a program cut the bridge off
+      When the acknowledgement is ready
+      Then the bridge plays no acknowledgement
+
+    Scenario: An announcement waits for the acknowledgement to come
+      Given the speaker is talking
+      And an agent started and 2 are at work
+      And the speaker said "Where are we?"
+      When the speaker stays silent
+      Then the bridge announces nothing
+
+    Scenario: An acknowledgement that cannot be made lets the announcement waiting for it be made
+      Given the speaker is talking
+      And an agent started and 2 are at work
+      And the speaker said "Where are we?"
+      And the speaker stayed silent
+      When the acknowledgement cannot be made
+      Then the bridge announces 2 at work
+
+    Scenario: An acknowledgement that cannot be made for words already followed by others changes nothing
+      Given the assistant is silent
+      And the speaker said "Where are we?"
+      And the speaker stayed silent
+      And the speaker said "And the logs too."
+      When the acknowledgement cannot be made
+      Then nothing happens
+
+  Rule: Words the acknowledgement answers reach the assistant, whose turn is cancelled when the acknowledgement wins
+    Presence, thanks and compliments reach the assistant like any words. When their acknowledgement, which
+    answers them, plays before the assistant has replied, the bridge cancels the assistant's turn and drops
+    whatever it says until that turn is over. When the assistant replied first, nothing is cancelled and
+    both are heard; when the acknowledgement cannot be played, the turn goes on. Nor is anything cancelled
+    when the assistant was already working, for its work would be lost with the turn.
+
+    Scenario: Words the acknowledgement answers reach the assistant
+      Given the assistant is silent
+      And the speaker said "Can you hear me?", which its acknowledgement answers
+      When the speaker stays silent
+      Then the assistant hears "Can you hear me?"
+
+    Scenario: An acknowledgement that answers the words, played before any reply, cancels the assistant's turn
+      Given the assistant is silent
+      And the speaker said "Can you hear me?", which its acknowledgement answers
+      And the speaker stayed silent
+      When the acknowledgement is ready
+      Then the bridge cancels the assistant's turn
+
+    Scenario: A reply of the cancelled turn is not said
+      Given the assistant is silent
+      And the speaker said "Can you hear me?", which its acknowledgement answers
+      And the speaker stayed silent
+      And the acknowledgement was ready
+      When the assistant replies "I can hear you too."
+      Then nothing happens
+
+    Scenario: A reply once the cancelled turn is over is said
+      Given the assistant is silent
+      And the speaker said "Can you hear me?", which its acknowledgement answers
+      And the speaker stayed silent
+      And the acknowledgement was ready
+      And the assistant is done
+      When the assistant replies "Hello."
+      Then the assistant starts saying "Hello."
+
+    Scenario: An acknowledgement that answers the words, ready after the assistant replied, cancels nothing
+      Given the assistant is silent
+      And the speaker said "Can you hear me?", which its acknowledgement answers
+      And the speaker stayed silent
+      And the assistant replied "I can hear you too."
+      When the acknowledgement is ready
+      Then the bridge cancels nothing
+
+    Scenario: Both the acknowledgement and a reply sent before it are heard
+      Given the assistant is silent
+      And the speaker said "Can you hear me?", which its acknowledgement answers
+      And the speaker stayed silent
+      And the assistant replied "I can hear you too."
+      When the acknowledgement is ready
+      Then the bridge plays the acknowledgement
+
+    Scenario: An acknowledgement that answers the words but cannot be made cancels nothing
+      Given the assistant is silent
+      And the speaker said "Can you hear me?", which its acknowledgement answers
+      And the speaker stayed silent
+      When the acknowledgement cannot be made
+      Then the bridge cancels nothing
+
+    Scenario: An acknowledgement that answers words said while the assistant works cancels nothing
+      Given the assistant is working on "Where are we?"
+      And the assistant said "Let me look at your notes."
+      And the speaker said "Can you hear me?", which its acknowledgement answers
+      And the speaker stayed silent
+      When the acknowledgement is ready
+      Then the bridge cancels nothing
+
+    Scenario: An acknowledgement that does not answer the words cancels nothing
+      Given the assistant is silent
+      And the speaker said "Where are we?"
+      And the speaker stayed silent
+      When the acknowledgement is ready
+      Then the bridge cancels nothing
+
   Rule: Only one acknowledgement is played until the assistant replies
 
     Scenario: Words already acknowledged are not acknowledged again before the assistant replies
@@ -593,19 +738,14 @@ Feature: Turn taking
       When the speaker stays silent
       Then the bridge acknowledges "And the logs too."
 
-    Scenario: The assistant learns that the words it hears will be acknowledged
+    Scenario: Words answered by their acknowledgement alone let the next ones be acknowledged
       Given the assistant is silent
-      And the speaker said "Where are we?"
-      When the speaker stays silent
-      Then the assistant hears "Where are we?" with an acknowledgement to come
-
-    Scenario: The assistant learns that words heard after an acknowledgement will not be acknowledged again
-      Given the assistant is silent
-      And the speaker said "The repository is clean."
+      And the speaker said "Can you hear me?", which its acknowledgement answers
       And the speaker stayed silent
-      And the speaker said "And the logs too."
+      And the acknowledgement was ready
+      And the speaker said "And now?"
       When the speaker stays silent
-      Then the assistant hears "And the logs too." with no acknowledgement to come
+      Then the bridge acknowledges "And now?"
 
   Rule: Words are not acknowledged while the assistant is already replying
 
@@ -626,8 +766,8 @@ Feature: Turn taking
   Rule: Hold music plays while the assistant works and stays silent
     The assistant works from the words it was given, or from a turn it started on its own,
     until the assistant tells the bridge it is done; its own replies change nothing to it.
-    A turn that ends with an agent still at work keeps it working; shells and monitors left
-    in the background do not, so the music plays exactly while the board shows an agent at work.
+    It also works while the board shows an agent at work, even once its turn is done, until
+    the last one finishes; shells and monitors left in the background are not agents.
     Words that the acknowledgement fully answers, such as "Can you hear me?", give the assistant
     nothing to do: they bring no music, unless they were said in pieces, over the assistant's voice,
     or while the assistant was already at work. Once it plays, the music is never stopped for a voice,
@@ -719,6 +859,79 @@ Feature: Turn taking
       Given the hold music plays
       When the assistant is done
       Then the hold music stops
+
+    Scenario: An assistant done with an agent still at work keeps the hold music
+      Given the hold music plays
+      And an agent started and 1 is at work
+      When the assistant is done
+      Then the hold music is not stopped again
+
+    Scenario: A reply of an assistant done with an agent still at work brings the hold music after its voice
+      Given the assistant is working on "Where are we?"
+      And an agent started and 1 is at work
+      And the assistant replied "Let me look at your notes."
+      And the assistant is done
+      When the assistant's voice for "Let me look at your notes." is ready
+      Then the hold music waits for the end of that voice
+
+    Scenario: An assistant done after its reply with an agent still at work keeps the wait for the hold music
+      Given the assistant is working on "Where are we?"
+      And an agent started and 1 is at work
+      And the assistant replied "Let me look at your notes."
+      And the assistant's voice for "Let me look at your notes." was ready
+      And the assistant is done
+      When the wait goes on
+      Then the hold music starts
+
+    Scenario: The last agent finishing once the assistant is done stops the hold music
+      Given the hold music plays
+      And an agent started and 1 is at work
+      And the assistant is done
+      When an agent finishes and 0 are left at work
+      Then the hold music stops
+
+    Scenario: The last agent finishing once the assistant is done leaves no room for music
+      Given the assistant is working on "Where are we?"
+      And an agent started and 1 is at work
+      And the assistant replied "Let me look at your notes."
+      And the assistant's voice for "Let me look at your notes." was ready
+      And the assistant is done
+      And an agent finished and 0 are left at work
+      When the wait goes on
+      Then nothing happens
+
+    Scenario: An agent starting again once the assistant is done brings the hold music
+      Given the assistant is working on "Where are we?"
+      And the assistant is done
+      When an agent is resumed and 1 is at work
+      Then the bridge waits for the hold music from now on
+
+    Scenario: An agent starting again while a reply is heard brings the hold music after that voice
+      Given the assistant is silent
+      And the assistant is saying "Let me look at your notes."
+      When an agent is resumed and 1 is at work
+      Then the hold music waits for the end of that voice
+
+    Scenario: An agent starting while the hold music is already waited for does not put it off
+      Given the assistant is working on "Where are we?"
+      When an agent starts and 1 is at work
+      Then nothing happens
+
+    Scenario: An agent starting while the hold music plays does not start it again
+      Given the hold music plays
+      When an agent starts and 1 is at work
+      Then nothing happens
+
+    Scenario: An agent starting again while the speaker talks brings no music yet
+      Given the speaker is talking
+      When an agent is resumed and 1 is at work
+      Then nothing happens
+
+    Scenario: The last agent finishing while the assistant works keeps the hold music
+      Given the hold music plays
+      And an agent started and 1 is at work
+      When an agent finishes and 0 are left at work
+      Then the hold music is not stopped again
 
     Scenario: A turn the assistant starts on its own brings the hold music after a wait
       Given the assistant is silent
@@ -1227,7 +1440,8 @@ Feature: Turn taking
       And an agent finished and 2 are left at work
       And an agent was resumed and 3 are at work
       And the speaker said "Where are we?"
-      When the speaker stays silent
+      And the speaker stayed silent
+      When the acknowledgement is ready
       Then the bridge announces 3 at work only
 
     Scenario: A count falling below two drops the announcement still waiting
@@ -1270,7 +1484,8 @@ Feature: Turn taking
       Given the speaker is talking
       And an agent started and 2 are at work
       And the speaker said "Where are we?"
-      When the speaker stays silent
+      And the speaker stayed silent
+      When the acknowledgement is ready
       Then the announcement follows the acknowledgement
 
     Scenario: The announcement is made after a sound too short to be heard
@@ -1291,7 +1506,8 @@ Feature: Turn taking
       And an agent started and 2 are at work
       And an agent started and 3 are at work
       And the speaker said "Where are we?"
-      When the speaker stays silent
+      And the speaker stayed silent
+      When the acknowledgement is ready
       Then the bridge announces 3 at work only
 
     Scenario: An announcement is made once
@@ -1312,11 +1528,11 @@ Feature: Turn taking
       When the assistant's voice for "Good." is ready
       Then the hold music waits for the end of that voice
 
-    Scenario: An assistant done after an announcement stops the hold music
+    Scenario: An assistant done after an announcement keeps the hold music for the agents at work
       Given the hold music plays
       And an agent started and 2 are at work
       When the assistant is done
-      Then the hold music stops
+      Then the hold music is not stopped again
 
     Scenario: An agent changing during the goodbye is not announced
       Given the assistant is silent
@@ -1375,7 +1591,8 @@ Feature: Turn taking
       And a program asked to say "Your tea is ready." as a timer
       And the voice of the notification "Your tea is ready." was ready
       And the speaker said "Where are we?"
-      When the speaker stays silent
+      And the speaker stayed silent
+      When the acknowledgement is ready
       Then the notification follows the acknowledgement
 
     Scenario: A notification is not said over the assistant's reply
@@ -1426,7 +1643,8 @@ Feature: Turn taking
       And the voice of the notification "The tests pass." was ready
       And the voice of the notification "Your tea is ready." was ready
       And the speaker said "Where are we?"
-      When the speaker stays silent
+      And the speaker stayed silent
+      When the acknowledgement is ready
       Then the bridge says "Your tea is ready." then "The tests pass."
 
     Scenario: A notification is said once
@@ -1442,7 +1660,8 @@ Feature: Turn taking
       And the voice of the notification "Your tea is ready." was ready
       And a program cut the bridge off
       And the speaker said "Where are we?"
-      When the speaker stays silent
+      And the speaker stayed silent
+      When the acknowledgement is ready
       Then the bridge says the notification "Your tea is ready."
 
     Scenario: A notification that finds no pause before its delay is never said
@@ -1541,6 +1760,27 @@ Feature: Turn taking
       And the speaker said "No." over the acknowledgement
       When the speaker stays silent
       Then the assistant hears "No."
+
+    Scenario: Words said over an acknowledgement drop the reply held behind it
+      Given the assistant is silent
+      And the speaker said "Where are we?"
+      And the speaker stayed silent
+      And the acknowledgement played for 2.0 s
+      And the assistant replied "I found three of them."
+      And the assistant's voice for "I found three of them." was ready
+      When the speaker says "No." over the acknowledgement
+      Then the assistant has nothing left to say
+
+    Scenario: Words said over an acknowledgement with a reply held behind it reach the assistant as an interruption
+      Given the assistant is silent
+      And the speaker said "Where are we?"
+      And the speaker stayed silent
+      And the acknowledgement played for 2.0 s
+      And the assistant replied "I found three of them."
+      And the assistant's voice for "I found three of them." was ready
+      And the speaker said "No." over the acknowledgement
+      When the speaker stays silent
+      Then the assistant hears "No." as an interruption
 
     Scenario: A word of approval said over an acknowledgement does not cut it
       Given the assistant is silent

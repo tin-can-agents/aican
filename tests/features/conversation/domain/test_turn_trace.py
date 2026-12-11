@@ -35,7 +35,7 @@ type Moment = tuple[float, Event | Command]
 type History = tuple[Trace, tuple[Report, ...]]
 
 LATER = 100.0
-FORWARD = Forward(text="Where are we?", interrupted=False, acknowledging=True, pieces=1, failure=None)
+FORWARD = Forward(text="Where are we?", interrupted=False, pieces=1, failure=None)
 QUESTION = Understood(route="question", ranking=(("question", 0.8), ("idea", 0.4)), fallback=None)
 
 
@@ -491,23 +491,22 @@ def test_a_forwarded_utterance_tells_what_was_said_and_understood() -> None:
         (3.0, plain_words("Where are we?", at=LATER)),
         (4.0, FORWARD),
     )
-    assert forwarded(trace, 4.0, FORWARD, QUESTION, "Let me see.") == Forwarded(
+    assert forwarded(trace, 4.0, FORWARD, QUESTION) == Forwarded(
         text="Where are we?",
         interrupted=False,
         understood=QUESTION,
-        acknowledgement="Let me see.",
         voice_end=1.5,
         at=4.0,
     )
 
 
 def test_a_forwarded_utterance_tells_it_interrupted_claude() -> None:
-    interrupting = Forward(text="Stop.", interrupted=True, acknowledging=False, pieces=1, failure=None)
-    assert forwarded(traced((4.0, interrupting)), 4.0, interrupting, QUESTION, None).interrupted
+    interrupting = Forward(text="Stop.", interrupted=True, pieces=1, failure=None)
+    assert forwarded(traced((4.0, interrupting)), 4.0, interrupting, QUESTION).interrupted
 
 
 def test_an_utterance_forwarded_without_a_turn_ends_its_voice_when_forwarded() -> None:
-    assert forwarded(NOTHING_TRACED, 4.0, FORWARD, QUESTION, None).voice_end == 4.0
+    assert forwarded(NOTHING_TRACED, 4.0, FORWARD, QUESTION).voice_end == 4.0
 
 
 def first_audio_of(*moments: Moment) -> Span:

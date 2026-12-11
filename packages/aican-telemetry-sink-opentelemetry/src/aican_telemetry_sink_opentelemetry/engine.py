@@ -79,9 +79,6 @@ def _forwarded_attributes(report: Forwarded, to_epoch: Callable[[float], int]) -
     understood = report.understood
     route = {} if understood.route is None else {"aican.route.name": understood.route}
     fallback = {} if understood.fallback is None else {"aican.route.fallback": understood.fallback}
-    acknowledgement = (
-        {} if report.acknowledgement is None else {"aican.acknowledgement.sentence": report.acknowledgement}
-    )
     return {
         "aican.utterance.text": report.text,
         "aican.utterance.interrupted": report.interrupted,
@@ -89,7 +86,6 @@ def _forwarded_attributes(report: Forwarded, to_epoch: Callable[[float], int]) -
         **route,
         **fallback,
         "aican.route.ranking": [{"route": name, "score": score} for name, score in understood.ranking],
-        **acknowledgement,
     }
 
 

@@ -2,8 +2,6 @@ from dataclasses import dataclass, replace
 from datetime import timedelta
 from typing import TYPE_CHECKING, Final
 
-from aican.features.conversation.domain.turn_taking import AgentsChanged
-
 if TYPE_CHECKING:
     from datetime import datetime
 
@@ -49,7 +47,7 @@ class Board:
 
 EMPTY_BOARD: Final = Board(at_work=(), finished=(), unheard_since=None, gap_since=None)
 
-type Changed = tuple[Board, AgentsChanged | None]
+type Changed = tuple[Board, int | None]
 
 
 def _starting(*, agent_id: str, kind: str, at: datetime, description: str, background: bool) -> Agent:
@@ -85,7 +83,7 @@ def start(board: Board, *, agent_id: str, kind: str, at: datetime) -> Changed:
         at_work=(*board.at_work, agent),
         finished=tuple(finished for finished in board.finished if finished.agent.id != agent_id),
     )
-    return started, AgentsChanged(at_work=len(started.at_work))
+    return started, len(started.at_work)
 
 
 def finish(board: Board, *, agent_id: str, last_message: str, at: datetime) -> Changed:
@@ -94,7 +92,7 @@ def finish(board: Board, *, agent_id: str, last_message: str, at: datetime) -> C
         return board, None
     left = tuple(agent for agent in board.at_work if agent.id != agent_id)
     finished = (*board.finished, Finished(agent=done[0], ended=at, last_message=last_message))
-    return replace(board, at_work=left, finished=finished[-KEPT_FINISHED:]), AgentsChanged(at_work=len(left))
+    return replace(board, at_work=left, finished=finished[-KEPT_FINISHED:]), len(left)
 
 
 def _acted(agent: Agent, action: str, at: datetime) -> Agent:
@@ -136,7 +134,7 @@ def reconcile(board: Board, running: tuple[Task, ...], *, at: datetime, leaving:
     )
     if len(reconciled.at_work) == len(board.at_work):
         return reconciled, None
-    return reconciled, AgentsChanged(at_work=len(reconciled.at_work))
+    return reconciled, len(reconciled.at_work)
 
 
 def _too_long(since: datetime | None, now: datetime) -> bool:

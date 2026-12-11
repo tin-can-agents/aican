@@ -178,6 +178,12 @@ READY = Clips(question=("Let me see.", QUESTION_CLIP), statement=("All right.", 
 NOT_READY = Clips(question=None, statement=None)
 
 
+async def never_chosen(words: str) -> tuple[str, bytes] | None:
+    del words
+    await anyio.sleep_forever()
+    return None
+
+
 QUESTION = Understood(route="question", ranking=(("question", 0.8), ("idea", 0.3)), fallback=None)
 NOTHING = Understood(route=None, ranking=(("idea", 0.2),), fallback=None)
 
@@ -288,6 +294,7 @@ UNCONFIRMED = Voices(confirmation=no_confirmation_ready)
 
 
 NOT_RUNNING = "Player is not running"
+CANCELLED = "cancelled"
 
 
 PAUSED_THE_MUSIC = OrderDone(order="HassMediaPause", channel="programs", at_limit=False)
@@ -319,6 +326,9 @@ class FakeAssistant:
 
     async def tell(self, text: str) -> None:
         await self.told.send(text)
+
+    async def cancel(self) -> None:
+        await self.told.send(CANCELLED)
 
     async def close(self) -> None:
         await self.closed.send(anyio.current_time() - self.started)
@@ -533,34 +543,40 @@ async def test_a_transcript_is_prompted_to_the_assistant() -> None:
     async with talking() as talk:
         await talk.say.send(plain_words("How far along are you?", at=LATER))
         forwarded = await talk.forwarded.receive()
-    assert forwarded == Prompt(
-        text="How far along are you?", interrupted=False, acknowledgement="Let me see.", failure=None
-    )
+    assert forwarded == Prompt(text="How far along are you?", interrupted=False, failure=None)
 
 
-async def test_the_assistant_learns_the_acknowledgement_that_is_played_after_its_words() -> None:
-    async with talking() as talk:
-        await talk.say.send(plain_words("The repository is clean.", at=LATER))
-        announced = (await talk.forwarded.receive()).acknowledgement
-        played = await talk.played.receive()
-    assert (announced, played) == ("All right.", STATEMENT_CLIP)
-
-
-async def test_the_assistant_learns_nothing_when_no_clip_is_ready() -> None:
-    async with talking(NOT_READY) as talk:
+async def test_words_reach_the_assistant_without_waiting_for_their_acknowledgement() -> None:
+    async with talking(never_chosen) as talk:
         await talk.say.send(plain_words("How far along are you?", at=LATER))
         forwarded = await talk.forwarded.receive()
-    assert forwarded == Prompt(text="How far along are you?", interrupted=False, acknowledgement=None, failure=None)
+    assert forwarded == Prompt(text="How far along are you?", interrupted=False, failure=None)
 
 
-async def test_the_assistant_learns_nothing_for_words_that_will_not_be_acknowledged() -> None:
-    async with talking() as talk:
-        await talk.say.send(plain_words("The repository is clean.", at=LATER))
+async def test_an_acknowledgement_that_cannot_be_made_is_logged(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO")
+    async with talking(NOT_READY) as talk:
+        await talk.say.send(plain_words("How far along are you?", at=LATER))
         _ = await talk.forwarded.receive()
-        _ = await talk.played.receive()
-        await talk.say.send(plain_words("And the logs.", at=LATER))
-        forwarded = await talk.forwarded.receive()
-    assert forwarded == Prompt(text="And the logs.", interrupted=False, acknowledgement=None, failure=None)
+        await anyio.wait_all_tasks_blocked()
+    assert "no acknowledgement for 'How far along are you?'" in caplog.text
+
+
+async def test_words_the_acknowledgement_answers_cancel_the_assistants_turn_once_it_plays() -> None:
+    async with talking() as talk:
+        await talk.say.send(
+            Transcribed(
+                text="Can you hear me?",
+                at=LATER,
+                noise=False,
+                stops=False,
+                answered=True,
+                approving=False,
+                ordered=None,
+            )
+        )
+        told = await talk.told.receive()
+    assert told == CANCELLED
 
 
 def order(text: str) -> Transcribed:
@@ -619,7 +635,7 @@ async def test_an_order_that_failed_reaches_the_assistant_with_what_failed() -> 
     async with talking() as talk:
         await talk.say.send(order("Broken pause."))
         forwarded = await talk.forwarded.receive()
-    assert forwarded == Prompt(text="Broken pause.", interrupted=False, acknowledgement=None, failure=NOT_RUNNING)
+    assert forwarded == Prompt(text="Broken pause.", interrupted=False, failure=NOT_RUNNING)
 
 
 async def test_words_said_in_pieces_reach_the_assistant_as_one_prompt() -> None:
@@ -627,9 +643,7 @@ async def test_words_said_in_pieces_reach_the_assistant_as_one_prompt() -> None:
         talk.say.send_nowait(plain_words("I would like...", at=LATER))
         talk.say.send_nowait(plain_words("a ticket.", at=LATER))
         forwarded = await talk.forwarded.receive()
-    assert forwarded == Prompt(
-        text="I would like... a ticket.", interrupted=False, acknowledgement="All right.", failure=None
-    )
+    assert forwarded == Prompt(text="I would like... a ticket.", interrupted=False, failure=None)
 
 
 async def test_words_joined_from_pieces_are_logged(caplog: pytest.LogCaptureFixture) -> None:
@@ -712,7 +726,7 @@ async def test_words_claude_code_never_answered_are_told_it_does_not_answer() ->
 
 async def test_a_second_agent_starting_is_announced() -> None:
     async with talking() as talk:
-        await talk.say.send(AgentsChanged(at_work=2))
+        await talk.say.send(AgentsChanged(at_work=2, at=0.0))
         played = await talk.played.receive()
     assert played == ANNOUNCEMENT_CLIP
 
@@ -720,14 +734,14 @@ async def test_a_second_agent_starting_is_announced() -> None:
 async def test_the_announcement_is_logged(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level("INFO")
     async with talking() as talk:
-        await talk.say.send(AgentsChanged(at_work=2))
+        await talk.say.send(AgentsChanged(at_work=2, at=0.0))
         _ = await talk.played.receive()
     assert "announced 'Two at work.'" in caplog.text
 
 
 async def test_an_announcement_not_ready_is_not_played() -> None:
     async with talking() as talk:
-        await talk.say.send(AgentsChanged(at_work=3))
+        await talk.say.send(AgentsChanged(at_work=3, at=0.0))
         await talk.say.send(Asked(sentences=("Hello.",), ending=False))
         played = await talk.played.receive()
     assert played == SOUND
@@ -736,7 +750,7 @@ async def test_an_announcement_not_ready_is_not_played() -> None:
 async def test_an_announcement_not_ready_is_logged(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level("INFO")
     async with talking() as talk:
-        await talk.say.send(AgentsChanged(at_work=3))
+        await talk.say.send(AgentsChanged(at_work=3, at=0.0))
         await talk.say.send(Asked(sentences=("Hello.",), ending=False))
         _ = await talk.played.receive()
     assert "no announcement ready for 3 agents at work" in caplog.text
@@ -790,7 +804,7 @@ def finished_reports(reports: list[Report]) -> list[Report]:
     return [report for report in reports if isinstance(report, FinishedTurn)]
 
 
-async def test_a_forwarded_utterance_is_reported_with_what_was_understood_and_its_acknowledgement() -> None:
+async def test_a_forwarded_utterance_is_reported_with_what_was_understood() -> None:
     reports = await reported_after(
         SpeechEnded(at=0.0),
         plain_words("Where are we?", at=LATER),
@@ -799,7 +813,6 @@ async def test_a_forwarded_utterance_is_reported_with_what_was_understood_and_it
         text="Where are we?",
         interrupted=False,
         understood=QUESTION,
-        acknowledgement="Let me see.",
         voice_end=0.0,
         at=0.0,
     )
@@ -817,15 +830,9 @@ async def test_an_utterance_without_a_clip_ready_is_reported_without_acknowledge
     async with talking(NOT_READY) as talk:
         await talk.say.send(plain_words("The repository is clean.", at=LATER))
         _ = await talk.forwarded.receive()
+        await anyio.wait_all_tasks_blocked()
     assert forwarded_reports(talk.reports) == [
-        Forwarded(
-            text="The repository is clean.",
-            interrupted=False,
-            understood=NOTHING,
-            acknowledgement=None,
-            voice_end=0.0,
-            at=0.0,
-        )
+        Forwarded(text="The repository is clean.", interrupted=False, understood=NOTHING, voice_end=0.0, at=0.0)
     ]
 
 

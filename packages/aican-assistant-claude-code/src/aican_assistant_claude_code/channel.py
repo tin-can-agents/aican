@@ -281,6 +281,10 @@ class ClaudeCode:
     async def tell(self, text: str) -> None:
         await tell(self.write, text)
 
+    async def cancel(self) -> None:
+        logger.info("Claude Code's channel cannot cancel a turn: what it says for it is dropped by the bridge")
+        await anyio.lowlevel.checkpoint()
+
     async def close(self) -> None:
         if self.pid is None:
             logger.warning("no Claude Code process to end: start the bridge with scripts/claude-voice.sh")
@@ -308,8 +312,6 @@ async def forward(write: MessageSender, prompt: Prompt) -> None:
     meta = {"interrupted": "true"} if prompt.interrupted else {}
     if prompt.failure is not None:
         meta["order_failed"] = prompt.failure
-    if prompt.acknowledgement is not None:
-        meta["acknowledgement"] = prompt.acknowledgement
     notification = types.JSONRPCNotification(
         jsonrpc="2.0", method=CHANNEL_NOTIFICATION, params={"content": prompt.text, "meta": meta}
     )

@@ -17,7 +17,6 @@ from aican.features.conversation.domain.board import (
     reconcile,
     start,
 )
-from aican.features.conversation.domain.turn_taking import AgentsChanged
 
 MORNING = datetime(2026, 11, 13, 9, 0, tzinfo=UTC)
 IDS = st.sampled_from(["a1", "a2", "a3", "a4"])
@@ -43,9 +42,9 @@ def history(moves: list[Move]) -> list[Changed]:
     return reduce(advance, moves, [(EMPTY_BOARD, None)])
 
 
-def miscounted(changes: list[Changed]) -> list[tuple[AgentsChanged, int]]:
+def miscounted(changes: list[Changed]) -> list[tuple[int, int]]:
     return [
-        (change, len(board.at_work)) for board, change in changes if change and change.at_work != len(board.at_work)
+        (change, len(board.at_work)) for board, change in changes if change is not None and change != len(board.at_work)
     ]
 
 

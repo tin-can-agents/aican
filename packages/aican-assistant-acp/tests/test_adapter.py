@@ -12,6 +12,7 @@ from aican_testing.assistant_conformance import (
     AssistantConformance,
     AssistantSessionConformance,
     CallingATool,
+    Cancelling,
     Crashing,
     Forgetting,
     PlayingAClip,
@@ -102,6 +103,9 @@ def script_of(scenario: Scenario) -> dict[str, object]:
             return {"loads": True, "forgets": True, "turn": [recalling(remembered, fresh)]}
         case RunningASubagent():
             return {"turn": [subagent_of(scenario)]}
+        case Cancelling(command=command, granted=granted, refused=refused):
+            asked = step_of(AskingForACommand(command=command, granted=granted, refused=refused))
+            return {"turn": [{"cancelled": True}, asked]}
         case Writing(text=text, question=question):
             return {"turn": [{"count": {"text": text, "question": question}}]}
         case _:

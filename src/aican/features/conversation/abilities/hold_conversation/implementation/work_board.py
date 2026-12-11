@@ -72,10 +72,10 @@ class WorkBoard:
     clock: Callable[[], datetime]
     board: Board = field(default=EMPTY_BOARD)
 
-    def _counted(self, board: Board) -> tuple[Event, ...]:
+    def _counted(self, board: Board, at: float) -> tuple[Event, ...]:
         before = len(self.board.at_work)
         self.board = board
-        return () if len(board.at_work) == before else (AgentsChanged(at_work=len(board.at_work)),)
+        return () if len(board.at_work) == before else (AgentsChanged(at_work=len(board.at_work), at=at),)
 
     def _reconciled(self, agents: tuple[Task, ...] | None, leaving: str = "") -> Board:
         if agents is None:
@@ -99,15 +99,15 @@ class WorkBoard:
                 return (AssistantBusy(at=at),)
             case TurnEnded(working=True, agents=agents):
                 self._heard()
-                return (AssistantBusy(at=at), TurnOver(), *self._counted(self._reconciled(agents)))
+                return (AssistantBusy(at=at), TurnOver(), *self._counted(self._reconciled(agents), at))
             case TurnEnded(agents=agents):
-                return (AssistantIdle(), TurnOver(), *self._counted(self._reconciled(agents)))
+                return (AssistantIdle(), TurnOver(), *self._counted(self._reconciled(agents), at))
             case ToolCall(tool_call_id=agent_id, title=kind):
-                return self._counted(start(self.board, agent_id=agent_id, kind=kind, at=self.clock())[0])
+                return self._counted(start(self.board, agent_id=agent_id, kind=kind, at=self.clock())[0], at)
             case ToolCallCompleted(tool_call_id=agent_id, content=last_message, agents=agents):
                 reconciled = self._reconciled(agents, leaving=agent_id)
                 return self._counted(
-                    finish(reconciled, agent_id=agent_id, last_message=last_message, at=self.clock())[0]
+                    finish(reconciled, agent_id=agent_id, last_message=last_message, at=self.clock())[0], at
                 )
             case ToolCallUpdate(tool_call_id=agent_id, title=action, at=moment):
                 self.board = act(self.board, agent_id=agent_id, action=action, at=moment)

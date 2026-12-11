@@ -95,7 +95,7 @@ EVENTS: st.SearchStrategy[Event] = st.one_of(
     st.builds(SilenceLasted, ticket=TICKETS, at=MOMENTS),
     st.builds(HoldLasted, ticket=TICKETS),
     st.builds(AnswerLasted, ticket=TICKETS),
-    st.builds(AgentsChanged, at_work=st.integers(min_value=0, max_value=8)),
+    st.builds(AgentsChanged, at_work=st.integers(min_value=0, max_value=8), at=MOMENTS),
     st.builds(Interjected, duration=st.floats(min_value=0.0, max_value=5.0), at=MOMENTS),
     st.builds(CutAsked, at=MOMENTS),
     st.builds(
@@ -192,7 +192,7 @@ def wait_tickets(commands: tuple[Command, ...]) -> list[int]:
 
 
 def test_the_flags_of_the_conversation_are_its_boolean_fields() -> None:
-    assert len(FLAGS) == 14
+    assert len(FLAGS) == 17
 
 
 def test_a_clip_set_aside_has_one_flag() -> None:

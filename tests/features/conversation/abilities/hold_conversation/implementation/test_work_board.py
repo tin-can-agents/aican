@@ -48,11 +48,11 @@ def test_a_turn_ended_is_told_to_turn_taking_as_the_assistant_idle_and_its_turn_
 
 
 def test_an_agent_started_is_told_as_a_change_of_the_agents_at_work() -> None:
-    assert board().events_of(STARTED, 2.0) == (AgentsChanged(at_work=1),)
+    assert board().events_of(STARTED, 2.0) == (AgentsChanged(at_work=1, at=2.0),)
 
 
 def test_an_agent_finished_is_told_as_a_change_of_the_agents_at_work() -> None:
-    assert board_with_one_at_work().events_of(FINISHED, 2.0) == (AgentsChanged(at_work=0),)
+    assert board_with_one_at_work().events_of(FINISHED, 2.0) == (AgentsChanged(at_work=0, at=2.0),)
 
 
 def test_an_internal_agent_changes_nothing() -> None:
@@ -147,7 +147,7 @@ def board_with_one_resumed() -> WorkBoard:
 
 
 def test_a_resumed_agent_is_told_as_a_change_of_the_agents_at_work() -> None:
-    assert board_with_one_finished().events_of(STARTED, 2.0) == (AgentsChanged(at_work=1),)
+    assert board_with_one_finished().events_of(STARTED, 2.0) == (AgentsChanged(at_work=1, at=2.0),)
 
 
 def test_the_board_reports_how_often_an_agent_was_resumed_and_when_last() -> None:
@@ -170,7 +170,7 @@ def test_a_stop_with_nothing_in_the_background_finishes_the_background_agents() 
     assert board_with_one_at_work().events_of(TurnEnded(agents=(), working=False), 2.0) == (
         AssistantIdle(),
         TurnOver(),
-        AgentsChanged(at_work=0),
+        AgentsChanged(at_work=0, at=2.0),
     )
 
 
@@ -185,7 +185,7 @@ def test_a_running_agent_missing_from_the_board_is_added_on_a_stop() -> None:
     assert board().events_of(DESCRIBED, 2.0) == (
         AssistantBusy(at=2.0),
         TurnOver(),
-        AgentsChanged(at_work=1),
+        AgentsChanged(at_work=1, at=2.0),
     )
 
 
@@ -203,7 +203,7 @@ def test_another_agent_no_longer_running_is_finished_with_the_agent_stopping() -
     work = board_with_one_at_work()
     _ = work.events_of(ToolCall(tool_call_id="a2", title="Explore"), 0.0)
     assert work.events_of(ToolCallCompleted(tool_call_id="a2", agents=(), content=""), 2.0) == (
-        AgentsChanged(at_work=0),
+        AgentsChanged(at_work=0, at=2.0),
     )
 
 

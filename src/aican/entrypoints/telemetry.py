@@ -48,7 +48,6 @@ def _forwarded(report: turn_trace.Forwarded) -> Forwarded:
         text=report.text,
         interrupted=report.interrupted,
         understood=Understood(route=understood.route, ranking=understood.ranking, fallback=understood.fallback),
-        acknowledgement=report.acknowledgement,
         voice_end=report.voice_end,
         at=report.at,
     )

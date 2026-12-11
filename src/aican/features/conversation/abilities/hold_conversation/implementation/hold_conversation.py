@@ -10,6 +10,8 @@ from aican.features.conversation.abilities.hold_conversation.domain.assistant im
 from aican.features.conversation.abilities.hold_conversation.domain.news import told
 from aican.features.conversation.domain.turn_taking import (
     Acknowledge,
+    AcknowledgementMissed,
+    AcknowledgementReady,
     Announce,
     AnswerLasted,
     AwaitAnswer,
@@ -18,6 +20,7 @@ from aican.features.conversation.domain.turn_taking import (
     AwaitHold,
     AwaitSilence,
     CancelSynthesis,
+    CancelTurn,
     ClipBackDue,
     Command,
     ConfirmOrder,
@@ -35,6 +38,7 @@ from aican.features.conversation.domain.turn_taking import (
     OrderFailed,
     OrderRan,
     Play,
+    PlayAcknowledgement,
     Recording,
     RefuseTools,
     RunOrder,
@@ -158,7 +162,6 @@ class _Shell:
     scopes: list[anyio.CancelScope] = field(default_factory=list)
     startup_scopes: list[anyio.CancelScope] = field(default_factory=list)
     syntheses: dict[int, anyio.CancelScope] = field(default_factory=dict)
-    acknowledgement: tuple[str, bytes] | None = None
     trace: Trace = field(default=NOTHING_TRACED)
 
 
@@ -220,12 +223,38 @@ def _cancel_synthesis(shell: _Shell, order: CancelSynthesis) -> None:
 async def _forward(mouth: Mouth, shell: _Shell, command: Forward) -> None:
     if command.pieces > 1:
         logger.info("joined %d pieces said with pauses", command.pieces)
-    shell.acknowledgement = await mouth.acknowledgement(command.text) if command.acknowledging else None
-    sentence = shell.acknowledgement[0] if shell.acknowledgement else None
-    mouth.telemetry(forwarded(shell.trace, mouth.clock(), command, mouth.understood(command.text), sentence))
-    await mouth.assistant.prompt(
-        Prompt(text=command.text, interrupted=command.interrupted, acknowledgement=sentence, failure=command.failure)
-    )
+    mouth.telemetry(forwarded(shell.trace, mouth.clock(), command, mouth.understood(command.text)))
+    await mouth.assistant.prompt(Prompt(text=command.text, interrupted=command.interrupted, failure=command.failure))
+
+
+async def _reach(mouth: Mouth, shell: _Shell, command: Forward | CancelTurn) -> None:
+    match command:
+        case Forward():
+            await _forward(mouth, shell, command)
+        case CancelTurn():
+            await mouth.assistant.cancel()
+        case _:
+            assert_never(command)
+
+
+async def _choose_acknowledgement(mouth: Mouth, emit: ObjectSendStream[Event], order: Acknowledge) -> None:
+    clip = await mouth.acknowledgement(order.words)
+    if clip is None:
+        logger.info("no acknowledgement for %r", order.words)
+        await emit.send(AcknowledgementMissed(ticket=order.ticket))
+        return
+    sentence, pcm = clip
+    await emit.send(AcknowledgementReady(ticket=order.ticket, words=order.words, sentence=sentence, pcm=pcm))
+
+
+async def _aside(mouth: Mouth, emit: ObjectSendStream[Event], command: Acknowledge | RunOrder) -> None:
+    match command:
+        case Acknowledge():
+            await _choose_acknowledgement(mouth, emit, command)
+        case RunOrder():
+            await _run_order(mouth, emit, command)
+        case _:
+            assert_never(command)
 
 
 async def _run_order(mouth: Mouth, emit: ObjectSendStream[Event], order: RunOrder) -> None:
@@ -244,14 +273,10 @@ def _interject(mouth: Mouth, pcm: bytes) -> Interjected:
     return Interjected(duration=duration(pcm, mouth.rate), at=at)
 
 
-def _acknowledge(mouth: Mouth, shell: _Shell, order: Acknowledge) -> Interjected | None:
-    clip, shell.acknowledgement = shell.acknowledgement, None
-    if clip is None:
-        return None
-    sentence, pcm = clip
-    interjected = _interject(mouth, pcm)
-    mouth.telemetry(Acknowledged(sentence=sentence, words=order.words, at=mouth.clock()))
-    logger.info("acknowledged with %r", sentence)
+def _acknowledge(mouth: Mouth, order: PlayAcknowledgement) -> Interjected:
+    interjected = _interject(mouth, order.pcm)
+    mouth.telemetry(Acknowledged(sentence=order.sentence, words=order.words, at=mouth.clock()))
+    logger.info("acknowledged with %r", order.sentence)
     return interjected
 
 
@@ -463,14 +488,13 @@ def _say_notification(mouth: Mouth, order: SayNotification) -> Interjected:
 
 def _clip(
     mouth: Mouth,
-    shell: _Shell,
-    command: Acknowledge | Announce | WarnVoiceLost | SayNotification | SayVoiceStarting | ConfirmOrder,
+    command: PlayAcknowledgement | Announce | WarnVoiceLost | SayNotification | SayVoiceStarting | ConfirmOrder,
 ) -> Interjected | None:
     match command:
         case SayVoiceStarting():
             return _say_voice_starting(mouth)
-        case Acknowledge():
-            return _acknowledge(mouth, shell, command)
+        case PlayAcknowledgement():
+            return _acknowledge(mouth, command)
         case Announce():
             return _announce(mouth, command)
         case WarnVoiceLost():
@@ -529,14 +553,21 @@ async def _execute(
             _ = tasks.start_soon(_later, mouth, emit, command)
         case VoiceNotification():
             _ = tasks.start_soon(_voice_notification, mouth, emit, shell.voicings, command)
-        case Acknowledge() | Announce() | WarnVoiceLost() | SayNotification() | SayVoiceStarting() | ConfirmOrder():
-            return _clip(mouth, shell, command)
+        case (
+            PlayAcknowledgement()
+            | Announce()
+            | WarnVoiceLost()
+            | SayNotification()
+            | SayVoiceStarting()
+            | ConfirmOrder()
+        ):
+            return _clip(mouth, command)
         case StartHoldMusic() | StopHoldMusic() | StartStartupMusic() | StopStartupMusic():
             await _music(mouth, shell, tasks, command)
-        case Forward():
-            await _forward(mouth, shell, command)
-        case RunOrder():
-            _ = tasks.start_soon(_run_order, mouth, emit, command)
+        case Forward() | CancelTurn():
+            await _reach(mouth, shell, command)
+        case Acknowledge() | RunOrder():
+            _ = tasks.start_soon(_aside, mouth, emit, command)
         case CutOff() | RefuseTools() | Tell() | Dropped():
             await _local(mouth, command)
         case TakeRebuilt():

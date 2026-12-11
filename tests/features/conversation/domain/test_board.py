@@ -16,7 +16,6 @@ from aican.features.conversation.domain.board import (
     start,
     unreliable_since,
 )
-from aican.features.conversation.domain.turn_taking import AgentsChanged
 
 MORNING = datetime(2026, 11, 13, 9, 0, tzinfo=UTC)
 LATER = MORNING + timedelta(minutes=3)
@@ -65,12 +64,15 @@ def test_an_agent_started_has_no_description_until_its_task_tells_one() -> None:
 
 
 def test_an_agent_started_changes_the_count_at_work() -> None:
-    assert start(
-        Board(at_work=(WRITER,), finished=(), unheard_since=None, gap_since=None),
-        agent_id="a1",
-        kind="general-purpose",
-        at=MORNING,
-    )[1] == AgentsChanged(at_work=2)
+    assert (
+        start(
+            Board(at_work=(WRITER,), finished=(), unheard_since=None, gap_since=None),
+            agent_id="a1",
+            kind="general-purpose",
+            at=MORNING,
+        )[1]
+        == 2
+    )
 
 
 def test_an_agent_started_twice_is_counted_once() -> None:
@@ -92,7 +94,7 @@ def test_an_agent_finished_keeps_its_last_message() -> None:
 
 
 def test_an_agent_finished_is_counted_with_the_agents_left() -> None:
-    assert finish(AT_WORK, agent_id="a2", last_message="Done.", at=LATER)[1] == AgentsChanged(at_work=1)
+    assert finish(AT_WORK, agent_id="a2", last_message="Done.", at=LATER)[1] == 1
 
 
 def test_an_agent_never_seen_starting_changes_nothing_when_it_stops() -> None:
@@ -138,7 +140,7 @@ def test_a_background_agent_no_longer_running_is_finished() -> None:
 
 
 def test_a_background_agent_no_longer_running_changes_the_count_at_work() -> None:
-    assert reconcile(IN_BACKGROUND, (), at=LATER, leaving="")[1] == AgentsChanged(at_work=1)
+    assert reconcile(IN_BACKGROUND, (), at=LATER, leaving="")[1] == 1
 
 
 def test_an_agent_never_seen_in_the_background_stays_at_work() -> None:
@@ -156,9 +158,12 @@ def test_a_running_task_missing_from_the_board_is_added_with_its_description() -
 
 
 def test_a_running_task_added_changes_the_count_at_work() -> None:
-    assert reconcile(
-        Board(at_work=(WRITER,), finished=(), unheard_since=None, gap_since=None), (SEARCH,), at=LATER, leaving=""
-    )[1] == AgentsChanged(at_work=2)
+    assert (
+        reconcile(
+            Board(at_work=(WRITER,), finished=(), unheard_since=None, gap_since=None), (SEARCH,), at=LATER, leaving=""
+        )[1]
+        == 2
+    )
 
 
 def test_a_running_task_already_finished_is_not_added_again() -> None:
@@ -221,7 +226,7 @@ def test_a_resumed_agent_is_at_work_again_since_its_first_start() -> None:
 
 
 def test_a_resumed_agent_changes_the_count_at_work() -> None:
-    assert start(paused_once(), agent_id="a1", kind="general-purpose", at=RESUMED_AT)[1] == AgentsChanged(at_work=1)
+    assert start(paused_once(), agent_id="a1", kind="general-purpose", at=RESUMED_AT)[1] == 1
 
 
 def test_an_agent_finished_after_a_resume_has_a_single_entry() -> None:

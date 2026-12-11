@@ -102,6 +102,19 @@ class AnswerLasted:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class AcknowledgementReady:
+    ticket: int
+    words: str
+    sentence: str
+    pcm: bytes
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class AcknowledgementMissed:
+    ticket: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class AssistantBusy:
     at: float
 
@@ -130,6 +143,7 @@ class ClipStopAsked:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class AgentsChanged:
     at_work: int
+    at: float
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -242,6 +256,8 @@ type Event = (
     | OrderRan
     | VoiceLoading
     | VoiceReady
+    | AcknowledgementReady
+    | AcknowledgementMissed
 )
 
 
@@ -271,7 +287,6 @@ class StopPlaying:
 class Forward:
     text: str
     interrupted: bool
-    acknowledging: bool
     pieces: int
     failure: str | None
 
@@ -288,7 +303,20 @@ class ConfirmOrder:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Acknowledge:
+    ticket: int
     words: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CancelTurn:
+    pass
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PlayAcknowledgement:
+    sentence: str
+    words: str
+    pcm: bytes
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -436,6 +464,8 @@ type Command = (
     | RunOrder
     | ConfirmOrder
     | Acknowledge
+    | PlayAcknowledgement
+    | CancelTurn
     | AwaitSilence
     | AwaitHold
     | AwaitAnswer
@@ -525,10 +555,16 @@ class Conversation:
     reply_heard: bool
     voice_ended_at: float | None
     acknowledged: bool
+    awaiting_acknowledgement: int | None
+    next_acknowledgement: int
+    closing: bool
+    replied: bool
+    discarding: bool
     next_silence: int
     awaiting_hold: int | None
     holding: bool
     working: bool
+    at_work: int
     heard_from_claude_code: bool
     awaiting_answer: int | None
     ending: bool
@@ -572,10 +608,16 @@ def new_conversation(
         reply_heard=False,
         voice_ended_at=None,
         acknowledged=False,
+        awaiting_acknowledgement=None,
+        next_acknowledgement=0,
+        closing=False,
+        replied=False,
+        discarding=False,
         next_silence=0,
         awaiting_hold=None,
         holding=False,
         working=False,
+        at_work=0,
         heard_from_claude_code=False,
         awaiting_answer=None,
         ending=False,
@@ -647,8 +689,18 @@ def _stop_holding(state: Conversation, commands: tuple[Command, ...]) -> Step:
     return replace(state, holding=False), (StopHoldMusic(), *commands)
 
 
+def _busy(state: Conversation) -> bool:
+    return state.working or state.at_work > 0
+
+
+def _quit_holding(state: Conversation) -> Step:
+    if _busy(state):
+        return state, ()
+    return _stop_holding(replace(state, awaiting_hold=None), commands=())
+
+
 def _await_hold(state: Conversation, commands: tuple[Command, ...], after: float) -> Step:
-    if not state.working:
+    if not _busy(state):
         return state, commands
     ticket = state.next_silence
     awaiting = replace(state, awaiting_hold=ticket, next_silence=ticket + 1)
@@ -691,8 +743,12 @@ def _is_quiet(state: Conversation) -> bool:
     return not (state.hearing or state.utterances or state.ending or unspoken(state))
 
 
+def _is_free(state: Conversation) -> bool:
+    return _is_quiet(state) and state.awaiting_acknowledgement is None
+
+
 def _announce_agents(state: Conversation, commands: tuple[Command, ...]) -> Step:
-    if state.announcing is None or not _is_quiet(state):
+    if state.announcing is None or not _is_free(state):
         return state, commands
     return replace(state, announcing=None), (*commands, state.announcing)
 
@@ -703,7 +759,7 @@ def _voiced(state: Conversation) -> tuple[VoicedNotification, ...]:
 
 def _notify(state: Conversation, commands: tuple[Command, ...]) -> Step:
     ready = _voiced(state)
-    if not ready or not _is_quiet(state):
+    if not ready or not _is_free(state):
         return state, commands
     left = tuple(each for each in state.notifications if not isinstance(each, VoicedNotification))
     notified = replace(state, notifications=left)
@@ -941,6 +997,7 @@ def _hear(state: Conversation, event: Transcribed) -> Step:
         paused=None,
         hearing=True,
         ending=False,
+        awaiting_acknowledgement=None,
     )
     return _settle(heard, commands)
 
@@ -964,7 +1021,7 @@ def _run_order(state: Conversation) -> Step:
 
 
 def _order_failed(state: Conversation, event: OrderFailed) -> Step:
-    forward = Forward(text=event.text, interrupted=False, acknowledging=False, pieces=1, failure=event.reason)
+    forward = Forward(text=event.text, interrupted=False, pieces=1, failure=event.reason)
     told = _synthesize_next(replace(state, working=True), (forward,))
     return _await_answer(*_await_hold_after_voice(*told, event.at))
 
@@ -983,13 +1040,7 @@ def _forward(state: Conversation, ticket: int, at: float) -> Step:
     acknowledging = not state.acknowledged and not is_talking(state, at)
     answered = acknowledging and state.answered and not state.interrupted and len(state.heard) == 1
     text = " ".join(state.heard)
-    forward = Forward(
-        text=text,
-        interrupted=state.interrupted,
-        acknowledging=acknowledging,
-        pieces=len(state.heard),
-        failure=None,
-    )
+    forward = Forward(text=text, interrupted=state.interrupted, pieces=len(state.heard), failure=None)
     forwarded = replace(
         state,
         heard=(),
@@ -999,10 +1050,46 @@ def _forward(state: Conversation, ticket: int, at: float) -> Step:
         reply_heard=False,
         acknowledged=state.acknowledged or acknowledging,
         working=state.working or not answered,
+        closing=answered and not state.working,
+        replied=False,
     )
-    commands = (forward, Acknowledge(words=text)) if acknowledging else (forward,)
-    answering = _answering(forwarded, answering=not answered)
+    asked, commands = _acknowledge(forwarded, (forward,), words=text) if acknowledging else (forwarded, (forward,))
+    answering = _answering(asked, answering=not answered)
     return _await_answer(*_await_hold_after_voice(*_synthesize_next(answering, commands), at))
+
+
+def _acknowledge(state: Conversation, commands: tuple[Command, ...], *, words: str) -> Step:
+    ticket = state.next_acknowledgement
+    asked = replace(state, awaiting_acknowledgement=ticket, next_acknowledgement=ticket + 1)
+    return asked, (*commands, Acknowledge(ticket=ticket, words=words))
+
+
+def _acknowledgement_ready(state: Conversation, event: AcknowledgementReady) -> Step:
+    if state.awaiting_acknowledgement != event.ticket:
+        return state, ()
+    waited = replace(state, awaiting_acknowledgement=None)
+    if state.reply_heard:
+        return _announce(waited, commands=())
+    played = PlayAcknowledgement(sentence=event.sentence, words=event.words, pcm=event.pcm)
+    if state.closing and not state.replied:
+        return _announce(replace(waited, acknowledged=False, discarding=True), (played, CancelTurn()))
+    return _announce(waited, (played,))
+
+
+def _acknowledgement_missed(state: Conversation, event: AcknowledgementMissed) -> Step:
+    if state.awaiting_acknowledgement != event.ticket:
+        return state, ()
+    return _announce(replace(state, awaiting_acknowledgement=None), commands=())
+
+
+def _on_acknowledgement(state: Conversation, event: AcknowledgementReady | AcknowledgementMissed) -> Step:
+    match event:
+        case AcknowledgementReady():
+            return _acknowledgement_ready(state, event)
+        case AcknowledgementMissed():
+            return _acknowledgement_missed(state, event)
+        case _:
+            assert_never(event)
 
 
 def _aside_stream(state: Conversation, event: Voiced | Synthesized | SynthesisFailed) -> tuple[Aside, Streaming] | None:
@@ -1041,6 +1128,8 @@ def _on_claude(state: Conversation, event: Asked | Voiced | Synthesized | Synthe
     if aside is not None:
         return aside
     match event:
+        case Asked() if state.discarding:
+            return state, ()
         case Asked(sentences=sentences, ending=ending):
             return _synthesize_next(
                 replace(
@@ -1049,6 +1138,7 @@ def _on_claude(state: Conversation, event: Asked | Voiced | Synthesized | Synthe
                     acknowledged=False,
                     awaiting_hold=None,
                     ending=ending,
+                    replied=True,
                 ),
                 commands=(),
             )
@@ -1121,7 +1211,16 @@ def _on_playback(state: Conversation, event: PlaybackPaused | PlaybackResumed) -
             assert_never(event)
 
 
-def _on_wait(state: Conversation, event: SilenceLasted | HoldLasted | AnswerLasted | OrderFailed | OrderRan) -> Step:
+def _on_wait(
+    state: Conversation,
+    event: SilenceLasted
+    | HoldLasted
+    | AnswerLasted
+    | OrderFailed
+    | OrderRan
+    | AcknowledgementReady
+    | AcknowledgementMissed,
+) -> Step:
     match event:
         case SilenceLasted(ticket=ticket, at=at):
             return _forward(state, ticket, at)
@@ -1133,6 +1232,8 @@ def _on_wait(state: Conversation, event: SilenceLasted | HoldLasted | AnswerLast
             return _order_failed(state, event)
         case OrderRan(done=done):
             return state, (ConfirmOrder(done=done),)
+        case AcknowledgementReady() | AcknowledgementMissed():
+            return _on_acknowledgement(state, event)
         case _:
             assert_never(event)
 
@@ -1145,18 +1246,25 @@ def _on_activity(
             busy = replace(state, working=True, heard_from_claude_code=True)
             return (busy, ()) if busy.hearing else _await_hold_after_voice(busy, (), at)
         case AssistantIdle():
-            idle = replace(state, working=False, awaiting_hold=None, heard_from_claude_code=True)
-            return _stop_holding(_answering(idle, answering=False), commands=())
+            idle = replace(state, working=False, heard_from_claude_code=True, discarding=False)
+            return _quit_holding(_answering(idle, answering=False))
         case TurnOver() | ClipBackDue() | ClipStopAsked():
             return _on_clip(state, event)
         case _:
             assert_never(event)
 
 
+def _hold_for_agents(state: Conversation, commands: tuple[Command, ...], at: float) -> Step:
+    if not _is_quiet(state) or state.holding or state.awaiting_hold is not None:
+        return state, commands
+    return _await_hold_after_voice(state, commands, at)
+
+
 def _on_agents(state: Conversation, event: AgentsChanged) -> Step:
+    counted, commands = _hold_for_agents(*_quit_holding(replace(state, at_work=event.at_work)), event.at)
     if event.at_work < ANNOUNCED_FROM:
-        return replace(state, announcing=None), ()
-    return _announce(replace(state, announcing=Announce(at_work=event.at_work)), commands=())
+        return replace(counted, announcing=None), commands
+    return _announce(replace(counted, announcing=Announce(at_work=event.at_work)), commands)
 
 
 def _interject(state: Conversation, event: Interjected) -> Step:
@@ -1213,6 +1321,7 @@ def _cut_off(state: Conversation, at: float) -> Step:
         paused=None,
         interrupted=False,
         awaiting_hold=None,
+        awaiting_acknowledgement=None,
         interjected_until=at,
         ending=False,
     )
@@ -1316,7 +1425,15 @@ def _step(state: Conversation, event: Event) -> Step:
             return _on_claude(state, event)
         case VoiceDetected() | Transcribed() | SoundDismissed() | SpeechStarted() | SpeechEnded():
             return _from_speaker(state, event)
-        case SilenceLasted() | HoldLasted() | AnswerLasted() | OrderFailed() | OrderRan():
+        case (
+            SilenceLasted()
+            | HoldLasted()
+            | AnswerLasted()
+            | OrderFailed()
+            | OrderRan()
+            | AcknowledgementReady()
+            | AcknowledgementMissed()
+        ):
             return _on_wait(state, event)
         case AssistantBusy() | AssistantIdle() | TurnOver() | ClipBackDue() | ClipStopAsked():
             return _on_activity(state, event)
