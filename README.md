@@ -51,7 +51,7 @@ For example, away from your desk:
 - [src](src): the bridge, its features, entry points and configuration, with a [language pack](src/aican/configuration/languages) per language
 - [packages](packages): the contract of each port and its adapters, each a package of its own
 - [tests](tests): the tests, mirroring the sources, and the rules of the architecture
-- [scripts](scripts): `with-cuda.sh`, which starts the bridge with the CUDA libraries, and the scripts of the checks
+- [scripts](scripts): `with-cuda.sh`, which runs a command with the CUDA libraries, and the scripts of the checks
 - [interfaces](interfaces): the D-Bus interface your programs drive the bridge through
 - [config.example.toml](config.example.toml): the starting point of your configuration
 - [docs](docs): the documentation and the decisions

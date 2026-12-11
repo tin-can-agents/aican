@@ -5,11 +5,13 @@ from pkgutil import resolve_name
 from typing import TYPE_CHECKING, Final, cast
 
 from aican_kernel.commands import Command
+from aican_kernel.launches import Launch
 
 if TYPE_CHECKING:
-    from importlib.metadata import EntryPoints
+    from importlib.metadata import EntryPoint, EntryPoints
 
 COMMANDS: Final = "aican.commands"
+LAUNCHES: Final = "aican.launches"
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -50,8 +52,20 @@ def command_of(name: str, value: str, loaded: object, /) -> Command | Unfit:
     return loaded if isinstance(loaded, Command) else Unfit(name=name, value=value)
 
 
-def registered_commands() -> tuple[tuple[str, Command | Unfit], ...]:
+def launch_of(name: str, value: str, loaded: object, /) -> Launch | Unfit:
+    return loaded if isinstance(loaded, Launch) else Unfit(name=name, value=value)
+
+
+def _registered(group: str) -> tuple[tuple[EntryPoint, object], ...]:
     return tuple(
-        (entry.name, command_of(entry.name, entry.value, cast("object", entry.load())))
-        for entry in sorted(installed_entry_points().select(group=COMMANDS), key=lambda entry: entry.name)
+        (entry, cast("object", entry.load()))
+        for entry in sorted(installed_entry_points().select(group=group), key=lambda entry: entry.name)
     )
+
+
+def registered_commands() -> tuple[tuple[str, Command | Unfit], ...]:
+    return tuple((entry.name, command_of(entry.name, entry.value, loaded)) for entry, loaded in _registered(COMMANDS))
+
+
+def registered_launches() -> tuple[tuple[str, Launch | Unfit], ...]:
+    return tuple((entry.name, launch_of(entry.name, entry.value, loaded)) for entry, loaded in _registered(LAUNCHES))

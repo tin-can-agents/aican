@@ -41,6 +41,7 @@ LICENCE_FILES: Final = ["LICENSE"]
 LICENCE_FILES_OF_THE_CORE: Final = ["LICENSE*"]
 GROUP_PREFIX: Final = "aican."
 COMMANDS: Final = "aican.commands"
+LAUNCHES: Final = "aican.launches"
 DISPATCHER: Final = ("aican", "aican")
 INTERNAL_EXECUTABLES: Final = frozenset(
     {
@@ -289,7 +290,7 @@ def _groups_allowed(name: str, members: dict[str, Member]) -> frozenset[str]:
     roles = _roles(members)
     match roles[name]:
         case Role.ADAPTER:
-            return frozenset({_group(_contract_of(name, roles)), COMMANDS})
+            return frozenset({_group(_contract_of(name, roles)), COMMANDS, LAUNCHES})
         case Role.TESTING:
             return frozenset(_group(contract) for contract in _declared(members[name], _contracts(roles)))
         case Role.CORE | Role.KERNEL | Role.CONTRACT | Role.SHARED:
@@ -302,7 +303,7 @@ def _registrations_out_of_step(members: dict[str, Member]) -> dict[str, list[str
         name: sorted(member.groups)
         for name, member in members.items()
         if not member.groups <= _groups_allowed(name, members)
-        or (roles[name] is Role.ADAPTER and not member.groups - {COMMANDS})
+        or (roles[name] is Role.ADAPTER and not member.groups - {COMMANDS, LAUNCHES})
     }
 
 

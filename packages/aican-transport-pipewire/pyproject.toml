@@ -20,6 +20,9 @@ dependencies = [
     "pydantic>=2.14.2",
 ]
 
+[project.entry-points."aican.launches"]
+"transport.pipewire" = "aican_transport_pipewire.adapter:LAUNCH"
+
 [project.entry-points."aican.transports"]
 pipewire = "aican_transport_pipewire.adapter:PipeWireTransportAdapter"
 

@@ -113,7 +113,7 @@ src/aican/
     rotation/      the name a [logging] section gives the daily file of the aican-rotation package
     pid_file/      a PID file held with flock while its process runs, which tells a running process from a stale file
   configuration/   settings (pydantic-settings), their sections, languages, default instructions, and what a reloaded file changes
-  entrypoints/     the aican command (tools allow, deny, list, refresh, settings reload, and the commands adapters register), aican-channel, aican-serve-tool
+  entrypoints/     the aican command (service run, tools allow, deny, list, refresh, settings reload, and the commands adapters register), aican-channel, aican-serve-tool
 ```
 
 The bridge is moving to adapters that live in packages of their own, found by name through their entry points, as [ADR-063](decisions/ADR-063-each-port-has-a-contract-package-and-adapters-are-packages-found-through-their-entry-points.md) decides. The packages sit in a uv workspace under `packages/`, each with its `src` and `tests`; the adapters move there one port at a time:

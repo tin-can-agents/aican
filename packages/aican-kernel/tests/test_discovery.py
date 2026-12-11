@@ -16,9 +16,12 @@ from aican_kernel.discovery import (
     deferred,
     found,
     installed_entry_points,
+    launch_of,
     registered_commands,
+    registered_launches,
     version_of,
 )
+from aican_kernel.launches import Launch, no_variables
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -90,6 +93,21 @@ def test_a_registered_object_that_is_not_a_command_is_unfit() -> None:
 
 def test_every_registered_command_is_a_command() -> None:
     assert [name for name, command in registered_commands() if isinstance(command, Unfit)] == []
+
+
+WRAPPED = Launch(prefix=("wrapper",), variables=no_variables)
+
+
+def test_a_registered_launch_is_taken_as_declared() -> None:
+    assert launch_of("example.wrapped", "example:WRAPPED", WRAPPED) is WRAPPED
+
+
+def test_a_registered_object_that_is_not_a_launch_is_unfit() -> None:
+    assert launch_of("example.pi", "math:pi", math.pi) == Unfit(name="example.pi", value="math:pi")
+
+
+def test_every_registered_launch_is_a_launch() -> None:
+    assert [name for name, launch in registered_launches() if isinstance(launch, Unfit)] == []
 
 
 def test_the_installed_entry_points_are_read_once() -> None:

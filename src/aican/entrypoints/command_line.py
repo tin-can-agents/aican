@@ -11,10 +11,13 @@ from aican.entrypoints.adapter_commands import adapter_groups
 from aican.entrypoints.authorize import allow, deny, listed
 from aican.entrypoints.refresh import refresh
 from aican.entrypoints.reload import reload
+from aican.entrypoints.service import run
 from aican.libraries.console.invocation import Invocation, Terminal
 
 
-@click.group(help="Run the commands of the voice bridge: its tools, its settings and the commands of its adapters.")
+@click.group(
+    help="Run the commands of the voice bridge: its service, its tools, its settings and the commands of its adapters."
+)
 @click.option(
     "--config",
     type=click.Path(path_type=Path, dir_okay=False),
@@ -38,6 +41,12 @@ def settings() -> None:
     pass
 
 
+@aican.group(help="Run the bridge, which joins the call and launches the agent.")
+def service() -> None:
+    pass
+
+
+service.add_command(run)
 tools.add_command(allow)
 tools.add_command(deny)
 tools.add_command(listed)

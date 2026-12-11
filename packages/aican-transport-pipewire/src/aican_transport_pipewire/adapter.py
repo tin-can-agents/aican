@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Final, cast
 import anyio.to_thread
 from aican_kernel.discovery import deferred
 from aican_kernel.events import Failed
+from aican_kernel.launches import Launch, no_variables
 from aican_kernel.problems import Category, Problem
 from pydantic import ValidationError
 
@@ -27,6 +28,7 @@ type Following = Callable[[], AsyncGenerator[str]]
 type Opening = Callable[[Wanted, Context, Following], AbstractAsyncContextManager[Transport]]
 
 ENGINE: Final = "aican_transport_pipewire.implementation.jack.engine:opened_device"
+LAUNCH: Final = Launch(prefix=("pw-jack",), variables=no_variables)
 
 
 def _missing(version: str | None) -> Problem:
