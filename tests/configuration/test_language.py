@@ -226,6 +226,10 @@ def test_english_warns_that_the_voice_is_lost_in_english() -> None:
     assert language_pack("en").voice_lost.startswith("I have lost my voice")
 
 
+def test_english_says_that_the_speech_synthesizer_could_not_start_in_english() -> None:
+    assert language_pack("en").voice_failed == "The speech synthesizer could not start: check it on the computer."
+
+
 def test_english_says_that_the_speech_synthesizer_is_starting_in_english() -> None:
     assert language_pack("en").voice_starting == "Starting the speech synthesizer."
 
@@ -430,6 +434,7 @@ command_action = "runs a command"
 search_action = "searches the files"
 web_action = "browses the web"
 voice_starting = "Starting."
+voice_failed = "Failed."
 voice_ready = "Ready."
 reply_tool_description = "Speak"
 reply_text_description = "Text"

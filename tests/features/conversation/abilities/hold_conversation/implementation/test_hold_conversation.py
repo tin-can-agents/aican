@@ -15,8 +15,10 @@ from aican.features.conversation.abilities.hold_conversation.domain.ports import
     NotificationVoice,
     OrderConfirmation,
     Voice,
+    VoiceFailedNotice,
     VoiceLostWarning,
     VoiceStartingNotice,
+    Written,
 )
 from aican.features.conversation.abilities.hold_conversation.implementation.hold_conversation import (
     Mouth,
@@ -41,6 +43,7 @@ from aican.features.conversation.domain.turn_taking import (
     SpeechEnded,
     Transcribed,
     VoiceDetected,
+    VoiceFailed,
     VoiceLoading,
     VoiceReady,
 )
@@ -218,12 +221,29 @@ def no_warning_ready() -> tuple[str, bytes] | None:
 
 
 STARTING_CLIP = b"\x0b\x00" * 480
+FAILED_CLIP = b"\x0f\x00" * 480
 STARTUP_MUSIC = b"\x0c\x00" * 480
 STARTUP_FADE = b"\x0d\x00" * 48
 
 
 def starting_noticed() -> tuple[str, bytes] | None:
     return ("The voice is starting.", STARTING_CLIP)
+
+
+def failure_noticed() -> tuple[str, bytes] | None:
+    return ("The voice could not start.", FAILED_CLIP)
+
+
+def no_failure_notice() -> tuple[str, bytes] | None:
+    return None
+
+
+async def written() -> bool:
+    return True
+
+
+async def unwritten() -> bool:
+    return False
 
 
 def no_starting_notice() -> tuple[str, bytes] | None:
@@ -291,6 +311,8 @@ class Voices:
     warning: VoiceLostWarning = no_warning_ready
     ready: bool = True
     starting: VoiceStartingNotice = starting_noticed
+    failing: VoiceFailedNotice = failure_noticed
+    written: Written = written
     notification: NotificationVoice = notification_voiced
     confirmation: OrderConfirmation = confirmed
 
@@ -408,6 +430,8 @@ async def talking(
         order_done=voices.confirmation,
         voice_ready=voices.ready,
         voice_starting=voices.starting,
+        voice_failed=voices.failing,
+        voice_failed_written=voices.written,
         startup_music=FakeMusic(played=played_in, sound=STARTUP_MUSIC, fading=STARTUP_FADE) if music else None,
         retiring=nothing_retired,
     )
@@ -1133,6 +1157,33 @@ async def test_the_startup_music_fades_once_the_voice_is_ready() -> None:
         await talk.say.send(VoiceReady(sentences=()))
         played = await talk.played.receive()
     assert played == STARTUP_FADE
+
+
+async def test_a_voice_that_could_not_start_is_said_with_the_recorded_notice() -> None:
+    async with talking(voices=LOADING, music=False) as talk:
+        await talk.say.send(VoiceFailed())
+        played = await talk.played.receive()
+    assert played == FAILED_CLIP
+
+
+async def warned_without_a_notice(written: Written, caplog: pytest.LogCaptureFixture) -> str:
+    voices = Voices(ready=False, failing=no_failure_notice, written=written)
+    async with talking(voices=voices, music=False) as talk:
+        await talk.say.send(VoiceFailed())
+        await anyio.wait_all_tasks_blocked()
+    return caplog.text
+
+
+async def test_a_voice_that_could_not_start_is_written_before_any_notice_is_recorded(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    assert "the voice could not start, written on the transport" in await warned_without_a_notice(written, caplog)
+
+
+async def test_a_voice_that_could_not_start_and_cannot_be_said_at_all_is_logged(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    assert "neither a recorded notice nor the transport can say so" in await warned_without_a_notice(unwritten, caplog)
 
 
 async def test_without_a_startup_music_the_voice_ready_plays_nothing_more() -> None:

@@ -52,6 +52,9 @@ class FakeTransport:
         for each in self.received:
             yield each
 
+    async def write(self, _text: str, /) -> bool:
+        return False
+
     def discard(self) -> None:
         return None
 

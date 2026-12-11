@@ -186,6 +186,9 @@ class LiveKit:
             self.carrying, self.inbox = None, None
             self.discard()
 
+    async def write(self, _text: str, /) -> bool:
+        return False
+
     def discard(self) -> None:
         if self.room is not None:
             self.room.clear()

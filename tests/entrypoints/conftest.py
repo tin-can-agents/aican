@@ -1,6 +1,6 @@
 import math
 from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping, Sequence
-from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontextmanager, nullcontext
+from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontextmanager, nullcontext, suppress
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from functools import partial
@@ -206,6 +206,9 @@ class NoTransport:
     def capabilities(self) -> Capabilities:
         return NO_CAPABILITIES
 
+    async def write(self, _text: str, /) -> bool:
+        return False
+
     def discard(self) -> None:
         return None
 
@@ -252,8 +255,9 @@ ANSWER: Final = b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\nConnection: close\r\n
 
 async def _answered(client: SocketStream) -> None:
     async with client:
-        _ = await client.receive()
-        await client.send(ANSWER % (len(SOUND), SOUND))
+        with suppress(anyio.EndOfStream, anyio.BrokenResourceError):
+            _ = await client.receive()
+            await client.send(ANSWER % (len(SOUND), SOUND))
 
 
 @asynccontextmanager

@@ -57,6 +57,7 @@ from aican.features.conversation.domain.turn_taking import (
     RunOrder,
     Said,
     SayNotification,
+    SayVoiceFailed,
     SayVoiceStarting,
     Scheduled,
     SetClipAside,
@@ -79,6 +80,7 @@ from aican.features.conversation.domain.turn_taking import (
     TurnOver,
     Voiced,
     VoiceDetected,
+    VoiceFailed,
     VoiceLoading,
     VoiceNotification,
     VoiceReady,
@@ -1430,6 +1432,16 @@ def the_voice_is_found_loading(turn: Turn) -> Turn:
     return after(turn, VoiceLoading())
 
 
+@when("the voice is found unable to start", target_fixture="turn")
+def the_voice_is_found_unable_to_start(turn: Turn) -> Turn:
+    return after(turn, VoiceFailed())
+
+
+@given("the voice could not start", target_fixture="turn")
+def the_voice_could_not_start() -> Turn:
+    return the_voice_is_found_unable_to_start(the_voice_is_loading())
+
+
 @when("the voice becomes ready", target_fixture="turn")
 def the_voice_becomes_ready(turn: Turn) -> Turn:
     return after(turn, VoiceReady(sentences=(READY_TO_START,)))
@@ -1474,6 +1486,16 @@ def the_bridge_says_that_the_voice_is_starting(turn: Turn) -> None:
 @then("the startup music starts after the notice")
 def the_startup_music_starts_after_the_notice(turn: Turn) -> None:
     assert turn.commands == (SayVoiceStarting(), StartStartupMusic())
+
+
+@then("the startup music stops and the bridge says that the voice could not start")
+def the_startup_music_stops_and_the_bridge_says_that_the_voice_could_not_start(turn: Turn) -> None:
+    assert turn.commands == (StopStartupMusic(), SayVoiceFailed())
+
+
+@then("the bridge only says that the voice could not start")
+def the_bridge_only_says_that_the_voice_could_not_start(turn: Turn) -> None:
+    assert turn.commands == (SayVoiceFailed(),)
 
 
 @then("the startup music stops")

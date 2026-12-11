@@ -45,6 +45,7 @@ def mouth_of(base: Mouth, pipeline: Pipeline) -> Mouth:
         voice_lost=spoken.voice_lost,
         order_done=spoken.order_done,
         voice_starting=spoken.voice_starting,
+        voice_failed=spoken.voice_failed,
         hold_music=hold_music,
         notification_voice=partial(voice_of, engine),
         retiring=retiring,
@@ -92,6 +93,8 @@ def base_mouth(settings: Settings, kit: Kit) -> Mouth:
         orders=RunningOrders(direct=before.orders),
         voice_ready=False,
         voice_starting=spoken.voice_starting,
+        voice_failed=spoken.voice_failed,
+        voice_failed_written=partial(pipeline.transport.write, language.voice_failed),
         startup_music=audio_out.startup_music,
         retiring=retiring,
     )

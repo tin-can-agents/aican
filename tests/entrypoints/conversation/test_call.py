@@ -3,7 +3,14 @@ import pytest
 
 from aican.configuration.language import language_pack
 from aican.entrypoints.conversation.call import call_ended, call_started
-from aican.features.conversation.domain.turn_taking import Asked, ConversationEnded, Event, VoiceLoading, VoiceReady
+from aican.features.conversation.domain.turn_taking import (
+    Asked,
+    ConversationEnded,
+    Event,
+    VoiceFailed,
+    VoiceLoading,
+    VoiceReady,
+)
 from aican.features.speaking.domain.text import sentences_of
 from tests.entrypoints.conftest import Wire, Wired, taken
 
@@ -13,8 +20,8 @@ ENGLISH = language_pack("en")
 READY = VoiceReady(sentences=sentences_of(ENGLISH.voice_ready))
 
 
-async def started(wired: Wired, *, ready: bool = True) -> list[Event]:
-    wired.tunable.kit.sides.voice_watch.record(ready=ready)
+async def started(wired: Wired, *, ready: bool = True, given_up: bool = False) -> list[Event]:
+    wired.tunable.kit.sides.voice_watch.record(ready=ready, given_up=given_up)
     async with anyio.create_task_group() as tasks:
         _ = tasks.start_soon(call_started, wired.tunable)
         await anyio.wait_all_tasks_blocked()
@@ -34,6 +41,12 @@ async def test_a_call_that_starts_before_the_voice_is_told_that_it_loads(wire: W
     async with wire() as wired:
         events = await started(wired, ready=False)
     assert events[:2] == [VoiceLoading(), READY]
+
+
+async def test_a_call_whose_voice_could_not_start_is_told_so_then_goes_on_once_it_does(wire: Wire) -> None:
+    async with wire() as wired:
+        events = await started(wired, ready=False, given_up=True)
+    assert events[:2] == [VoiceFailed(), READY]
 
 
 async def test_the_greeting_tells_of_the_tools_that_wait_to_be_accepted(wire: Wire) -> None:

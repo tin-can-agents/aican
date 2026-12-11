@@ -13,6 +13,7 @@ WORDING = Wording(
     many_at_work="Silent many at work.",
     voice_lost="The voice is lost.",
     voice_starting="The voice is starting.",
+    voice_failed="The voice could not start.",
     confirmations=Confirmations(
         general="Done.",
         by_order={
@@ -76,6 +77,15 @@ async def test_a_recorded_notice_that_the_voice_is_starting_gives_its_sentence_a
     assert (await recorded()).voice_starting() == ("The voice is starting.", SOUND)
 
 
+def test_no_notice_that_the_voice_could_not_start_is_ready_before_it_is_recorded() -> None:
+    assert unrecorded().voice_failed() is None
+
+
+@pytest.mark.anyio
+async def test_a_recorded_notice_that_the_voice_could_not_start_gives_its_sentence_and_voice() -> None:
+    assert (await recorded()).voice_failed() == ("The voice could not start.", SOUND)
+
+
 def test_no_confirmation_of_an_order_is_ready_before_it_is_recorded() -> None:
     assert unrecorded().order_done("HassMediaPause", "programs", at_limit=False) is None
 
@@ -118,7 +128,7 @@ async def test_an_announcement_without_voice_is_not_played() -> None:
 async def test_the_number_of_announcements_ready_is_logged(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level("INFO")
     _ = await recorded()
-    assert "8 announcements ready" in caplog.text
+    assert "9 announcements ready" in caplog.text
 
 
 @pytest.mark.anyio

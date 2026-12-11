@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Final, cast
@@ -54,6 +54,9 @@ class EndlessClient:
 
     def play(self, source: AudioSource, /) -> None:
         self.playing.append(source)
+
+    async def send_text(self, message: str, /, *, channel_ids: Iterable[int]) -> None:
+        raise AssertionError(message, channel_ids)
 
 
 async def endless_connection(_access: Access, session: Callable[[Client], Awaitable[None]]) -> None:

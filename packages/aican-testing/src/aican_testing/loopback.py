@@ -107,6 +107,9 @@ class Loopback:
         finally:
             scope.cancel()
 
+    async def write(self, _text: str, /) -> bool:
+        return False
+
     def discard(self) -> None:
         self._ahead[:] = bytes(len(self._ahead))
 
