@@ -21,3 +21,6 @@ class SavedSession:
     def write(self, session_id: str) -> None:
         self.path.parent.mkdir(mode=PRIVATE, parents=True, exist_ok=True)
         _ = self.path.write_text(f"{session_id}\n", encoding="utf-8")
+
+    def forget(self) -> None:
+        self.path.unlink(missing_ok=True)

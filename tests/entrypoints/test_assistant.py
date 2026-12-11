@@ -1,5 +1,6 @@
 import io
 import sys
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final
@@ -12,7 +13,15 @@ from aican_kernel.events import Event
 from aican.configuration.language import language_pack
 from aican.configuration.sections import load_settings
 from aican.configuration.settings import AssistantSettings
-from aican.entrypoints.assistant import Asking, Spoken, accepted_tools, bridge_of, unanswered_after_of, update_of
+from aican.entrypoints.assistant import (
+    Asking,
+    Spoken,
+    accepted_tools,
+    bridge_of,
+    for_a_new_call,
+    unanswered_after_of,
+    update_of,
+)
 from aican.entrypoints.command_line import aican
 from aican.features.conversation.abilities.hold_conversation.domain.assistant import (
     AgentMessageChunk,
@@ -127,6 +136,11 @@ async def test_the_bridge_hands_the_refusal_of_a_tool_in_the_words_of_the_langua
 async def test_the_bridge_hands_the_notice_of_a_new_session_in_the_words_of_the_language() -> None:
     bridge, _ = await heard_through_the_bridge(ports.TurnStarted())
     assert bridge.words.new_session == language_pack("en").new_session
+
+
+async def test_a_new_call_opens_a_new_session_without_a_notice() -> None:
+    bridge, _ = await heard_through_the_bridge(ports.ClipStopRequested())
+    assert for_a_new_call(bridge).words == replace(bridge.words, new_session="")
 
 
 async def test_the_bridge_hands_the_reminder_of_a_text_left_unsaid_in_the_words_of_the_language() -> None:

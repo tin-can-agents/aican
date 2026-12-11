@@ -311,6 +311,7 @@ class _Agent:
     connection: ClientSideConnection
     session_id: str
     client: _Client
+    saved: SessionStore
     tasks: TaskGroup
     watch: anyio.CancelScope
 
@@ -338,6 +339,7 @@ class _Agent:
 
     async def close(self) -> None:
         self.watch.cancel()
+        self.saved.forget()
         await _requested(self.connection.close_session(session_id=self.session_id), "the close of its session")
         await self.client.heard(Closed())
         logger.info("ending the agent")
@@ -530,6 +532,7 @@ class _Link:
     process: Process
     opened: _Opened
     client: _Client
+    saved: SessionStore
 
 
 async def _noticed(client: _Client, bridge: ports.Bridge) -> None:
@@ -545,6 +548,7 @@ async def _conversing(
             connection=link.connection,
             session_id=link.opened.session_id,
             client=link.client,
+            saved=link.saved,
             tasks=tasks,
             watch=anyio.CancelScope(),
         )
@@ -600,7 +604,7 @@ async def served(launch: Launch, stop: Stop, context: Context, bridge: ports.Bri
                 await _failed(context, session.category, session.message, session.detail)
                 return
             client.root = session.session_id
-            link = _Link(connection=connection, process=process, opened=session, client=client)
+            link = _Link(connection=connection, process=process, opened=session, client=client, saved=launch.saved)
             await _conversing(link, stop, bridge, converse, context)
     except OSError as error:
         await _failed(context, Category.COULD_NOT_START, "the agent could not be launched", str(error))

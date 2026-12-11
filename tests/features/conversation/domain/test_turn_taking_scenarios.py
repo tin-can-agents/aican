@@ -27,6 +27,7 @@ from aican.features.conversation.domain.turn_taking import (
     Command,
     ConfirmOrder,
     Conversation,
+    ConversationEnded,
     CutAsked,
     CutOff,
     Dropped,
@@ -1438,6 +1439,26 @@ def the_voice_becomes_ready(turn: Turn) -> Turn:
 def the_voice_became_ready(turn: Turn) -> Turn:
     readied = the_voice_becomes_ready(turn)
     return whole_voice(readied, ticket=synthesizing_ticket(readied), pcm=b"", duration=1.0, at=0.0)
+
+
+@when("the conversation ends", target_fixture="turn")
+def the_conversation_ends(turn: Turn) -> Turn:
+    return after(turn, ConversationEnded())
+
+
+@given("the conversation ended", target_fixture="turn")
+def the_conversation_ended(turn: Turn) -> Turn:
+    return the_conversation_ends(turn)
+
+
+@given("the next conversation started", target_fixture="turn")
+def the_next_conversation_started(turn: Turn) -> Turn:
+    return the_voice_becomes_ready(turn)
+
+
+@when("the voice of an older sentence arrives", target_fixture="turn")
+def the_voice_of_an_older_sentence_arrives(turn: Turn) -> Turn:
+    return after(turn, Voiced(ticket=FIRST_TICKET, pcm=b"", duration=1.0, at=SILENT_AT))
 
 
 @then(parsers.parse('the bridge drops "{words}"'))

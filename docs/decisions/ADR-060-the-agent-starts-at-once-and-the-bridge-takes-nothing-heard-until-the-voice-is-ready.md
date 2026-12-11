@@ -1,6 +1,6 @@
 # ADR-060 — The agent starts at once and the bridge takes nothing heard until the voice is ready
 
-**Date**: 2026-12-02, amended 2026-12-10
+**Date**: 2026-12-02, amended 2026-12-11
 **Status**: proposed; amended on 2026-12-06 (#242, #325): the speech adapter publishes its own readiness on the bus, and the bridge, the `reply` tool included, reads it there; amended on 2026-12-07 (#332): the speech adapter starts and stops Voxtral; amended on 2026-12-10: the bridge, which launches the agent, starts at once; keeps the unit readiness, the warning and the check of the `reply` tool of [ADR-033](ADR-033-the-voice-server-is-ready-when-its-health-answers-and-a-lost-voice-is-said.md)
 
 ## Context
@@ -17,7 +17,7 @@ Marc decided on 2026-12-02 to start in parallel and to stop Voxtral with the ses
 - **The bridge takes nothing heard until the voice is ready.** Turn taking holds whether the voice is ready, a rule written as Gherkin scenarios: until then, what is heard reaches neither the assistant nor the direct orders of [ADR-054](ADR-054-the-bridge-runs-an-order-that-names-a-tool-from-its-accepted-sheet-recognised-with-hassil.md). The `reply` tool asks the readiness the adapter publishes on the bus of the lifecycle events, and never the speech server.
 - **The bridge says that the voice is starting, from its cache.** The notice is a sentence of the language pack and one of the announcements: it is voiced once the voice is ready and kept in their cache under the voice's fingerprint, so a later start reads it from the disk before Voxtral answers.
 - **A startup music of its own.** `hold_music.startup`, with its own `adapter` and `[hold_music.startup.<adapter>]`, takes the same audio sources as the hold music and plays through the same player, on the music layer, so it goes down under every voice as [ADR-053](ADR-053-every-sound-below-the-voice-goes-down-by-its-priority-in-the-mix-and-pauses-at-nothing.md) says. No sound ships with the bridge.
-- **The session ends with Voxtral.** The speech adapter stops the Voxtral it started when the bridge closes it, and leaves one started apart.
+- **The bridge ends with Voxtral.** The speech adapter stops the Voxtral it started when the bridge closes it, and leaves one started apart. A goodbye does not end the bridge any more ([ADR-011](ADR-011-a-goodbye-ends-the-agents-session.md)): Voxtral stays loaded for the next call, and what is heard until then is not taken, as before the voice is ready.
 - **Words heard during the load are dropped.** #119 left open whether to keep them for the agent; they are dropped, since the agent answering a stale « tu m'entends ? » once the voice is back would be worse than asking again. This point is to be confirmed by Marc after the first sessions.
 
 - **The speech adapter owns its health.** At start it asks the server's health route once and publishes `Ready` when it answers; when it does not, it publishes `Failed` as a problem in trouble but recovering, and asks again with a growing wait until it answers, then publishes `Ready`. Afterwards it never asks the server by itself: a request that fails publishes `Failed`, and the next that succeeds publishes `Ready`, each said once. The bridge keeps the last state it heard, since the bus keeps none; it drops what is heard while that state is not `Ready`, says that the voice is starting when the first word was `Failed`, and no longer waits for the server itself.
@@ -26,7 +26,7 @@ Marc decided on 2026-12-02 to start in parallel and to stop Voxtral with the ses
 
 - The agent is up within seconds, and the speaker hears a notice, then music, instead of silence.
 - A request said during the load is lost and must be repeated; the sentence that says the voice is ready invites it.
-- Every session starts Voxtral cold: the cost Marc accepted for a free GPU between sessions. A second session loses its voice when the first one ends.
+- Voxtral starts cold only with the bridge, and holds the GPU between two calls, until the standby of #414. A second bridge loses its voice when the first one ends.
 - A Voxtral that never becomes ready fails its unit; the bridge then keeps waiting with its music, and only the log and `voxtral.sh logs` say why.
 - Two more sentences in each language pack; the translations other than French and English wait for a review by a speaker of each language.
 

@@ -20,19 +20,29 @@ from aican.configuration.reload import Configuration, Loaded, kept_logging, logg
 from aican.configuration.sections import Refused, report, validated
 from aican.configuration.settings import Settings, read_config
 from aican.entrypoints.arguments import config_file
-from aican.entrypoints.assistant import ASSISTANT, Asking, Spoken, accepted_tools, bridge_of, opened_assistant
+from aican.entrypoints.assistant import (
+    ASSISTANT,
+    Asking,
+    Spoken,
+    accepted_tools,
+    bridge_of,
+    for_a_new_call,
+    opened_assistant,
+)
 from aican.entrypoints.audio_source import CLIP_SOURCE, location_of, opened_clips
 from aican.entrypoints.crashes import crash_file_of, watching_crashes, watching_hangs
 from aican.entrypoints.error_reporting import reporting_errors
 from aican.entrypoints.hangup import ending_on_termination, reload_on
 from aican.entrypoints.lifecycle import published, watching
+from aican.entrypoints.line import Line
 from aican.entrypoints.logs import configure_logging, run_logged
 from aican.entrypoints.reload import pid_file as bridge_pid_file
 from aican.entrypoints.speech import SPEECH_SYNTHESIS
 from aican.entrypoints.transport import TRANSPORT, opened_transport
-from aican.entrypoints.voice import AssistantSide, Retune, Wiring, converse
+from aican.entrypoints.voice import AssistantSide, Wiring, converse
 from aican.features.conversation.abilities.hold_conversation.domain.assistant import SessionUpdate
 from aican.features.conversation.abilities.hold_conversation.implementation.work_board import WorkBoard
+from aican.features.conversation.domain.board import EMPTY_BOARD
 from aican.features.speaking.abilities.play_clip.implementation.clip_file import check_clip
 from aican.libraries.pid_file.pid_file import Taken, Written, written
 
@@ -41,12 +51,17 @@ if TYPE_CHECKING:
 
     from aican_assistant import ports
     from aican_audio_source.ports import AudioSource
-    from anyio.abc import TaskStatus
+    from anyio.abc import TaskGroup, TaskStatus
+    from anyio.streams.memory import MemoryObjectReceiveStream, MemoryObjectSendStream
 
+    from aican.entrypoints.lifecycle import Watch
+    from aican.entrypoints.voice import Conversing
     from aican.features.conversation.abilities.hold_conversation.domain.assistant import Prompt
     from aican.features.conversation.abilities.hold_conversation.domain.ports import Assistant
 
 logger = logging.getLogger(__name__)
+
+type Retune = Callable[[Settings], Awaitable[Settings]]
 
 BUFFER = 16
 
@@ -119,7 +134,10 @@ def _relogged(running: Settings, settings: Settings) -> Settings:
 
 
 async def _retune_all(
-    serving: _Serving, rewatch: Callable[[float], None], retune: Retune, settings: Settings
+    serving: _Serving,
+    rewatch: Callable[[float], None],
+    retune: Callable[[Settings], Awaitable[Settings]],
+    settings: Settings,
 ) -> Settings:
     logged = _relogged(serving.settings, settings)
     rewatch(logged.hang_after)
@@ -127,12 +145,94 @@ async def _retune_all(
     return serving.settings
 
 
+@dataclass(slots=True, kw_only=True)
+class _Service:
+    serving: _Serving
+    language: LanguagePack
+    reloading: _Reloading
+    wiring: Wiring
+    updates_in: MemoryObjectSendStream[SessionUpdate]
+    updates_out: MemoryObjectReceiveStream[SessionUpdate]
+    voice_watch: Watch
+    tasks: TaskGroup
+    line: Line
+    board: WorkBoard
+    conversing: Conversing | None = None
+
+    def _bridge(self, greeted: anyio.Event) -> ports.Bridge:
+        settings = self.serving.settings
+
+        async def until_voice_ready() -> None:
+            await greeted.wait()
+            await self.voice_watch.until_ready()
+
+        return bridge_of(
+            self.language,
+            location_of(settings.clips.source),
+            Asking(
+                board=self.board.report,
+                voice_ready=self.voice_watch.is_ready,
+                until_voice_ready=until_voice_ready,
+                check_clip=_clip_check(self.wiring.clips),
+            ),
+            self.updates_in.send,
+            accepted_tools(
+                settings, scripts=Path(sysconfig.get_path("scripts")), config=self.reloading.configuration.path
+            ),
+        )
+
+    async def _started(self, peer: ports.AssistantPeer) -> Conversing:
+        side = AssistantSide(
+            assistant=_Logged(assistant=self.line),
+            updates=self.updates_out,
+            board=self.board,
+            tool_refusal=self.line,
+            unanswered_after=peer.unanswered_after,
+            attributes=peer.attributes,
+        )
+
+        async def conversing(*, task_status: TaskStatus[Conversing]) -> None:
+            await converse(self.serving.settings, self.language, side, self.wiring, task_status=task_status)
+
+        started = cast("Conversing", await self.tasks.start(conversing))
+        _ = self.tasks.start_soon(
+            reload_on,
+            self.reloading.hangups,
+            self.reloading.configuration,
+            os.environ,
+            partial(_retune_all, self.serving, self.reloading.rewatch, started.retune),
+            self.wiring.bus.publish,
+        )
+        return started
+
+    async def conversation(self) -> None:
+        publish = self.wiring.bus.publish
+        greeted = anyio.Event()
+        self.board.board = EMPTY_BOARD
+        async with published(ASSISTANT, opened_assistant(self.serving.settings.assistant, publish), publish) as peer:
+
+            async def talk_to(assistant: ports.Assistant) -> None:
+                self.line.take(Spoken(assistant=assistant), peer.tool_refusal)
+                try:
+                    if self.conversing is None:
+                        self.conversing = await self._started(peer)
+                    await self.conversing.started()
+                    greeted.set()
+                    await anyio.sleep_forever()
+                finally:
+                    self.line.free()
+
+            bridge = self._bridge(greeted)
+            await peer.serve(bridge if self.conversing is None else for_a_new_call(bridge), talk_to)
+        if self.conversing is not None:
+            await self.conversing.ended()
+
+
 async def serve(settings: Settings, language: LanguagePack, reloading: _Reloading) -> None:
     updates_in, updates_out = anyio.create_memory_object_stream[SessionUpdate](math.inf)
-    board = WorkBoard(clock=now)
     bus = Bus(buffer=BUFFER)
     context = Context(brick=TRANSPORT, clock=anyio.current_time, publish=bus.publish)
-    serving = _Serving(settings=settings)
+    line = Line()
 
     async with (
         updates_in,
@@ -146,53 +246,22 @@ async def serve(settings: Settings, language: LanguagePack, reloading: _Reloadin
             ),
             bus.publish,
         ) as clips,
-        published(ASSISTANT, opened_assistant(settings.assistant, bus.publish), bus.publish) as peer,
+        anyio.create_task_group() as tasks,
     ):
-        bridge = bridge_of(
-            language,
-            location_of(settings.clips.source),
-            Asking(
-                board=board.report,
-                voice_ready=voice_watch.is_ready,
-                until_voice_ready=voice_watch.until_ready,
-                check_clip=_clip_check(clips),
-            ),
-            updates_in.send,
-            accepted_tools(settings, scripts=Path(sysconfig.get_path("scripts")), config=reloading.configuration.path),
+        service = _Service(
+            serving=_Serving(settings=settings),
+            language=language,
+            reloading=reloading,
+            wiring=Wiring(transport=transport, called=line.call, bus=bus, clips=clips),
+            updates_in=updates_in,
+            updates_out=updates_out,
+            voice_watch=voice_watch,
+            tasks=tasks,
+            line=line,
+            board=WorkBoard(clock=now),
         )
-
-        async def talk_to(assistant: ports.Assistant) -> None:
-            side = AssistantSide(
-                assistant=_Logged(assistant=Spoken(assistant=assistant)),
-                updates=updates_out,
-                board=board,
-                tool_refusal=peer.tool_refusal,
-                unanswered_after=peer.unanswered_after,
-                attributes=peer.attributes,
-            )
-            async with anyio.create_task_group() as tasks:
-
-                async def conversing(*, task_status: TaskStatus[Retune]) -> None:
-                    await converse(
-                        settings,
-                        language,
-                        side,
-                        Wiring(transport=transport, bus=bus, clips=clips),
-                        task_status=task_status,
-                    )
-                    tasks.cancel_scope.cancel()
-
-                retune = cast("Retune", await tasks.start(conversing))
-                _ = tasks.start_soon(
-                    reload_on,
-                    reloading.hangups,
-                    reloading.configuration,
-                    os.environ,
-                    partial(_retune_all, serving, reloading.rewatch, retune),
-                    bus.publish,
-                )
-
-        await peer.serve(bridge, talk_to)
+        await line.held(service.conversation)
+        tasks.cancel_scope.cancel()
 
 
 async def _serve_reloading(

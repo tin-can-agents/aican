@@ -1,5 +1,6 @@
 import logging
 from contextlib import aclosing
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, assert_never, cast
 
 import anyio
@@ -53,32 +54,48 @@ def _is_listened(listened: frozenset[str], speaker: Speaker) -> bool:
     return not listened or speaker.id in listened
 
 
-async def carry(
-    transport: Transport,
-    outgoing: Outgoing,
-    frames: Callable[[Frame], Awaitable[None]],
-    stalled: Callable[[float], None],
-    listened: frozenset[str],
-) -> None:
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Told:
+    frames: Callable[[Frame], Awaitable[None]]
+    stalled: Callable[[float], None]
+    called: Callable[[], None]
+
+
+def _on_presence(each: TransmissionEnded | Speaking | SpeakerJoined | SpeakerLeft, told: Told, *, heard: bool) -> None:
+    match each:
+        case TransmissionEnded(speaker=speaker) if not heard:
+            logger.info("ignored a transmission from %r, speaker %s", speaker.name, speaker.id)
+        case SpeakerJoined() if heard:
+            told.called()
+        case _:
+            pass
+
+
+def _on_queue(each: Stalled | Overrun | Underrun, told: Told) -> None:
+    match each:
+        case Stalled(waited=waited):
+            told.stalled(waited)
+        case Overrun(dropped=dropped):
+            logger.warning("the transport dropped %d samples of audio: its queue was full", dropped)
+        case Underrun(missed=missed):
+            logger.warning("the transport missed %d samples of audio to send", missed)
+        case _:
+            assert_never(each)
+
+
+async def carry(transport: Transport, outgoing: Outgoing, told: Told, listened: frozenset[str]) -> None:
     if not listened:
         logger.warning("transport.listened is empty: the bridge listens to everyone on the transport")
     async with aclosing(transport.carry(outgoing)) as received:
         async for each in received:
             match each:
-                case Frame(speaker=speaker) if _is_listened(listened, speaker):
-                    await frames(each)
-                case Frame():
-                    pass
-                case TransmissionEnded(speaker=speaker) if not _is_listened(listened, speaker):
-                    logger.info("ignored a transmission from %r, speaker %s", speaker.name, speaker.id)
+                case Frame(speaker=speaker):
+                    if _is_listened(listened, speaker):
+                        await told.frames(each)
                 case TransmissionEnded() | Speaking() | SpeakerJoined() | SpeakerLeft():
-                    pass
-                case Stalled(waited=waited):
-                    stalled(waited)
-                case Overrun(dropped=dropped):
-                    logger.warning("the transport dropped %d samples of audio: its queue was full", dropped)
-                case Underrun(missed=missed):
-                    logger.warning("the transport missed %d samples of audio to send", missed)
+                    _on_presence(each, told, heard=_is_listened(listened, each.speaker))
+                case Stalled() | Overrun() | Underrun():
+                    _on_queue(each, told)
                 case _:
                     assert_never(each)
 

@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Final, assert_never
 
 from aican_assistant import ports
@@ -101,6 +101,10 @@ def bridge_of(
         check_clip=asking.check_clip,
         accepted=accepted,
     )
+
+
+def for_a_new_call(bridge: ports.Bridge) -> ports.Bridge:
+    return replace(bridge, words=replace(bridge.words, new_session=""))
 
 
 def _activity_of(update: ports.Activity) -> SessionUpdate:

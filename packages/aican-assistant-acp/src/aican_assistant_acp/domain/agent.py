@@ -20,6 +20,8 @@ class SessionStore(Protocol):
 
     def write(self, session_id: str) -> None: ...
 
+    def forget(self) -> None: ...
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Launch:
