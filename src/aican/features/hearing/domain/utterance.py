@@ -28,6 +28,7 @@ class UtteranceRules:
 class Kept:
     pcm: bytes
     ended: float
+    turn_probability: float | None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -50,10 +51,18 @@ class Listening:
     last_voice_at: float | None
     checked_at: float | None
     unfinished_at: float | None
+    turn_probability: float | None
 
 
 NOTHING_HEARD = Listening(
-    utterance=(), sound=(), preroll=(), recent=(), last_voice_at=None, checked_at=None, unfinished_at=None
+    utterance=(),
+    sound=(),
+    preroll=(),
+    recent=(),
+    last_voice_at=None,
+    checked_at=None,
+    unfinished_at=None,
+    turn_probability=None,
 )
 
 
@@ -142,8 +151,17 @@ def needs_turn_check(state: Listening, now: float, rules: UtteranceRules) -> boo
     return bool(state.utterance) and paused and state.checked_at != state.last_voice_at
 
 
-def turn_checked(state: Listening, *, finished: bool) -> Listening:
-    return replace(state, checked_at=state.last_voice_at, unfinished_at=None if finished else state.last_voice_at)
+def turn_checked(state: Listening, *, probability: float, finished: bool) -> Listening:
+    return replace(
+        state,
+        checked_at=state.last_voice_at,
+        unfinished_at=None if finished else state.last_voice_at,
+        turn_probability=probability,
+    )
+
+
+def _turn_probability(state: Listening) -> float | None:
+    return state.turn_probability if state.checked_at == state.last_voice_at else None
 
 
 def _silence(state: Listening, rules: UtteranceRules) -> float:
@@ -187,7 +205,11 @@ def close(state: Listening, now: float, rules: UtteranceRules, *, finished: bool
         return state, None
     voice = _voice_duration(state.utterance)
     closing = (
-        Kept(pcm=utterance_audio(state), ended=max(frame.at for frame in state.utterance if is_voiced(frame)))
+        Kept(
+            pcm=utterance_audio(state),
+            ended=max(frame.at for frame in state.utterance if is_voiced(frame)),
+            turn_probability=_turn_probability(state),
+        )
         if voice >= rules.shortest_voice
         else _dismissed(state.utterance)
     )

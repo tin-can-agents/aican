@@ -5,6 +5,7 @@ SMART_TURN: dict[str, object] = {
     "adapter": "smart_turn",
     "settle": 1.5,
     "silence": 0.7,
+    "rules": [{"silence": 0.5, "turn_probability": 0.9}],
 }
 
 
@@ -43,6 +44,8 @@ def test_the_run_is_described_by_the_settings_that_shape_a_turn_and_what_the_ada
         "aican.language": "fr",
         "aican.hearing.silence": 0.7,
         "aican.hearing.settle": 1.5,
+        "aican.hearing.rules": '[{"silence": 0.5, "turn_probability": 0.9, "complete_text": false}]',
+        "aican.hearing.combine": "first_wins",
         "aican.hearing.smart_turn": True,
         "aican.whisper.model": "large-v3",
         "aican.speech.model": "mistralai/Voxtral-4B-TTS-2603",

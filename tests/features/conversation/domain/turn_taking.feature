@@ -534,6 +534,64 @@ Feature: Turn taking
       When the speaker stays silent
       Then the assistant hears "For the logs."
 
+  Rule: The rules of the settings choose how long the speaker must stay silent, and the settle decides when they do not
+    Each rule has its own silence and may hold only for a sentence judged finished with enough
+    probability, or whose text ends as a whole sentence does. Either the first rule that holds
+    decides, or all of them once they hold together.
+
+    Scenario: Without rules, the words wait for the settle
+      Given the settle is 1.25 s
+      And the speaker's voice ended, judged finished at 0.95
+      When the speaker says "Where are we?"
+      Then the bridge waits for 1.25 s of silence
+
+    Scenario: The first rule that holds decides
+      Given the first rule that holds decides, with a settle of 1.25 s
+      And a rule of 0.75 s needs a whole sentence judged finished over 0.9
+      And a rule of 0.5 s needs nothing
+      And the speaker's voice ended, judged finished at 0.95
+      When the speaker says "Where are we?"
+      Then the bridge waits for 0.75 s of silence
+
+    Scenario: A rule that does not hold leaves the next one to decide
+      Given the first rule that holds decides, with a settle of 1.25 s
+      And a rule of 0.75 s needs a whole sentence judged finished over 0.9
+      And a rule of 2.0 s needs nothing
+      And the speaker's voice ended, judged finished at 0.5
+      When the speaker says "Where are we?"
+      Then the bridge waits for 2.0 s of silence
+
+    Scenario: The settle decides when no rule holds
+      Given the first rule that holds decides, with a settle of 1.25 s
+      And a rule of 0.75 s needs a whole sentence judged finished over 0.9
+      And the speaker's voice ended, judged finished at 0.95
+      When the speaker says "I was wondering..."
+      Then the bridge waits for 1.25 s of silence
+
+    Scenario: Rules that must all agree wait for the longest of their silences
+      Given all the rules must agree, with a settle of 1.25 s
+      And a rule of 0.75 s needs a whole sentence judged finished over 0.9
+      And a rule of 0.5 s needs nothing
+      And the speaker's voice ended, judged finished at 0.95
+      When the speaker says "Where are we?"
+      Then the bridge waits for 0.75 s of silence
+
+    Scenario: The settle decides when the rules do not all agree
+      Given all the rules must agree, with a settle of 1.25 s
+      And a rule of 0.75 s needs a whole sentence judged finished over 0.9
+      And a rule of 0.5 s needs nothing
+      And the speaker's voice ended, judged finished at 0.5
+      When the speaker says "Where are we?"
+      Then the bridge waits for 1.25 s of silence
+
+    Scenario: A rule reads the last words said and the judgement of the last voice
+      Given the first rule that holds decides, with a settle of 1.25 s
+      And a rule of 0.75 s needs a whole sentence judged finished over 0.9
+      And the speaker said "I was wondering..."
+      And the speaker's voice ended, judged finished at 0.95
+      When the speaker says "Where are we?"
+      Then the bridge waits for 0.75 s of silence
+
   Rule: Words are acknowledged once the speaker stays silent, after what they said
 
     Scenario: Words are acknowledged after the speaker's words

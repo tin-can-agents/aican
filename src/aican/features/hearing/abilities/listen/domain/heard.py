@@ -40,6 +40,7 @@ class Speaking:
 class Utterance:
     pcm: bytes
     ended: float
+    turn_probability: float | None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -61,7 +62,7 @@ def _judged(
     checked = TurnChecked(
         probability=probability, pause=silent_for(listening, now), finished=probability > turn.threshold
     )
-    return turn_checked(listening, finished=checked.finished), (checked,)
+    return turn_checked(listening, probability=probability, finished=checked.finished), (checked,)
 
 
 def paused(
@@ -71,8 +72,8 @@ def paused(
     finished = any(check.finished for check in checks)
     remaining, closing = close(judged, now, rules, finished=finished)
     match closing:
-        case Kept(pcm=pcm, ended=ended):
-            return remaining, (*checks, Utterance(pcm=pcm, ended=ended))
+        case Kept(pcm=pcm, ended=ended, turn_probability=probability):
+            return remaining, (*checks, Utterance(pcm=pcm, ended=ended, turn_probability=probability))
         case Dismissed():
             return remaining, (*checks, closing)
         case None:

@@ -3,6 +3,7 @@ from functools import reduce
 
 from pytest_bdd import given, parsers, scenarios, then, when
 
+from aican.features.conversation.domain.end_of_turn import Combination, EndOfTurn, EndRule
 from aican.features.conversation.domain.turn_taking import (
     Acknowledge,
     AcknowledgementMissed,
@@ -60,6 +61,7 @@ from aican.features.conversation.domain.turn_taking import (
     SetClipAside,
     SilenceLasted,
     SoundDismissed,
+    SpeechEnded,
     SpeechStarted,
     StartHoldMusic,
     StartStartupMusic,
@@ -84,6 +86,13 @@ from aican.features.conversation.domain.turn_taking import (
     step,
     unspoken,
 )
+
+
+def settled(seconds: float) -> EndOfTurn:
+    return EndOfTurn(rules=(), combine=Combination.FIRST_WINS, settle=seconds)
+
+
+AT_ONCE = settled(0.0)
 
 
 def order(text: str, *, stops: bool, ordering: Ordering = Ordering.NAMED) -> Transcribed:
@@ -179,7 +188,9 @@ def recording(name: str) -> Recording:
 @given("the assistant is silent", target_fixture="turn")
 def claude_is_silent() -> Turn:
     return Turn(
-        state=new_conversation(voice_ready=True, settle=0.0, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0)
+        state=new_conversation(
+            voice_ready=True, end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0
+        )
     )
 
 
@@ -187,7 +198,7 @@ def claude_is_silent() -> Turn:
 def claude_code_has_not_answered() -> Turn:
     return Turn(
         state=new_conversation(
-            voice_ready=True, unanswered=(UNANSWERED,), unanswered_after=10.0, settle=0.0, hold_music_delay=0.0
+            voice_ready=True, unanswered=(UNANSWERED,), unanswered_after=10.0, end_of_turn=AT_ONCE, hold_music_delay=0.0
         )
     )
 
@@ -204,7 +215,7 @@ def unanswered_words(state: Conversation) -> Turn:
 def words_reached_a_claude_code_that_never_answered() -> Turn:
     return unanswered_words(
         new_conversation(
-            voice_ready=True, unanswered=(UNANSWERED,), unanswered_after=10.0, settle=0.0, hold_music_delay=0.0
+            voice_ready=True, unanswered=(UNANSWERED,), unanswered_after=10.0, end_of_turn=AT_ONCE, hold_music_delay=0.0
         )
     )
 
@@ -216,7 +227,11 @@ def words_reached_a_claude_code_that_never_answered() -> Turn:
 def words_reached_a_claude_code_that_never_answered_with_a_long_wait() -> Turn:
     return unanswered_words(
         new_conversation(
-            voice_ready=True, unanswered=(UNANSWERED,), unanswered_after=10.0, hold_music_delay=60.0, settle=0.0
+            voice_ready=True,
+            unanswered=(UNANSWERED,),
+            unanswered_after=10.0,
+            hold_music_delay=60.0,
+            end_of_turn=AT_ONCE,
         )
     )
 
@@ -246,7 +261,7 @@ def claude_is_replying(first: str, second: str) -> Turn:
     asked = after(
         Turn(
             state=new_conversation(
-                voice_ready=True, settle=0.0, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0
+                voice_ready=True, end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0
             )
         ),
         Asked(sentences=(first, second), ending=False),
@@ -264,7 +279,7 @@ def the_speaker_is_talking() -> Turn:
     return after(
         Turn(
             state=new_conversation(
-                voice_ready=True, settle=0.0, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0
+                voice_ready=True, end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0
             )
         ),
         VoiceDetected(at=SPEAKING_AT),
@@ -306,7 +321,7 @@ def working_on(words: str) -> Turn:
     said = after(
         Turn(
             state=new_conversation(
-                voice_ready=True, settle=0.0, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0
+                voice_ready=True, end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0
             )
         ),
         plain_words(words, at=SILENT_AT),
@@ -339,7 +354,7 @@ def claude_started_working_on_its_own() -> Turn:
     return after(
         Turn(
             state=new_conversation(
-                voice_ready=True, settle=0.0, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0
+                voice_ready=True, end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0
             )
         ),
         AssistantBusy(at=SILENT_AT),
@@ -945,7 +960,7 @@ def claude_is_playing_the_recording(name: str) -> Turn:
     asked = after(
         Turn(
             state=new_conversation(
-                voice_ready=True, settle=0.0, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0
+                voice_ready=True, end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0
             )
         ),
         Asked(sentences=(recording(name),), ending=False),
@@ -958,7 +973,7 @@ def claude_is_playing_the_recording_for(name: str, seconds: float) -> Turn:
     asked = after(
         Turn(
             state=new_conversation(
-                voice_ready=True, settle=0.0, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0
+                voice_ready=True, end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0
             )
         ),
         Asked(sentences=(recording(name),), ending=False),
@@ -971,7 +986,7 @@ def claude_is_replying_then_the_recording(sentence: str, name: str) -> Turn:
     asked = after(
         Turn(
             state=new_conversation(
-                voice_ready=True, settle=0.0, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0
+                voice_ready=True, end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0
             )
         ),
         Asked(sentences=(sentence, recording(name)), ending=False),
@@ -1273,7 +1288,9 @@ RELOADED = (
 
 
 def reloaded(turn: Turn, settle: float, delay: float, unanswered_after: float) -> Turn:
-    return after(turn, Reconfigured(settle=settle, hold_music_delay=delay, unanswered_after=unanswered_after))
+    return after(
+        turn, Reconfigured(end_of_turn=settled(settle), hold_music_delay=delay, unanswered_after=unanswered_after)
+    )
 
 
 @given(parsers.parse(f"the settings were {RELOADED}"), target_fixture="turn")
@@ -1284,6 +1301,52 @@ def the_settings_were_reloaded(turn: Turn, settle: float, delay: float, unanswer
 @when(parsers.parse(f"the settings are {RELOADED}"), target_fixture="turn")
 def the_settings_are_reloaded(turn: Turn, settle: float, delay: float, unanswered_after: float) -> Turn:
     return reloaded(turn, settle, delay, unanswered_after)
+
+
+def ended_by(turn: Turn, combine: Combination, settle: float) -> Turn:
+    return replace(turn, state=replace(turn.state, end_of_turn=EndOfTurn(rules=(), combine=combine, settle=settle)))
+
+
+def with_rule(turn: Turn, rule: EndRule) -> Turn:
+    end_of_turn = turn.state.end_of_turn
+    ruled = replace(end_of_turn, rules=(*end_of_turn.rules, rule))
+    return replace(turn, state=replace(turn.state, end_of_turn=ruled))
+
+
+@given(parsers.parse("the settle is {settle:f} s"), target_fixture="turn")
+def the_settle_is(settle: float) -> Turn:
+    return ended_by(claude_is_silent(), Combination.FIRST_WINS, settle)
+
+
+@given(
+    parsers.parse("the first rule that holds decides, with a settle of {settle:f} s"),
+    target_fixture="turn",
+)
+def the_first_rule_that_holds_decides(settle: float) -> Turn:
+    return ended_by(claude_is_silent(), Combination.FIRST_WINS, settle)
+
+
+@given(parsers.parse("all the rules must agree, with a settle of {settle:f} s"), target_fixture="turn")
+def all_the_rules_must_agree(settle: float) -> Turn:
+    return ended_by(claude_is_silent(), Combination.ALL_AGREE, settle)
+
+
+@given(
+    parsers.parse("a rule of {silence:f} s needs a whole sentence judged finished over {probability:f}"),
+    target_fixture="turn",
+)
+def a_rule_needs_a_whole_sentence(turn: Turn, silence: float, probability: float) -> Turn:
+    return with_rule(turn, EndRule(silence=silence, turn_probability=probability, complete_text=True))
+
+
+@given(parsers.parse("a rule of {silence:f} s needs nothing"), target_fixture="turn")
+def a_rule_needs_nothing(turn: Turn, silence: float) -> Turn:
+    return with_rule(turn, EndRule(silence=silence, turn_probability=None, complete_text=False))
+
+
+@given(parsers.parse("the speaker's voice ended, judged finished at {probability:f}"), target_fixture="turn")
+def the_voice_ended_judged(turn: Turn, probability: float) -> Turn:
+    return after(turn, SpeechEnded(at=SILENT_AT, turn_probability=probability))
 
 
 @then(parsers.parse("the bridge waits for {seconds:f} s of silence"))
@@ -1319,7 +1382,9 @@ def the_bridge_does_not_take_the_rebuilt_voice(turn: Turn) -> None:
 @given("the bridge started before the voice", target_fixture="turn")
 def the_bridge_started_before_the_voice() -> Turn:
     return Turn(
-        state=new_conversation(voice_ready=False, settle=0.0, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0)
+        state=new_conversation(
+            voice_ready=False, end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0
+        )
     )
 
 
@@ -1372,7 +1437,7 @@ def claude_is_playing_the_recording_then(name: str, seconds: float, sentence: st
     asked = after(
         Turn(
             state=new_conversation(
-                voice_ready=True, settle=0.0, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0
+                voice_ready=True, end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0
             )
         ),
         Asked(sentences=(recording(name), sentence), ending=False),
@@ -1390,7 +1455,7 @@ def claude_is_playing_the_recording_then_a_silent_sentence(name: str, seconds: f
     asked = after(
         Turn(
             state=new_conversation(
-                voice_ready=True, settle=0.0, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0
+                voice_ready=True, end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0
             )
         ),
         Asked(sentences=(recording(name), "...", sentence), ending=False),
@@ -1409,7 +1474,7 @@ def claude_is_replying_then_a_silent_recording(first: str, seconds: float, name:
     asked = after(
         Turn(
             state=new_conversation(
-                voice_ready=True, settle=0.0, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0
+                voice_ready=True, end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0
             )
         ),
         Asked(sentences=(first, recording(name), sentence), ending=False),

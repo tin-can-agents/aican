@@ -1,5 +1,6 @@
 from functools import reduce
 
+from aican.features.conversation.domain.end_of_turn import Combination, EndOfTurn
 from aican.features.conversation.domain.turn_taking import (
     Acknowledge,
     AnswerLasted,
@@ -58,6 +59,13 @@ from aican.features.conversation.domain.turn_taking import (
 )
 
 
+def settled(seconds: float) -> EndOfTurn:
+    return EndOfTurn(rules=(), combine=Combination.FIRST_WINS, settle=seconds)
+
+
+AT_ONCE = settled(0.0)
+
+
 def plain_words(text: str, *, at: float) -> Transcribed:
     return Transcribed(ordered=None, text=text, at=at, noise=False, stops=False, answered=False, approving=False)
 
@@ -87,7 +95,12 @@ def converse(*events: Event) -> History:
     return reduce(
         advance,
         events,
-        (new_conversation(voice_ready=True, settle=0.0, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0), ()),
+        (
+            new_conversation(
+                voice_ready=True, end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0
+            ),
+            (),
+        ),
     )
 
 
@@ -385,7 +398,7 @@ def test_a_silence_heard_twice_forwards_the_words_once() -> None:
 def test_the_silence_is_counted_from_the_end_of_the_voice() -> None:
     assert last_commands(
         SpeechStarted(at=1.0),
-        SpeechEnded(at=3.0),
+        SpeechEnded(at=3.0, turn_probability=None),
         plain_words("Hello.", at=LATER),
     ) == (AwaitSilence(ticket=0, until=3.0, lasting=0.0),)
 
@@ -393,7 +406,7 @@ def test_the_silence_is_counted_from_the_end_of_the_voice() -> None:
 def test_a_dismissed_sound_does_not_move_the_end_of_the_voice() -> None:
     assert last_commands(
         SpeechStarted(at=1.0),
-        SpeechEnded(at=3.0),
+        SpeechEnded(at=3.0, turn_probability=None),
         plain_words("Hello.", at=LATER),
         SpeechStarted(at=3.5),
         SoundDismissed(),
@@ -526,7 +539,9 @@ def test_forwarding_the_words_leaves_the_bridge_no_longer_hearing_and_the_next_r
     assert (state.hearing, state.reply_heard) == (False, False)
 
 
-PATIENT = new_conversation(voice_ready=True, settle=1.25, hold_music_delay=2.0, unanswered=(), unanswered_after=0.0)
+PATIENT = new_conversation(
+    voice_ready=True, end_of_turn=settled(1.25), hold_music_delay=2.0, unanswered=(), unanswered_after=0.0
+)
 
 
 def patient_commands(*events: Event) -> tuple[Command, ...]:
@@ -536,7 +551,7 @@ def patient_commands(*events: Event) -> tuple[Command, ...]:
 def test_the_silence_lasts_the_settle_after_the_end_of_the_voice() -> None:
     assert patient_commands(
         SpeechStarted(at=1.0),
-        SpeechEnded(at=3.0),
+        SpeechEnded(at=3.0, turn_probability=None),
         plain_words("Hello.", at=LATER),
     )[-1] == (AwaitSilence(ticket=0, until=4.25, lasting=1.25))
 
@@ -713,7 +728,11 @@ def test_a_sentence_whose_voice_has_played_is_forgotten_when_the_next_one_starts
 
 
 UNANSWERED = new_conversation(
-    voice_ready=True, unanswered=("Claude is not answering.",), unanswered_after=10.0, settle=0.0, hold_music_delay=0.0
+    voice_ready=True,
+    unanswered=("Claude is not answering.",),
+    unanswered_after=10.0,
+    end_of_turn=AT_ONCE,
+    hold_music_delay=0.0,
 )
 
 
@@ -782,7 +801,7 @@ def test_speaking_after_a_word_of_approval_cuts_a_voice_still_arriving() -> None
 def test_a_conversation_starts_silent_idle_and_with_the_rules_it_is_given() -> None:
     assert new_conversation(
         voice_ready=True,
-        settle=1.25,
+        end_of_turn=settled(1.25),
         hold_music_delay=2.0,
         unanswered=("Claude is not answering.",),
         unanswered_after=10.0,
@@ -800,6 +819,7 @@ def test_a_conversation_starts_silent_idle_and_with_the_rules_it_is_given() -> N
         utterances=0,
         reply_heard=False,
         voice_ended_at=None,
+        turn_probability=None,
         acknowledged=False,
         awaiting_acknowledgement=None,
         next_acknowledgement=0,
@@ -817,7 +837,7 @@ def test_a_conversation_starts_silent_idle_and_with_the_rules_it_is_given() -> N
         ending=False,
         announcing=None,
         voice_lost=False,
-        settle=1.25,
+        end_of_turn=settled(1.25),
         hold_music_delay=2.0,
         unanswered=("Claude is not answering.",),
         unanswered_after=10.0,
@@ -964,7 +984,7 @@ def test_an_order_that_ran_leaves_the_conversation_neither_hearing_nor_ordering(
 def test_a_failed_order_reaches_the_assistant_and_waits_for_its_answer() -> None:
     assert step(
         new_conversation(
-            voice_ready=True, settle=0.0, hold_music_delay=0.0, unanswered=(FIRST,), unanswered_after=10.0
+            voice_ready=True, end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered=(FIRST,), unanswered_after=10.0
         ),
         OrderFailed(text="Pause the music.", reason="no player", at=5.0),
     )[1] == (
@@ -986,7 +1006,9 @@ def test_an_order_said_while_the_bridge_interjects_does_not_stop_what_it_plays()
 
 def test_a_voice_ready_is_no_longer_loading() -> None:
     loading = step(
-        new_conversation(voice_ready=False, settle=0.0, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0),
+        new_conversation(
+            voice_ready=False, end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0
+        ),
         VoiceLoading(),
     )[0]
     assert step(loading, VoiceReady(sentences=()))[0].loading is False
@@ -1019,7 +1041,7 @@ def test_a_clip_set_aside_comes_back_once_the_assistant_is_idle() -> None:
 
 def unanswered_over_a_clip() -> Conversation:
     start = new_conversation(
-        voice_ready=True, settle=0.0, hold_music_delay=0.0, unanswered=(SECOND,), unanswered_after=10.0
+        voice_ready=True, end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered=(SECOND,), unanswered_after=10.0
     )
     return reduce(lambda state, event: step(state, event)[0], (*A_CLIP_PLAYS, *WORDS_OVER_THE_CLIP), start)
 

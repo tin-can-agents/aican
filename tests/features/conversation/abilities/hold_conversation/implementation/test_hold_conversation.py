@@ -22,6 +22,7 @@ from aican.features.conversation.abilities.hold_conversation.implementation.hold
     Mouth,
     hold_conversation,
 )
+from aican.features.conversation.domain.end_of_turn import Combination, EndOfTurn
 from aican.features.conversation.domain.turn_taking import (
     AgentsChanged,
     Asked,
@@ -386,7 +387,7 @@ async def talking(
         understood=understood,
         announcement=announced,
         voice_lost=voices.warning,
-        settle=settle,
+        end_of_turn=EndOfTurn(rules=(), combine=Combination.FIRST_WINS, settle=settle),
         hold_music=hold_music if music else None,
         hold_music_delay=0.0,
         unanswered=unanswered,
@@ -777,7 +778,7 @@ async def test_a_goodbye_closes_the_session_once_its_voice_has_played() -> None:
 
 async def test_the_silence_already_kept_since_the_end_of_the_voice_is_not_waited_again() -> None:
     async with talking(settle=60.0) as talk:
-        await talk.say.send(SpeechEnded(at=-60.0))
+        await talk.say.send(SpeechEnded(at=-60.0, turn_probability=None))
         await talk.say.send(plain_words("Hello.", at=LATER))
         with anyio.fail_after(1):
             forwarded = await talk.forwarded.receive()
@@ -806,7 +807,7 @@ def finished_reports(reports: list[Report]) -> list[Report]:
 
 async def test_a_forwarded_utterance_is_reported_with_what_was_understood() -> None:
     reports = await reported_after(
-        SpeechEnded(at=0.0),
+        SpeechEnded(at=0.0, turn_probability=None),
         plain_words("Where are we?", at=LATER),
     )
     assert forwarded_reports(reports)[0] == Forwarded(
@@ -820,7 +821,7 @@ async def test_a_forwarded_utterance_is_reported_with_what_was_understood() -> N
 
 async def test_the_acknowledgement_played_is_reported_with_the_words_it_answers() -> None:
     reports = await reported_after(
-        SpeechEnded(at=0.0),
+        SpeechEnded(at=0.0, turn_probability=None),
         plain_words("Where are we?", at=LATER),
     )
     assert forwarded_reports(reports)[1:] == [Acknowledged(sentence="Let me see.", words="Where are we?", at=0.0)]
@@ -838,7 +839,7 @@ async def test_an_utterance_without_a_clip_ready_is_reported_without_acknowledge
 
 async def test_the_turn_under_way_is_reported_when_the_conversation_ends() -> None:
     reports = await reported_after(
-        SpeechEnded(at=0.0),
+        SpeechEnded(at=0.0, turn_probability=None),
         plain_words("Hello.", at=LATER),
         SilenceLasted(ticket=0, at=0.0),
     )

@@ -463,6 +463,19 @@ def test_the_silence_ending_a_turn_comes_from_the_end_of_turn_section(tmp_path: 
     assert load_settings(path).end_of_turn.silence == 1.0
 
 
+def test_the_settle_alone_ends_a_turn_by_default(config_file: Path) -> None:
+    end_of_turn = load_settings(config_file).end_of_turn
+    assert (end_of_turn.settle, end_of_turn.rules, end_of_turn.combine) == (1.2, (), "first_wins")
+
+
+@pytest.mark.parametrize("rule", ["{}", "{ silence = -0.1 }", "{ silence = 1.0, turn_probability = 1.1 }"])
+def test_a_rule_without_a_silence_or_out_of_bounds_stops_the_start(tmp_path: Path, rule: str) -> None:
+    path = tmp_path / "config.toml"
+    _ = path.write_text(MINIMAL + f"[end_of_turn]\nrules = [{rule}]\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match="end_of_turn"):
+        _ = load_settings(path)
+
+
 def test_smart_turn_is_chosen_as_the_end_of_turns_adapter(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
     _ = path.write_text(MINIMAL + '[end_of_turn]\nadapter = "smart_turn"\n', encoding="utf-8")

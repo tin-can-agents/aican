@@ -5,6 +5,7 @@ from functools import reduce
 from hypothesis import given
 from hypothesis import strategies as st
 
+from aican.features.conversation.domain.end_of_turn import Combination, EndOfTurn, EndRule
 from aican.features.conversation.domain.turn_taking import (
     ANNOUNCED_FROM,
     AcknowledgementMissed,
@@ -70,7 +71,16 @@ from aican.features.conversation.domain.turn_taking import (
 )
 
 TICKETS = st.integers(min_value=0, max_value=2)
+AT_ONCE = EndOfTurn(rules=(), combine=Combination.FIRST_WINS, settle=0.0)
+PROBABILITIES = st.floats(min_value=0.0, max_value=1.0)
 MOMENTS = st.floats(min_value=0.0, max_value=100.0)
+RULES = st.builds(EndRule, silence=MOMENTS, turn_probability=st.none() | PROBABILITIES, complete_text=st.booleans())
+ENDS_OF_TURN = st.builds(
+    EndOfTurn,
+    rules=st.lists(RULES, max_size=3).map(tuple),
+    combine=st.sampled_from(Combination),
+    settle=MOMENTS,
+)
 SAID = st.text(min_size=1) | st.builds(Recording, name=st.just("song"), path=st.just("/music/song.ogg"))
 EVENTS: st.SearchStrategy[Event] = st.one_of(
     st.builds(Asked, sentences=st.lists(SAID, max_size=3).map(tuple), ending=st.booleans()),
@@ -92,7 +102,7 @@ EVENTS: st.SearchStrategy[Event] = st.one_of(
     ),
     st.builds(SoundDismissed),
     st.builds(SpeechStarted, at=MOMENTS),
-    st.builds(SpeechEnded, at=MOMENTS),
+    st.builds(SpeechEnded, at=MOMENTS, turn_probability=st.none() | PROBABILITIES),
     st.builds(PlaybackPaused, at=MOMENTS),
     st.builds(PlaybackResumed, at=MOMENTS),
     st.builds(SilenceLasted, ticket=TICKETS, at=MOMENTS),
@@ -110,7 +120,7 @@ EVENTS: st.SearchStrategy[Event] = st.one_of(
     st.builds(NotificationVoiced, ticket=TICKETS, pcm=st.just(b"notice")),
     st.builds(NotificationUnvoiced, ticket=TICKETS),
     st.builds(NotificationExpired, ticket=TICKETS),
-    st.builds(Reconfigured, settle=MOMENTS, hold_music_delay=MOMENTS, unanswered_after=MOMENTS),
+    st.builds(Reconfigured, end_of_turn=ENDS_OF_TURN, hold_music_delay=MOMENTS, unanswered_after=MOMENTS),
     st.builds(Rebuilt),
     st.builds(OrderFailed, text=st.text(), reason=st.text(min_size=1), at=MOMENTS),
     st.builds(VoiceLoading),
@@ -121,11 +131,11 @@ EVENTS: st.SearchStrategy[Event] = st.one_of(
     st.builds(AcknowledgementReady, ticket=TICKETS, words=st.text(), sentence=st.text(min_size=1), pcm=st.just(b"")),
     st.builds(AcknowledgementMissed, ticket=TICKETS),
 )
-RECONFIGURATIONS = st.builds(Reconfigured, settle=MOMENTS, hold_music_delay=MOMENTS, unanswered_after=MOMENTS)
+RECONFIGURATIONS = st.builds(Reconfigured, end_of_turn=ENDS_OF_TURN, hold_music_delay=MOMENTS, unanswered_after=MOMENTS)
 START = new_conversation(
     voice_ready=True,
     unanswered=("Claude Code does not answer.",),
-    settle=0.0,
+    end_of_turn=AT_ONCE,
     hold_music_delay=0.0,
     unanswered_after=0.0,
 )
@@ -402,7 +412,7 @@ def reconfigured_from(events: list[Event], reconfiguration: Reconfigured) -> Con
 def with_settings_of(state: Conversation, reconfiguration: Reconfigured) -> Conversation:
     return replace(
         state,
-        settle=reconfiguration.settle,
+        end_of_turn=reconfiguration.end_of_turn,
         hold_music_delay=reconfiguration.hold_music_delay,
         unanswered_after=reconfiguration.unanswered_after,
     )

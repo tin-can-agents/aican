@@ -16,6 +16,24 @@ scripts/settings-doc.sh settings.md
 
 or download it as the `settings` artifact of any run of the Checks workflow.
 
+## Choose when your turn ends
+
+By default, your words reach the agent once you have kept silent for `end_of_turn.settle` ([ADR-012](decisions/ADR-012-words-wait-for-the-speakers-silence-before-reaching-claude.md)). Rules tried before it can choose another silence from what the bridge heard, such as a longer one when your sentence seems unfinished:
+
+```toml
+[end_of_turn]
+adapter = "smart_turn"
+settle = 2.0
+combine = "first_wins"
+
+[[end_of_turn.rules]]
+silence = 1.2
+turn_probability = 0.5
+complete_text = true
+```
+
+Here the words wait 1.2 s when Smart Turn judged the sentence finished above 0.5 and its transcription ends as a whole sentence does, 2.0 s otherwise. A reload applies the rules from the next wait, so they can be tried during a conversation. They only choose how long the words wait once transcribed: `end_of_turn.silence` and the detector's settings, such as Smart Turn's `turn_threshold`, still decide when a sentence is transcribed, so no rule ends a turn sooner than that.
+
 ## Hold music from a Subsonic server
 
 Navidrome, and any other server of the [Subsonic API](https://www.subsonic.org/pages/api.jsp), can give the hold music: the bridge asks `getRandomSongs` for a batch of songs, plays them in turn, each from its `stream`, and asks for another batch when it runs out; each hold picks up the song where the last one stopped ([ADR-044](decisions/ADR-044-hold-music-from-a-live-stream-or-a-subsonic-server-falls-silent-when-they-fail.md)).
@@ -106,7 +124,7 @@ uv run aican settings reload
 It sends `SIGHUP`, the standard signal for a reload, to the bridge named by its PID file, `$XDG_RUNTIME_DIR/aican/bridge.pid`, which the bridge writes at start and removes when it ends; `kill -HUP` on that process does the same, but not `pkill -HUP`, which also reaches `uv`. Saving the file does nothing by itself: a file is read only when you ask, never half written. The bridge reads it again in the background and validates it whole; a file that cannot be read, is not TOML or holds an invalid value keeps the running settings, and the log says why. Otherwise these apply from the next frame, utterance or wait, while the conversation goes on:
 
 - the thresholds and durations of `[voice_activity]`;
-- `end_of_turn.silence` and `end_of_turn.settle`;
+- `end_of_turn.silence`, `end_of_turn.settle`, `end_of_turn.combine` and each rule of `end_of_turn.rules`;
 - `input_processing.reference_delay` and `jitter`, and `every`, `window`, `longest`, `strength` and `agreement` of `[input_processing.follow]`, which keep the delay followed;
 - `lowered`, `drop`, `fade`, `quiet` and `rise` of `[ducking]`, and `tool_sound.held`;
 - the `gain` and `during_pause` of each channel of `[channels]`, from the next frame, the sound already queued included;
@@ -119,7 +137,7 @@ A wait already under way, such as the settle after your words, keeps the length 
 - the voice detector, the end of turn and the speech recognizer, each as a whole section: a change to `[voice_activity]`, `[end_of_turn]` or `[speech_recognition]`, its `adapter` or its table (`voice_activity.silero.voice_probability`, the `short_pause`, `unfinished_silence` and `turn_threshold` of Smart Turn, the model of Whisper) loads the new adapter while the old one goes on listening or transcribing, then swaps it in. One that cannot start, for a model that does not download or a `short_pause` that is not shorter than `silence`, leaves the whole section as it was, and the log says why;
 - `input_processing.adapter` and the adapter's table, such as `[input_processing.livekit]`, whose processor is rebuilt while the old one keeps processing: a new canceller learns the echo anew;
 - `[logging]` and `log_retention`, at once: a section `dictConfig` refuses keeps the running logging, and the log says why;
-- `[telemetry]`, its `adapter` or its table, at once: a new telemetry is opened before the old one closes, and the new files also carry the voice, speed, silence and settle now running; one that cannot start leaves the running one;
+- `[telemetry]`, its `adapter` or its table, at once: a new telemetry is opened before the old one closes, and the new files also carry the voice, speed, silence, settle and rules of the end of turn now running; one that cannot start leaves the running one;
 - `[recording]`, its `adapter`, its table or its shared keys, at once, as a whole section: the takes still open are written when the old recording closes; one that cannot start leaves the running one;
 - `hang_after`, at once;
 - `[acknowledgement]`, at once: the router answers until the new Claude Code sessions are warm.
@@ -377,7 +395,7 @@ By default, without a container or a collector to run, the bridge writes its tra
 - `metrics.jsonl`, the bridge's metrics, cumulative since the start, written every minute and when the bridge stops; `OTEL_METRIC_EXPORT_INTERVAL`, in milliseconds, changes the pace;
 - `logs.jsonl`, the [events](#events) of each utterance forwarded to Claude and each acknowledgement played, as OpenTelemetry log records, written in batches every few seconds and when the bridge stops.
 
-Every line names the run's settings that shape a turn as resource attributes: `aican.language`, `aican.hearing.silence`, `aican.hearing.settle`, `aican.hearing.smart_turn`, `aican.hearing.turn_threshold`, `aican.whisper.model`, `aican.speech.model`, `aican.speech.voice`, `aican.speech.speed`, `aican.speech.pace`, the method that paces the speech, `atempo`, and `aican.assistant.command`, the command that launches the agent, so that runs with different settings can be told apart; after a reload that changes one of them, or the files' directory or retention, the lines that follow carry the values now running, and the metrics count again from zero. Exported over OTLP, the resource comes from `opentelemetry-instrument` instead, and `OTEL_RESOURCE_ATTRIBUTES` sets it.
+Every line names the run's settings that shape a turn as resource attributes: `aican.language`, `aican.hearing.silence`, `aican.hearing.settle`, `aican.hearing.rules`, the rules of the end of turn as JSON, `aican.hearing.combine`, `aican.hearing.smart_turn`, `aican.hearing.turn_threshold`, `aican.whisper.model`, `aican.speech.model`, `aican.speech.voice`, `aican.speech.speed`, `aican.speech.pace`, the method that paces the speech, `atempo`, and `aican.assistant.command`, the command that launches the agent, so that runs with different settings can be told apart; after a reload that changes one of them, or the files' directory or retention, the lines that follow carry the values now running, and the metrics count again from zero. Exported over OTLP, the resource comes from `opentelemetry-instrument` instead, and `OTEL_RESOURCE_ATTRIBUTES` sets it.
 
 Each line is one export request in the [OTLP JSON encoding](https://opentelemetry.io/docs/specs/otlp/#json-protobuf-encoding), the format of OpenTelemetry's [file exporter](https://opentelemetry.io/docs/specs/otel/protocol/file-exporter/), written by the official [`opentelemetry-exporter-otlp-json-file`](https://pypi.org/project/opentelemetry-exporter-otlp-json-file/). Each file is rotated at midnight, like the log, into a compressed copy named after its day, such as `traces.jsonl.2026-11-14.gz`, and only `telemetry.opentelemetry.retention` days are kept ([Keep the files](#keep-the-files)). The OpenTelemetry Collector's [`otlpjsonfile` receiver](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/receiver/otlpjsonfilereceiver) can replay them into any backend later.
 

@@ -19,12 +19,14 @@ from aican.entrypoints.hearing import (
     Detecting,
     Judging,
     Recognizing,
+    end_of_turn_of,
     opened_transcriber,
     opened_turn_detector,
     opened_voice_detector,
     refusal_of,
 )
 from aican.entrypoints.lifecycle import Draining, switched
+from aican.features.conversation.domain.end_of_turn import Combination, EndOfTurn, EndRule
 
 pytestmark = pytest.mark.anyio
 
@@ -89,6 +91,24 @@ def recognizing(port: Transcriber) -> AbstractAsyncContextManager[Transcriber]:
 
 def end_of_turn(silence: float, adapter: str = "smart_turn", **table: float) -> EndOfTurnSettings:
     return EndOfTurnSettings.model_validate({"adapter": adapter, "silence": silence, adapter: table})
+
+
+def test_the_end_of_turn_takes_the_rules_of_the_settings() -> None:
+    settings = EndOfTurnSettings.model_validate(
+        {
+            "settle": 1.5,
+            "combine": "all_agree",
+            "rules": [{"silence": 2.0, "turn_probability": 0.9, "complete_text": True}, {"silence": 1.0}],
+        }
+    )
+    assert end_of_turn_of(settings) == EndOfTurn(
+        rules=(
+            EndRule(silence=2.0, turn_probability=0.9, complete_text=True),
+            EndRule(silence=1.0, turn_probability=None, complete_text=False),
+        ),
+        combine=Combination.ALL_AGREE,
+        settle=1.5,
+    )
 
 
 def test_a_pause_shorter_than_the_silence_is_accepted() -> None:
