@@ -178,6 +178,14 @@ async def test_adapters_of_the_orders_that_cannot_start_leave_the_running_ones(s
     assert await reloaded_once_closed(before, after) == before
 
 
+async def test_adapters_of_the_orders_that_are_not_installed_leave_the_running_ones(settings_of: SettingsOf) -> None:
+    before = settings_of()
+    missing = {"adapter": "missing"}
+    after = settings_of(local_control=missing, tool_watch=missing, grammar=missing, tool_calls=missing)
+    taken, _ = await reloaded(before, after, english())
+    assert taken == before
+
+
 async def test_the_listeners_that_cannot_start_leave_the_bridge_without_them(
     settings_of: SettingsOf, caplog: pytest.LogCaptureFixture
 ) -> None:

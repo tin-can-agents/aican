@@ -265,9 +265,9 @@ async def test_a_local_control_serves_while_it_is_held_and_says_its_lifecycle() 
 async def test_a_local_control_that_cannot_start_leaves_the_running_one(caplog: pytest.LogCaptureFixture) -> None:
     log = Log()
     async with switched(nullcontext(None), DRAINING) as switch:
-        assert await switched_to(switch, controlled(ControlAdapter(log), {}, NoOrder(), Published()), "off")
+        assert await switched_to(switch, lambda: controlled(ControlAdapter(log), {}, NoOrder(), Published()), "off")
         broken = controlled(ControlAdapter(log, broken=True), {}, NoOrder(), Published())
-        assert not await switched_to(switch, broken, "local control is off")
+        assert not await switched_to(switch, lambda: broken, "local control is off")
         assert log.entries == ["serving"]
     assert "local control is off: no bus" in caplog.text
 
@@ -317,7 +317,7 @@ async def test_the_players_are_those_the_watch_in_place_sees() -> None:
     async with switched(nullcontext[ToolWatch | None](None), DRAINING) as switch:
         players = Players(switch=switch)
         before = players()
-        _ = await switched_to(switch, watched(WatchAdapter(), {}, watchable(), Published()), "off")
+        _ = await switched_to(switch, lambda: watched(WatchAdapter(), {}, watchable(), Published()), "off")
         after = players()
     assert (before, after) == (
         (),
@@ -329,7 +329,7 @@ async def heard(texts: Mapping[str, bool]) -> list[Intent | None]:
     async with switched(no_grammar(), DRAINING) as switch:
         recognize = Recognizing(switch=switch)
         before = [recognize(text) for text, grammar in texts.items() if not grammar]
-        _ = await switched_to(switch, recognizing(FakeGrammarAdapter(), {}, vocabulary(), Published()), "off")
+        _ = await switched_to(switch, lambda: recognizing(FakeGrammarAdapter(), {}, vocabulary(), Published()), "off")
         return [*before, *(recognize(text) for text, grammar in texts.items() if grammar)]
 
 

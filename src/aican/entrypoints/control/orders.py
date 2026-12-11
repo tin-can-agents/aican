@@ -185,9 +185,9 @@ class Players:
         return () if watch is None else watch.running()
 
 
-async def switched_to[P](switch: Switched[P], opening: AbstractAsyncContextManager[P], off: str) -> bool:
+async def switched_to[P](switch: Switched[P], opening: Callable[[], AbstractAsyncContextManager[P]], off: str) -> bool:
     try:
-        await switch.switch(opening)
+        await switch.switch(opening())
     except (LookupError, OSError, RuntimeError, ValueError) as error:
         logger.warning("%s: %s", off, error)
         return False
