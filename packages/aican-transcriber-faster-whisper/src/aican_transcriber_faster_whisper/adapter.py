@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from functools import partial
 from typing import TYPE_CHECKING, Final, cast
 
 import anyio
@@ -21,7 +22,7 @@ if TYPE_CHECKING:
 
     from aican_transcriber_faster_whisper.implementation.bus.recognizer import Recognizer
 
-ENGINE: Final = "aican_transcriber_faster_whisper.implementation.whisper.engine:load_whisper"
+ENGINE: Final = "aican_transcriber_faster_whisper.implementation.whisper.engine:start"
 RUNTIME: Final = {"ORT_DISABLE_TELEMETRY": "1"}
 
 
@@ -32,8 +33,10 @@ def _variables(environment: Environment, /) -> Environment:
 LAUNCH: Final = Launch(prefix=(), variables=_variables)
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class FasterWhisperRecognizerAdapter:
+    engine: Callable[[], object] = field(default=partial(deferred, ENGINE))
+
     @property
     def schema(self) -> Schema:
         return FasterWhisperSettings.model_json_schema()
@@ -58,9 +61,7 @@ class FasterWhisperRecognizerAdapter:
     @asynccontextmanager
     async def opened(self, section: Section, context: Context, /) -> AsyncGenerator[Transcriber]:
         settings = FasterWhisperSettings.model_validate(dict(section))
-        loading = cast(
-            "Callable[..., Coroutine[None, None, Recognizer]]", await anyio.to_thread.run_sync(deferred, ENGINE)
-        )
+        loading = cast("Callable[..., Coroutine[None, None, Recognizer]]", await anyio.to_thread.run_sync(self.engine))
         recognizer = await loading(
             settings.model, revision=settings.revision, device=settings.device, compute_type=settings.compute_type
         )

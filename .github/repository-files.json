@@ -26,6 +26,7 @@
     "README.md",
     "THIRD-PARTY-MODELS.txt",
     "config.example.toml",
+    "conftest.py",
     "interfaces",
     "packages",
     "scripts",

@@ -10,12 +10,11 @@ SETTINGS: Final = SOURCE / "configuration"
 PACKAGES: Final = ROOT / "packages"
 FETCHERS: Final = frozenset(
     {
-        "faster_whisper.WhisperModel",
+        "WhisperModel",
         "hf_hub_download",
-        "huggingface_hub.hf_hub_download",
-        "huggingface_hub.snapshot_download",
-        "pooch.retrieve",
+        "retrieve",
         "snapshot_download",
+        "whisper_model",
     }
 )
 IDENTIFIER: Final = re.compile(r"://|[0-9a-f]{40}|\.(onnx|safetensors|bin|pt|gguf)$")
@@ -44,12 +43,16 @@ def _parameters(function: ast.FunctionDef | ast.AsyncFunctionDef) -> frozenset[s
     return frozenset(argument.arg for argument in (*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs))
 
 
+def _last_name(expression: ast.expr) -> str:
+    return ast.unparse(expression).rsplit(".", maxsplit=1)[-1]
+
+
 def _fetched(call: ast.Call) -> tuple[ast.expr, ...] | None:
-    callee = ast.unparse(call.func)
+    callee = _last_name(call.func)
     given = (*call.args, *(keyword.value for keyword in call.keywords))
     if callee in FETCHERS:
         return given
-    if callee in {"partial", "functools.partial"} and call.args and ast.unparse(call.args[0]) in FETCHERS:
+    if callee == "partial" and call.args and _last_name(call.args[0]) in FETCHERS:
         return given[1:]
     return None
 

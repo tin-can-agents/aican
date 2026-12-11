@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field, replace
-from functools import reduce
+from functools import partial, reduce
 from typing import TYPE_CHECKING, Final, Protocol, override
 
 import numpy as np
@@ -27,14 +27,28 @@ class Session(Protocol):
     ) -> Sequence[npt.NDArray[np.float32]]: ...
 
 
-def load_silero(url: str, known_hash: str) -> Session:
+class Retrieve(Protocol):
+    def __call__(self, url: str, /, *, known_hash: str, progressbar: bool) -> str: ...
+
+
+class StartSession(Protocol):
+    def __call__(self, path: str, /, *, sess_options: ort.SessionOptions, providers: list[str]) -> Session: ...
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Runtime:
+    retrieve: Retrieve
+    session: StartSession
+
+
+def load_silero(runtime: Runtime, url: str, known_hash: str) -> Session:
     options = ort.SessionOptions()
     options.inter_op_num_threads = 1
     options.intra_op_num_threads = 1
     options.enable_cpu_mem_arena = False
     options.log_severity_level = 4
-    path = pooch.retrieve(url, known_hash=known_hash, progressbar=False)
-    return ort.InferenceSession(path, sess_options=options, providers=["CPUExecutionProvider"])
+    path = runtime.retrieve(url, known_hash=known_hash, progressbar=False)
+    return runtime.session(path, sess_options=options, providers=["CPUExecutionProvider"])
 
 
 def _zeros(*shape: int) -> npt.NDArray[np.float32]:
@@ -81,5 +95,8 @@ class SileroDetector(VoiceDetector):
         return self.state.probability
 
 
-def opened_detector(url: str, known_hash: str, voice_probability: float) -> SileroDetector:
-    return SileroDetector(session=load_silero(url, known_hash), voice_probability=voice_probability)
+def opened_detector(runtime: Runtime, url: str, known_hash: str, voice_probability: float) -> SileroDetector:
+    return SileroDetector(session=load_silero(runtime, url, known_hash), voice_probability=voice_probability)
+
+
+start: Final = partial(opened_detector, Runtime(retrieve=pooch.retrieve, session=ort.InferenceSession))

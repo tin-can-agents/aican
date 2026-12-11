@@ -2,7 +2,6 @@ import logging
 from collections.abc import Mapping
 from contextlib import AbstractAsyncContextManager, nullcontext
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Final, override
 
 import anyio
@@ -31,9 +30,6 @@ from aican.features.conversation.domain.end_of_turn import Combination, EndOfTur
 pytestmark = pytest.mark.anyio
 
 RATE: Final = 48_000
-TINY_REVISION: Final = (
-    (Path(__file__).parents[2] / "fixtures" / "whisper_tiny.revision").read_text(encoding="utf-8").strip()
-)
 
 DRAINING = Draining(port="speech_recognition", after=60.0)
 
@@ -89,7 +85,7 @@ def recognizing(port: Transcriber) -> AbstractAsyncContextManager[Transcriber]:
     return nullcontext(port)
 
 
-def end_of_turn(silence: float, adapter: str = "smart_turn", **table: float) -> EndOfTurnSettings:
+def end_of_turn(silence: float, adapter: str = "fake", **table: float) -> EndOfTurnSettings:
     return EndOfTurnSettings.model_validate({"adapter": adapter, "silence": silence, adapter: table})
 
 
@@ -134,13 +130,13 @@ def test_an_unfinished_silence_no_longer_than_the_silence_is_refused() -> None:
 
 async def test_the_voice_detector_the_settings_name_is_opened_with_its_lifecycle_told() -> None:
     published = Published()
-    async with opened_voice_detector(VoiceActivitySettings(), published) as detector:
+    async with opened_voice_detector(VoiceActivitySettings(adapter="fake"), published) as detector:
         threshold = detector.threshold
     assert (threshold, [type(each) for each in published]) == (0.5, [Starting, Ready, Stopped])
 
 
 async def test_the_voice_detector_takes_the_table_of_its_adapter() -> None:
-    settings = VoiceActivitySettings.model_validate({"silero": {"voice_probability": 0.7}})
+    settings = VoiceActivitySettings.model_validate({"adapter": "fake", "fake": {"threshold": 0.7}})
     async with opened_voice_detector(settings, Published()) as detector:
         assert detector.threshold == 0.7
 
@@ -156,7 +152,7 @@ async def test_the_turn_detector_that_ends_by_silence_asks_for_no_early_judgemen
 
 
 async def test_the_turn_detector_takes_the_table_of_its_adapter() -> None:
-    async with opened_turn_detector(end_of_turn(0.8, turn_threshold=0.7), Published()) as detector:
+    async with opened_turn_detector(end_of_turn(0.8, threshold=0.7), Published()) as detector:
         assert detector.threshold == 0.7
 
 
@@ -175,12 +171,10 @@ async def test_a_transcriber_that_is_not_installed_cannot_be_opened() -> None:
 
 async def test_the_transcriber_the_settings_name_is_opened_with_its_lifecycle_told() -> None:
     published = Published()
-    settings = SpeechRecognitionSettings.model_validate(
-        {"faster_whisper": {"model": "tiny", "revision": TINY_REVISION, "device": "cpu", "compute_type": "int8"}}
-    )
+    settings = SpeechRecognitionSettings.model_validate({"adapter": "fake", "fake": {"text": "Hi."}})
     async with opened_transcriber(settings, published) as recognizer:
         transcript = await recognizer.recognize(silence(1.0), rate=RATE, language="en")
-    assert (isinstance(transcript.text, str), [type(each) for each in published]) == (True, [Starting, Ready, Stopped])
+    assert (transcript.text, [type(each) for each in published]) == ("Hi.", [Starting, Ready, Stopped])
 
 
 async def test_the_voice_is_scored_by_the_detector_the_switch_holds_now() -> None:

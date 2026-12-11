@@ -20,6 +20,7 @@ def test_portuguese_knows_the_subtitle_credit_hallucination() -> None:
     assert "legendas pela comunidade" in language_pack("pt").hallucination_prefixes
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize(
     ("words", "expected"),
     [
@@ -55,6 +56,7 @@ def test_portuguese_words_take_the_route_of_their_meaning(words: str, expected: 
     assert route_of("pt", words) == expected
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize(
     "words",
     [
@@ -75,6 +77,7 @@ def test_portuguese_words_about_stopping_do_not_stop(words: str, route_of: Route
     assert route_of("pt", words) != "stop"
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize(
     ("words", "expected"),
     [
@@ -88,6 +91,7 @@ def test_portuguese_a_request_to_stop_one_of_the_users_tools_takes_the_route_of_
     assert route_of("pt", words) == expected
 
 
+@pytest.mark.integration
 def test_portuguese_asking_whether_the_assistant_still_works_is_never_closed_by_the_acknowledgement(
     route_of: RouteOf,
 ) -> None:

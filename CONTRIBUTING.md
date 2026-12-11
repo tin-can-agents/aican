@@ -69,7 +69,7 @@ uv run prek run --all-files
 uv run pytest -n 4
 ```
 
-The first command runs the commit checks over every file, the second the whole test suite across four workers, with 100 % branch coverage. Neither needs a GPU, a Mumble server or an agent.
+The first command runs the commit checks over every file, the second the tests across four workers, with 100 % branch coverage. Neither needs a GPU, a Mumble server or an agent.
 
 <h2 id="run">🎙️ Run the bridge on your machine</h2>
 
@@ -130,7 +130,8 @@ With `transport.listened` empty, the bridge listens to everyone on the server an
 | `uv run prek run --all-files` | Runs the commit checks over every file: Ruff, basedpyright, the architecture rules, the spelling and the hygiene of the files |
 | `uv run prek run --all-files --hook-stage pre-push` | Runs every check of a push: the commit checks and uv audit |
 | `scripts/package-environments.sh packages/aican-audio/` | Runs one package alone in its own environment, with its deptry, its tests and the licences; with several folders, each in turn, naming at the end every one that failed; without a folder, every package and the whole workspace, as the CI does in lots |
-| `uv run pytest -n 4` | Runs the whole test suite across four workers, with its coverage, as the CI does |
+| `uv run pytest -n 4` | Runs the tests across four workers, with their coverage, as the CI does |
+| `uv run pytest -m integration --no-cov` | Runs the tests that load a real engine, which the CI runs weekly; they download the models |
 | `uv run pytest tests/features/conversation --no-cov` | Runs only the tests concerned while working |
 | `uv run mutmut run` | Injects faults into the domains of the core to check that the tests catch them |
 | `scripts/settings-doc.sh settings.md` | Writes the documentation of every setting |

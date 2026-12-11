@@ -287,8 +287,9 @@ stubPath = "typings"
 minversion = "9.2"
 strict = true
 testpaths = ["tests", "packages"]
-addopts = ["-ra", "--import-mode=importlib", "--cov", "--cov-branch", "--cov-report=term-missing:skip-covered"]
+addopts = ["-ra", "--import-mode=importlib", "-m", "not integration", "--cov", "--cov-branch", "--cov-report=term-missing:skip-covered"]
 filterwarnings = ["error"]
+markers = ["integration: exercises one real engine, in the integration stage, outside the stage that blocks a merge"]
 timeout = "60"
 
 [tool.coverage.run]
@@ -927,7 +928,7 @@ output = "docs/architecture.svg"
 source_paths = ["src/aican"]
 only_mutate = ["src/aican/features/*/domain/*", "src/aican/features/*/abilities/*/domain/*"]
 pytest_add_cli_args = ["--no-cov", "--ignore=tests/architecture"]
-also_copy = ["config.example.toml", "interfaces"]
+also_copy = ["config.example.toml", "conftest.py", "interfaces"]
 do_not_mutate_patterns = ["assert_never\\(", "case _:"]
 
 [tool.typos.default]

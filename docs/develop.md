@@ -9,6 +9,12 @@ scripts/package-environments.sh
 uv run mutmut run
 ```
 
+The tests that load a real engine, such as a model to download, carry the `integration` marker, which `uv run pytest` and the checks of a pull request leave out: the `Integration` workflow runs them weekly and on demand, and they block no merge ([ADR-079](decisions/ADR-079-a-test-that-loads-a-real-engine-runs-weekly-and-blocks-no-merge.md)). Run them yourself after a change of a model, of its revision or of the examples of a route:
+
+```bash
+uv run pytest -m integration --no-cov
+```
+
 Besides example tests, [Hypothesis](https://hypothesis.readthedocs.io) checks properties of the domains over generated cases, and [mutmut](https://mutmut.readthedocs.io) injects faults into the domains to check the tests catch them; a weekly workflow lists the surviving mutants in its summary and fails if any survives. A line whose mutants change no behaviour, and that no test or simpler code can get rid of, carries `# pragma: no mutate`, alone on its line. [Renovate](https://docs.renovatebot.com) keeps the dependencies, the actions and the actionlint hook up to date.
 
 ## Issues

@@ -1,8 +1,14 @@
+import os
 import wave
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import cast
 
 import numpy as np
+import numpy.typing as npt
+import onnxruntime as ort
 import pytest
 from aican_audio.pcm import from_float
 from aican_kernel.adapter import Section
@@ -12,7 +18,7 @@ from aican_testing.conformance import AdapterConformance, Settled, context, said
 from aican_testing.launch_conformance import LaunchConformance
 from aican_testing.voice_detector_conformance import VoiceDetectorConformance
 from aican_voice_detector_silero.adapter import LAUNCH, SileroVoiceDetectorAdapter
-from aican_voice_detector_silero.implementation.onnx.engine import opened_detector
+from aican_voice_detector_silero.implementation.onnx.engine import Runtime, SileroDetector, opened_detector, start
 from aican_voice_detector_silero.settings import SileroSettings
 
 pytestmark = pytest.mark.anyio
@@ -23,10 +29,40 @@ THRESHOLD = 0.5
 FIXTURES = next(folder for parent in Path(__file__).parents if (folder := parent / "tests" / "fixtures").is_dir())
 
 
+def retrieved(url: str, /, *, known_hash: str, progressbar: bool) -> str:
+    assert not progressbar
+    return f"{url} {known_hash}"
+
+
+@dataclass(frozen=True, slots=True)
+class FakeSession:
+    path: str
+    inputs: list[npt.NDArray[np.float32] | npt.NDArray[np.int64]] = field(default_factory=list)
+
+    def run(
+        self, output_names: None, input_feed: Mapping[str, npt.NDArray[np.float32] | npt.NDArray[np.int64]]
+    ) -> Sequence[npt.NDArray[np.float32]]:
+        assert output_names is None
+        self.inputs.append(input_feed["input"])
+        return [np.array([[1 / len(self.inputs)]], dtype=np.float32), np.zeros((2, 1, 128), dtype=np.float32)]
+
+
+def started(path: str, /, *, sess_options: ort.SessionOptions, providers: list[str]) -> FakeSession:
+    assert (sess_options.inter_op_num_threads, providers) == (1, ["CPUExecutionProvider"])
+    return FakeSession(path)
+
+
+RUNTIME = Runtime(retrieve=retrieved, session=started)
+
+
+def adapter_of_a_fake() -> SileroVoiceDetectorAdapter:
+    return SileroVoiceDetectorAdapter(engine=lambda: partial(opened_detector, RUNTIME))
+
+
 class TestSileroConforms(VoiceDetectorConformance, AdapterConformance):
     @pytest.fixture
     def voice_detector_adapter(self) -> SileroVoiceDetectorAdapter:
-        return SileroVoiceDetectorAdapter()
+        return adapter_of_a_fake()
 
     @pytest.fixture
     def voice_detector_section(self) -> Section:
@@ -45,6 +81,13 @@ class TestSileroConforms(VoiceDetectorConformance, AdapterConformance):
         return said_nothing
 
 
+@pytest.mark.integration
+class TestTheRealSileroConforms(TestSileroConforms):
+    @pytest.fixture
+    def voice_detector_adapter(self) -> SileroVoiceDetectorAdapter:
+        return SileroVoiceDetectorAdapter()
+
+
 class TestTheSileroLaunchConforms(LaunchConformance):
     @pytest.fixture
     def launch(self) -> Launch:
@@ -53,6 +96,10 @@ class TestTheSileroLaunchConforms(LaunchConformance):
 
 def test_the_runtime_is_launched_with_its_telemetry_off() -> None:
     assert LAUNCH.variables({}) == {"ORT_DISABLE_TELEMETRY": "1"}
+
+
+def test_the_tests_run_with_the_telemetry_of_the_runtime_off() -> None:
+    assert LAUNCH.variables(os.environ) == {}
 
 
 def test_a_section_with_no_problem_gives_none() -> None:
@@ -77,8 +124,14 @@ def test_it_is_available_everywhere() -> None:
 
 
 async def test_the_detector_it_opens_holds_the_threshold_of_its_section() -> None:
-    async with SileroVoiceDetectorAdapter().opened({"voice_probability": 0.7}, context("voice_activity")) as detector:
+    async with adapter_of_a_fake().opened({"voice_probability": 0.7}, context("voice_activity")) as detector:
         assert detector.threshold == 0.7
+
+
+async def test_the_model_is_downloaded_from_its_address_and_must_match_its_hash() -> None:
+    section = {"url": "https://example.org/silero.onnx", "hash": "sha256:00"}
+    async with adapter_of_a_fake().opened(section, context("voice_activity")) as detector:
+        assert cast("SileroDetector", detector).session == FakeSession("https://example.org/silero.onnx sha256:00")
 
 
 def speech() -> bytes:
@@ -92,7 +145,7 @@ def packets(pcm: bytes) -> list[bytes]:
 
 def probabilities(pcm: bytes) -> list[float]:
     settings = SileroSettings()
-    detector = opened_detector(str(settings.url), settings.hash, THRESHOLD)
+    detector = start(str(settings.url), settings.hash, THRESHOLD)
     return [detector.probability(packet, RATE) for packet in packets(pcm)]
 
 
@@ -111,21 +164,26 @@ def engine_hum() -> bytes:
     return from_float((0.5 * sawtooth + rumble).astype(np.float32))
 
 
+@pytest.mark.integration
 def test_silence_is_not_voice() -> None:
     assert not any(decisions(bytes(RATE * 2 * 2)))
 
 
+@pytest.mark.integration
 def test_white_noise_is_not_voice() -> None:
     assert not any(decisions(white_noise()))
 
 
+@pytest.mark.integration
 def test_engine_hum_never_adds_up_to_half_a_second_of_voice() -> None:
     assert sum(decisions(engine_hum())) * 0.02 < 0.5
 
 
+@pytest.mark.integration
 def test_speech_is_voice() -> None:
     assert any(decisions(speech()))
 
 
+@pytest.mark.integration
 def test_silero_v6_hears_voice_in_96_of_the_131_packets_of_the_recording() -> None:
     assert sum(decisions(speech())) == 96

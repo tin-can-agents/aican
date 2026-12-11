@@ -272,6 +272,7 @@ def test_default_instructions_are_written_in_the_language() -> None:
     assert "in English" in language_pack("en").instructions
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize(
     ("words", "expected"),
     [
@@ -312,6 +313,7 @@ def test_english_words_take_the_route_of_their_meaning(
     assert route_of("en", words) == expected
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize(
     "words",
     [
@@ -329,6 +331,7 @@ def test_english_words_about_stopping_do_not_stop(words: str, route_of: RouteOf)
     assert route_of("en", words) != "stop"
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize(
     ("words", "expected"),
     [
@@ -374,6 +377,7 @@ def test_only_presence_thanks_and_compliments_are_answered_by_their_acknowledgem
     assert answered == {"presence", "thanks", "compliment"}
 
 
+@pytest.mark.integration
 def test_english_asking_whether_the_assistant_still_works_is_never_closed_by_the_acknowledgement(
     route_of: RouteOf,
 ) -> None:
@@ -515,6 +519,7 @@ def stops_among_approvals(language: Language, route_of: RouteOf) -> list[str]:
     return [word for word in language_pack(language).approvals if route_of(language, word) == "stop"]
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_no_word_of_approval_of_a_language_is_a_stop(language: Language, route_of: RouteOf) -> None:
     assert stops_among_approvals(language, route_of) == []

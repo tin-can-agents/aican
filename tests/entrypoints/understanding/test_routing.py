@@ -24,6 +24,7 @@ pytestmark = pytest.mark.anyio
 ENGLISH = language_pack("en")
 ROUTES = tuple(route.name for route in ENGLISH.acknowledgements)
 SCORES = Understood(ROUTES)
+FAKE = {"adapter": "fake"}
 
 
 def understanding_of(settings: Settings) -> Understanding:
@@ -33,7 +34,9 @@ def understanding_of(settings: Settings) -> Understanding:
 async def test_the_encoder_of_the_settings_understands_the_examples_of_the_language(settings_of: SettingsOf) -> None:
     example = ENGLISH.acknowledgements[0].examples[0]
     async with AsyncExitStack() as adapters:
-        _, understanding = await entered_understanding(adapters, settings_of(), ENGLISH, Bus(buffer=8))
+        _, understanding = await entered_understanding(
+            adapters, settings_of(understanding=FAKE), ENGLISH, Bus(buffer=8)
+        )
         assert route_finder(understanding)(example) == ROUTES[0]
 
 
@@ -85,8 +88,8 @@ async def test_the_encoder_is_left_alone_when_its_adapter_did_not_change(setting
 
 
 async def test_the_encoder_is_rebuilt_when_its_adapter_changed(settings_of: SettingsOf) -> None:
-    loaded = settings_of()
-    assert await reloaded(settings_of(understanding={"adapter": "before"}), loaded) == (loaded, False)
+    loaded = settings_of(understanding=FAKE)
+    assert await reloaded(settings_of(), loaded) == (loaded, False)
 
 
 async def test_an_encoder_that_cannot_start_leaves_the_running_one(settings_of: SettingsOf) -> None:

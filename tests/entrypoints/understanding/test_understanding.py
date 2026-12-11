@@ -15,7 +15,9 @@ async def unheard(_event: Event, /) -> None:
 
 
 async def test_the_encoder_the_settings_name_scores_each_route() -> None:
-    opening = opened_scores(UnderstandingSettings(), [["Stop everything."], ["Thank you very much."]], unheard)
+    opening = opened_scores(
+        UnderstandingSettings(adapter="fake"), [["Stop everything."], ["Thank you very much."]], unheard
+    )
     async with switched(opening, DRAINING) as switch:
         scores = Scoring(switch=switch)("Stop everything.")
     assert scores[0] > scores[1]
