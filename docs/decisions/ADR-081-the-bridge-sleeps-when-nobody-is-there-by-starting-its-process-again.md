@@ -1,0 +1,38 @@
+# ADR-081 — The bridge sleeps when nobody is there, by starting its process again
+
+**Date**: 2026-12-11
+**Status**: proposed
+
+## Context
+
+The bridge is a service that runs all the time ([ADR-074](ADR-074-the-bridge-is-a-service-launched-as-the-packages-of-its-adapters-declare.md)), and it held its engines, the speech server and the agent all the time too: most of the graphics card, over a gigabyte of memory. The maintainer decided on 2026-12-08 (#414) that it sleeps while nobody talks to it, and wakes when a communication starts, with no wake phrase.
+
+Unloading an engine inside the process does not give everything back: the CUDA context Whisper opened stays until the process ends, and so does the memory of the libraries loaded.
+
+## Decision
+
+- **A pure domain decides.** The `standby` feature takes arrivals, departures, the orders of the person at the machine, the work of the agent and the goodbye, and orders to wake, to call a new agent, to leave, to wait for the grace delay or to sleep. It is told by the entry points and knows neither the transport nor the conversation.
+- **Asleep, the bridge holds its transport alone**, and reads who arrives and leaves. It starts asleep.
+- **A transport says whether it tells presence**, through the capability `tells_presence`. One that does is kept open. One that does not, such as the microphone and speakers of the machine, is closed while the bridge sleeps, so that the microphone is not captured; `aican session start` is then the only thing that wakes it, and the seconds without a word stand for a departure.
+- **`aican session start` and `aican session stop` reach the bridge by a signal**, SIGUSR1 and SIGUSR2, through the PID file, as `aican settings reload` does with SIGHUP. They work with every transport: the first also calls again after a goodbye, the second ends the conversation as a goodbye does.
+- **The grace delay starts once nobody is there and no work runs**, neither a turn of the agent nor one of its agents. Leaving without a word cuts no work.
+- **To sleep, the bridge closes everything, then replaces its process by a new one**, with `execv`: the same process for systemd, with nothing of the old one in memory. The agent is quit without closing its session, which the next wake reloads, unless a goodbye had closed it. The transport reconnects, while nobody is there to notice.
+- **Ending a conversation while work runs is confirmed.** Turn taking holds the end, has the bridge ask aloud whether to stop everything, and tells the agent so; asked again, by the agent or by the person, the end is taken.
+- **The notice of the wake is the recording kept in the cache of the voice**, sent on the transport before any engine is loaded. The speech adapter is opened first, since it holds that cache and starts its server.
+- **A call scheduled ahead (#126) comes as one more event of the domain**, which wakes the bridge and holds the grace delay. Nothing is built for it yet.
+
+## Consequences
+
+- Asleep, the bridge takes about 100 MB of memory, instead of 1,100 MB, and no memory of the graphics card; waking takes the time its engines and the speech server take to load.
+- The local control is off while the bridge sleeps: a program that has a notification said then gets an error.
+- A message or a sound sent in the second the process takes to start again is lost; someone who arrives then is seen once the transport is back.
+- Someone who stays in the call after a goodbye keeps the bridge awake; they leave and come back, or run `aican session start`, to talk again.
+- A first wake, before the voice ever spoke, has no recording to play.
+
+## Alternatives considered
+
+- **Unloading the engines in the process.** It depends on every library giving back what it took, and the CUDA context is never given back.
+- **The engines in a process of their own**, started at each wake: every port would be crossed by a protocol between processes.
+- **Ending the process and letting systemd start it again.** It waits ten seconds and counts the starts against its limit, and a bridge run in a terminal would not come back.
+- **A request on the session bus for `aican session`**: the local control that would serve it is an adapter one may turn off.
+- **The presence of the machine's user defined in the PipeWire adapter**, told of the orders by the core: the adapter would need to know whether someone speaks, which only the core hears.

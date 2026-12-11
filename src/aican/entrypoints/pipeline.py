@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from aican.entrypoints.side_channels import Recorded, Reporting
     from aican.entrypoints.speaking.audio_out import AudioOut
     from aican.entrypoints.speaking.voicing import AfterTheAgent
+    from aican.entrypoints.transport import Exchange
     from aican.entrypoints.understanding.text_stages import Reply
     from aican.features.control.abilities.recognize_orders.implementation.recognize_orders import DirectOrders
     from aican.features.conversation.abilities.hold_conversation.implementation.hold_conversation import Mouth
@@ -45,7 +46,7 @@ class BeforeTheAgent:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Pipeline:
     transport: Transport
-    called: Callable[[], None]
+    exchange: Exchange
     audio_in: Processing
     before_the_agent: BeforeTheAgent
     agent: AssistantSide

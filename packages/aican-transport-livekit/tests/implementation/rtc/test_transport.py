@@ -168,9 +168,9 @@ def test_a_ticket_shows_neither_its_token_nor_its_key() -> None:
     assert repr(TICKET) == "Ticket(url='wss://livekit.example.org')"
 
 
-def test_the_transport_names_several_speakers_and_trusts_nothing_else() -> None:
+def test_the_transport_names_several_speakers_tells_their_presence_and_trusts_nothing_else() -> None:
     assert lived(connecting()).livekit.capabilities == Capabilities(
-        cancels_echo=False, exact_timing=False, several_speakers=True, overlaps=False
+        cancels_echo=False, exact_timing=False, several_speakers=True, overlaps=False, tells_presence=True
     )
 
 

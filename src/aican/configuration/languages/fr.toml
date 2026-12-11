@@ -2,6 +2,7 @@ code = "fr"
 voice = "fr_female"
 unanswered = "Claude ne répond pas : la session attend sans doute une confirmation sur l'écran de l'ordinateur."
 voice_lost = "Je n'ai plus de voix : le serveur de synthèse vocale ne répond pas."
+work_running = "Un travail est encore en cours. Faut-il tout arrêter ?"
 refused_tool = "L'assistant a demandé à utiliser {tool}, qui ne fait pas partie des outils acceptés : c'est refusé. Pour l'autoriser, déclare-le puis accepte-le dans le terminal avec aican tools allow."
 waiting_tool = "Un outil attend ton accord dans le terminal : {tool}."
 waiting_tools = "Des outils attendent ton accord dans le terminal : {tools}."
@@ -187,6 +188,7 @@ cut_while_talking = "Ce ne sont pas les mots de l'utilisateur : un programme de 
 cut_while_silent = "Ce ne sont pas les mots de l'utilisateur : un programme de l'utilisateur a coupé le pont alors qu'il était silencieux. Tous les outils sauf reply, TaskStop, ToolSearch, SubagentHandback et ceux des applications de l'utilisateur, dont le nom commence par mcp__tool-, sont refusés jusqu'à son prochain message : arrête le travail en cours, arrête ses tâches en arrière-plan avec TaskStop, chargé par ToolSearch s'il est différé, puis attends son prochain message sans appeler reply."
 notification_said = "Ce ne sont pas les mots de l'utilisateur : un programme de l'utilisateur a fait dire au pont une notification de type {kind}, que l'utilisateur a entendue. Ne la répète pas et n'appelle pas reply pour ce message."
 notification_missed = "Ce ne sont pas les mots de l'utilisateur : un programme de l'utilisateur a demandé au pont de dire une notification de type {kind}, que l'utilisateur n'a jamais entendue : elle n'a trouvé aucune pause avant d'expirer, ou sa voix n'a pas pu être produite. Au prochain moment opportun, dis-lui brièvement qu'une notification de type {kind} est arrivée sans qu'il puisse l'entendre."
+ending_held = "Ce ne sont pas les mots de l'utilisateur : la session n'est pas terminée, car un travail est encore en cours. Le pont a demandé à l'utilisateur, à voix haute, s'il faut tout arrêter. S'il dit oui, rappelle end_session ; sinon, continue. N'appelle pas reply pour ce message."
 
 [[acknowledgements]]
 name = "stop"

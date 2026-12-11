@@ -2,6 +2,7 @@ code = "pt"
 voice = "pt_female"
 unanswered = "O Claude não responde: a sessão provavelmente espera uma confirmação na tela do computador."
 voice_lost = "Perdi a voz: o servidor de voz não responde."
+work_running = "Ainda há trabalho em curso. Devo parar tudo?"
 refused_tool = "O assistente pediu para usar {tool}, que não está entre as ferramentas aceitas, então foi recusado. Para permitir, declare e aceite no terminal com aican tools allow."
 waiting_tool = "Uma ferramenta espera sua aprovação no terminal: {tool}."
 waiting_tools = "Há ferramentas que esperam sua aprovação no terminal: {tools}."
@@ -160,6 +161,7 @@ cut_while_talking = "Não são palavras da pessoa: um programa da pessoa cortou 
 cut_while_silent = "Não são palavras da pessoa: um programa da pessoa cortou a ponte enquanto a ponte estava em silêncio. Todas as ferramentas exceto reply, TaskStop, ToolSearch, SubagentHandback e as dos aplicativos da pessoa, cujo nome começa com mcp__tool-, ficam recusadas até a próxima mensagem dela: interrompa o trabalho em andamento, interrompa as tarefas dele em segundo plano com TaskStop, carregada com ToolSearch se estiver adiada, e espere a próxima mensagem dela sem chamar reply."
 notification_said = "Não são palavras da pessoa: um programa da pessoa fez a ponte dizer uma notificação do tipo {kind}, que a pessoa ouviu. Não a repita e não chame reply por esta mensagem."
 notification_missed = "Não são palavras da pessoa: um programa da pessoa pediu à ponte para dizer uma notificação do tipo {kind}, que a pessoa nunca ouviu: ela não encontrou nenhuma pausa antes de expirar, ou sua voz não pôde ser gerada. No próximo momento oportuno, diga brevemente à pessoa que chegou uma notificação do tipo {kind} quando ela não podia ouvi-la."
+ending_held = "Não são palavras do utilizador: a sessão não terminou, porque ainda há trabalho em curso. A ponte perguntou ao utilizador, em voz alta, se deve parar tudo. Se disser que sim, chama end_session outra vez; senão, continua. Não chames reply para esta mensagem."
 
 [[acknowledgements]]
 name = "stop"

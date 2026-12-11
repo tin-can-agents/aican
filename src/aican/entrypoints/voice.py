@@ -13,7 +13,7 @@ from aican_transport.received import Frame
 from aican.entrypoints.control.direct_orders import direct_orders_of
 from aican.entrypoints.control.local import Local, entered_local, open_listeners
 from aican.entrypoints.control.orders import AskedOfTheConversation
-from aican.entrypoints.conversation.call import call_ended, call_started
+from aican.entrypoints.conversation.call import call_ended, call_left, call_started
 from aican.entrypoints.conversation.mouth import base_mouth
 from aican.entrypoints.conversation.updates import AssistantSide, relay_updates
 from aican.entrypoints.hearing.heard import HearingSide
@@ -42,7 +42,8 @@ from aican.entrypoints.speaking.speech import SPEECH_SYNTHESIS, Revoicing, Voice
 from aican.entrypoints.speaking.tool_sound import channel_aliases, entries
 from aican.entrypoints.speaking.tool_sound import entered as tool_sound_entered
 from aican.entrypoints.speaking.voicing import VOICE, AfterTheAgent, Spoken, entered_speakers
-from aican.entrypoints.transport import Told, carry, with_pauses
+from aican.entrypoints.speaking.waking import said_to_start
+from aican.entrypoints.transport import Exchange, with_pauses
 from aican.entrypoints.understanding.acknowledging import AcknowledgementKit
 from aican.entrypoints.understanding.routing import entered_understanding, route_finder
 from aican.entrypoints.understanding.text_stages import text_stages
@@ -90,11 +91,14 @@ class Conversing:
     retune: Callable[[Settings], Awaitable[Settings]]
     started: Callable[[], Awaitable[None]]
     ended: Callable[[], Awaitable[None]]
+    leave: Callable[[], Awaitable[None]]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Wiring:
     transport: Transport
+    exchange: Exchange
+    spoke: Callable[[], None]
     called: Callable[[], None]
     bus: Bus
     clips: Clips
@@ -178,9 +182,14 @@ async def _entered(
     language: LanguagePack,
     bridge: Bridge,
     running: Running,
-    bus: Bus,
+    wiring: Wiring,
 ) -> _Entered:
-    settings = running.settings
+    settings, bus = running.settings, wiring.bus
+    voice_watch = await adapters.enter_async_context(watching(bus, SPEECH_SYNTHESIS))
+    voice = await adapters.enter_async_context(
+        switched(opened_speech(settings, language, bus.publish), draining_of(settings, SPEECH_SYNTHESIS))
+    )
+    running.said_to_start = await said_to_start(settings, language, voice.current, wiring.exchange)
     scores, understanding = await entered_understanding(adapters, settings, language, bus)
     local = await entered_local(adapters, bridge, running, language, bus)
     levels = Levels(player=None)
@@ -201,10 +210,6 @@ async def _entered(
         ),
         settings.input_processing,
         RATE,
-    )
-    voice_watch = await adapters.enter_async_context(watching(bus, SPEECH_SYNTHESIS))
-    voice = await adapters.enter_async_context(
-        switched(opened_speech(settings, language, bus.publish), draining_of(settings, SPEECH_SYNTHESIS))
     )
     ports = await entered_ports(adapters, settings, bus)
     running.told = RunTold(
@@ -276,7 +281,7 @@ async def _entered_audio_out(
     )
 
 
-def _run(tunable: Tunable, flows: _Flows, settings: Settings) -> None:
+def _run(tunable: Tunable, flows: _Flows, settings: Settings, spoke: Callable[[], None]) -> None:
     pipeline, sides, language, tasks = tunable.kit.pipeline, tunable.kit.sides, tunable.kit.language, tunable.tasks
     before, audio_out = pipeline.before_the_agent, pipeline.audio_out
     hearing = HearingSide(
@@ -287,13 +292,11 @@ def _run(tunable: Tunable, flows: _Flows, settings: Settings) -> None:
         before=before,
         language=language,
         voices=pipeline.after_the_agent.voices,
+        spoke=spoke,
     )
-    told = Told(
-        frames=heard_through(pipeline, sides.recording, flows.frames_in.send),
-        stalled=stalls_told(sides.telemetry),
-        called=pipeline.called,
-    )
-    _ = tasks.start_soon(carry, pipeline.transport, audio_out.player, told, settings.transport.listened)
+    pipeline.exchange.frames = heard_through(pipeline, sides.recording, flows.frames_in.send)
+    pipeline.exchange.stalled = stalls_told(sides.telemetry)
+    pipeline.exchange.outgoing = audio_out.player
     _ = tasks.start_soon(pipeline.audio_in.follow)
     _ = tasks.start_soon(
         listen,
@@ -331,7 +334,7 @@ async def converse(
 
     async with _flows() as flows, AsyncExitStack() as adapters:
         orders = AskedOfTheConversation(events=flows.events_in, called=wiring.called)
-        entered = await _entered(adapters, language, orders, running, bus)
+        entered = await _entered(adapters, language, orders, running, wiring)
         player = Player(
             clock=anyio.current_time,
             master=limiter(ceiling=settings.master.ceiling, rate=RATE),
@@ -344,7 +347,7 @@ async def converse(
         superseded = Retirements()
         pipeline = Pipeline(
             transport=wiring.transport,
-            called=wiring.called,
+            exchange=wiring.exchange,
             audio_in=entered.input_processing,
             before_the_agent=_before_the_agent(language, entered),
             agent=side,
@@ -373,7 +376,7 @@ async def converse(
             tasks=tasks,
         )
 
-        _run(tunable, flows, settings)
+        _run(tunable, flows, settings, wiring.spoke)
         fed_into_the_mix(tasks, pipeline.audio_out)
         _ = tasks.start_soon(pipeline.audio_out.music.background.run)
         _ = tasks.start_soon(follow_hushes, flows.hushes_out, entered.orders, channel_aliases(settings.tools))
@@ -384,5 +387,6 @@ async def converse(
                 retune=partial(retune, tunable),
                 started=partial(call_started, tunable),
                 ended=partial(call_ended, tunable),
+                leave=partial(call_left, tunable),
             )
         )

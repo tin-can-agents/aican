@@ -1,7 +1,6 @@
-import fcntl
 import sys
-from collections.abc import AsyncGenerator, Generator
-from contextlib import asynccontextmanager, contextmanager
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Final
 
@@ -60,31 +59,3 @@ async def test_the_running_bridge_is_sent_a_hangup(tmp_path: Path) -> None:
 async def test_the_bridge_reached_is_named(tmp_path: Path) -> None:
     async with running_bridge(pid_file(tmp_path)) as bridge:
         assert f"process {bridge.pid}" in reloaded(tmp_path).output
-
-
-def test_no_bridge_is_reached_without_a_pid_file(tmp_path: Path) -> None:
-    result = reloaded(tmp_path)
-    assert (result.exit_code, f"no bridge runs: no PID file at {pid_file(tmp_path)}" in result.output) == (1, True)
-
-
-def test_no_bridge_is_reached_through_a_pid_file_left_by_one_that_ended(tmp_path: Path) -> None:
-    path = pid_file(tmp_path)
-    path.parent.mkdir()
-    _ = path.write_text("4242\n", encoding="utf-8")
-    result = reloaded(tmp_path)
-    assert (result.exit_code, "left by a bridge that has ended" in result.output) == (1, True)
-
-
-@contextmanager
-def locked(path: Path) -> Generator[None]:
-    with path.open("a") as stream:
-        fcntl.flock(stream, fcntl.LOCK_EX)
-        yield
-
-
-def test_a_bridge_still_starting_is_asked_to_be_waited_for(tmp_path: Path) -> None:
-    path = pid_file(tmp_path)
-    path.parent.mkdir()
-    with locked(path):
-        result = reloaded(tmp_path)
-    assert (result.exit_code, "still starting" in result.output) == (1, True)

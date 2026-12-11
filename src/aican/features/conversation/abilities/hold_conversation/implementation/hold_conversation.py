@@ -14,6 +14,7 @@ from aican.features.conversation.domain.turn_taking import (
     AcknowledgementReady,
     Announce,
     AnswerLasted,
+    Asked,
     AwaitAnswer,
     AwaitClipBack,
     AwaitExpiry,
@@ -64,6 +65,7 @@ from aican.features.conversation.domain.turn_taking import (
     Voiced,
     VoiceNotification,
     WarnVoiceLost,
+    WarnWorkRunning,
     new_conversation,
     step,
 )
@@ -131,6 +133,7 @@ class Mouth:
     hold_music: HoldMusic | None
     hold_music_delay: float
     unanswered: tuple[str, ...]
+    work_running: tuple[str, ...]
     unanswered_after: float
     telemetry: Telemetry
     refuse_tools: ToolsRefusal
@@ -460,7 +463,7 @@ async def _music(
 async def _later(
     mouth: Mouth,
     emit: ObjectSendStream[Event],
-    command: AwaitSilence | AwaitHold | AwaitAnswer | AwaitExpiry | AwaitClipBack | Leave,
+    command: AwaitSilence | AwaitHold | AwaitAnswer | AwaitExpiry | AwaitClipBack | Leave | WarnWorkRunning,
 ) -> None:
     match command:
         case AwaitClipBack():
@@ -475,6 +478,9 @@ async def _later(
             await _await_expiry(mouth, emit, command)
         case Leave():
             await _leave(mouth, command)
+        case WarnWorkRunning():
+            logger.info("work is running: the end of the session waits for a confirmation")
+            await emit.send(Asked(sentences=mouth.work_running, ending=False))
         case _:
             assert_never(command)
 
@@ -615,7 +621,9 @@ async def _execute(
     match command:
         case Synthesize() | CancelSynthesis() | Play() | StopPlaying() | SetClipAside() | StopClip():
             _voice(mouth, emit, tasks, shell, command)
-        case AwaitSilence() | AwaitHold() | AwaitAnswer() | AwaitExpiry() | AwaitClipBack() | Leave():
+        case (
+            AwaitSilence() | AwaitHold() | AwaitAnswer() | AwaitExpiry() | AwaitClipBack() | Leave() | WarnWorkRunning()
+        ):
             _ = tasks.start_soon(_later, mouth, emit, command)
         case VoiceNotification():
             _ = tasks.start_soon(_voice_notification, mouth, emit, shell.voicings, command)

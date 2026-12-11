@@ -236,6 +236,15 @@ def test_english_says_that_claude_code_does_not_answer_in_english() -> None:
     assert language_pack("en").unanswered.startswith("Claude is not answering")
 
 
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_every_language_tells_how_to_end_a_session_held_for_a_confirmation(language: Language) -> None:
+    assert "end_session" in language_pack(language).local_control.ending_held
+
+
+def test_english_asks_whether_to_stop_the_work_running() -> None:
+    assert language_pack("en").work_running == "Work is still running. Should everything be stopped?"
+
+
 def test_english_warns_that_the_voice_is_lost_in_english() -> None:
     assert language_pack("en").voice_lost.startswith("I have lost my voice")
 
@@ -441,6 +450,7 @@ code = "en"
 voice = "neutral_female"
 unanswered = "Claude is not answering."
 voice_lost = "No voice."
+work_running = "Stop everything?"
 refused_tool = "{tool} refused."
 waiting_tool = "{tool} waits."
 waiting_tools = "{tools} wait."
@@ -503,6 +513,7 @@ cut_while_talking = "Cut while talking."
 cut_while_silent = "Cut while silent."
 notification_said = "Said a {kind}."
 notification_missed = "Missed a {kind}."
+ending_held = "Held."
 
 [[acknowledgements]]
 name = "yes"

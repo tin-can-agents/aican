@@ -8,6 +8,9 @@ class Capabilities:
     exact_timing: bool
     several_speakers: bool
     overlaps: bool
+    tells_presence: bool
 
 
-NO_CAPABILITIES: Final = Capabilities(cancels_echo=False, exact_timing=False, several_speakers=False, overlaps=False)
+NO_CAPABILITIES: Final = Capabilities(
+    cancels_echo=False, exact_timing=False, several_speakers=False, overlaps=False, tells_presence=False
+)

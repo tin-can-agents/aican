@@ -21,7 +21,7 @@ from aican_transport.received import (
 )
 
 from aican.configuration.settings import TransportSettings
-from aican.entrypoints.transport import Told, carry, opened_transport, with_pauses
+from aican.entrypoints.transport import Exchange, Told, carry, opened_transport, with_pauses
 
 pytestmark = pytest.mark.anyio
 
@@ -65,10 +65,8 @@ def outgoing_audio(size: int, _due: float, /) -> bytes:
 class Delivered:
     frames: list[Frame] = field(default_factory=list[Frame])
     stalls: list[float] = field(default_factory=list[float])
-    calls: list[None] = field(default_factory=list[None])
-
-    def called(self) -> None:
-        self.calls.append(None)
+    arrivals: list[str] = field(default_factory=list[str])
+    departures: list[str] = field(default_factory=list[str])
 
     async def frame(self, frame: Frame) -> None:
         self.frames.append(frame)
@@ -78,7 +76,12 @@ MARC_ONLY = frozenset({MARC.id})
 
 
 def told_to(delivery: Delivered) -> Told:
-    return Told(frames=delivery.frame, stalled=delivery.stalls.append, called=delivery.called)
+    return Told(
+        frames=delivery.frame,
+        stalled=delivery.stalls.append,
+        arrived=delivery.arrivals.append,
+        departed=delivery.departures.append,
+    )
 
 
 async def delivered(*received: Received, listened: frozenset[str] = MARC_ONLY) -> Delivered:
@@ -136,16 +139,39 @@ async def test_a_stall_is_not_a_frame() -> None:
     assert (await delivered(Stalled(waited=0.5))).frames == []
 
 
-async def test_people_leaving_and_speaking_pass_nothing_on() -> None:
-    assert await delivered(SpeakerLeft(speaker=MARC), Speaking(speaker=MARC)) == Delivered()
+async def test_people_speaking_pass_nothing_on() -> None:
+    assert await delivered(Speaking(speaker=MARC)) == Delivered()
 
 
-async def test_the_arrival_of_the_speaker_is_a_call() -> None:
-    assert (await delivered(SpeakerJoined(speaker=MARC))).calls == [None]
+async def test_the_arrival_of_the_speaker_is_passed_on() -> None:
+    assert (await delivered(SpeakerJoined(speaker=MARC))).arrivals == [MARC.id]
 
 
-async def test_the_arrival_of_another_is_not_a_call() -> None:
-    assert (await delivered(SpeakerJoined(speaker=STRANGER))).calls == []
+async def test_the_departure_of_the_speaker_is_passed_on() -> None:
+    assert (await delivered(SpeakerLeft(speaker=MARC))).departures == [MARC.id]
+
+
+async def test_the_coming_and_going_of_another_is_not_passed_on() -> None:
+    assert await delivered(SpeakerJoined(speaker=STRANGER), SpeakerLeft(speaker=STRANGER)) == Delivered()
+
+
+def test_an_exchange_nothing_is_plugged_in_sends_nothing() -> None:
+    assert Exchange().sent(len(TEN_MS), 0.0) == b""
+
+
+async def test_an_exchange_nothing_is_plugged_in_drops_what_it_hears() -> None:
+    exchange, kept = Exchange(), Delivered()
+    await exchange.heard(frame_of(MARC))
+    exchange.waited(0.5)
+    assert kept == Delivered()
+
+
+async def test_an_exchange_carries_what_is_plugged_in() -> None:
+    kept = Delivered()
+    exchange = Exchange(outgoing=outgoing_audio, frames=kept.frame, stalled=kept.stalls.append)
+    await exchange.heard(frame_of(MARC))
+    exchange.waited(0.5)
+    assert (kept.frames, kept.stalls, exchange.sent(4, 0.0)) == ([frame_of(MARC)], [0.5], outgoing_audio(4, 0.0))
 
 
 async def test_an_overrun_is_logged_with_the_samples_dropped(caplog: pytest.LogCaptureFixture) -> None:

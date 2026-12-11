@@ -1,7 +1,7 @@
 import io
 import sys
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final
@@ -21,7 +21,6 @@ from aican.entrypoints.conversation.assistant import (
     Spoken,
     accepted_tools,
     bridge_of,
-    for_a_new_call,
     unanswered_after_of,
     update_of,
 )
@@ -37,6 +36,8 @@ from aican.features.conversation.abilities.hold_conversation.domain.assistant im
     TurnStarted,
 )
 from aican.features.conversation.domain.turn_taking import Recording
+from aican.features.standby.domain.standby import AgentQuit, HungUp
+from aican.features.standby.domain.standby import Event as StandbyEvent
 from aican.libraries.console.invocation import Terminal
 
 pytestmark = pytest.mark.anyio
@@ -169,11 +170,6 @@ async def test_the_bridge_hands_the_refusal_of_a_tool_in_the_words_of_the_langua
 async def test_the_bridge_hands_the_notice_of_a_new_session_in_the_words_of_the_language() -> None:
     bridge, _ = await heard_through_the_bridge(ports.TurnStarted())
     assert bridge.words.new_session == language_pack("en").new_session
-
-
-async def test_a_new_call_opens_a_new_session_without_a_notice() -> None:
-    bridge, _ = await heard_through_the_bridge(ports.ClipStopRequested())
-    assert for_a_new_call(bridge).words == replace(bridge.words, new_session="")
 
 
 async def test_the_bridge_hands_the_reminder_of_a_text_left_unsaid_in_the_words_of_the_language() -> None:
@@ -318,8 +314,12 @@ async def everything(line: Line) -> None:
     await line.close()
 
 
+def ignored(_event: StandbyEvent) -> None:
+    return None
+
+
 def taken_by(assistant: FakeAssistant, refusal: FakeRefusal) -> Line:
-    line = Line()
+    line = Line(ignored)
     line.take(assistant, refusal)
     return line
 
@@ -357,7 +357,7 @@ def test_the_refusal_of_the_agent_on_the_line_is_lowered() -> None:
 
 
 def test_without_an_agent_there_is_no_refusal_to_lower() -> None:
-    line = Line()
+    line = Line(ignored)
     line.hoist()
     assert not line.lower()
 
@@ -395,7 +395,7 @@ def called_then_said_goodbye(line: Line) -> Callable[[], Awaitable[None]]:
 
 
 async def conversations_held(*endings: Callable[[Line], Callable[[], Awaitable[None]]]) -> int:
-    line = Line()
+    line = Line(ignored)
     conversations = Conversations(line, [ending(line) for ending in endings])
     with anyio.move_on_after(0.1):
         await line.held(conversations)
@@ -415,14 +415,22 @@ async def test_without_a_new_call_after_a_goodbye_the_bridge_waits() -> None:
 
 
 async def test_the_bridge_ends_with_an_agent_that_stops_by_itself() -> None:
-    line = Line()
+    line = Line(ignored)
     with anyio.fail_after(PATIENCE):
         await line.held(Conversations(line, [left]))
     assert not line.hung_up
 
 
 async def test_the_bridge_ends_with_a_later_agent_that_stops_by_itself() -> None:
-    line = Line()
+    line = Line(ignored)
     with anyio.fail_after(PATIENCE):
         await line.held(Conversations(line, [said_goodbye_then_called(line), left]))
     assert not line.hung_up
+
+
+async def test_a_goodbye_tells_that_the_agent_hangs_up_then_quits() -> None:
+    told: list[StandbyEvent] = []
+    line = Line(told.append)
+    with anyio.fail_after(PATIENCE):
+        await line.held(Conversations(line, [said_goodbye_then_called(line), left]))
+    assert told == [HungUp(), AgentQuit()]

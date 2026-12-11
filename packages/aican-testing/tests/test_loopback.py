@@ -6,11 +6,11 @@ import anyio
 import pytest
 from aican_kernel.adapter import Section
 from aican_kernel.problems import Category, Problem
-from aican_testing.loopback import LoopbackTransportAdapter
+from aican_testing.loopback import LOOPBACK, LoopbackTransportAdapter
 from aican_testing.transport_conformance import Recorded, TransportConformance, context
 from aican_transport.capabilities import Capabilities
 from aican_transport.discovery import transport_adapter
-from aican_transport.received import Frame, Overrun, Received
+from aican_transport.received import Frame, Overrun, Received, SpeakerJoined, SpeakerLeft
 
 pytestmark = pytest.mark.anyio
 
@@ -119,8 +119,30 @@ async def test_a_full_queue_drops_the_oldest_frame_and_counts_it() -> None:
 
 async def test_the_loopback_declares_exact_timing_and_echoes_what_it_plays() -> None:
     assert await capabilities() == Capabilities(
-        cancels_echo=False, exact_timing=True, several_speakers=False, overlaps=True
+        cancels_echo=False, exact_timing=True, several_speakers=False, overlaps=True, tells_presence=False
     )
+
+
+async def presences(section: Section, count: int) -> list[Received]:
+    told: list[Received] = []
+    async with LoopbackTransportAdapter().opened(section, context()) as transport:
+        with anyio.fail_after(PATIENCE):
+            async with aclosing(transport.carry(Recorded())) as items:
+                while len(told) < count:
+                    told.extend([each for each in (await anext(items),) if not isinstance(each, Frame)])
+    return told
+
+
+async def test_the_speaker_of_the_loopback_arrives_then_leaves_when_told_to() -> None:
+    assert await presences({"block": 10, "visits": [0.0, 0.01]}, 2) == [
+        SpeakerJoined(speaker=LOOPBACK),
+        SpeakerLeft(speaker=LOOPBACK),
+    ]
+
+
+async def test_a_loopback_whose_speaker_comes_tells_its_presence() -> None:
+    async with LoopbackTransportAdapter().opened({**FAST, "visits": [1.0]}, context()) as transport:
+        assert transport.capabilities.tells_presence
 
 
 def test_the_loopback_runs_everywhere() -> None:

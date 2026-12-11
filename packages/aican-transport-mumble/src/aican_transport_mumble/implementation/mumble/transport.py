@@ -111,18 +111,49 @@ def _hear(
     return carried
 
 
+def there(state: ServerState) -> frozenset[Speaker]:
+    myself = state.myself
+    if myself is None:
+        return frozenset()
+    return frozenset(speaker_of(user) for user in state.users_in(myself.channel_id) if user.session != myself.session)
+
+
+@dataclass(slots=True, kw_only=True)
+class Presence:
+    known: frozenset[Speaker] = frozenset()
+
+    def moved(self, now: frozenset[Speaker]) -> list[Received]:
+        before, self.known = self.known, now
+        return [
+            *(SpeakerLeft(speaker=speaker) for speaker in sorted(before - now, key=_id)),
+            *(SpeakerJoined(speaker=speaker) for speaker in sorted(now - before, key=_id)),
+        ]
+
+
+def _id(speaker: Speaker) -> str:
+    return speaker.id
+
+
 async def pump(
-    client: Client, deliver: Callable[[Received], None], clock: Callable[[], float], counted: Counted
+    client: Client,
+    deliver: Callable[[Received], None],
+    clock: Callable[[], float],
+    counted: Counted,
+    presence: Presence,
 ) -> None:
     voices: dict[int, Voice] = {}
+    for each in presence.moved(there(client.state)):
+        deliver(each)
     async for event in client.events():
         _report_presence(event)
         match event:
-            case events.UserJoined(user=user) if user.session != client.state.session:
-                deliver(SpeakerJoined(speaker=speaker_of(user)))
-            case events.UserLeft(user=user) if user.session != client.state.session:
+            case events.UserJoined() | events.UserUpdated():
+                for each in presence.moved(there(client.state)):
+                    deliver(each)
+            case events.UserLeft(user=user):
                 _ = voices.pop(user.session, None)
-                deliver(SpeakerLeft(speaker=speaker_of(user)))
+                for each in presence.moved(there(client.state)):
+                    deliver(each)
             case events.AudioReceived(sender_session=session) if session in client.state.users:
                 voice = voices.setdefault(session, Voice())
                 speaker = speaker_of(client.state.users[session])
@@ -152,11 +183,12 @@ class Mumble:
     inbox: Inbox | None = None
     client: Client | None = None
     counted: Counted = field(default_factory=Counted)
+    presence: Presence = field(default_factory=Presence)
     connections: Iterator[int] = field(default_factory=count)
 
     @property
     def capabilities(self) -> Capabilities:
-        return replace(NO_CAPABILITIES, several_speakers=True)
+        return replace(NO_CAPABILITIES, several_speakers=True, tells_presence=True)
 
     async def run(self) -> None:
         await self.connection(self._session)
@@ -168,7 +200,7 @@ class Mumble:
         await self.publish(Ready(brick=self.brick))
         self.client = client
         try:
-            await pump(client, self._deliver, self.clock, self.counted)
+            await pump(client, self._deliver, self.clock, self.counted, self.presence)
         finally:
             self.client = None
         reason = client.close_reason
@@ -183,6 +215,10 @@ class Mumble:
     def _outgoing(self) -> Outgoing | None:
         return self.carrying
 
+    def _tell_presence(self, client: Client) -> None:
+        for each in self.presence.moved(there(client.state)):
+            self._deliver(each)
+
     def _deliver(self, item: Received) -> None:
         if self.inbox is not None:
             self.inbox.put(item)
@@ -190,6 +226,9 @@ class Mumble:
     async def carry(self, outgoing: Outgoing, /) -> AsyncGenerator[Received]:
         inbox = Inbox(QUEUE)
         self.carrying, self.inbox = outgoing, inbox
+        self.presence.known = frozenset()
+        if self.client is not None:
+            self._tell_presence(self.client)
         try:
             while True:
                 yield await inbox.next()

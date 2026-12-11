@@ -1,6 +1,7 @@
 from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Iterable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
+from typing import override
 
 import anyio
 import pytest
@@ -8,7 +9,7 @@ from aican_kernel.events import Event, Failed, Ready
 from aican_kernel.problems import Category, Problem
 from aican_transport.capabilities import NO_CAPABILITIES
 from aican_transport.received import Frame, Received, Speaker, SpeakerJoined, SpeakerLeft, Stalled, TransmissionEnded
-from aican_transport_mumble.implementation.mumble.transport import Client, Counted, Mumble, pump, speaker_of
+from aican_transport_mumble.implementation.mumble.transport import Client, Counted, Mumble, Presence, pump, speaker_of
 from pymumble_rev import MumbleError, ServerState, User, events, opus
 from pymumble_rev.audio import AudioSource
 
@@ -21,6 +22,7 @@ USERS = {
     3: User(session=3, name="claude"),
     4: User(session=4, name="guest"),
 }
+ELSEWHERE = User(session=1, name="marc", cert_hash=SPEAKER_HASH, channel_id=4)
 MARC = Speaker(id=SPEAKER_HASH, name="marc")
 TWENTY_MS = bytes(1920)
 PATIENCE = 5.0
@@ -71,6 +73,17 @@ class FakeClient:
         self.written.append((message, tuple(channel_ids)))
 
 
+@dataclass
+class ChangingClient(FakeClient):
+    told: tuple[tuple[events.Event, ServerState], ...] = ()
+
+    @override
+    async def events(self) -> AsyncIterator[events.Event]:
+        for event, state in self.told:
+            self.state: ServerState = state
+            yield event
+
+
 def clocked(*arrivals: float) -> Callable[[], float]:
     return iter(arrivals).__next__
 
@@ -81,8 +94,8 @@ def steady() -> float:
 
 async def pumped(*received: events.Event, clock: Callable[[], float] = steady) -> list[Received]:
     carried: list[Received] = []
-    await pump(FakeClient(received=received), carried.append, clock, Counted())
-    return carried
+    await pump(FakeClient(received=received), carried.append, clock, Counted(), Presence())
+    return [each for each in carried if not isinstance(each, SpeakerJoined)]
 
 
 async def frames_of(*received: events.Event, clock: Callable[[], float] = steady) -> list[Frame]:
@@ -201,20 +214,69 @@ async def test_a_stall_is_logged_with_the_frames_skipped(caplog: pytest.LogCaptu
     assert "audio stalled 500 ms before frame 8, 6 frames skipped" in caplog.text
 
 
+def in_the_channel(*sessions: int) -> ServerState:
+    return ServerState(session=3, users={session: USERS[session] for session in (3, *sessions)})
+
+
+def left(session: int) -> events.UserLeft:
+    return events.UserLeft(user=USERS[session], actor=None, reason="", ban=False)
+
+
+async def presence_told(*told: tuple[events.Event, ServerState], started: ServerState) -> list[Received]:
+    carried: list[Received] = []
+    await pump(ChangingClient(told=told, state=started), carried.append, steady, Counted(), Presence())
+    return carried
+
+
+async def test_a_user_there_before_the_bridge_is_carried_as_joining() -> None:
+    assert await presence_told(started=in_the_channel(1)) == [SpeakerJoined(speaker=MARC)]
+
+
 async def test_a_user_joining_is_carried() -> None:
-    assert await pumped(events.UserJoined(user=USERS[1])) == [SpeakerJoined(speaker=MARC)]
+    joined = (events.UserJoined(user=USERS[1]), in_the_channel(1))
+    assert await presence_told(joined, started=in_the_channel()) == [SpeakerJoined(speaker=MARC)]
 
 
-async def test_the_bridge_joining_is_not_carried() -> None:
-    assert await pumped(events.UserJoined(user=USERS[3])) == []
+async def test_a_user_joining_another_channel_is_not_carried() -> None:
+    elsewhere = ServerState(session=3, users={3: USERS[3], 1: ELSEWHERE})
+    assert await presence_told((events.UserJoined(user=ELSEWHERE), elsewhere), started=in_the_channel()) == []
+
+
+async def test_a_user_moving_into_the_channel_is_carried_as_joining() -> None:
+    elsewhere = ServerState(session=3, users={3: USERS[3], 1: ELSEWHERE})
+    moved = events.UserUpdated(user=USERS[1], previous=ELSEWHERE, changed=frozenset({"channel_id"}), actor=None)
+    assert await presence_told((moved, in_the_channel(1)), started=elsewhere) == [SpeakerJoined(speaker=MARC)]
 
 
 async def test_a_user_leaving_is_carried() -> None:
-    assert await pumped(events.UserLeft(user=USERS[1], actor=None, reason="", ban=False)) == [SpeakerLeft(speaker=MARC)]
+    told = await presence_told((left(1), in_the_channel()), started=in_the_channel(1))
+    assert told == [SpeakerJoined(speaker=MARC), SpeakerLeft(speaker=MARC)]
 
 
-async def test_the_bridge_leaving_is_not_carried() -> None:
-    assert await pumped(events.UserLeft(user=USERS[3], actor=None, reason="", ban=False)) == []
+async def test_a_user_still_there_after_a_reconnection_is_not_carried_again() -> None:
+    clients = (FakeClient(state=in_the_channel(1)), FakeClient(state=in_the_channel(1)))
+    assert await heard_while_carrying(mumble_over(*clients)) == [SpeakerJoined(speaker=MARC)]
+
+
+async def test_a_user_gone_at_a_reconnection_is_carried_as_leaving() -> None:
+    clients = (FakeClient(state=in_the_channel(1)), FakeClient(state=in_the_channel()))
+    assert await heard_while_carrying(mumble_over(*clients)) == [
+        SpeakerJoined(speaker=MARC),
+        SpeakerLeft(speaker=MARC),
+    ]
+
+
+async def test_a_user_there_before_the_carrying_is_carried_as_joining() -> None:
+    mumble = mumble_over(FakeClient(state=in_the_channel(1), staying=anyio.Event()))
+    items: list[Received] = []
+    async with anyio.create_task_group() as tasks:
+        _ = tasks.start_soon(mumble.run)
+        await anyio.wait_all_tasks_blocked()
+        async with carrying(mumble) as carried:
+            await anyio.wait_all_tasks_blocked()
+            items.extend(carried)
+        tasks.cancel_scope.cancel()
+    assert items == [SpeakerJoined(speaker=MARC)]
 
 
 async def test_a_user_joining_is_logged_with_their_session(caplog: pytest.LogCaptureFixture) -> None:
@@ -307,20 +369,15 @@ def sent(clients: tuple[FakeClient, ...]) -> list[bytes | None]:
     return [source.read(len(TWENTY_MS)) for client in clients for source in client.playing]
 
 
-def test_the_transport_trusts_no_capability_but_tells_the_speakers_apart() -> None:
-    assert mumble_over().capabilities == replace(NO_CAPABILITIES, several_speakers=True)
+def test_the_transport_trusts_no_capability_but_tells_who_speaks_and_who_is_there() -> None:
+    assert mumble_over().capabilities == replace(NO_CAPABILITIES, several_speakers=True, tells_presence=True)
 
 
 async def test_the_audio_of_the_connection_is_carried() -> None:
     heard = await heard_while_carrying(
         mumble_over(FakeClient(received=(audio_from(1, 0), audio_from(1, 1, last=True))))
     )
-    assert [type(each) for each in heard] == [Frame, Frame, TransmissionEnded]
-
-
-async def test_what_the_server_says_of_the_users_is_carried() -> None:
-    heard = await heard_while_carrying(mumble_over(FakeClient(received=(events.UserJoined(user=USERS[1]),))))
-    assert heard == [SpeakerJoined(speaker=MARC)]
+    assert [type(each) for each in heard if not isinstance(each, SpeakerJoined)] == [Frame, Frame, TransmissionEnded]
 
 
 async def test_what_is_heard_without_carrying_goes_nowhere() -> None:

@@ -7,6 +7,7 @@ from aican_kernel.commands import Command
 from aican_kernel.discovery import registered_commands
 
 from aican.configuration.settings import default_config_file
+from aican.entrypoints.commands import session as sessions
 from aican.entrypoints.commands.adapter_commands import adapter_groups
 from aican.entrypoints.commands.authorize import allow, deny, listed, refresh
 from aican.entrypoints.commands.history import clear
@@ -57,6 +58,15 @@ def history() -> None:
 
 
 history.add_command(clear)
+
+
+@aican.group(help="Start and end a voice session of the running bridge.")
+def session() -> None:
+    pass
+
+
+session.add_command(sessions.start)
+session.add_command(sessions.stop)
 service.add_command(install)
 service.add_command(resume)
 service.add_command(run)

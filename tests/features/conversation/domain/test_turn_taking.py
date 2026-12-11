@@ -849,6 +849,7 @@ def test_a_conversation_starts_silent_idle_and_with_the_rules_it_is_given() -> N
         working=False,
         at_work=0,
         work_ended=False,
+        confirming=False,
         heard_from_claude_code=False,
         awaiting_answer=None,
         ending=False,
@@ -1048,7 +1049,7 @@ def test_a_voice_ready_is_no_longer_loading() -> None:
         new_conversation(
             voice_ready=False, end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0
         ),
-        VoiceLoading(),
+        VoiceLoading(said=False),
     )[0]
     assert step(loading, VoiceReady(sentences=()))[0].loading is False
 

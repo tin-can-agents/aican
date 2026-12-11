@@ -11,7 +11,7 @@ from aican.features.conversation.domain.turn_taking import Asked, ClipStopAsked,
 from aican.features.speaking.domain.text import sentences_of
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
 
     from anyio.abc import ObjectReceiveStream, ObjectSendStream
 
@@ -29,6 +29,7 @@ class AssistantSide:
     tool_refusal: Flag
     unanswered_after: float
     attributes: Mapping[str, str]
+    worked: Callable[[Event], None]
 
 
 async def relay_updates(side: AssistantSide, events: ObjectSendStream[Event]) -> None:
@@ -41,4 +42,5 @@ async def relay_updates(side: AssistantSide, events: ObjectSendStream[Event]) ->
                 await events.send(ClipStopAsked(at=anyio.current_time()))
             case _:
                 for event in side.board.events_of(update, anyio.current_time()):
+                    side.worked(event)
                     await events.send(event)

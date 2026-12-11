@@ -25,6 +25,8 @@ from aican.features.hearing.domain.utterance import Dismissed
 from aican.features.understanding.domain.text_stages import through
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from anyio.abc import ObjectSendStream
 
     from aican.configuration.language import LanguagePack
@@ -86,6 +88,7 @@ class HearingSide:
     before: BeforeTheAgent
     language: LanguagePack
     voices: Voices
+    spoke: Callable[[], None]
 
     async def heard(self, each: Heard) -> None:
         await _route(each, self.events, self.utterances, self.running.settings.end_of_turn.silence, self.player)
@@ -135,6 +138,8 @@ class HearingSide:
                 await self._send(text, noise=False, ordered=ordering_of(reply))
 
     async def _send(self, text: str, *, noise: bool, ordered: Ordering | None) -> None:
+        if not noise:
+            self.spoke()
         meaning = None if noise else self.before.understanding(text)
         stops = meaning is not None and meaning.stops
         answered = meaning is not None and meaning.answers

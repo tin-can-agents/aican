@@ -24,7 +24,7 @@ Starting the bridge took a wrapper per adapter, which the person had to know: a 
 
 - Neither `pw-jack` nor a script for CUDA is typed to start the bridge any more. What starts the bridge another way, such as `opentelemetry-instrument`, goes through `scripts/as-launched.sh`, which sets the variables the installed packages declare and names none of them.
 - A reload that chooses an adapter launched another way takes effect only at the next start of the bridge.
-- The service starts with the machine and holds its engines in memory from then on, until #414 lets it sleep.
+- The service starts with the machine, asleep (#414): it holds its engines in memory only while someone talks to it.
 - The unit holds paths: moving the installation, the folder of the agent or the settings file takes `aican service install` again, and so does a new `PATH`.
 - `uninstall` leaves the user's lingering on, since it may keep other services running; `loginctl disable-linger` turns it off.
 - A package that declares a program which is not installed stops the launch with a message naming it.

@@ -2,6 +2,7 @@ code = "nl"
 voice = "nl_female"
 unanswered = "Claude antwoordt niet: de sessie wacht waarschijnlijk op een bevestiging op het scherm van de computer."
 voice_lost = "Ik ben mijn stem kwijt: de spraakserver reageert niet."
+work_running = "Er wordt nog gewerkt. Moet alles worden gestopt?"
 refused_tool = "De assistent vroeg om {tool} te gebruiken, dat niet bij de geaccepteerde hulpmiddelen hoort, dus het is geweigerd. Om het toe te staan, declareer het en accepteer het in de terminal met aican tools allow."
 waiting_tool = "Een hulpmiddel wacht in de terminal op je goedkeuring: {tool}."
 waiting_tools = "Er wachten hulpmiddelen in de terminal op je goedkeuring: {tools}."
@@ -161,6 +162,7 @@ cut_while_talking = "Dit zijn niet de woorden van de gebruiker: een programma va
 cut_while_silent = "Dit zijn niet de woorden van de gebruiker: een programma van de gebruiker heeft de brug onderbroken terwijl die stil was. Elk hulpmiddel behalve reply, TaskStop, ToolSearch, SubagentHandback en die van de toepassingen van de gebruiker, waarvan de naam begint met mcp__tool-, wordt geweigerd tot het volgende bericht: stop het lopende werk, stop de achtergrondtaken ervan met TaskStop, geladen met ToolSearch als het uitgesteld is, en wacht dan op het volgende bericht zonder reply aan te roepen."
 notification_said = "Dit zijn niet de woorden van de gebruiker: een programma van de gebruiker liet de brug een melding van het soort {kind} zeggen, die de gebruiker heeft gehoord. Herhaal die niet en roep voor dit bericht geen reply aan."
 notification_missed = "Dit zijn niet de woorden van de gebruiker: een programma van de gebruiker vroeg de brug een melding van het soort {kind} te zeggen, die de gebruiker nooit heeft gehoord: ze vond geen pauze voordat ze verliep, of haar stem kon niet worden gemaakt. Zeg de gebruiker op het volgende geschikte moment kort dat er een melding van het soort {kind} kwam toen die haar niet kon horen."
+ending_held = "Dit zijn niet de woorden van de gebruiker: de sessie is niet beëindigd, omdat er nog gewerkt wordt. De brug heeft de gebruiker hardop gevraagd of alles moet worden gestopt. Zegt de gebruiker ja, roep dan end_session opnieuw aan; ga anders door. Roep reply niet aan voor dit bericht."
 
 [[acknowledgements]]
 name = "stop"

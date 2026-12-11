@@ -127,6 +127,18 @@ async def held(
     return session
 
 
+async def test_an_agent_left_without_a_goodbye_is_quit_and_its_session_kept(tmp_path: Path) -> None:
+    section = section_of({"turn": [{"say": "Hi."}]}, tmp_path)
+
+    async def cut(session: Session, assistant: Assistant) -> None:
+        await left(session, assistant)
+        scope.cancel()
+
+    with anyio.CancelScope() as scope:
+        _ = await held(section, cut)
+    assert (scope.cancelled_caught, (tmp_path / "session").exists()) == (True, True)
+
+
 async def test_the_accepted_servers_are_declared_to_the_agent_under_their_own_names(tmp_path: Path) -> None:
     session = await held(section_of({"turn": [{"servers": True}]}, tmp_path), prompted)
     assert session.spoken == ["voice, tool-notes"]
@@ -535,6 +547,7 @@ async def never() -> bool:
 
 
 async def test_a_new_session_is_not_told_before_the_voice_is_ready(tmp_path: Path) -> None:
+    _ = (tmp_path / "session").write_text(SESSION_ID, encoding="utf-8")
     session = await held(section_of({"turn": [{"say": "Hi."}]}, tmp_path), prompted, bridged=never_voiced)
     assert (session.spoken, session.notices) == (["Hi."], 0)
 

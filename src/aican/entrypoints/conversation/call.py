@@ -2,10 +2,13 @@ import logging
 import secrets
 from typing import TYPE_CHECKING
 
+import anyio
+
 from aican.entrypoints.control.tools import declared_tools, waiting_notice
 from aican.features.conversation.domain.turn_taking import (
     Asked,
     ConversationEnded,
+    LeaveAsked,
     VoiceFailed,
     VoiceLoading,
     VoiceReady,
@@ -18,14 +21,20 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+async def _loading(tunable: Tunable, *, said: bool) -> None:
+    if not tunable.kit.sides.voice_watch.given_up:
+        logger.info("the speech server is loading: what is heard is dropped until it is ready")
+        await tunable.events.send(VoiceLoading(said=said))
+
+
 async def call_started(tunable: Tunable) -> None:
     kit, running = tunable.kit, tunable.running
     greeting = secrets.choice(kit.language.greetings)
     kit.pipeline.before_the_agent.acknowledging.current.said(greeting)
     watch = kit.sides.voice_watch
-    if not await watch.settled() and not watch.given_up:
-        logger.info("the speech server is loading: what is heard is dropped until it is ready")
-        await tunable.events.send(VoiceLoading())
+    said, running.said_to_start = running.said_to_start, False
+    if not await watch.settled() or said:
+        await _loading(tunable, said=said)
     if not await watch.until_ready_or_given_up():
         logger.warning("the speech server could not start: what is heard is dropped until it is ready")
         await tunable.events.send(VoiceFailed())
@@ -47,3 +56,7 @@ async def call_ended(tunable: Tunable) -> None:
     tunable.running.voice_ready = False
     _ = tunable.kit.pipeline.audio_out.music.background.stop()
     await tunable.events.send(ConversationEnded())
+
+
+async def call_left(tunable: Tunable) -> None:
+    await tunable.events.send(LeaveAsked(at=anyio.current_time()))

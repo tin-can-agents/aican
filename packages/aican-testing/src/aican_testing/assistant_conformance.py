@@ -560,11 +560,11 @@ class AssistantSessionConformance:
         session = await held(assistant_adapter, assistant_scripted(scenario), talk=_until_completed)
         nothing_wrong([*untold_subagent(session, scenario), *told_within_the_turn(session, scenario)])
 
-    async def test_without_a_session_to_reload_a_new_one_starts_and_is_told(
+    async def test_without_a_session_to_reload_a_new_one_starts_without_a_notice(
         self, assistant_adapter: AssistantAdapter, assistant_scripted: Scripted
     ) -> None:
         session = await held(assistant_adapter, assistant_scripted(Replying(text=REPLY)))
-        nothing_wrong([*unnoticed(session, 1), *unsaid(session, [REPLY])])
+        nothing_wrong([*unnoticed(session, 0), *unsaid(session, [REPLY])])
 
     async def test_a_restarted_session_is_loaded_remembers_and_tells_none_of_its_history(
         self, assistant_adapter: AssistantAdapter, assistant_scripted: Scripted
@@ -583,7 +583,7 @@ class AssistantSessionConformance:
     ) -> None:
         scenario = Remembering(history=HISTORY, remembered=REMEMBERED, fresh=FRESH, resumes=True)
         session = await restarted(assistant_adapter, assistant_scripted(scenario), talk=_until_closed)
-        nothing_wrong([*unsaid(session, [FRESH]), *unnoticed(session, 1)])
+        nothing_wrong([*unsaid(session, [FRESH]), *unnoticed(session, 0)])
 
     async def test_a_session_the_assistant_cannot_reload_starts_anew_and_is_told(
         self, assistant_adapter: AssistantAdapter, assistant_scripted: Scripted

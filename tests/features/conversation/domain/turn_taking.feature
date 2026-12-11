@@ -2503,6 +2503,79 @@ Feature: Turn taking
       When the assistant's voice for "See you tomorrow." is ready
       Then the bridge leaves when that voice ends
 
+  Rule: An end asked while work is running waits for a confirmation
+    Ending the session stops everything. While agents are at work, the bridge asks aloud whether to stop
+    them instead of saying the goodbye, and tells the assistant that the session goes on; asked again,
+    the end is taken. The person's own command to end the session waits for the assistant's turn too.
+
+    Scenario: A goodbye with an agent at work is not said but held for a confirmation
+      Given the assistant is silent
+      And an agent started and 1 is at work
+      When the assistant says goodbye with "See you tomorrow."
+      Then the bridge holds the end of the session and tells the assistant so
+
+    Scenario: A goodbye confirmed ends the session
+      Given the assistant is silent
+      And an agent started and 1 is at work
+      And the assistant said goodbye with "See you tomorrow."
+      When the assistant says goodbye with "Goodbye then."
+      Then the assistant starts saying "Goodbye then."
+
+    Scenario: Work that ends in between takes the question back
+      Given the assistant is silent
+      And an agent started and 1 is at work
+      And the assistant said goodbye with "See you tomorrow."
+      And an agent finished and 0 are left at work
+      And an agent started and 1 is at work
+      When the assistant says goodbye with "Goodbye then."
+      Then the bridge holds the end of the session and tells the assistant so
+
+    Scenario: A turn that ends leaves the question about the agents standing
+      Given the assistant is silent
+      And an agent started and 1 is at work
+      And the assistant said goodbye with "See you tomorrow."
+      And the assistant is done
+      When the assistant says goodbye with "Goodbye then."
+      Then the assistant starts saying "Goodbye then."
+
+    Scenario: The person's command ends a session without work at once
+      Given the assistant is silent
+      When the person asks to end the session
+      Then the bridge leaves as soon as asked
+
+    Scenario: The person's command during a turn is held for a confirmation
+      Given the assistant started working on its own
+      When the person asks to end the session
+      Then the bridge holds the end of the session and tells the assistant so
+
+    Scenario: The person's command given twice ends the session
+      Given the assistant started working on its own
+      And the person asked to end the session
+      When the person asks to end the session
+      Then the bridge leaves as soon as asked
+
+    Scenario: A turn that ends takes back the question about it
+      Given the assistant started working on its own
+      And the person asked to end the session
+      And the assistant is done
+      And the assistant starts working on its own
+      When the person asks to end the session
+      Then the bridge holds the end of the session and tells the assistant so
+
+    Scenario: The end of an agent keeps the question about the turn that goes on
+      Given the assistant started working on its own
+      And an agent started and 1 is at work
+      And the person asked to end the session
+      And an agent finished and 0 are left at work
+      When the person asks to end the session
+      Then the bridge leaves as soon as asked
+
+    Scenario: The person's command while the voice loads asks nothing
+      Given the voice is loading
+      And an agent started and 1 is at work
+      When the person asks to end the session
+      Then the bridge leaves as soon as asked
+
   Rule: Once the conversation ended, nothing is taken until the next one starts
     After a goodbye the bridge stays up and waits for a new call, which launches a new assistant.
     Until then there is nobody to hear the speaker, and nothing of the conversation that ended is left:
@@ -2845,6 +2918,11 @@ Feature: Turn taking
       Given the bridge started before the voice
       When the voice is found loading
       Then the bridge says that the voice is starting
+
+    Scenario: A notice already said while the bridge woke is not said again
+      Given the bridge started before the voice
+      When the voice is found loading, as already said
+      Then only the startup music starts
 
     Scenario: The startup music plays after the notice
       Given the bridge started before the voice
