@@ -56,8 +56,8 @@ class Deck:
     told: list[str] = field(default_factory=list[str])
     ending: anyio.Event = field(default_factory=anyio.Event)
 
-    async def play(self, track: Song, /, *, rising: bool) -> End:
-        self.told.append(f"{track.label}, rising" if rising else track.label)
+    async def play(self, track: Song, /, *, rising: bool, resumed: bool) -> End:
+        self.told.append(", ".join((track.label, *(("rising",) if rising else ()), *(("resumed",) if resumed else ()))))
         if track.label not in self.ends:
             await self.ending.wait()
             self.ending = anyio.Event()
@@ -85,9 +85,19 @@ def backwards(tracks: Songs) -> Songs:
 
 
 def reader(
-    *passes: Songs | AudioRefused, name: str = "hold music", mode: Mode = Mode.IN_ORDER, repeat: bool = True
+    *passes: Songs | AudioRefused,
+    name: str = "hold music",
+    mode: Mode = Mode.IN_ORDER,
+    repeat: bool = True,
+    resumes: bool = False,
 ) -> Reader[Song]:
-    return Reader(name=name, source=Passes(list(passes)), reading=Reading(mode=mode, repeat=repeat), draw=backwards)
+    return Reader(
+        name=name,
+        source=Passes(list(passes)),
+        reading=Reading(mode=mode, repeat=repeat),
+        resumes=resumes,
+        draw=backwards,
+    )
 
 
 def listening(*passes: Songs | AudioRefused, repeat: bool = False) -> Reader[Song]:
@@ -157,6 +167,37 @@ async def test_a_hold_resumes_at_the_next_track() -> None:
         await settled()
         stage.background.hold(HOLD)
         await stage.until("a, rising", "b, rising")
+
+
+async def held_twice(hold: Reader[Song], *told: str) -> None:
+    async with staged(hold) as stage:
+        stage.background.hold(HOLD)
+        await stage.until(*told[:1])
+        stage.background.release(HOLD)
+        await settled()
+        stage.background.hold(HOLD)
+        await stage.until(*told)
+
+
+@pytest.mark.parametrize("repeat", [True, False])
+async def test_a_hold_resumes_the_only_track_of_the_hold_music(*, repeat: bool) -> None:
+    await held_twice(reader(songs("a"), repeat=repeat, resumes=True), "a, rising, resumed", "a, rising, resumed")
+
+
+async def test_a_hold_resumes_no_track_among_several() -> None:
+    await held_twice(reader(songs("a", "b"), resumes=True), "a, rising", "b, rising")
+
+
+async def test_a_hold_resumes_no_live_track() -> None:
+    await held_twice(reader((Song("a", live=True),), resumes=True), "a, rising", "a, rising")
+
+
+async def test_the_only_track_of_the_hold_music_played_whole_is_played_again() -> None:
+    async with staged(reader(songs("a"), resumes=True)) as stage:
+        stage.background.hold(HOLD)
+        await stage.until("a, rising, resumed")
+        stage.deck.end()
+        await stage.until("a, rising, resumed", "a, resumed")
 
 
 async def test_the_end_of_another_hold_leaves_the_running_one() -> None:

@@ -61,7 +61,7 @@ class Decoder:
     tracks: list[tuple[bytes | Broken, ...]]
     asked: list[str] = field(default_factory=list[str])
 
-    def __call__(self, track: Track) -> Iterator[bytes | Broken]:
+    def __call__(self, track: Track, _start: float, /) -> Iterator[bytes | Broken]:
         self.asked.append(track.shown)
         return iter(self.tracks.pop(0))
 
@@ -81,43 +81,43 @@ def player(
 
 async def test_a_track_is_played_whole_by_chunks() -> None:
     output = Output()
-    _ = await player(output, pcm(1, 2), pcm(3)).play(SONG, rising=False)
+    _ = await player(output, pcm(1, 2), pcm(3)).play(SONG, rising=False, resumed=False)
     assert output.heard == [[1], [2], [3]]
 
 
 async def test_a_track_played_whole_was_heard() -> None:
-    assert await player(Output(), pcm(1)).play(SONG, rising=False) == WHOLE
+    assert await player(Output(), pcm(1)).play(SONG, rising=False, resumed=False) == WHOLE
 
 
 async def test_a_track_without_sound_was_not_heard() -> None:
-    assert await player(Output(), b"").play(SONG, rising=False) == Ended(heard=False, reason=None)
+    assert await player(Output(), b"").play(SONG, rising=False, resumed=False) == Ended(heard=False, reason=None)
 
 
 async def test_a_track_that_fails_before_any_sound_was_not_heard_and_says_why() -> None:
-    ended = await player(Output(), Broken(reason="no such file")).play(SONG, rising=True)
+    ended = await player(Output(), Broken(reason="no such file")).play(SONG, rising=True, resumed=False)
     assert ended == Ended(heard=False, reason="no such file")
 
 
 async def test_a_track_cut_after_its_sound_was_heard_and_says_why() -> None:
-    ended = await player(Output(), pcm(1), Broken(reason="cut")).play(SONG, rising=False)
+    ended = await player(Output(), pcm(1), Broken(reason="cut")).play(SONG, rising=False, resumed=False)
     assert ended == Ended(heard=True, reason="cut")
 
 
 async def test_a_chunk_of_time_passes_between_chunks_but_the_first_two() -> None:
     clock = Clock()
-    _ = await player(Output(), pcm(1, 2, 3), clock=clock).play(SONG, rising=False)
+    _ = await player(Output(), pcm(1, 2, 3), clock=clock).play(SONG, rising=False, resumed=False)
     assert clock.slept == [0.5, 0.5]
 
 
 async def test_a_track_waits_while_what_it_played_is_held_back() -> None:
     clock = Clock()
-    _ = await player(Output(held=[5, 5, 4]), pcm(1, 2), clock=clock).play(SONG, rising=False)
+    _ = await player(Output(held=[5, 5, 4]), pcm(1, 2), clock=clock).play(SONG, rising=False, resumed=False)
     assert clock.slept == [0.5, 0.5, 0.5]
 
 
 async def test_a_live_track_held_back_drops_what_it_cannot_play() -> None:
     output = Output(held=[5])
-    _ = await player(output, pcm(1, 2, 3, 4)).play(RADIO, rising=False)
+    _ = await player(output, pcm(1, 2, 3, 4)).play(RADIO, rising=False, resumed=False)
     assert output.heard == [[1], [2], [4]]
 
 
@@ -126,13 +126,13 @@ LOUD = pcm(*[16384] * 8)
 
 async def test_a_track_rises_when_asked() -> None:
     output = Output()
-    _ = await player(output, LOUD, rise=2.0).play(SONG, rising=True)
+    _ = await player(output, LOUD, rise=2.0).play(SONG, rising=True, resumed=False)
     assert output.heard[0] == [0, 5461, 10922, 16384]
 
 
 async def test_a_track_that_follows_another_does_not_rise() -> None:
     output = Output()
-    _ = await player(output, LOUD, rise=2.0).play(SONG, rising=False)
+    _ = await player(output, LOUD, rise=2.0).play(SONG, rising=False, resumed=False)
     assert output.heard[0] == [16384]
 
 
@@ -143,7 +143,9 @@ async def cut_after(sleeps: int, output: Output, *frames: bytes, fall: float) ->
             scope.cancel()
             await anyio.lowlevel.checkpoint()
 
-        _ = await player(output, *frames, clock=Clock(at={sleeps: cut}), fall=fall).play(SONG, rising=False)
+        _ = await player(output, *frames, clock=Clock(at={sleeps: cut}), fall=fall).play(
+            SONG, rising=False, resumed=False
+        )
 
 
 async def test_a_track_cut_short_drops_what_it_had_queued_and_falls_from_there() -> None:
@@ -181,7 +183,7 @@ async def paused_at(
     async with anyio.create_task_group() as tasks:
 
         async def playing() -> None:
-            _ = await played.play(track, rising=False)
+            _ = await played.play(track, rising=False, resumed=False)
 
         _ = tasks.start_soon(playing)
         with anyio.fail_after(5):
@@ -221,7 +223,7 @@ class Gated:
     gate: threading.Event
     passes: int = 0
 
-    def __call__(self, _track: Track) -> Iterator[bytes | Broken]:
+    def __call__(self, _track: Track, _start: float, /) -> Iterator[bytes | Broken]:
         self.passes += 1
         return self._behind_the_gate() if self.passes == 1 else iter((pcm(1),))
 
@@ -238,7 +240,7 @@ async def test_a_live_track_paused_while_it_is_read_forgets_what_was_read() -> N
         async with anyio.create_task_group() as tasks:
 
             async def playing() -> None:
-                _ = await played.play(RADIO, rising=False)
+                _ = await played.play(RADIO, rising=False, resumed=False)
 
             _ = tasks.start_soon(playing)
             await anyio.sleep(0.05)
@@ -260,7 +262,7 @@ async def test_a_track_cut_short_while_paused_does_not_fall_again() -> None:
             scope.cancel()
 
         clock.at[1] = pausing
-        _ = await played.play(SONG, rising=False)
+        _ = await played.play(SONG, rising=False, resumed=False)
     assert output.heard.count("stop") == 1
 
 
@@ -274,7 +276,7 @@ async def test_a_pause_and_a_resume_at_once_go_on() -> None:
         await played.resume()
 
     clock.at[1] = pausing_and_resuming
-    _ = await played.play(SONG, rising=False)
+    _ = await played.play(SONG, rising=False, resumed=False)
     assert output.heard == [[1], [2], "stop", [3]]
 
 
@@ -288,3 +290,63 @@ async def test_resuming_while_nothing_is_paused_does_nothing() -> None:
     output = Output()
     await player(output).resume()
     assert output.heard == []
+
+
+@dataclass
+class Tape:
+    sound: list[int]
+
+    def __call__(self, _track: Track, start: float, /) -> Iterator[bytes | Broken]:
+        return iter([pcm(*self.sound[round(start * RATE) :])])
+
+
+OTHER = Track(location="/other.mp3", shown="/other.mp3", live=False, timeout=None)
+
+
+async def left_then(
+    output: Output, *plays: tuple[Track, bool], fall: float = 0.0, sleeps: int = 1
+) -> list[str | list[int]]:
+    clock = Clock()
+    played = player(output, clock=clock, fall=fall)
+    played.decode = Tape([1, 2, 3, 4, 5, 6])
+    with anyio.CancelScope() as scope:
+
+        async def cut() -> None:
+            scope.cancel()
+            await anyio.lowlevel.checkpoint()
+
+        clock.at[sleeps] = cut
+        _ = await played.play(SONG, rising=False, resumed=True)
+    output.heard.clear()
+    for track, resumed in plays:
+        _ = await played.play(track, rising=False, resumed=resumed)
+    return output.heard
+
+
+async def test_a_track_cut_short_to_be_resumed_goes_on_from_there() -> None:
+    assert await left_then(Output(), (SONG, True)) == [[3], [4], [5], [6]]
+
+
+async def test_a_resumed_track_goes_back_to_what_was_queued_and_not_heard() -> None:
+    assert await left_then(Output(held=[2]), (SONG, True)) == [[2], [3], [4], [5], [6]]
+
+
+async def test_a_resumed_track_goes_on_after_the_fall_that_ended_it() -> None:
+    assert await left_then(Output(), (SONG, True), fall=1.0) == [[5], [6]]
+
+
+async def test_a_track_not_asked_to_be_resumed_starts_over() -> None:
+    assert await left_then(Output(), (SONG, False)) == [[1], [2], [3], [4], [5], [6]]
+
+
+async def test_another_track_does_not_start_where_one_was_left() -> None:
+    assert await left_then(Output(), (OTHER, True)) == [[1], [2], [3], [4], [5], [6]]
+
+
+async def test_a_resumed_track_that_ended_starts_over() -> None:
+    assert await left_then(Output(), (SONG, True), (SONG, True)) == [[3], [4], [5], [6], [1], [2], [3], [4], [5], [6]]
+
+
+async def test_a_track_played_meanwhile_leaves_the_resumed_one_where_it_was() -> None:
+    heard = await left_then(Output(), (OTHER, False), (SONG, True))
+    assert heard[-4:] == [[3], [4], [5], [6]]

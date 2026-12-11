@@ -4,9 +4,11 @@ from aican.features.speaking.abilities.background.domain.reading import (
     Mode,
     Queue,
     Reading,
+    alone,
     nothing_queued,
     over,
     passing,
+    put_back,
     reordered,
     taken,
 )
@@ -93,3 +95,20 @@ def test_a_queue_put_in_order_after_a_track_that_left_has_nothing_ahead() -> Non
 
 def test_a_queue_shuffled_draws_what_is_ahead() -> None:
     assert reordered(queue("b", "c", last="a"), Mode.SHUFFLED, rotated, str.lower) == queue("c", "b", last="a")
+
+
+def test_a_pass_of_one_track_holds_it_alone() -> None:
+    assert alone(queue(whole=("a",)))
+
+
+@pytest.mark.parametrize("whole", [(), ("a", "b")])
+def test_a_pass_of_no_track_or_of_several_holds_none_alone(whole: tuple[str, ...]) -> None:
+    assert not alone(queue(whole=whole))
+
+
+def test_a_track_put_back_is_the_next_one() -> None:
+    assert put_back(queue("b", last="a")) == queue("a", "b", last="a")
+
+
+def test_before_any_track_nothing_is_put_back() -> None:
+    assert put_back(queue("b")) == queue("b")

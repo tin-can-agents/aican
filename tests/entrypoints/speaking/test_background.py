@@ -126,9 +126,9 @@ async def test_a_name_that_became_ambiguous_is_refused() -> None:
 class Deck:
     told: list[object] = field(default_factory=list[object])
 
-    async def play(self, track: PlayerTrack, /, *, rising: bool) -> Ended:
+    async def play(self, track: PlayerTrack, /, *, rising: bool, resumed: bool) -> Ended:
         await anyio.lowlevel.checkpoint()
-        self.told.append((track, rising))
+        self.told.append((track, rising, resumed))
         return Ended(heard=True, reason=None)
 
     async def pause(self) -> None:
@@ -143,11 +143,11 @@ class Deck:
 async def test_the_player_is_given_the_address_of_the_track() -> None:
     deck = Deck()
     through = Through(player=deck)
-    _ = await through.play(a_track("a"), rising=True)
+    _ = await through.play(a_track("a"), rising=True, resumed=True)
     await through.pause()
     await through.resume()
     given = PlayerTrack(location="/a?t=hidden", shown="/a", live=True, timeout=2.0)
-    assert deck.told == [(given, True), "pause", "resume"]
+    assert deck.told == [(given, True, True), "pause", "resume"]
 
 
 def test_every_track_is_drawn_once() -> None:
@@ -185,3 +185,9 @@ async def test_the_player_sounds_in_the_channel_of_the_hold_music_through_its_ef
         queued = sounding.queued()
         sounding.stop()
         assert (queued, sounding.queued()) == (len(SOUND), 0)
+
+
+async def test_only_the_music_of_the_hold_resumes_its_only_track(wire: Wire) -> None:
+    async with wire(hold_music={**FROM_FILE, "startup": FROM_FILE}) as wired:
+        readers = wired.pipeline.audio_out.music.background.defaults
+        assert {name: reader.resumes for name, reader in readers.items()} == {HOLD_MUSIC: True, STARTUP_MUSIC: False}

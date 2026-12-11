@@ -94,17 +94,23 @@ def whole(source: AudioSource) -> Found:
 
 
 def reader_of(name: str, switch: SourceSwitch, reading: Reading) -> Reader[Track]:
-    return Reader(name=name.replace("_", " "), source=Asked(switch=switch, ask=whole), reading=reading, draw=drawn)
+    return Reader(
+        name=name.replace("_", " "),
+        source=Asked(switch=switch, ask=whole),
+        reading=reading,
+        resumes=name == HOLD_MUSIC,
+        draw=drawn,
+    )
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Through:
     player: Player
 
-    async def play(self, track: Track, /, *, rising: bool) -> Ended:
+    async def play(self, track: Track, /, *, rising: bool, resumed: bool) -> Ended:
         address = track.address
         given = PlayerTrack(location=address.location, shown=address.shown, live=track.live, timeout=track.timeout)
-        return await self.player.play(given, rising=rising)
+        return await self.player.play(given, rising=rising, resumed=resumed)
 
     async def pause(self) -> None:
         await self.player.pause()

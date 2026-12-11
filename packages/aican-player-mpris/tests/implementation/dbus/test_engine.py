@@ -69,6 +69,7 @@ class Fake:
     refusing: bool = False
     silent: bool = False
     statusless: bool = False
+    positionless: bool = False
     told: list[str] = field(default_factory=list[str])
 
     def answer(self, message: Message) -> Message | bool | None:
@@ -76,7 +77,9 @@ class Fake:
             return None
         member, body = message.member or "", cast("list[object]", message.body)
         match member:
-            case "Get" if self.statusless:
+            case "Get" if body[1] == "Position" and not self.positionless:
+                return Message.new_method_return(message, "v", [Variant("x", 42_000_000)])
+            case "Get" if self.statusless or self.positionless:
                 return Message.new_error(message, "org.example.NoStatus", "")
             case "Get":
                 return Message.new_method_return(message, "v", [Variant("s", self.status)])
@@ -84,6 +87,8 @@ class Fake:
                 self.told.append(f"Set {body[1]}")
             case "OpenUri":
                 self.told.append(f"OpenUri {body[0]}")
+            case "Seek":
+                self.told.append(f"Seek {body[0]}")
             case _:
                 self.told.append(member)
         if self.refusing:
@@ -126,11 +131,11 @@ class Playing:
 
 
 @asynccontextmanager
-async def playing(player: Player, track: Track = SONG) -> AsyncGenerator[Playing]:
+async def playing(player: Player, track: Track = SONG, *, resumed: bool = False) -> AsyncGenerator[Playing]:
     seen = Playing()
 
     async def play() -> None:
-        seen.ended = await player.play(track, rising=True)
+        seen.ended = await player.play(track, rising=True, resumed=resumed)
 
     with anyio.fail_after(PATIENCE):
         async with anyio.create_task_group() as tasks:
@@ -185,21 +190,21 @@ async def test_a_player_that_leaves_ends_the_track(bus: str) -> None:
 
 async def test_a_player_that_never_starts_the_track_is_stopped_and_not_heard(bus: str) -> None:
     async with fake(bus) as served, connected(bus, patience=0.2) as player:
-        ended = await player.play(SIGNED, rising=True)
+        ended = await player.play(SIGNED, rising=True, resumed=False)
     assert (ended, served.told[-1]) == (Ended(heard=False, reason=f"{NAME} did not start example.org/a"), "Stop")
 
 
 async def test_a_player_that_refuses_the_track_says_why_without_its_address(bus: str) -> None:
     async with fake(bus) as served, connected(bus) as player:
         served.refusing = True
-        ended = await player.play(SIGNED, rising=True)
+        ended = await player.play(SIGNED, rising=True, resumed=False)
     assert ended == Ended(heard=False, reason=f"{NAME} did not open example.org/a: org.example.Refused")
 
 
 async def test_a_player_that_does_not_answer_is_not_waited_for(bus: str) -> None:
     async with fake(bus) as served, connected(bus, patience=0.1) as player:
         served.silent = True
-        ended = await player.play(SIGNED, rising=True)
+        ended = await player.play(SIGNED, rising=True, resumed=False)
     assert ended == Ended(heard=False, reason=f"{NAME} did not open example.org/a: no answer")
 
 
@@ -208,14 +213,14 @@ async def test_a_bus_that_goes_away_ends_the_track(stoppable_bus: tuple[str, Pro
     async with connected(address) as player:
         daemon.terminate()
         _ = await daemon.wait()
-        assert not (await player.play(SONG, rising=True)).heard
+        assert not (await player.play(SONG, rising=True, resumed=False)).heard
 
 
 async def test_a_track_cut_short_stops_the_player(bus: str) -> None:
     async with fake(bus) as served, connected(bus) as player, anyio.create_task_group() as tasks:
 
         async def play() -> None:
-            _ = await player.play(SONG, rising=True)
+            _ = await player.play(SONG, rising=True, resumed=False)
 
         _ = tasks.start_soon(play)
         await served.until("OpenUri file:///music/so%20what.mp3")
@@ -256,3 +261,72 @@ async def test_the_player_of_the_user_is_left_alone_while_nothing_plays(bus: str
 )
 def test_a_location_is_given_as_a_uri(location: str, uri: str) -> None:
     assert uri_of(location) == uri
+
+
+URI: Final = "OpenUri file:///music/so%20what.mp3"
+
+
+async def left(served: Fake, player: Player, *, resumed: bool = True) -> None:
+    async with anyio.create_task_group() as tasks:
+
+        async def play() -> None:
+            _ = await player.play(SONG, rising=True, resumed=resumed)
+
+        _ = tasks.start_soon(play)
+        await served.until(URI)
+        await served.become("Playing")
+        await anyio.sleep(0.05)
+        tasks.cancel_scope.cancel()
+    served.status = "Stopped"
+    served.told.clear()
+
+
+async def played_again(served: Fake, player: Player, track: Track = SONG, *, resumed: bool = True) -> list[str]:
+    async with playing(player, track, resumed=resumed):
+        await served.until(f"OpenUri {uri_of(track.location)}")
+        await served.become("Playing")
+        await anyio.sleep(0.05)
+        await served.become("Stopped")
+    return [told for told in served.told if told.startswith("Seek")]
+
+
+async def test_a_track_cut_short_to_be_resumed_goes_on_from_there(bus: str) -> None:
+    async with fake(bus) as served, connected(bus) as player:
+        await left(served, player)
+        assert await played_again(served, player) == ["Seek 42000000"]
+
+
+async def test_a_track_cut_short_not_to_be_resumed_starts_over(bus: str) -> None:
+    async with fake(bus) as served, connected(bus) as player:
+        await left(served, player, resumed=False)
+        assert await played_again(served, player) == []
+
+
+async def test_a_resumed_track_that_ended_starts_over(bus: str) -> None:
+    async with fake(bus) as served, connected(bus) as player:
+        await left(served, player)
+        _ = await played_again(served, player)
+        served.told.clear()
+        assert await played_again(served, player) == []
+
+
+async def test_another_track_does_not_start_where_one_was_left(bus: str) -> None:
+    async with fake(bus) as served, connected(bus) as player:
+        await left(served, player)
+        assert await played_again(served, player, SIGNED) == []
+
+
+async def test_a_player_that_does_not_tell_its_position_starts_the_track_over(bus: str) -> None:
+    async with fake(bus) as served, connected(bus) as player:
+        served.positionless = True
+        await left(served, player)
+        assert await played_again(served, player) == []
+
+
+async def test_a_track_cut_before_it_started_again_keeps_where_it_was_left(bus: str) -> None:
+    async with fake(bus) as served, connected(bus) as player:
+        await left(served, player)
+        with anyio.move_on_after(0.05):
+            _ = await player.play(SONG, rising=True, resumed=True)
+        served.told.clear()
+        assert await played_again(served, player) == ["Seek 42000000"]

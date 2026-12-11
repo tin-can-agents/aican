@@ -61,6 +61,7 @@ def _listen_to(music: Music, asked: ports.Listen, tracks: tuple[Track, ...]) -> 
         name=LISTENING,
         source=Asked(switch=_source(music), ask=_asked(asked.name)),
         reading=_reading(asked, music.listening_reading),
+        resumes=False,
         draw=drawn,
     )
     reader.give(tracks)
