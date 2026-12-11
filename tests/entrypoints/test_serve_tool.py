@@ -5,7 +5,9 @@ import sys
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Final, cast
 
 import anyio
@@ -16,6 +18,7 @@ from aican_tool_server.ports import Catalogue
 from dbus_fast.aio import MessageBus
 
 from aican.entrypoints.command_line import aican
+from aican.entrypoints.control.relay import Relay, relaying
 from aican.entrypoints.serve_tool import main
 from aican.libraries.console.invocation import Terminal
 
@@ -178,6 +181,21 @@ async def _answered(arguments: list[str]) -> str:
 
 def test_the_service_answers_on_stdio_named_after_the_tool(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert anyio.run(_answered, chosen(configured(tmp_path, monkeypatch), "y\n")) == "VLC"
+
+
+@pytest.mark.anyio
+async def test_a_tool_that_needs_a_secret_is_served_through_the_running_bridge(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    incoming, outgoing = os.pipe()
+    os.close(outgoing)
+    launch = (sys.executable, ("-c", "print('served by the bridge')"))
+    with TemporaryDirectory(prefix="aican-") as folder:
+        socket = Path(folder) / "0.sock"
+        async with relaying((Relay(socket=socket, launch=launch),)):
+            await anyio.to_thread.run_sync(partial(main, ["--through", str(socket)], incoming=incoming))
+    os.close(incoming)
+    assert capsys.readouterr().out == "served by the bridge\n"
 
 
 def launched(home: Path, monkeypatch: pytest.MonkeyPatch, declared: str) -> list[str]:

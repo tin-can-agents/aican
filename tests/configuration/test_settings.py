@@ -1045,7 +1045,7 @@ def test_command_sheets_are_kept_in_the_user_data_directory_by_default() -> None
 
 
 def test_the_sources_of_a_sheet_are_tried_in_their_default_order() -> None:
-    assert CommandSheetsSettings().sources == ("mcp", "dbus", "cobra", "argcomplete")
+    assert CommandSheetsSettings().sources == ("mcp", "openapi", "dbus", "cobra", "argcomplete")
 
 
 def test_a_source_listed_twice_is_refused() -> None:

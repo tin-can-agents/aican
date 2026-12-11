@@ -101,7 +101,7 @@ class DbusToolDescriptionAdapter:
         return None if application is None else presented(application, shlex.join(application.launch))
 
     def access(self, tool: Tool, /) -> ServedByTheBridge | None:
-        return None if application_of(tool.alias, tool.declared) is None else ServedByTheBridge()
+        return None if application_of(tool.alias, tool.declared) is None else ServedByTheBridge(variables=())
 
     @asynccontextmanager
     async def opened(self, section: Section, _context: Context, /) -> AsyncGenerator[ToolDescription]:

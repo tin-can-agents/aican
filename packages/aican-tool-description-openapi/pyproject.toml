@@ -1,0 +1,55 @@
+[project]
+name = "aican-tool-description-openapi"
+version = "0.1.0"
+description = "An Aican tool description that reads the OpenAPI description of a web service and serves its operations over MCP"
+license = "MIT"
+license-files = ["LICENSE"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3.14",
+    "Typing :: Typed",
+]
+requires-python = ">=3.14"
+dependencies = [
+    "aican-kernel>=0.1,<1",
+    "aican-tool-description>=0.1,<1",
+    "anyio>=4.15.1",
+    "fastmcp-slim[client,server]>=4.2.6",
+    "httpx2>=2.17.0",
+    "mcp>=2.3.0",
+    "pydantic>=2.14.2",
+]
+
+[project.entry-points."aican.tool_descriptions"]
+openapi = "aican_tool_description_openapi.adapter:OpenapiToolDescriptionAdapter"
+
+[project.scripts]
+aican-serve-openapi = "aican_tool_description_openapi.commands.serve:main"
+
+[project.urls]
+Repository = "https://github.com/tin-can-agents/aican"
+Issues = "https://github.com/tin-can-agents/aican/issues"
+
+[tool.uv.sources]
+aican-kernel = { workspace = true }
+aican-tool-description = { workspace = true }
+
+[tool.mutmut]
+source_paths = ["src/aican_tool_description_openapi"]
+only_mutate = ["src/aican_tool_description_openapi/domain/*"]
+pytest_add_cli_args = ["--no-cov"]
+pytest_add_cli_args_test_selection = ["tests"]
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14"]
+build-backend = "uv_build"
+
+[tool.aican.tests]
+engines = ["fastmcp"]
+
+[tool.pip-licenses]
+ignore-packages = [
+    "certifi:2026.11.20",
+    "email-validator:2.4.0",
+]

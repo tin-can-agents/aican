@@ -15,10 +15,12 @@ from aican.configuration.language import language_pack
 from aican.configuration.sections import load_settings
 from aican.configuration.settings import AssistantSettings
 from aican.entrypoints.command_line import aican
+from aican.entrypoints.control.tools import Serving
 from aican.entrypoints.conversation.assistant import (
     Asking,
     Line,
     Spoken,
+    accepted_relays,
     accepted_tools,
     bridge_of,
     unanswered_after_of,
@@ -45,7 +47,7 @@ pytestmark = pytest.mark.anyio
 MORNING = datetime(2026, 11, 15, 9, 0, tzinfo=UTC)
 HELLO = Prompt(text="Hello.", interrupted=False, failure=None, notes=())
 PATIENCE = 5.0
-NOTHING_ACCEPTED = ports.AcceptedTools(servers=(), commands=())
+NOTHING_ACCEPTED = ports.AcceptedTools(servers=(), commands=(), secrets=())
 STOPWATCH: Final = """
 from mcp.server.mcpserver import MCPServer
 
@@ -270,12 +272,38 @@ def configured_with_a_tool(home: Path) -> Path:
     return config
 
 
+def serving(config: Path) -> Serving:
+    return Serving(scripts=Path("/venv/bin"), config=config, sockets=config.with_name("sockets"))
+
+
 def test_the_bridge_hands_its_assistant_the_accepted_servers_and_commands(tmp_path: Path) -> None:
     config = configured_with_a_tool(tmp_path)
-    assert accepted_tools(load_settings(config), scripts=Path("/venv/bin"), config=config) == ports.AcceptedTools(
+    assert accepted_tools(load_settings(config), serving(config)) == ports.AcceptedTools(
         servers=(ports.ToolServer(name="chrono", command=sys.executable, args=(str(tmp_path / "server.py"),)),),
         commands=(),
+        secrets=(),
     )
+
+
+def test_the_bridge_tells_its_assistant_the_variables_that_hold_a_secret(tmp_path: Path) -> None:
+    config = configured_with_a_tool(tmp_path)
+    web = [
+        "[[tools]]",
+        'alias = "weather"',
+        "[tools.openapi]",
+        'description = "/weather.json"',
+        'address = "https://api.example.org"',
+        'operations = ["GET /forecast"]',
+        'secret = { scheme = "Key", variable = "WEATHER_KEY" }',
+    ]
+    with config.open("a", encoding="utf-8") as file:
+        _ = file.write("\n" + "\n".join(web))
+    assert accepted_tools(load_settings(config), serving(config)).secrets == ("WEATHER_KEY",)
+
+
+def test_a_tool_that_waits_is_not_served_through_the_bridge(tmp_path: Path) -> None:
+    config = configured_with_a_tool(tmp_path)
+    assert accepted_relays(load_settings(config), serving(config)) == ()
 
 
 @dataclass(slots=True)

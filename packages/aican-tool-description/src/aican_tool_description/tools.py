@@ -20,7 +20,7 @@ class Server:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ServedByTheBridge:
-    pass
+    variables: tuple[str, ...]
 
 
 type Access = Server | ServedByTheBridge

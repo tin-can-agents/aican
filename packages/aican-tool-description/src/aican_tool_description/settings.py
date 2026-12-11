@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING, Final
 if TYPE_CHECKING:
     from aican_kernel.adapter import Schema
 
-DEFAULT_SOURCES: Final = ("mcp", "dbus", "cobra", "argcomplete")
+DEFAULT_SOURCES: Final = ("mcp", "openapi", "dbus", "cobra", "argcomplete")
 
 SCHEMA: Final[Schema] = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",

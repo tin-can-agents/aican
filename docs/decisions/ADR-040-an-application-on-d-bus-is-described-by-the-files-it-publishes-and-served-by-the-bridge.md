@@ -40,4 +40,4 @@ The interfaces of such an application are often published as files: the MPRIS sp
 - **PyGObject and Gio for the calls and the launch.** It binds GLib and wants its main loop beside anyio; dbus-fast is already the D-Bus client of ADR-036, and `gio launch` gives the launch of a desktop entry without the binding.
 - **pyxdg for the desktop entry.** No release since 2022; the few keys needed are read by a parser of ours, property-tested against the specification's quoting.
 - **A `Bash(vlc *)` rule.** It would give VLC any argument, Lua scripts and `--sout` writes to any file included.
-- **FastMCP's OpenAPI support.** Kept in mind for the OpenAPI way of #130, out of scope here.
+- **FastMCP's OpenAPI support.** Out of scope here; taken since for web services (#311).

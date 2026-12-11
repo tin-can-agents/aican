@@ -119,6 +119,7 @@ WORDS: Final = Words(
 ACCEPTED: Final = AcceptedTools(
     servers=(ToolServer(name=ACCEPTED_SERVER, command=sys.executable, args=("-c", "pass")),),
     commands=(ACCEPTED_COMMAND,),
+    secrets=(),
 )
 
 

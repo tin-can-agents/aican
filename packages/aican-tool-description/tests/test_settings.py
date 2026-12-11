@@ -18,6 +18,6 @@ def test_the_shared_keys_are_fixed_by_the_contract() -> None:
 
 def test_the_sources_have_their_default() -> None:
     assert (properties()["sources"]["default"], DEFAULT_SOURCES) == (
-        ["mcp", "dbus", "cobra", "argcomplete"],
-        ("mcp", "dbus", "cobra", "argcomplete"),
+        ["mcp", "openapi", "dbus", "cobra", "argcomplete"],
+        ("mcp", "openapi", "dbus", "cobra", "argcomplete"),
     )

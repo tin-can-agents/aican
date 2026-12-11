@@ -8,7 +8,7 @@ from aican_assistant.discovery import assistant_adapter
 from aican_kernel.discovery import version_of
 
 from aican.entrypoints.adapters import adapter_of, context_of, section_of
-from aican.entrypoints.control.tools import declared_tools, ledger, own_tool_servers
+from aican.entrypoints.control.tools import declared_tools, ledger, own_tool_servers, relays
 from aican.features.control.abilities.authorize_tools.domain.authorization import reachable
 from aican.features.conversation.abilities.hold_conversation.domain.assistant import (
     AgentMessageChunk,
@@ -25,12 +25,14 @@ from aican.features.standby.domain.standby import AgentQuit, HungUp
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
     from contextlib import AbstractAsyncContextManager
-    from pathlib import Path
 
     from aican_kernel.adapter import Publish
 
     from aican.configuration.language import LanguagePack
     from aican.configuration.settings import AssistantSettings, Settings
+    from aican.entrypoints.control.relay import Relay
+    from aican.entrypoints.control.tools import Serving
+    from aican.features.control.domain.tool import Tool
     from aican.features.conversation.abilities.hold_conversation.domain.assistant import Prompt, SessionUpdate
     from aican.features.conversation.abilities.hold_conversation.domain.ports import Assistant
     from aican.features.standby.domain.standby import Event as StandbyEvent
@@ -61,14 +63,23 @@ class Asking:
     output: Callable[[ports.AgentOutput], None]
 
 
-def accepted_tools(settings: Settings, *, scripts: Path, config: Path) -> ports.AcceptedTools:
-    accepted = reachable(declared_tools(settings), ledger(settings.command_sheets).load())
-    served = own_tool_servers(accepted, scripts=scripts, config=config)
+def _reachable(settings: Settings) -> tuple[Tool, ...]:
+    return reachable(declared_tools(settings), ledger(settings.command_sheets).load())
+
+
+def accepted_relays(settings: Settings, serving: Serving) -> tuple[Relay, ...]:
+    return relays(_reachable(settings), serving)
+
+
+def accepted_tools(settings: Settings, serving: Serving) -> ports.AcceptedTools:
+    accepted = _reachable(settings)
+    served = own_tool_servers(accepted, serving)
     return ports.AcceptedTools(
         servers=tuple(
             ports.ToolServer(name=alias, command=command, args=args) for alias, (command, args) in served.items()
         ),
         commands=tuple(tool.command for tool in accepted if tool.command is not None),
+        secrets=tuple(dict.fromkeys(variable for tool in declared_tools(settings) for variable in tool.variables)),
     )
 
 

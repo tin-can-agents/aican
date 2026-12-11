@@ -98,7 +98,7 @@ def test_an_application_is_presented_with_the_command_that_launches_it() -> None
 
 
 def test_an_application_is_served_by_the_bridge() -> None:
-    assert ADAPTER.access(VLC) == ServedByTheBridge()
+    assert ADAPTER.access(VLC) == ServedByTheBridge(variables=())
 
 
 @pytest.mark.anyio

@@ -101,6 +101,7 @@ dev = [
     "aican-tool-description-cobra",
     "aican-tool-description-dbus",
     "aican-tool-description-mcp",
+    "aican-tool-description-openapi",
     "aican-tool-launch-gio",
     "aican-tool-launch-setsid",
     "aican-tool-server-mcp",
@@ -209,6 +210,7 @@ aican-tool-description-argcomplete = { workspace = true }
 aican-tool-description-cobra = { workspace = true }
 aican-tool-description-dbus = { workspace = true }
 aican-tool-description-mcp = { workspace = true }
+aican-tool-description-openapi = { workspace = true }
 aican-tool-launch = { workspace = true }
 aican-tool-launch-gio = { workspace = true }
 aican-tool-launch-setsid = { workspace = true }
@@ -362,6 +364,7 @@ source = [
     "aican_tool_description_cobra",
     "aican_tool_description_dbus",
     "aican_tool_description_mcp",
+    "aican_tool_description_openapi",
     "aican_tool_launch",
     "aican_tool_launch_gio",
     "aican_tool_launch_setsid",
@@ -450,6 +453,7 @@ root_packages = [
     "aican_tool_description_cobra",
     "aican_tool_description_dbus",
     "aican_tool_description_mcp",
+    "aican_tool_description_openapi",
     "aican_tool_launch",
     "aican_tool_launch_gio",
     "aican_tool_launch_setsid",
@@ -528,6 +532,7 @@ containers = [
     "aican_tool_description_cobra",
     "aican_tool_description_dbus",
     "aican_tool_description_mcp",
+    "aican_tool_description_openapi",
     "aican_tool_launch_gio",
     "aican_tool_launch_setsid",
     "aican_tool_server_mcp",
@@ -572,9 +577,11 @@ forbidden_modules = [
     "cryptography",
     "dbus_fast",
     "faster_whisper",
+    "fastmcp",
     "hassil",
     "home_assistant_intents",
     "httpx",
+    "httpx2",
     "huggingface_hub",
     "jack",
     "jwt",
@@ -637,9 +644,11 @@ forbidden_modules = [
     "cryptography",
     "dbus_fast",
     "faster_whisper",
+    "fastmcp",
     "hassil",
     "home_assistant_intents",
     "httpx",
+    "httpx2",
     "huggingface_hub",
     "jack",
     "jwt",
@@ -897,6 +906,21 @@ allowed_importers = [
 ]
 
 [[tool.importlinter.contracts]]
+name = "Only the engine of the OpenAPI description imports FastMCP"
+type = "protected"
+protected_modules = ["fastmcp"]
+allowed_importers = ["aican_tool_description_openapi.implementation.fastmcp.engine"]
+
+[[tool.importlinter.contracts]]
+name = "Only the OpenAPI description imports HTTPX 2"
+type = "protected"
+protected_modules = ["httpx2"]
+allowed_importers = [
+    "aican_tool_description_openapi.implementation.document.link",
+    "aican_tool_description_openapi.implementation.fastmcp.engine",
+]
+
+[[tool.importlinter.contracts]]
 name = "Only the servers and clients of MCP import its SDK"
 type = "protected"
 protected_modules = ["mcp"]
@@ -905,6 +929,7 @@ allowed_importers = [
     "aican_assistant_acp.implementation.acp.voice",
     "aican_tool_call_mcp.implementation.stdio.client",
     "aican_tool_description_mcp.implementation.stdio.client",
+    "aican_tool_description_openapi.implementation.fastmcp.engine",
     "aican_tool_server_mcp.implementation.stdio.server",
 ]
 

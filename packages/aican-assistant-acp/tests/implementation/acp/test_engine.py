@@ -252,7 +252,9 @@ async def test_accepted_tools_that_cannot_each_have_their_server_could_not_start
     names: tuple[str, ...], tmp_path: Path
 ) -> None:
     servers = tuple(ToolServer(name=name, command="serve", args=()) for name in names)
-    session = await held(section_of({}, tmp_path), prompted, accepted=AcceptedTools(servers=servers, commands=()))
+    session = await held(
+        section_of({}, tmp_path), prompted, accepted=AcceptedTools(servers=servers, commands=(), secrets=())
+    )
     assert session.failures == [Category.COULD_NOT_START]
 
 
