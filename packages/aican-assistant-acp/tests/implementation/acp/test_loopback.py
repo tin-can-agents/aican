@@ -1,5 +1,7 @@
 import http.client
 import json
+import signal
+import sys
 from collections.abc import AsyncGenerator, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
@@ -181,3 +183,62 @@ async def test_the_server_listens_on_the_loopback_address_refuses_a_forged_token
         forged = await anyio.to_thread.run_sync(status_of, endpoint.url, "Bearer forged")
     stopped = await anyio.to_thread.run_sync(refused_once_stopped, endpoint.url)
     assert (urlsplit(endpoint.url).hostname, granted, forged, stopped) == ("127.0.0.1", OK, UNAUTHORIZED, True)
+
+
+SERVING_UNTIL_TERMINATED: Final = """
+import http.client, logging, signal
+from urllib.parse import urlsplit
+import anyio
+from aican_assistant_acp.implementation.acp.loopback import served_over_http
+from aican_assistant_acp.implementation.acp.voice import Voice, voice_server
+from aican_testing.assistant_conformance import Session, bridge_of
+
+async def ignored(_chunk):
+    await anyio.lowlevel.checkpoint()
+
+def reached(url):
+    split = urlsplit(url)
+    connection = http.client.HTTPConnection(split.hostname, split.port, timeout=10)
+    connection.request("GET", split.path)
+    connection.getresponse().read()
+    connection.close()
+
+async def ending(scope, *, task_status):
+    with anyio.open_signal_receiver(signal.SIGTERM) as terminations:
+        task_status.started()
+        async for _ in terminations:
+            logging.info("termination asked")
+            scope.cancel()
+            return
+
+async def main():
+    server = voice_server(Voice(bridge=bridge_of(Session()), spoke=ignored, meta={}), "voice")
+    async with anyio.create_task_group() as tasks:
+        await tasks.start(ending, tasks.cancel_scope)
+        async with served_over_http(server) as endpoint:
+            await anyio.to_thread.run_sync(reached, endpoint.url)
+            print("serving", flush=True)
+            await anyio.sleep_forever()
+
+logging.basicConfig(level=logging.INFO, format="%(message)s")
+anyio.run(main)
+"""
+ENDED: Final = "termination asked"
+UNSERVED: Final = "the bridge's own tools are no longer served over HTTP"
+
+
+async def terminated_while_serving_over_http() -> tuple[int | None, list[str]]:
+    async with await anyio.open_process([sys.executable, "-c", SERVING_UNTIL_TERMINATED]) as process:
+        assert process.stdout is not None
+        assert process.stderr is not None
+        _ = await process.stdout.receive()
+        process.send_signal(signal.SIGTERM)
+        logged = b"".join([chunk async for chunk in process.stderr]).decode()
+        status = await process.wait()
+    return status, [line for line in logged.splitlines() if line in {ENDED, UNSERVED}]
+
+
+async def test_a_termination_while_the_tools_are_served_over_http_is_left_to_the_program_and_ends_the_server() -> None:
+    with anyio.fail_after(30.0):
+        terminated = await terminated_while_serving_over_http()
+    assert terminated == (0, [ENDED, UNSERVED])

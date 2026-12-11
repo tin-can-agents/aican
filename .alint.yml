@@ -37,7 +37,7 @@ rules:
   - id: allowed-test-folders
     kind: dir_absent
     level: error
-    message: "Tests mirror the source folders, plus architecture, fixtures and integration."
+    message: "Tests mirror the source folders, plus architecture and integration."
     paths:
       - "tests/**"
       - "!tests/architecture"
@@ -54,7 +54,6 @@ rules:
       - "!tests/features/*/implementation"
       - "!tests/libraries"
       - "!tests/libraries/*"
-      - "!tests/fixtures"
       - "!tests/integration"
       - "!**/__pycache__"
 
@@ -206,13 +205,14 @@ rules:
   - id: the-tests-of-a-package-mirror-its-folders
     kind: dir_absent
     level: error
-    message: "The tests of a package mirror its folders: domain, one folder per technique under implementation, and commands (ADR-066)."
+    message: "The tests of a package mirror its folders: domain, one folder per technique under implementation, and commands; fixtures holds their data (ADR-066)."
     paths:
       - "packages/*/tests/**"
       - "!packages/*/tests/domain"
       - "!packages/*/tests/implementation"
       - "!packages/*/tests/implementation/*"
       - "!packages/*/tests/commands"
+      - "!packages/*/tests/fixtures"
       - "!**/__pycache__"
 
   - id: the-src-of-a-package-holds-its-module
@@ -463,8 +463,8 @@ rules:
   - id: test-folders
     kind: dir_only_contains
     level: error
-    message: "A test folder holds tests, their conftest.py and their scenarios; data goes to tests/fixtures."
-    select: "{tests,tests/{architecture,configuration,entrypoints,features,integration,libraries}{,/**},packages/*/tests{,/**}}"
+    message: "A test folder holds tests, their conftest.py and their scenarios; data goes to the fixtures of its package, the sound every package shares to the resources of aican-testing."
+    select: "{tests,tests/{architecture,configuration,entrypoints,features,integration,libraries},tests/{architecture,configuration,entrypoints,features,integration,libraries}/**,packages/*/tests,packages/*/tests/{domain,commands,implementation},packages/*/tests/implementation/**}"
     allow: ["test_*.py", "conftest.py", "*.feature"]
 
   - id: stubs-only-in-typings

@@ -27,7 +27,7 @@ On 2026-12-07 the maintainer decided that every rule of the bridge holds for the
 
 **A conformance common to every adapter.** `AdapterConformance`, in `aican_testing.conformance`, is run by every adapter beside the suite of its port: it publishes neither `Starting` nor `Stopped`; it says `Ready` only once per return from a failure; two openings at once share nothing, two absent ports, `None` and `None`, being nothing to share; leaving ends within the drain delay of the bridge, 30 seconds by default ([ADR-047](ADR-047-a-reload-rebuilds-the-voice-the-music-and-the-files-between-turns.md)), and leaves no task behind.
 
-**Tests mirror the source**, subfolders included: `tests/domain/`, `tests/implementation/<technique>/`, `tests/commands/`. A test imports only what its unit may import, plus pytest, Hypothesis and `aican-testing`.
+**Tests mirror the source**, subfolders included: `tests/domain/`, `tests/implementation/<technique>/`, `tests/commands/`; the data they read is in `tests/fixtures/`. A test imports only what its unit may import, plus pytest, Hypothesis and `aican-testing`.
 
 **Mutation testing covers every domain.** mutmut names a module after its path below `src`, and puts only the root's `src` on the path, so each package with a domain carries its own `[tool.mutmut]`, which a test requires, and `scripts/mutation.sh` runs it in the package's folder after the core's, in the weekly workflow.
 

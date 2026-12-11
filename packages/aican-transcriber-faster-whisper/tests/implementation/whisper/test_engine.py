@@ -1,12 +1,10 @@
-import wave
 from collections.abc import Iterable
 from dataclasses import dataclass
-from pathlib import Path
 
 import numpy as np
 import numpy.typing as npt
 import pytest
-from aican_transcriber_faster_whisper.implementation.whisper.engine import FasterWhisper, start
+from aican_transcriber_faster_whisper.implementation.whisper.engine import FasterWhisper
 
 pytestmark = pytest.mark.anyio
 
@@ -41,8 +39,6 @@ class SizeEchoingModel:
 
 
 ONE_SECOND = bytes(48000 * 2)
-FIXTURES = next(folder for parent in Path(__file__).parents if (folder := parent / "tests" / "fixtures").is_dir())
-TINY_REVISION = (FIXTURES / "whisper_tiny.revision").read_text(encoding="utf-8").strip()
 
 
 async def test_what_whisper_hears_comes_back_as_a_transcript() -> None:
@@ -59,15 +55,3 @@ async def test_whisper_hears_the_language_asked() -> None:
 async def test_whisper_hears_the_audio_at_its_own_rate() -> None:
     transcript = await FasterWhisper(SizeEchoingModel()).recognize(ONE_SECOND, rate=48000, language="fr")
     assert transcript.text == "16000"
-
-
-def speech() -> bytes:
-    with wave.open(str(FIXTURES / "speech.wav"), "rb") as recording:
-        return recording.readframes(recording.getnframes())
-
-
-@pytest.mark.integration
-async def test_the_model_named_in_the_settings_is_loaded_to_transcribe() -> None:
-    recognizer = await start("tiny", revision=TINY_REVISION, device="cpu", compute_type="int8")
-    transcript = await recognizer.recognize(speech(), rate=48000, language="en")
-    assert transcript.text

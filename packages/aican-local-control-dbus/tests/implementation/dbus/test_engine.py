@@ -1,6 +1,7 @@
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
+from importlib.resources import files
 from pathlib import Path
 from typing import Final
 
@@ -20,8 +21,7 @@ from dbus_fast.introspection import Node
 
 pytestmark = pytest.mark.anyio
 
-INTERFACES: Final = (parent / "interfaces" / f"{NAME}.xml" for parent in Path(__file__).parents)
-PUBLISHED: Final = next(path for path in INTERFACES if path.is_file())
+PUBLISHED: Final = files("aican_local_control_dbus") / "resources" / f"{NAME}.xml"
 
 
 @pytest.fixture

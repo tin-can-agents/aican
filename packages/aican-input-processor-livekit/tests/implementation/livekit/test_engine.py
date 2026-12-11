@@ -1,21 +1,9 @@
-import wave
-from pathlib import Path
-
 from aican_audio.pcm import level, scaled
 from aican_input_processor_livekit.implementation.livekit.engine import LiveKitEchoCancellation
+from aican_testing.samples import speech
 
 RATE = 48000
 TWENTY_MS = 960 * 2
-SPEECH = next(
-    recording
-    for parent in Path(__file__).parents
-    if (recording := parent / "tests" / "fixtures" / "speech.wav").is_file()
-)
-
-
-def speech() -> bytes:
-    with wave.open(str(SPEECH), "rb") as recording:
-        return recording.readframes(recording.getnframes())
 
 
 def frames(pcm: bytes) -> list[bytes]:

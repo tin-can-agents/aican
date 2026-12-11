@@ -19,6 +19,12 @@ dependencies = [
     "pydantic>=2.14.2",
 ]
 
+[project.optional-dependencies]
+cuda = [
+    "nvidia-cublas-cu12",
+    "nvidia-cudnn-cu12",
+]
+
 [project.entry-points."aican.launches"]
 "transcriber.faster_whisper" = "aican_transcriber_faster_whisper.adapter:LAUNCH"
 
@@ -43,3 +49,15 @@ pytest_add_cli_args_test_selection = ["tests"]
 [build-system]
 requires = ["uv_build>=0.13.7,<0.14"]
 build-backend = "uv_build"
+
+[tool.aican.tests]
+engines = ["ctranslate2", "faster_whisper", "onnxruntime"]
+
+[tool.pip-licenses]
+ignore-packages = ["tqdm:4.70.1"]
+
+[tool.aican.licences]
+unchecked-extras = ["cuda"]
+
+[tool.deptry.per_rule_ignores]
+DEP002 = ["nvidia-cublas-cu12", "nvidia-cudnn-cu12"]

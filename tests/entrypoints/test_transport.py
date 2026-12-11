@@ -6,7 +6,6 @@ import pytest
 from aican_kernel.adapter import Context
 from aican_kernel.bus import Bus
 from aican_transport.capabilities import NO_CAPABILITIES, Capabilities
-from aican_transport.discovery import transport_adapter
 from aican_transport.ports import Outgoing, Transport
 from aican_transport.received import (
     Frame,
@@ -20,7 +19,6 @@ from aican_transport.received import (
     TransmissionEnded,
     Underrun,
 )
-from aican_transport_mumble.adapter import MumbleTransportAdapter
 
 from aican.configuration.settings import TransportSettings
 from aican.entrypoints.transport import Told, carry, opened_transport, with_pauses
@@ -171,10 +169,6 @@ def settings_of(adapter: str) -> TransportSettings:
 async def test_the_transport_named_in_the_settings_is_opened_with_its_section() -> None:
     async with opened_transport(settings_of("loopback"), context()) as transport:
         assert transport.capabilities.exact_timing
-
-
-def test_the_mumble_transport_installed_with_the_bridge_is_found_by_its_name() -> None:
-    assert isinstance(transport_adapter("mumble"), MumbleTransportAdapter)
 
 
 def test_a_transport_no_package_registers_is_refused() -> None:

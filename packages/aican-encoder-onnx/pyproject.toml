@@ -44,3 +44,9 @@ pytest_add_cli_args_test_selection = ["tests"]
 [build-system]
 requires = ["uv_build>=0.13.7,<0.14"]
 build-backend = "uv_build"
+
+[tool.aican.tests]
+engines = ["onnxruntime", "tokenizers"]
+
+[tool.pip-licenses]
+ignore-packages = ["tqdm:4.70.1"]

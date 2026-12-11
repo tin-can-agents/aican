@@ -1,12 +1,11 @@
 import math
-import wave
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field, replace
 from functools import reduce
-from pathlib import Path
 
 import anyio
 import pytest
+from aican_testing.samples import speech
 
 from aican.features.hearing.abilities.listen.domain.echo_delay import Estimate, Following, started
 from aican.features.hearing.abilities.listen.domain.heard import (
@@ -33,7 +32,6 @@ from aican.features.hearing.domain.utterance import NOTHING_HEARD, Dismissed, Li
 
 RATE = 48000
 PACKET_BYTES = 1920
-SPEECH = Path(__file__).parents[5] / "fixtures" / "speech.wav"
 ANY_VOLUME = Voicing(volume_threshold=0.0, probability=0.5)
 RULES = UtteranceRules(
     silence=0.8,
@@ -80,8 +78,7 @@ type Tick = tuple[Received | None, float]
 
 
 def speech_ticks() -> list[Tick]:
-    with wave.open(str(SPEECH), "rb") as recording:
-        pcm = recording.readframes(recording.getnframes())
+    pcm = speech()
     starts = range(0, len(pcm) - PACKET_BYTES + 1, PACKET_BYTES)
     return [
         (Received(pcm=pcm[start : start + PACKET_BYTES], at=index * 0.02), index * 0.02)
