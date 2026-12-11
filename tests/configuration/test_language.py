@@ -50,6 +50,16 @@ def test_every_language_names_the_refused_tool(language: Language) -> None:
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
+def test_every_language_names_the_tool_that_waits(language: Language) -> None:
+    assert "{tool}" in language_pack(language).waiting_tool
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_every_language_names_the_tools_that_wait(language: Language) -> None:
+    assert "{tools}" in language_pack(language).waiting_tools
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
 def test_every_language_names_the_limit_of_a_foreground_command(language: Language) -> None:
     assert "{seconds}" in language_pack(language).foreground_refusal
 
@@ -404,6 +414,8 @@ voice = "neutral_female"
 unanswered = "Claude is not answering."
 voice_lost = "No voice."
 refused_tool = "{tool} refused."
+waiting_tool = "{tool} waits."
+waiting_tools = "{tools} wait."
 new_session = "New."
 unsaid_reminder = "Say it."
 foreground_refusal = "Hand it out."

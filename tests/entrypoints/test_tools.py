@@ -3,12 +3,14 @@ from typing import Final
 
 from mcp import types
 
+from aican.configuration.language import language_pack
 from aican.configuration.settings import CommandSheetsSettings
 from aican.entrypoints.tools import (
     STATE_FILE,
     own_tool_servers,
     stale_sheet_warning,
     stale_sheets,
+    waiting_notice,
 )
 from aican.features.control.abilities.authorize_tools.domain.authorization import acceptance, refusal
 from aican.features.control.abilities.authorize_tools.implementation.ledger_file import LedgerFile
@@ -75,6 +77,23 @@ def test_the_warning_of_a_stale_sheet_names_the_tool_the_missing_key_and_the_com
         "the sheet of github lists commands but serves none: none of them carries the aican/action key, "
         "so it was likely drawn up before the rename to aican; draw it up again with `aican tools refresh github`"
     )
+
+
+def notice_of(directory: Path, *waiting: str) -> str:
+    settings = shelved(directory, {"github": ""}, ("github",))
+    return waiting_notice(settings, tuple(map(command_line_tool, ("github", *waiting))), language_pack("en"))
+
+
+def test_a_tool_that_waits_is_named_in_the_notice(tmp_path: Path) -> None:
+    assert notice_of(tmp_path, "radio") == "A tool is waiting to be accepted in the terminal: radio."
+
+
+def test_the_tools_that_wait_are_all_named_in_the_notice(tmp_path: Path) -> None:
+    assert notice_of(tmp_path, "radio", "lamp") == "Tools are waiting to be accepted in the terminal: radio, lamp."
+
+
+def test_without_a_tool_that_waits_there_is_no_notice(tmp_path: Path) -> None:
+    assert notice_of(tmp_path) == ""
 
 
 def test_a_tool_with_its_own_mcp_server_is_reached_through_it() -> None:

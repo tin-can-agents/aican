@@ -107,3 +107,7 @@ def state_of(tool: Tool, choice: Choice | None) -> State:
     if stands(tool, choice):
         return "refused"
     return "pending"
+
+
+def waiting(tools: Iterable[Tool], choices: Mapping[str, Choice]) -> tuple[Tool, ...]:
+    return tuple(tool for tool in tools if state_of(tool, choices.get(tool.alias)) == "pending")

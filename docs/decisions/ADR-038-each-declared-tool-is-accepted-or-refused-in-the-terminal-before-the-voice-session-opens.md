@@ -1,6 +1,6 @@
-# ADR-038 — Each declared tool is accepted or refused in the terminal before the voice session opens
+# ADR-038 — Each declared tool is accepted or refused in the terminal, never by voice
 
-**Date**: 2026-11-29, amended 2026-12-10
+**Date**: 2026-11-29, amended 2026-12-10 and 2026-12-11
 **Status**: proposed, amends [ADR-036](ADR-036-command-sheets-are-mcp-tool-listings-drawn-up-from-machine-readable-sources-only.md) for when a sheet is drawn up
 
 ## Context
@@ -8,6 +8,8 @@
 #125 wants the assistant to use the user's own tools by voice without being told they exist, and without ever answering that it is not allowed to: a permission prompt cannot be answered without a screen. It decides that authorizing is a step of its own, behind a port, run in the terminal before the voice session opens and never by voice; that one validation per tool authorizes it for the assistant and leads to its command sheet; that a choice is kept in a state file next to the sheets; that an accepted tool is asked about again only when a new version brings new commands or changes the parameters of one, found by comparing sheets with no language model; and that a tool removed from the list loses its files and its access.
 
 [ADR-036](ADR-036-command-sheets-are-mcp-tool-listings-drawn-up-from-machine-readable-sources-only.md) draws up a sheet by running the tool's description protocol, and `aican tools refresh` ran it on every declared tool. A sheet drawn up before the user's consent would run a program the user may refuse.
+
+The bridge has since become a service with no terminal of its own (#392), so nobody can be asked when a session opens: the maintainer decided on 2026-12-07 that a command run by hand on the machine accepts or refuses a tool, one by one, and that the bridge says by voice that a tool waits.
 
 ## Decision
 
@@ -18,8 +20,9 @@
 - **A choice that no longer holds is withdrawn.** An acceptance holds for the declaration accepted: a tool declared another way is asked about again and is out of reach until then. Left unanswered at start, a tool stays out of reach; reconsidered and left unanswered, it keeps its previous choice. A refusal is kept by alias.
 - **First adapter: questions in the terminal.** `TerminalConsent` writes each question on the standard error and reads the answer from the standard input; the end of the input leaves the tool unanswered.
 - **The state file.** `authorizations.state.json` in `command_sheets.directory`, a name no alias can take since aliases hold no dot, written atomically. For each tool: the decision, the declaration, the fingerprint and the commands accepted with their parameters, as plain JSON. It attests the commands accepted, so a sheet drawn up again never replaces what was consented to.
-- **The commands.** `aican tools allow`, without a name, settles every declared tool in a terminal and is the first step of a voice session; `aican tools allow` and `aican tools deny` decide the named tools again without asking, whatever was chosen, which is how a refusal is undone or an acceptance withdrawn; `aican tools list` shows the state of each. `aican tools refresh` now draws up again only the sheets of accepted tools, through `recheck`, and never runs a tool that is not accepted.
-- **The session is handed the reachable tools, never the user's own settings.** The core reads the reachable tools from the state file and hands the assistant's adapter their MCP servers and commands; each server becomes `tool-<alias>`, letters and digits between dashes, so that no alias takes the name of the bridge's own `voice` server or of a server of the agent's own settings. Two aliases that give the same server name stop the start with both names.
+- **The commands.** `aican tools allow`, without a name, settles every declared tool in a terminal, one question each, at any time, whether the bridge runs or not; `aican tools allow` and `aican tools deny` decide the named tools again without asking, whatever was chosen, which is how a refusal is undone or an acceptance withdrawn; `aican tools list` shows the state of each. `aican tools refresh` now draws up again only the sheets of accepted tools, through `recheck`, and never runs a tool that is not accepted.
+- **A tool that waits is told by voice.** Each time it greets, at its start and at each new call, the bridge names the tools neither accepted nor refused, in the words of the language pack. It tells, and asks nothing: the answer is given in the terminal.
+- **The session is handed the reachable tools, never the user's own settings.** The core reads the reachable tools from the state file each time it launches an agent, so a tool accepted during a call is reached from the next one, and hands the assistant's adapter their MCP servers and commands; each server becomes `tool-<alias>`, letters and digits between dashes, so that no alias takes the name of the bridge's own `voice` server or of a server of the agent's own settings. Two aliases that give the same server name stop the start with both names.
 
 ## Consequences
 

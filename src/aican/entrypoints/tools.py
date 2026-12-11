@@ -6,7 +6,7 @@ import click
 
 from aican.configuration.sections import Refused, report, validated
 from aican.configuration.settings import read_config
-from aican.features.control.abilities.authorize_tools.domain.authorization import holds, reachable, signature
+from aican.features.control.abilities.authorize_tools.domain.authorization import holds, reachable, signature, waiting
 from aican.features.control.abilities.authorize_tools.implementation.authorize_tools import Authorization
 from aican.features.control.abilities.authorize_tools.implementation.ledger_file import LedgerFile
 from aican.features.control.abilities.authorize_tools.implementation.program_files import ProgramFiles
@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
     from pathlib import Path
 
+    from aican.configuration.language import LanguagePack
     from aican.configuration.settings import CommandSheetsSettings, Settings, ToolSettings
     from aican.features.control.abilities.authorize_tools.domain.authorization import Signature
     from aican.features.control.abilities.authorize_tools.domain.ports import Consent
@@ -106,6 +107,16 @@ def accepted_commands(settings: CommandSheetsSettings, tool: Tool) -> tuple[Serv
 
 def accepted_tools(settings: CommandSheetsSettings, tools: Sequence[Tool]) -> tuple[Tool, ...]:
     return reachable(tools, ledger(settings).load())
+
+
+def waiting_notice(settings: CommandSheetsSettings, tools: Sequence[Tool], language: LanguagePack) -> str:
+    match waiting(tools, ledger(settings).load()):
+        case ():
+            return ""
+        case (tool,):
+            return language.waiting_tool.format(tool=tool.alias)
+        case several:
+            return language.waiting_tools.format(tools=", ".join(tool.alias for tool in several))
 
 
 def stale_sheets(settings: CommandSheetsSettings, tools: Sequence[Tool]) -> tuple[StaleSheet, ...]:

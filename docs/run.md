@@ -32,6 +32,7 @@ While it runs:
 
 - Wear headphones: otherwise the microphone hears the agent's voice, which cuts itself off each time it comes back. The bridge drops these words rather than sending them to the agent, but the reply still stops and then resumes its sentence from the start.
 - Keep the machine awake; a laptop closing its lid goes to sleep.
+- A tool you declared and neither accepted nor refused is named aloud after the greeting: run `aican tools allow` on the machine.
 - Run one voice session at a time: two bridges with the same name on the server push each other off.
 
 To end a conversation, say goodbye: the bridge says it, closes the agent's session and stops the agent's process ([ADR-011](decisions/ADR-011-a-goodbye-ends-the-agents-session.md)), then stays in the channel and waits, dropping what it hears. Hang up and call again, by leaving the Mumble server and coming back: the bridge launches a new agent, for a new conversation, and greets you. With the PipeWire transport, where nobody arrives or leaves, start the bridge again.
