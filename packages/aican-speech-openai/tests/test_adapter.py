@@ -2,6 +2,7 @@ from pathlib import Path
 from typing import Final, cast, override
 
 import anyio
+import anyio.lowlevel
 import pytest
 from aican_kernel.adapter import Section
 from aican_kernel.events import Event, Failed, Starting, Stopped
@@ -229,24 +230,20 @@ async def test_a_server_whose_unit_fails_is_said_on_the_bus_in_the_place_of_its_
     assert (failures[0].category, failures[0].detail) == (Category.COULD_NOT_START, "its unit has stopped")
 
 
-async def test_a_server_that_answers_after_its_unit_failed_is_still_found(monkeypatch: pytest.MonkeyPatch) -> None:
-    answers = iter((False, False))
-    ready = anyio.Event()
+async def test_a_server_whose_unit_failed_is_still_asked_for_its_health(monkeypatch: pytest.MonkeyPatch) -> None:
+    told = UntilFailed()
+    asked_again = anyio.Event()
 
-    async def answering(*_asked: object) -> bool:
-        return next(answers, True)
+    async def silent(*_asked: object) -> bool:
+        await anyio.lowlevel.checkpoint()
+        if Category.COULD_NOT_START in [event.problem.category for event in told.events if isinstance(event, Failed)]:
+            asked_again.set()
+        return False
 
-    class UntilReady(Told):
-        @override
-        async def __call__(self, event: Event, /) -> None:
-            if isinstance(event, Failed) and event.problem.category is Category.COULD_NOT_START:
-                ready.set()
-
-    monkeypatch.setattr("aican_speech_openai.adapter.health_answers", answering)
-    monkeypatch.setattr("aican_speech_openai.implementation.http.speech.health_answers", answering)
-    async with OpenAISpeechAdapter(local=Failing()).opened(
-        {**LOCAL_AND_UNANSWERED, "health": "/health"}, context(UntilReady())
-    ):
+    monkeypatch.setattr("aican_speech_openai.adapter.health_answers", silent)
+    monkeypatch.setattr("aican_speech_openai.implementation.http.speech.health_answers", silent)
+    section = {**LOCAL_AND_UNANSWERED, "health": "/health"}
+    async with OpenAISpeechAdapter(local=Failing()).opened(section, context(told)):
         with anyio.fail_after(5.0):
-            await ready.wait()
-    assert next(answers, None) is None
+            await asked_again.wait()
+    assert told.failed.is_set()

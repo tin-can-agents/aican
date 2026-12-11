@@ -52,15 +52,14 @@ async def _until_ready(
     launching: Callable[[], Awaitable[str | None]],
     announcer: Announcer,
 ) -> None:
-    reason = None
     async with anyio.create_task_group() as tasks:
         _ = tasks.start_soon(asking, WHILE_STARTING)
         reason = await launching()
-        if reason is not None:
-            await announcer.not_started(reason)
-            tasks.cancel_scope.cancel()
-    if reason is not None:
-        await asking(ONCE_FAILED)
+        if reason is None:
+            return
+        await announcer.not_started(reason)
+        tasks.cancel_scope.cancel()
+    await asking(ONCE_FAILED)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
