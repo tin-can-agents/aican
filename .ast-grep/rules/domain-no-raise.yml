@@ -2,7 +2,7 @@ id: domain-no-raise
 language: python
 severity: error
 message: The domain raises no exception; return a refusal as a value.
-files: ["src/aican/features/**/domain/**/*.py", "packages/aican-{acknowledgement,assistant,audio-source,encoder,error-reporter,grammar,input-processor,local-control,recording,speech,telemetry-sink,tool-call,tool-sound,tool-watch,transcriber,transport,turn-detector,voice-detector}/src/**/*.py", "packages/*/src/*/domain/**/*.py"]
+files: ["src/aican/features/**/domain/**/*.py", "packages/aican-{acknowledgement,assistant,audio-source,effect,encoder,error-reporter,grammar,input-processor,local-control,recording,speech,telemetry-sink,tool-call,tool-sound,tool-watch,transcriber,transport,turn-detector,voice-detector}/src/**/*.py", "packages/*/src/*/domain/**/*.py"]
 ignores: ["packages/*/src/*/discovery.py"]
 rule:
   kind: raise_statement

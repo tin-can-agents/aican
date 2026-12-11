@@ -52,8 +52,9 @@ model = "other"
 voice = "fr_female"
 first_audio_timeout = 9.0
 health = "/healthz"
-[post_processing]
-speed = 1.2
+[[channels.voice.effects.ffmpeg.chain]]
+effect = "speed"
+factor = 1.2
 """
 
 ANOTHER_HOLD_MUSIC: Final = """
@@ -325,9 +326,9 @@ def test_the_threshold_of_the_understanding_is_applied() -> None:
     assert changed("", "[understanding]\nthreshold = 0.65").applied == ("understanding.threshold",)
 
 
-def test_the_compressor_is_applied() -> None:
-    reload = changed("", "[post_processing.compressor]\nenabled = true\nratio = 4.0")
-    assert reload.applied == ("post_processing.compressor.enabled", "post_processing.compressor.ratio")
+def test_the_effects_of_the_voice_are_applied() -> None:
+    reload = changed("", '[[channels.voice.effects.ffmpeg.chain]]\neffect = "compressor"')
+    assert reload.applied == ("channels.voice.effects.ffmpeg.chain",)
 
 
 def test_the_cache_directory_is_applied() -> None:
@@ -338,7 +339,7 @@ def test_the_cache_directory_is_applied() -> None:
 def test_the_voice_is_applied() -> None:
     reload = changed("", ANOTHER_VOICE)
     assert reload.applied == (
-        "post_processing.speed",
+        "channels.voice.effects.ffmpeg.chain",
         "speech_synthesis.gain",
         "speech_synthesis.openai.first_audio_timeout",
         "speech_synthesis.openai.health",
@@ -567,8 +568,13 @@ def test_another_cache_directory_changes_the_voice() -> None:
     assert voice_changed(settings_of(), settings_of('[speech_synthesis]\ncache_directory = "/tmp/cache"'))
 
 
-def test_another_compressor_changes_the_voice() -> None:
-    assert voice_changed(settings_of(), settings_of("[post_processing.compressor]\nenabled = true"))
+def test_another_effect_changes_the_voice() -> None:
+    effect = '[[channels.voice.effects.ffmpeg.chain]]\neffect = "compressor"'
+    assert voice_changed(settings_of(), settings_of(effect))
+
+
+def test_another_gain_of_the_channel_of_the_voice_leaves_the_voice() -> None:
+    assert not voice_changed(settings_of(), settings_of("[channels.voice]\ngain = 0.5"))
 
 
 def test_a_free_setting_leaves_the_voice() -> None:
@@ -603,6 +609,11 @@ def test_a_kept_voice_keeps_the_running_voice() -> None:
 def test_a_kept_voice_keeps_the_other_settings() -> None:
     kept = kept_voice(settings_of(ANOTHER_VOICE, "[end_of_turn]\nsettle = 2.0"), running=settings_of())
     assert kept.end_of_turn.settle == 2.0
+
+
+def test_a_kept_voice_keeps_the_gain_of_its_channel() -> None:
+    kept = kept_voice(settings_of(ANOTHER_VOICE, "[channels.voice]\ngain = 0.5"), running=settings_of())
+    assert kept.channels.voice.gain == 0.5
 
 
 def test_a_value_that_no_longer_holds_is_left_out_and_the_others_of_its_section_are_applied() -> None:

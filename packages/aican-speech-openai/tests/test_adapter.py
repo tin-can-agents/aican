@@ -15,21 +15,11 @@ from aican_testing.speech_conformance import SpeechConformance, Told, context
 
 pytestmark = pytest.mark.anyio
 
-COMPRESSOR: Final[dict[str, object]] = {
-    "enabled": True,
-    "threshold": -20.0,
-    "ratio": 3.0,
-    "attack": 10.0,
-    "release": 150.0,
-    "makeup": 4.0,
-}
-POST_PROCESSING: Final[dict[str, object]] = {"adapter": "ffmpeg", "speed": 1.2, "compressor": COMPRESSOR}
 HANDED: Final[Section] = {
     "gain": 1.0,
     "cache_directory": "/nonexistent/cache",
     "language_voice": "fr_female",
     "probe_sentence": "I have lost my voice.",
-    "post_processing": POST_PROCESSING,
 }
 UNREACHABLE: Final[Section] = {
     "url": "http://127.0.0.1:9",
@@ -132,21 +122,6 @@ async def test_a_gain_the_bridge_hands_over_changes_the_fingerprint() -> None:
         OpenAISpeechAdapter().opened({**UNREACHABLE, "gain": 2.0}, context(Told())) as louder,
     ):
         assert speech.fingerprint != louder.fingerprint
-
-
-async def test_the_post_processing_the_bridge_hands_over_changes_the_fingerprint() -> None:
-    faster = {**POST_PROCESSING, "speed": 1.5}
-    async with (
-        OpenAISpeechAdapter().opened(UNREACHABLE, context(Told())) as speech,
-        OpenAISpeechAdapter().opened({**UNREACHABLE, "post_processing": faster}, context(Told())) as other,
-    ):
-        assert speech.fingerprint != other.fingerprint
-
-
-async def test_a_compressor_that_is_off_leaves_the_fingerprint_without_it() -> None:
-    off = {**POST_PROCESSING, "compressor": {**COMPRESSOR, "enabled": False}}
-    async with OpenAISpeechAdapter().opened({**UNREACHABLE, "post_processing": off}, context(Told())) as speech:
-        assert "acompressor" not in speech.fingerprint
 
 
 async def test_the_cache_is_kept_under_the_directory_the_bridge_hands_over(tmp_path: Path) -> None:

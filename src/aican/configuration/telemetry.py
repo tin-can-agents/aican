@@ -23,6 +23,5 @@ def run_attributes(
         "aican.hearing.combine": end_of_turn.combine,
         **hearing,
         **speech,
-        "aican.speech.speed": settings.post_processing.speed,
         **assistant,
     }

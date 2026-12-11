@@ -214,7 +214,10 @@ def taken(reload: Reloaded, *, running: Settings, settings: Settings) -> Reloade
 
 
 def voice_changed(before: Settings, after: Settings) -> bool:
-    return (before.speech_synthesis, before.post_processing) != (after.speech_synthesis, after.post_processing)
+    return (before.speech_synthesis, before.channels.voice.effects) != (
+        after.speech_synthesis,
+        after.channels.voice.effects,
+    )
 
 
 def kept(settings: Settings, running: Settings, name: str) -> Settings:
@@ -222,10 +225,11 @@ def kept(settings: Settings, running: Settings, name: str) -> Settings:
 
 
 def kept_voice(settings: Settings, *, running: Settings) -> Settings:
+    voice = settings.channels.voice.model_copy(update={"effects": running.channels.voice.effects})
     return settings.model_copy(
         update={
             "speech_synthesis": running.speech_synthesis,
-            "post_processing": running.post_processing,
+            "channels": settings.channels.model_copy(update={"voice": voice}),
         }
     )
 

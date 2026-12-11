@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, ClassVar, cast
 from aican_acknowledgement.discovery import acknowledgement_adapter, acknowledgement_names
 from aican_assistant.discovery import assistant_adapter, assistant_names
 from aican_audio_source.discovery import audio_source_adapter, audio_source_names
+from aican_effect.discovery import effect_adapter, effect_names
 from aican_encoder.discovery import encoder_adapter, encoder_names
 from aican_grammar.discovery import grammar_adapter, grammar_names
 from aican_input_processor.discovery import input_processor_adapter, input_processor_names
@@ -30,6 +31,7 @@ from aican.configuration.settings import (
     AdaptedSection,
     AssistantSettings,
     ClipsSourceSettings,
+    EffectsSettings,
     EndOfTurnSettings,
     GrammarSettings,
     HoldMusicSettings,
@@ -335,6 +337,16 @@ ADAPTED: dict[str, tuple[Adapted, ...]] = {
             port="audio_source",
             names=audio_source_names,
             within=("startup",),
+        ),
+    ),
+    "channels": (
+        Adapted(
+            name="channels",
+            model=EffectsSettings,
+            find=effect_adapter,
+            port="effect",
+            names=effect_names,
+            within=("voice", "effects"),
         ),
     ),
     "clips": (

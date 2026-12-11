@@ -8,32 +8,18 @@ from aican_kernel.problems import Category, Problem
 from aican_speech.audio import RATE
 from pydantic import ValidationError
 
-from aican_speech_openai.domain.compression import Compression, compression
 from aican_speech_openai.implementation.bus.readiness import Announcer
 from aican_speech_openai.implementation.disk.cache import Clips
-from aican_speech_openai.implementation.ffmpeg.effects import FfmpegEffects
 from aican_speech_openai.implementation.http.client import client, health_answers
-from aican_speech_openai.implementation.http.speech import OpenAICompatibleSpeech
+from aican_speech_openai.implementation.http.speech import OpenAICompatibleSpeech, Unshaped
 from aican_speech_openai.implementation.process.local_server import LOCAL, LocalServer
-from aican_speech_openai.settings import Handed, OpenAISettings, PostProcessing, handed, own
+from aican_speech_openai.settings import Handed, OpenAISettings, handed, own
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Awaitable, Callable
 
     from aican_kernel.adapter import Context, Schema, Section
     from aican_speech.ports import Synthesis
-
-
-def _compression(post_processing: PostProcessing) -> Compression | None:
-    compressor = post_processing.compressor
-    levels = Compression(
-        threshold=compressor.threshold,
-        ratio=compressor.ratio,
-        attack=compressor.attack,
-        release=compressor.release,
-        makeup=compressor.makeup,
-    )
-    return compression(enabled=compressor.enabled, levels=levels)
 
 
 def _problems(error: ValidationError) -> list[Problem]:
@@ -93,9 +79,7 @@ class OpenAISpeechAdapter:
                 model=settings.model,
                 voice=settings.voice or given.language_voice,
                 gain=given.gain,
-                post_processing=FfmpegEffects(
-                    speed=given.post_processing.speed, compression=_compression(given.post_processing)
-                ),
+                shaping=Unshaped(),
                 rate=RATE,
                 first_audio_timeout=settings.first_audio_timeout,
                 readiness=announcer,

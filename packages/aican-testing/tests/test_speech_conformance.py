@@ -6,7 +6,7 @@ import pytest
 from aican_kernel.adapter import Context, Schema, Section
 from aican_kernel.events import Failed, Ready, Reloaded
 from aican_kernel.problems import Category, Problem
-from aican_speech.ports import Cache, Synthesis, SynthesisFailed
+from aican_speech.ports import Cache, Shaping, Synthesis, SynthesisFailed
 from aican_testing.speech_conformance import (
     SpeechConformance,
     Told,
@@ -57,6 +57,9 @@ class Scripted:
 
     def cache(self, _name: str, /) -> Cache:
         return Kept()
+
+    def shaped(self, _shaping: Shaping, /) -> Synthesis:
+        return self
 
 
 class ScriptedAdapter:

@@ -67,7 +67,7 @@ flowchart LR
         audio_in["Audio in<br/>input processing"]
         before["Before the agent<br/>voice detection, end of turn, recognition,<br/>text stages: hallucinations, direct orders"]
         agent["Agent<br/>assistant port shaped like ACP"]
-        after["After the agent<br/>sentences, speech synthesis and its post-processing"]
+        after["After the agent<br/>sentences, speech synthesis and the effects of its channel"]
         audio_out["Audio out<br/>the player, its mix and its master"]
     end
     turns["Turn taking<br/>the conductor"]
@@ -104,7 +104,7 @@ The code is split into features, on top of shared libraries; entry points only w
 src/aican/
   features/
     hearing/       lay what is heard against what was played and follow the delay of the echo, detect utterances, transcribe, filter hallucinations
-    speaking/      sentences written for the ear, acknowledgements, from the router or written by a Claude model (Claude Code over stream-json), counts of tasks in progress, synthesis (OpenAI speech API, Voxtral by default) and the post-processing of its voice (FFmpeg's atempo and acompressor through PyAV), clips the agent plays, the player that mixes all the bridge sends and ducks every sound below the voice by its priority, the master that limits their sum (FFmpeg's alimiter through PyAV), the relay of that sound into the mix, taken from a tool sound adapter, in a package of its own (PipeWire's pw-record by default), the audio source port that the clips and the hold music share and its adapters: a file, a folder, a live HTTP stream and a Subsonic server (httpx), with audio decoded frame by frame by FFmpeg through PyAV
+    speaking/      sentences written for the ear, acknowledgements, from the router or written by a Claude model (Claude Code over stream-json), counts of tasks in progress, synthesis (OpenAI speech API, Voxtral by default) and the effects of the voice's channel, through an effect adapter (FFmpeg's atempo and acompressor), clips the agent plays, the player that mixes all the bridge sends and ducks every sound below the voice by its priority, the master that limits their sum (FFmpeg's alimiter through PyAV), the relay of that sound into the mix, taken from a tool sound adapter, in a package of its own (PipeWire's pw-record by default), the audio source port that the clips and the hold music share and its adapters: a file, a folder, a live HTTP stream and a Subsonic server (httpx), with audio decoded frame by frame by FFmpeg through PyAV
     conversation/  turn taking, interruptions, turn traces and events, told to a telemetry adapter, the board of agents, the assistant port shaped like ACP
     understanding/ routes by meaning for acknowledgements and stops, through an encoder adapter, and the one shape of the text stages before the agent, which the filters of hearing and the direct orders of control take
     recording/     what the bridge hears and plays, cut into takes at silences, which a recording adapter keeps; plugged in by the entry points only, when the adapter keeps something
@@ -141,7 +141,9 @@ packages/
   aican-grammar/               the contract of the grammar port: its protocols, its vocabulary, the key of [grammar], and the discovery of its adapters
   aican-grammar-hassil/        Home Assistant's sentences matched with hassil
   aican-speech/      the contract of the speech synthesis port: its protocols, the keys of [speech_synthesis], and the discovery of its adapters
-  aican-speech-openai/  the speech synthesis adapter for servers with the OpenAI speech API, such as Voxtral: its health, its FFmpeg post-processing (PyAV) and its clip cache
+  aican-speech-openai/  the speech synthesis adapter for servers with the OpenAI speech API, such as Voxtral: its health and its clip cache
+  aican-effect/      the contract of the effect port: its protocols, the key of the effects of a channel, and the discovery of its adapters
+  aican-effect-ffmpeg/  the effects of a channel, FFmpeg's filters in a chain, registered as `ffmpeg`
   aican-acknowledgement/              the contract of the acknowledgement port: its protocols, the keys of [acknowledgement] its adapters share, and the discovery of its adapters
   aican-acknowledgement-router/       the sentences of the route understood, voiced ahead in the bridge's voice, registered as `router`
   aican-acknowledgement-claude-code/  a sentence written by a Claude model through Claude Code, with a fallback behind it, registered as `claude_code`

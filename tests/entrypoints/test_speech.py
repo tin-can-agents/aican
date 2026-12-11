@@ -3,7 +3,7 @@ from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass, field
 from functools import partial
-from typing import Final
+from typing import Final, override
 
 import anyio
 import pytest
@@ -12,7 +12,7 @@ from aican_kernel.adapter import Context, Publish, Schema, Section
 from aican_kernel.discovery import Unfit, Unknown
 from aican_kernel.events import Event, Failed, Ready, Starting, Stopped
 from aican_kernel.problems import Category, Problem
-from aican_speech.ports import Cache, SpeechAdapter, Synthesis, SynthesisFailed
+from aican_speech.ports import Cache, Shaping, SpeechAdapter, Synthesis, SynthesisFailed
 
 from aican.configuration.language import language_pack
 from aican.configuration.settings import Settings, SpeechSynthesisSettings
@@ -50,6 +50,18 @@ class Voiced:
     def cache(self, _name: str, /) -> Cache:
         raise NotImplementedError
 
+    def shaped(self, _shaping: Shaping, /) -> Synthesis:
+        return self
+
+
+@dataclass(frozen=True)
+class Reshaped(Voiced):
+    shaping: str = ""
+
+    @override
+    def shaped(self, shaping: Shaping, /) -> Synthesis:
+        return Reshaped(shaping=shaping.fingerprint)
+
 
 @dataclass(frozen=True)
 class Voiceless:
@@ -67,6 +79,9 @@ class Voiceless:
 
     def cache(self, _name: str, /) -> Cache:
         raise NotImplementedError
+
+    def shaped(self, _shaping: Shaping, /) -> Synthesis:
+        return self
 
 
 @dataclass
@@ -130,14 +145,12 @@ PROMPTLY = 1.0
 DRAINING = Draining(port="speech_synthesis", after=60.0)
 
 
-def settings_of(
-    synthesis: dict[str, object] | None = None, post_processing: dict[str, object] | None = None
-) -> Settings:
+def settings_of(synthesis: dict[str, object] | None = None, channels: dict[str, object] | None = None) -> Settings:
     return Settings.model_validate(
         {
             "transport": MUMBLE,
             "speech_synthesis": synthesis or {},
-            "post_processing": post_processing or {},
+            "channels": channels or {},
         }
     )
 
@@ -166,7 +179,7 @@ class Opened:
     async def opened(self, section: Section, context: Context, /) -> AsyncGenerator[Synthesis]:
         self.sections.append(section)
         self.bricks.append(context.brick)
-        yield Voiced()
+        yield Reshaped()
 
 
 def installed(monkeypatch: pytest.MonkeyPatch, adapter: SpeechAdapter | Unfit | Unknown) -> None:
@@ -197,7 +210,6 @@ def test_the_adapter_chosen_by_the_settings_is_the_one_found(monkeypatch: pytest
 def test_the_section_handed_over_holds_the_table_of_the_adapter_the_shared_keys_and_the_voice_of_the_language() -> None:
     settings = settings_of(
         {"gain": 1.5, "cache_directory": "/var/cache/aican", "openai": {"model": "other"}},
-        {"speed": 1.2},
     )
     section = section_of(settings, FRENCH)
     assert (section["model"], section["gain"], section["cache_directory"], section["language_voice"]) == (
@@ -206,12 +218,6 @@ def test_the_section_handed_over_holds_the_table_of_the_adapter_the_shared_keys_
         "/var/cache/aican",
         FRENCH.voice,
     )
-
-
-def test_the_section_handed_over_holds_what_the_core_still_reads_of_the_post_processing() -> None:
-    section = section_of(settings_of(post_processing={"speed": 1.2}), FRENCH)
-    assert isinstance(section["post_processing"], dict)
-    assert section["post_processing"]["speed"] == 1.2
 
 
 def test_the_table_of_another_adapter_is_not_handed_over() -> None:
@@ -231,6 +237,18 @@ async def test_the_adapter_is_opened_with_its_brick_and_its_section_and_the_core
     async with opened_speech(settings_of(), FRENCH, told) as synthesis:
         assert isinstance(synthesis, Voiced)
     assert (adapter.bricks, [type(event) for event in told]) == ([SPEECH_SYNTHESIS], [Starting, Stopped])
+
+
+FASTER: Final[dict[str, object]] = {
+    "voice": {"effects": {"ffmpeg": {"chain": [{"effect": "speed", "factor": 1.2}]}}},
+}
+
+
+@pytest.mark.anyio
+async def test_the_voice_opened_goes_through_the_effects_of_its_channel(monkeypatch: pytest.MonkeyPatch) -> None:
+    installed(monkeypatch, Opened())
+    async with opened_speech(settings_of(channels=FASTER), FRENCH, Told()) as synthesis:
+        assert synthesis == Reshaped(shaping="atempo=1.2")
 
 
 pytestmark = pytest.mark.anyio
@@ -255,6 +273,9 @@ class Engine:
 
     def cache(self, _name: str, /) -> Cache:
         raise NotImplementedError
+
+    def shaped(self, _shaping: Shaping, /) -> Synthesis:
+        return self
 
 
 @dataclass(slots=True)

@@ -8,6 +8,8 @@ from aican_acknowledgement.settings import DEFAULT_FALLBACK as ACKNOWLEDGEMENT_D
 from aican_acknowledgement.settings import SCHEMA as ACKNOWLEDGEMENT_SCHEMA
 from aican_assistant.settings import DEFAULT_ADAPTER as ASSISTANT_DEFAULT_ADAPTER
 from aican_assistant.settings import SCHEMA as ASSISTANT_SCHEMA
+from aican_effect.settings import DEFAULT_ADAPTER as EFFECT_DEFAULT_ADAPTER
+from aican_effect.settings import SCHEMA as EFFECT_SCHEMA
 from aican_encoder.settings import DEFAULT_ADAPTER as ENCODER_DEFAULT_ADAPTER
 from aican_encoder.settings import SCHEMA as ENCODER_SCHEMA
 from aican_grammar.settings import DEFAULT_ADAPTER as GRAMMAR_DEFAULT_ADAPTER
@@ -126,12 +128,20 @@ class AdaptedSection(Section):
         return [pair for pair in pairs if pair[0] in type(self).model_fields]
 
 
+SPEED_AS_AN_EFFECT = (
+    '[channels.voice.effects.ffmpeg] chain = [{ effect = "speed", factor = 1.2 }], in place of speed = 1.2'
+)
 REMOVED_SPEECH_SYNTHESIS_KEYS: dict[str, str] = {
-    "speed": "speech_synthesis.speed became speed in [post_processing]",
+    "speed": "speech_synthesis.speed became an effect of the voice's channel: " + SPEED_AS_AN_EFFECT,
 }
 
 
 REMOVED_ROOT_KEYS: dict[str, str] = {
+    "post_processing": (
+        "post_processing became the effects of the voice's channel: "
+        + SPEED_AS_AN_EFFECT
+        + '; [post_processing.compressor] becomes { effect = "compressor" } after it, with its keys but enabled'
+    ),
     "cache_directory": "cache_directory moved to speech_synthesis.cache_directory, with the clips it keeps",
 }
 
@@ -153,64 +163,6 @@ class SpeechSynthesisSettings(AdaptedSection):
     @classmethod
     def _removed_keys_say_what_replaced_them(cls, data: object) -> object:
         return _refused_if_removed(data, REMOVED_SPEECH_SYNTHESIS_KEYS)
-
-
-class CompressorSettings(Section):
-    reloadable: ClassVar[frozenset[str]] = frozenset({"enabled", "threshold", "ratio", "attack", "release", "makeup"})
-    enabled: bool = Field(
-        default=False,
-        description=(
-            "Whether FFmpeg's acompressor narrows the gap between the loud and the soft parts of the voice, "
-            "right after its pace; off, the voice keeps the dynamics the speech server gave it (ADR-059)."
-        ),
-    )
-    threshold: Annotated[float, Field(ge=-60.0, le=0.0)] = Field(
-        default=-20.0,
-        description="Level in dBFS, from -60 to 0, above which the voice is compressed.",
-    )
-    ratio: Annotated[float, Field(ge=1.0, le=20.0)] = Field(
-        default=3.0,
-        description="How much a level above the threshold is reduced, from 1 to 20: 3 turns 3 dB above into 1.",
-    )
-    attack: Annotated[float, Field(ge=0.01, le=2000.0)] = Field(
-        default=10.0,
-        description="Milliseconds, from 0.01 to 2000, the compression takes to set in once the voice is too loud.",
-    )
-    release: Annotated[float, Field(ge=0.01, le=9000.0)] = Field(
-        default=150.0,
-        description="Milliseconds, from 0.01 to 9000, the compression takes to let go once the voice is soft again.",
-    )
-    makeup: Annotated[float, Field(ge=0.0, le=36.0)] = Field(
-        default=4.0,
-        description="Gain in dB, from 0 to 36, given back to the whole voice after the compression.",
-    )
-
-
-class PostProcessingSettings(Section):
-    reloadable: ClassVar[frozenset[str]] = frozenset({"speed", "compressor"})
-    adapter: Literal["ffmpeg"] = Field(
-        default="ffmpeg",
-        description=(
-            "What shapes the voice the speech server returns before it is played; FFmpeg's filters, "
-            "through PyAV, are the only adapter, and need no settings of their own (ADR-039)."
-        ),
-    )
-    speed: Annotated[float, Field(ge=0.5, le=2.0)] = Field(
-        default=1.0,
-        description=(
-            "Pace of the speech, from 0.5 to 2.0: 1.2 speaks a fifth faster at the same pitch. The speech"
-            " server is asked for no speed; changing it voices the cached acknowledgements and "
-            "announcements again (ADR-022)."
-        ),
-    )
-    compressor: CompressorSettings = Field(
-        default=CompressorSettings(),
-        description=(
-            "The compressor of the voice, off by default; changing it voices the cached acknowledgements and "
-            "announcements again."
-        ),
-        json_schema_extra=_without_default,
-    )
 
 
 class SpeechRecognitionSettings(AdaptedSection):
@@ -413,6 +365,13 @@ class DuckingSettings(Section):
 Pausing = Literal["passes", "waits", "goes_on_unheard"]
 
 
+class EffectsSettings(AdaptedSection):
+    replaced: ClassVar[bool] = True
+    adapter: Annotated[str, Field(min_length=1)] = Field(
+        default=EFFECT_DEFAULT_ADAPTER, description=_shared(EFFECT_SCHEMA, "adapter")
+    )
+
+
 class ChannelSettings(Section):
     reloadable: ClassVar[frozenset[str]] = frozenset({"gain", "during_pause"})
     gain: NonNegativeFloat = Field(
@@ -430,7 +389,7 @@ class ChannelSettings(Section):
 
 
 class VoiceChannelSettings(ChannelSettings):
-    reloadable: ClassVar[frozenset[str]] = frozenset({"gain", "during_pause", "step", "ceiling", "floor"})
+    reloadable: ClassVar[frozenset[str]] = frozenset({"gain", "during_pause", "step", "ceiling", "floor", "effects"})
     step: PositiveFloat = Field(
         description=(
             "The decibels each spoken order to speak louder or softer moves the voice by, from the gain set here."
@@ -447,6 +406,14 @@ class VoiceChannelSettings(ChannelSettings):
             "The most decibels below the gain set here, as a negative number, that spoken orders may lower the "
             "voice to; an order past it is refused and the voice stays."
         ),
+    )
+    effects: EffectsSettings = Field(
+        default=EffectsSettings(),
+        description=(
+            "The effects the assistant's voice goes through, live for the replies and once for the "
+            "acknowledgements and announcements kept, which a change voices again."
+        ),
+        json_schema_extra=_without_default,
     )
 
 
@@ -1003,7 +970,6 @@ class Settings(BaseSettings):
             "understanding",
             "assistant",
             "speech_synthesis",
-            "post_processing",
             "clips",
             "logging",
             "log_retention",
@@ -1023,11 +989,6 @@ class Settings(BaseSettings):
     transport: TransportSettings = Field(description="What carries the voice between you and the bridge.")
     speech_synthesis: SpeechSynthesisSettings = Field(
         default=SpeechSynthesisSettings(), description="What voices the replies.", json_schema_extra=_without_default
-    )
-    post_processing: PostProcessingSettings = Field(
-        default=PostProcessingSettings(),
-        description="What shapes the voice before it is played.",
-        json_schema_extra=_without_default,
     )
     input_processing: InputProcessingSettings = Field(
         default=InputProcessingSettings(),

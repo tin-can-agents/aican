@@ -14,7 +14,7 @@ HEARING: dict[str, str | float | bool] = {"aican.hearing.smart_turn": True, "aic
 SPEECH = {
     "aican.speech.model": "mistralai/Voxtral-4B-TTS-2603",
     "aican.speech.voice": "fr_female",
-    "aican.speech.pace": "atempo",
+    "aican.speech.effects": "atempo=1.2",
 }
 
 
@@ -34,7 +34,6 @@ def settings(end_of_turn: dict[str, object] = SMART_TURN) -> Settings:
                 },
             },
             "end_of_turn": end_of_turn,
-            "post_processing": {"speed": 1.2},
         }
     )
 
@@ -50,8 +49,7 @@ def test_the_run_is_described_by_the_settings_that_shape_a_turn_and_what_the_ada
         "aican.whisper.model": "large-v3",
         "aican.speech.model": "mistralai/Voxtral-4B-TTS-2603",
         "aican.speech.voice": "fr_female",
-        "aican.speech.speed": 1.2,
-        "aican.speech.pace": "atempo",
+        "aican.speech.effects": "atempo=1.2",
         "aican.claude.model": "sonnet",
         "aican.claude.subagent_model": "default",
     }
