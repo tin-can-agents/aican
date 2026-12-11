@@ -38,6 +38,7 @@ def interface() -> Interface:
         INTERFACE,
         methods=[
             Method("Cut"),
+            Method("Pause"),
             Method("Announce", in_args=[Arg("s", ArgDirection.IN, "sentence"), Arg("s", ArgDirection.IN, "kind")]),
             Method("Resume"),
         ],
@@ -56,15 +57,21 @@ def description() -> str:
     return node.tostring()
 
 
-def _cut(orders: Orders, message: Message) -> Message:
-    orders.cut()
-    logger.info("local control: everything cut, as %s asked", message.sender)
-    return Message.new_method_return(message)
+def _obeyed(orders: Orders, order: Order) -> str:
+    match order:
+        case Order.CUT:
+            orders.cut()
+            return "everything cut"
+        case Order.PAUSE:
+            orders.pause()
+            return "the listening paused"
+        case _:
+            orders.resume()
+            return "the conversation resumed"
 
 
-def _resume(orders: Orders, message: Message) -> Message:
-    orders.resume()
-    logger.info("local control: the conversation resumed, as %s asked", message.sender)
+def _obey(orders: Orders, message: Message, order: Order) -> Message:
+    logger.info("local control: %s, as %s asked", _obeyed(orders, order), message.sender)
     return Message.new_method_return(message)
 
 
@@ -80,12 +87,10 @@ def _announce(orders: Orders, message: Message) -> Message:
 
 def _answer(orders: Orders, message: Message) -> Message | None:
     match order_of(message.interface, message.member, message.signature):
-        case Order.CUT:
-            return _cut(orders, message)
+        case (Order.CUT | Order.PAUSE | Order.RESUME) as order:
+            return _obey(orders, message, order)
         case Order.ANNOUNCE:
             return _announce(orders, message)
-        case Order.RESUME:
-            return _resume(orders, message)
         case Order.DESCRIBE:
             return Message.new_method_return(message, "s", [description()])
         case Order.UNKNOWN:

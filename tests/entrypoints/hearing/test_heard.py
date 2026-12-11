@@ -6,6 +6,8 @@ from aican.features.control.abilities.recognize_orders.domain.direct_orders impo
 from aican.features.conversation.domain.turn_taking import (
     Event,
     Ordering,
+    PauseAsked,
+    ResumeAsked,
     SoundDismissed,
     SpeechEnded,
     SpeechStarted,
@@ -159,3 +161,27 @@ async def test_the_acknowledgement_is_prepared_as_soon_as_the_words_are_known(wi
 
 async def test_no_acknowledgement_is_prepared_before_the_voice_is_ready(wire: Wire) -> None:
     assert await anticipated(wire, "question", voice_ready=False) == []
+
+
+async def switched(wire: Wire, text: str) -> list[Event]:
+    async with wire() as wired:
+        await wired.heard.transcribed(text)
+        return taken(wired.events)
+
+
+async def test_the_phrase_that_pauses_the_listening_asks_for_it(wire: Wire) -> None:
+    assert await switched(wire, "Pause listening.") == [PauseAsked(spoken=True)]
+
+
+async def test_the_phrase_that_resumes_the_listening_asks_for_it(wire: Wire) -> None:
+    (event,) = await switched(wire, "Resume listening.")
+    assert isinstance(event, ResumeAsked)
+    assert event.spoken
+
+
+async def test_no_acknowledgement_is_prepared_while_the_listening_is_paused(wire: Wire) -> None:
+    async with wire() as wired:
+        wired.tunable.running.voice_ready = True
+        wired.tunable.running.listening_paused = True
+        await wired.heard.transcribed("question")
+        assert wired.acknowledging.anticipated == []

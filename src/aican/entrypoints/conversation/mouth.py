@@ -7,6 +7,7 @@ import anyio
 from aican_transport.audio import RATE
 
 from aican.entrypoints.control.direct_orders import RunningOrders
+from aican.entrypoints.conversation.listening import ListeningSwitch
 from aican.entrypoints.hearing.hearing import end_of_turn_of
 from aican.entrypoints.speaking.effects import HOLD_MUSIC, STARTUP_MUSIC
 from aican.entrypoints.speaking.speech import voice_of, voice_streamed
@@ -21,6 +22,7 @@ if TYPE_CHECKING:
     from aican.configuration.language import LanguagePack
     from aican.configuration.settings import Settings
     from aican.entrypoints.pipeline import Kit, Pipeline
+    from aican.entrypoints.running import Running
 
 
 def _news(language: LanguagePack) -> NewsWording:
@@ -58,7 +60,7 @@ def now() -> datetime:
     return datetime.now().astimezone()
 
 
-def base_mouth(settings: Settings, kit: Kit) -> Mouth:
+def base_mouth(settings: Settings, kit: Kit, running: Running) -> Mouth:
     pipeline, language = kit.pipeline, kit.language
     before, after, audio_out, agent = (
         pipeline.before_the_agent,
@@ -104,4 +106,5 @@ def base_mouth(settings: Settings, kit: Kit) -> Mouth:
         voice_failed_written=partial(pipeline.transport.write, language.voice_failed),
         startup_music=audio_out.music.holding(STARTUP_MUSIC),
         retiring=retiring,
+        listening=ListeningSwitch(player=audio_out.player, recording=kit.sides.recording, running=running),
     )

@@ -12,6 +12,7 @@ UNITY: Final = 1.0
 
 class Kind(Enum):
     VOICE = auto()
+    SIGNAL = auto()
     ALARM = auto()
     NOTIFICATION = auto()
     CLIP = auto()
@@ -39,6 +40,7 @@ class Rank:
 
 RANKS: Final[Mapping[Kind, Rank]] = {
     Kind.VOICE: Rank(priority=6, flow=Flow.IN_TURN),
+    Kind.SIGNAL: Rank(priority=6, flow=Flow.AT_ONCE),
     Kind.ALARM: Rank(priority=5, flow=Flow.LIVE),
     Kind.NOTIFICATION: Rank(priority=4, flow=Flow.LIVE),
     Kind.CLIP: Rank(priority=3, flow=Flow.IN_TURN),

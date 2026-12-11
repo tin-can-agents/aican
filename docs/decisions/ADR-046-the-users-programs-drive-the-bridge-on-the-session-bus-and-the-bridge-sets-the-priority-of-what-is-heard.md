@@ -1,7 +1,7 @@
 # ADR-046 — The user's programs drive the bridge on the session bus, and the bridge sets the priority of what is heard
 
 **Date**: 2026-11-30, amended 2026-12-10 and 2026-12-11
-**Status**: accepted; amended on 2026-12-09 (#234): the three priorities of what is heard become the six channels of the mix, whose priorities the bridge still fixes; amended on 2026-12-11: a third method, `Resume`, brings the bridge back after a goodbye, and `aican service resume` calls it
+**Status**: accepted; amended on 2026-12-09 (#234): the three priorities of what is heard become the six channels of the mix, whose priorities the bridge still fixes; amended on 2026-12-11: a third method, `Resume`, brings the bridge back after a goodbye, and `aican service resume` calls it; amended on 2026-12-11 (#314): a fourth, `Pause`, pauses the listening, and `Resume` resumes it too
 
 ## Context
 
@@ -22,7 +22,7 @@ The [D-Bus specification](https://dbus.freedesktop.org/doc/dbus-specification.ht
 
 ## Decision
 
-- **A name and an object of the bridge's own on the session bus.** The `take_orders` ability of the control feature owns a well-known name after the GitHub convention above, without queueing behind another owner, and serves one interface with three methods, a cut, an announcement and a resume. No signal nor property: nothing in #124 or #126 needs one. A dbus-fast message handler answers the methods and the introspection, so that the code needs no class. Local control is optional: when the bus or the name cannot be had, it stays off and the bridge runs on.
+- **A name and an object of the bridge's own on the session bus.** The `take_orders` ability of the control feature owns a well-known name after the GitHub convention above, without queueing behind another owner, and serves one interface with four methods, a cut, an announcement, a pause of the listening and a resume. `Resume` gives back the conversation whatever took it away, a goodbye or a pause of the listening: a call that ends resumes the listening, so never both. No signal nor property: nothing in #124 or #126 needs one. A dbus-fast message handler answers the methods and the introspection, so that the code needs no class. Local control is optional: when the bus or the name cannot be had, it stays off and the bridge runs on.
 - **The description is published.** The introspection XML lives in the `resources/` of `aican-local-control-dbus`, so that a `[[tools]]` entry can link it with `dbus_description` as ADR-040 wants; a test compares it with what the bridge serves.
 - **The bridge, not the program, sets the priority.** A program names a kind among those the settings declare, each with how long it may wait for a pause; it cannot pass a priority, a delay nor a channel. The priority of every channel is a line of the bridge's own table, which no setting moves; a program's sound reaches the alarm or the notification channel only when the user's settings declare it there.
 - **A cut is an event of turn taking.** It is its own command, `CutOff`, so that the log and the telemetry never count it as the speaker cutting in, and it hoists the tool refusal of the assistant's adapter of [ADR-010](ADR-010-semantic-routing-chooses-the-acknowledgement-and-detects-a-stop.md), as a spoken stop does.

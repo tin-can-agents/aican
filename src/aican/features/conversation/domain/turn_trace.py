@@ -4,9 +4,12 @@ from typing import assert_never
 from aican.features.conversation.domain.turn_taking import (
     Asked,
     Command,
+    Dropped,
     Event,
     Forward,
+    PauseAsked,
     Play,
+    ResumeAsked,
     SoundDismissed,
     SpeechEnded,
     StopPlaying,
@@ -155,9 +158,13 @@ def _heard_pieces(ending: Span | None, at: float) -> tuple[Span, ...]:
     return (ending, Span(name="transcription", start=ending.end, end=at, attributes=()))
 
 
+def _unheard(trace: Trace) -> Trace:
+    return replace(trace, ending=None, heard_from=trace.heard_from if trace.pieces else None)
+
+
 def _transcribed(trace: Trace, at: float, *, noise: bool) -> Trace:
     if noise:
-        return replace(trace, ending=None, heard_from=trace.heard_from if trace.pieces else None)
+        return _unheard(trace)
     pieces = (*trace.pieces, *_heard_pieces(trace.ending, at))
     spoken_until = None if trace.ending is None else trace.ending.start
     return replace(trace, ending=None, heard_at=at, spoken_until=spoken_until, pieces=pieces)
@@ -293,6 +300,10 @@ def _on_speech(trace: Trace, at: float, item: Event | Command) -> Trace:
             return _transcribed(trace, at, noise=noise)
         case SoundDismissed():
             return replace(trace, heard_from=trace.heard_from if trace.pieces else None)
+        case PauseAsked(spoken=True) | ResumeAsked(spoken=True):
+            return _unheard(trace)
+        case Dropped():
+            return replace(trace, ending=None, heard_from=None, spoken_until=None, heard_at=None, pieces=())
         case _:
             return trace
 

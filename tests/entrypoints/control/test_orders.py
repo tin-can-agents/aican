@@ -55,7 +55,7 @@ from aican.features.control.abilities.watch_tools.implementation.tool_watch impo
 from aican.features.control.domain.calls import Call
 from aican.features.control.domain.ports import Done, Failed
 from aican.features.control.domain.running import Running
-from aican.features.conversation.domain.turn_taking import CutAsked, NotificationAsked
+from aican.features.conversation.domain.turn_taking import CutAsked, NotificationAsked, PauseAsked, ResumeAsked
 from aican.features.conversation.domain.turn_taking import Event as TurnEvent
 
 pytestmark = pytest.mark.anyio
@@ -211,8 +211,9 @@ def watchable() -> tuple[WatchedTool, ...]:
 
 class NoOrder:
     def cut(self) -> None: ...
-    def notify(self, _sentence: str, _kind: str, /) -> None: ...
+    def pause(self) -> None: ...
     def resume(self) -> None: ...
+    def notify(self, _sentence: str, _kind: str, /) -> None: ...
 
 
 def uncalled() -> None:
@@ -235,7 +236,7 @@ def resumed() -> int:
     return rings.count
 
 
-def test_a_resume_calls_the_line() -> None:
+async def test_a_resume_calls_the_line() -> None:
     assert resumed() == 1
 
 
@@ -255,6 +256,16 @@ async def test_what_a_program_asks_reaches_the_conversation() -> None:
     cut, notified = await asked()
     assert isinstance(cut, CutAsked)
     assert notified == NotificationAsked(sentence="Tea.", kind="timer", expires_after=60.0, uninterruptible_for=3.0)
+
+
+async def test_a_pause_and_a_resume_a_program_asks_reach_the_conversation() -> None:
+    sending, receiving = anyio.create_memory_object_stream[TurnEvent](2)
+    with sending, receiving:
+        bridge = AskedOfTheConversation(events=sending, called=Rings())
+        bridge.pause()
+        bridge.resume()
+        paused, resumed = await receiving.receive(), await receiving.receive()
+    assert (paused, isinstance(resumed, ResumeAsked)) == (PauseAsked(spoken=False), True)
 
 
 async def test_a_local_control_serves_while_it_is_held_and_says_its_lifecycle() -> None:

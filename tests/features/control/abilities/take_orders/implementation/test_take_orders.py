@@ -17,11 +17,14 @@ class FakeBridge:
     def cut(self) -> None:
         self.asked.append("cut")
 
-    def notify(self, notification: Notification, /) -> None:
-        self.asked.append(notification)
+    def pause(self) -> None:
+        self.asked.append("pause")
 
     def resume(self) -> None:
         self.asked.append("resume")
+
+    def notify(self, notification: Notification, /) -> None:
+        self.asked.append(notification)
 
 
 def terms() -> Mapping[str, Terms]:
@@ -42,6 +45,12 @@ def test_a_resume_reaches_the_bridge() -> None:
     bridge = FakeBridge()
     taken(bridge).resume()
     assert bridge.asked == ["resume"]
+
+
+def test_a_pause_reaches_the_bridge() -> None:
+    bridge = FakeBridge()
+    taken(bridge).pause()
+    assert bridge.asked == ["pause"]
 
 
 def test_a_notification_of_a_known_kind_reaches_the_bridge_on_its_terms() -> None:

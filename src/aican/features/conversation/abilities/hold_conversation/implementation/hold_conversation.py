@@ -37,10 +37,12 @@ from aican.features.conversation.domain.turn_taking import (
     OrderDone,
     OrderFailed,
     OrderRan,
+    PauseListening,
     Play,
     PlayAcknowledgement,
     Recording,
     RefuseTools,
+    ResumeListening,
     RunOrder,
     Said,
     SayNotification,
@@ -89,6 +91,7 @@ if TYPE_CHECKING:
         ClipSpeaker,
         HoldMusic,
         Interpreter,
+        Listening,
         NotificationVoice,
         OrderConfirmation,
         Orders,
@@ -141,6 +144,7 @@ class Mouth:
     voice_failed_written: Written
     startup_music: HoldMusic | None
     retiring: Retiring
+    listening: Listening
 
 
 @dataclass(slots=True)
@@ -555,8 +559,22 @@ async def _clip(
             assert_never(command)
 
 
-async def _local(mouth: Mouth, command: CutOff | RefuseTools | Tell | Dropped) -> None:
+def _switch_listening(mouth: Mouth, command: PauseListening | ResumeListening) -> None:
     match command:
+        case PauseListening():
+            mouth.listening.pause()
+        case ResumeListening():
+            mouth.listening.resume()
+        case _:
+            assert_never(command)
+
+
+async def _local(
+    mouth: Mouth, command: CutOff | RefuseTools | Tell | Dropped | PauseListening | ResumeListening
+) -> None:
+    match command:
+        case PauseListening() | ResumeListening():
+            _switch_listening(mouth, command)
         case Dropped(text=text):
             logger.info("dropped while the bridge takes nothing it hears: %r", text)
         case CutOff():
@@ -617,7 +635,7 @@ async def _execute(
             await _reach(mouth, shell, command)
         case Acknowledge() | RunOrder():
             _ = tasks.start_soon(_aside, mouth, emit, command)
-        case CutOff() | RefuseTools() | Tell() | Dropped():
+        case CutOff() | RefuseTools() | Tell() | Dropped() | PauseListening() | ResumeListening():
             await _local(mouth, command)
         case TakeRebuilt():
             return _take_rebuilt(mouth, shell, tasks)

@@ -20,6 +20,9 @@ class Unasked:
     def cut(self) -> None:
         self.asked.append("a cut nobody asked for")
 
+    def pause(self) -> None:
+        self.asked.append("a pause nobody asked for")
+
     def notify(self, sentence: str, _kind: str, /) -> Refused | None:
         self.asked.append(f"a notification nobody asked for: {sentence}")
         return None

@@ -475,7 +475,7 @@ async def _wired(settings: Settings, engine: Synthesis) -> AsyncGenerator[Wired]
             running=running,
             tunings=tunings_in,
             events=events_in,
-            base=base_mouth(settings, kit),
+            base=base_mouth(settings, kit, running),
             rebuilds=rebuilds_in,
             tasks=tasks,
         )

@@ -308,6 +308,12 @@ You may also ask the bridge to speak louder or softer, « parle plus fort » or 
 
 Words the stop route also takes stay a stop, even when Home Assistant reads them as a pause, as it does with « stop » alone in English, German or Dutch: they cut Claude's voice and reach Claude.
 
+## Pause the listening
+
+Say « pause d'écoute » to have the bridge stop listening for a while, and « reprends l'écoute » to have it listen again, alone in their sentence; two tones confirm each, down for the pause and up for the resume. The phrases of each language are in `[listening]` of its TOML file in [`languages/`](../src/aican/configuration/languages). [A program](#local-control) does the same with `Pause()` and `Resume()`.
+
+Meanwhile nothing you say reaches Claude nor is acknowledged or recorded, but an order that names one of your tools or a channel, such as « pause la musique », still runs. Claude goes on working, and what it has to say waits for the resume with the notifications; the hold music stops, and each channel does what its `during_pause` says. The transcripts still go to the bridge's log ([ADR-080](decisions/ADR-080-the-listening-pauses-and-resumes-by-voice-and-on-the-session-bus.md)).
+
 ## Local control
 
 Any program of yours drives the running bridge through D-Bus on your session bus ([ADR-046](decisions/ADR-046-the-users-programs-drive-the-bridge-on-the-session-bus-and-the-bridge-sets-the-priority-of-what-is-heard.md)): the bridge owns the name `io.github.tin_can_agents.Aican` and answers at `/io/github/tin_can_agents/Aican`, interface `io.github.tin_can_agents.Aican`, described in [`io.github.tin_can_agents.Aican.xml`](../packages/aican-local-control-dbus/src/aican_local_control_dbus/resources/io.github.tin_can_agents.Aican.xml). Any D-Bus tool calls it, such as `busctl` from systemd or `gdbus` from GLib:
@@ -326,8 +332,9 @@ systemd-run --user --on-active=10min busctl --user call io.github.tin_can_agents
 | Method | Does | Fails with |
 |---|---|---|
 | `Cut()` | stops Claude's voice, what it still had to say, the synthesis under way, the clips and the hold music; cancels the agent's turn and refuses every permission it asks, but that of `reply` and those of the tools of the servers you accepted, until your next words; tells Claude what was cut. The notifications still waiting and the sound of your tools are kept | — |
+| `Pause()` | pauses the listening: what is said reaches nobody, but an order that names a tool or a channel, and the replies and the notifications wait; does nothing until a call is taken | — |
 | `Announce(s sentence, s kind)` | has the bridge say the sentence at the first pause, without cutting anything, and tells Claude the kind once it is said or never was | `.Error.UnknownKind`, a kind `local_control.notifications` does not name; `.Error.NothingToSay`, a sentence of spaces only; `.Error.TooLong`, over 300 characters once its spaces are joined |
-| `Resume()` | after a goodbye, while the bridge waits for a new call, has it launch a new agent and greet you, as when you call again; does nothing while an agent is on the line. `aican service resume` calls it | — |
+| `Resume()` | after a goodbye, while the bridge waits for a new call, has it launch a new agent and greet you, as when you call again; while an agent is on the line, resumes a paused listening and says what waited. `aican service resume` calls it | — |
 
 | Priority | Channel | When something higher sounds |
 |---|---|---|

@@ -368,7 +368,7 @@ async def converse(
             running=running,
             tunings=flows.tunings_in,
             events=flows.events_in,
-            base=base_mouth(settings, kit),
+            base=base_mouth(settings, kit, running),
             rebuilds=flows.rebuilds_in,
             tasks=tasks,
         )

@@ -13,7 +13,7 @@ def test_no_call_of_another_interface_is_an_order(interface: str, member: str, s
     assert order_of(interface, member, signature) is None
 
 
-@given(st.text().filter(lambda member: member not in {"Cut", "Announce", "Resume"}), st.text())
+@given(st.text().filter(lambda member: member not in {"Cut", "Pause", "Resume", "Announce"}), st.text())
 def test_every_member_it_does_not_have_is_unknown(member: str, signature: str) -> None:
     assert order_of(INTERFACE, member, signature) is Order.UNKNOWN
 

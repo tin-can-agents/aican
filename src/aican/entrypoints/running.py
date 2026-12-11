@@ -12,3 +12,8 @@ class Running:
     told: RunTold
     unanswered_after: float
     voice_ready: bool = False
+    listening_paused: bool = False
+
+    @property
+    def takes_words(self) -> bool:
+        return self.voice_ready and not self.listening_paused

@@ -137,6 +137,10 @@ programs = ["muziek"]
 alarm = ["alarm", "wekker"]
 notification = ["melding", "meldingen"]
 
+[listening]
+pause = ["pauzeer het luisteren", "luisterpauze"]
+resume = ["hervat het luisteren", "ga verder met luisteren"]
+
 [announcements]
 none_at_work = "Er lopen geen taken meer."
 at_work = [

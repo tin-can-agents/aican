@@ -1,3 +1,5 @@
+from dataclasses import replace
+from datetime import UTC, datetime
 from functools import reduce
 
 from aican.features.conversation.domain.end_of_turn import Combination, EndOfTurn
@@ -18,22 +20,31 @@ from aican.features.conversation.domain.turn_taking import (
     ClipStopAsked,
     Command,
     Conversation,
+    ConversationEnded,
     CutAsked,
     Event,
     Forward,
     HoldLasted,
     Interjected,
     Leave,
+    Notification,
     NotificationAsked,
     NotificationExpired,
     NotificationVoiced,
     OrderFailed,
     Ordering,
+    PauseAsked,
+    Paused,
+    PauseListening,
     Play,
     PlaybackPaused,
     PlaybackResumed,
+    RanOrder,
     Rebuilt,
     Recording,
+    ResumeAsked,
+    ResumeListening,
+    RunOrder,
     Scheduled,
     SetClipAside,
     SilenceLasted,
@@ -857,6 +868,7 @@ def test_a_conversation_starts_silent_idle_and_with_the_rules_it_is_given() -> N
         held_since=None,
         voice_ready=True,
         loading=False,
+        listening_paused=False,
         aside=None,
     )
 
@@ -1405,3 +1417,96 @@ def test_a_notification_voiced_is_forgotten_once_it_expires() -> None:
 def test_each_notification_expires_under_its_own_ticket() -> None:
     waits = [command for command in commands_of(TEA, TEA) if isinstance(command, AwaitExpiry)]
     assert [wait.ticket for wait in waits] == [0, 1]
+
+
+RAN = RanOrder(text="VLC pause.", at=datetime(2026, 12, 11, 9, 30, tzinfo=UTC))
+SILENT = new_conversation(
+    voice_ready=True, end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0
+)
+IN_A_TURN = replace(
+    SILENT,
+    heard=("Wait.", "Where are we?"),
+    settling=4,
+    interrupted=True,
+    hearing=True,
+    utterances=2,
+    untold=(RAN,),
+    reply_heard=True,
+    replied=True,
+    paused=Paused(sentences=(FIRST,), acknowledgement=None),
+    waiting=(SECOND,),
+    awaiting_hold=5,
+    awaiting_acknowledgement=1,
+)
+
+
+def test_a_pause_hands_over_what_was_heard_keeps_what_was_to_say_and_waits_for_nothing_else() -> None:
+    assert step(IN_A_TURN, PauseAsked(spoken=False)) == (
+        replace(SILENT, listening_paused=True, working=True, utterances=2, waiting=(FIRST, SECOND)),
+        (
+            Forward(text="Wait. Where are we?", interrupted=True, pieces=2, failure=None, ran=(RAN,)),
+            PauseListening(),
+        ),
+    )
+
+
+def test_a_pause_said_takes_its_own_words_off_those_still_to_come() -> None:
+    assert step(IN_A_TURN, PauseAsked(spoken=True))[0].utterances == 1
+
+
+def test_a_pause_runs_the_order_heard_and_tells_nothing() -> None:
+    ordering = replace(SILENT, heard=("VLC next.",), ordering=True, settling=4, hearing=True, untold=(RAN,))
+    assert step(ordering, PauseAsked(spoken=False)) == (
+        replace(SILENT, listening_paused=True, untold=(RAN,)),
+        (RunOrder(text="VLC next."), PauseListening()),
+    )
+
+
+def test_a_resume_a_program_asks_leaves_the_words_still_to_come() -> None:
+    paused = replace(SILENT, listening_paused=True, utterances=2)
+    assert step(paused, ResumeAsked(spoken=False, at=5.0)) == (replace(SILENT, utterances=2), (ResumeListening(),))
+
+
+def test_a_resume_said_takes_its_own_words_off_those_still_to_come() -> None:
+    paused = replace(SILENT, listening_paused=True, utterances=2)
+    assert step(paused, ResumeAsked(spoken=True, at=5.0))[0].utterances == 1
+
+
+def test_a_resume_said_while_nothing_is_paused_is_a_noise() -> None:
+    hearing = replace(SILENT, hearing=True, utterances=1)
+    assert step(hearing, ResumeAsked(spoken=True, at=5.0)) == (SILENT, ())
+
+
+def test_a_resume_a_program_asks_while_nothing_is_paused_changes_nothing() -> None:
+    hearing = replace(SILENT, hearing=True, utterances=1)
+    assert step(hearing, ResumeAsked(spoken=False, at=5.0)) == (hearing, ())
+
+
+CARRIED = replace(
+    new_conversation(
+        voice_ready=False, end_of_turn=AT_ONCE, hold_music_delay=3.0, unanswered=(FIRST,), unanswered_after=4.0
+    ),
+    next_ticket=1,
+    next_acknowledgement=2,
+    next_silence=3,
+    notifications=(Notification(ticket=0, sentence="Tea.", kind="timer", uninterruptible_for=0.0),),
+    next_notification=4,
+    interjected_until=5.0,
+    uninterruptible=(Uninterruptible(lasting=1.0, until=5.0),),
+    held_since=2.0,
+    rebuilt=True,
+    holding=True,
+)
+
+
+def test_a_conversation_that_ends_carries_over_only_what_outlives_the_call() -> None:
+    going = replace(CARRIED, voice_ready=True, working=True, listening_paused=True, untold=(RAN,))
+    assert step(going, ConversationEnded()) == (
+        replace(CARRIED, holding=False, rebuilt=False),
+        (StopHoldMusic(), ResumeListening(), TakeRebuilt()),
+    )
+
+
+def test_a_conversation_that_ends_while_listening_resumes_nothing() -> None:
+    speaking = replace(CARRIED, voice_ready=True, holding=False)
+    assert step(speaking, ConversationEnded()) == (replace(CARRIED, holding=False, rebuilt=False), (TakeRebuilt(),))
