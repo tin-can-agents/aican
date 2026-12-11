@@ -91,6 +91,7 @@ def bridge_of(
         refused_tool=language.refused_tool,
         new_session=language.new_session,
         unsaid=language.unsaid_reminder,
+        unreported=language.unreported_reminder,
         foreground=language.foreground_refusal,
         command_action=language.command_action,
         search_action=language.search_action,

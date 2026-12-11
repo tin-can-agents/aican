@@ -77,6 +77,7 @@ from aican_assistant_acp.domain.session import (
     Said,
     Spoke,
     Told,
+    Unheard,
     prompt_meta,
     session_meta,
     step,
@@ -105,6 +106,13 @@ OWN_SERVER_ID: Final = "aican-voice"
 UNKNOWN_SERVER: Final = -32602
 MILLISECONDS: Final = 1000
 TERMINAL_OUTPUT: Final = {"terminal_output": True}
+ORIGIN: Final = "_claude/origin"
+BACKGROUND_WORK: Final = "task-notification"
+
+REMINDED: Final = {
+    Unheard.TEXT: "the agent wrote text it did not say: it is reminded to say it",
+    Unheard.RESULT: "the agent said nothing of a background work that ended: it is reminded to say its result",
+}
 
 type Block = (
     TextContentBlock | ImageContentBlock | AudioContentBlock | ResourceContentBlock | EmbeddedResourceContentBlock
@@ -156,14 +164,19 @@ def _called(update: ToolCallStart | ToolCallProgress, hidden: Hidden) -> Called:
     )
 
 
+def _reports(origin: object) -> bool:
+    told = _table(origin)
+    return told.get("kind") == BACKGROUND_WORK and "subkind" not in told
+
+
 def _of_root(update: object, hidden: Hidden) -> Heard | None:
     match update:
         case AgentMessageChunk(content=content):
             return Said(text=_text(content))
         case ToolCallStart() | ToolCallProgress():
             return _called(update, hidden)
-        case UsageUpdate(cost=Cost()):
-            return Billed()
+        case UsageUpdate(cost=Cost(), field_meta=meta):
+            return Billed(reports=_reports(_table(meta).get(ORIGIN)))
         case _:
             return None
 
@@ -238,7 +251,7 @@ class _Client:
     root: str | None = None
     replaying: bool = False
     relay: Relay | None = None
-    reminders: list[Callable[[], None]] = field(default_factory=list)
+    reminders: list[Callable[[Unheard], None]] = field(default_factory=list)
     delegations: list[Callable[[], None]] = field(default_factory=list)
 
     async def heard(self, event: Heard) -> None:
@@ -246,9 +259,9 @@ class _Client:
             self.session, outcomes = step(self.session, event)
             for outcome in outcomes:
                 if isinstance(outcome, Remind):
-                    logger.info("the agent wrote text it did not say: it is reminded to say it")
+                    logger.info(REMINDED[outcome.unheard])
                     for remind in self.reminders:
-                        remind()
+                        remind(outcome.unheard)
                 elif isinstance(outcome, Delegate):
                     logger.info("the agent is told to run its commands in the background or hand them out")
                     for delegate in self.delegations:
@@ -278,7 +291,10 @@ class _Client:
         words = self.bridge.words
         hidden = Hidden(command=words.command_action, search=words.search_action, web=words.web_action)
         event = heard_of(update, now(), child, hidden)
-        if event is not None:
+        if isinstance(event, Billed):
+            logger.debug("the agent's work was billed, reporting a background work: %s", event.reports)
+            await self.heard(Billed(reports=event.reports and not self.stop.stopped))
+        elif event is not None:
             await self.heard(event)
 
     async def request_permission(
@@ -324,8 +340,10 @@ class _Agent:
         await self.client.heard(Prompted())
         await self._answered(text, meta)
 
-    def remind(self) -> None:
-        _ = self.tasks.start_soon(self._answered, self.client.bridge.words.unsaid, dict[str, str]())
+    def remind(self, unheard: Unheard) -> None:
+        words = self.client.bridge.words
+        reminder = words.unsaid if unheard is Unheard.TEXT else words.unreported
+        _ = self.tasks.start_soon(self._answered, reminder, dict[str, str]())
 
     def delegate(self) -> None:
         notice = foreground_notice(self.client.bridge.words.foreground, self.client.accepted.foreground_limit)

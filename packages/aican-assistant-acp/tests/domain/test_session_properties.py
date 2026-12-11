@@ -52,7 +52,7 @@ def conversed(turns: list[tuple[list[str], list[str]]]) -> tuple[Session, tuple[
     session, told = QUIET, ()
     for chunks, replies in turns:
         session, updates = played_from(session, turn(chunks, replies))
-        reminded = Remind() in updates
+        reminded = any(isinstance(update, Remind) for update in updates)
         session, again = played_from(session, turn(chunks, [])[1:] if reminded else [])
         told = (*told, *updates, *again)
     return session, told
@@ -117,7 +117,7 @@ CALLS: Final = st.builds(
     status=st.sampled_from([None, "pending", "in_progress", "completed", "failed"]),
     exited=st.booleans(),
 )
-CALL_EVENTS: Final = st.lists(CALLS | st.just(Billed()))
+CALL_EVENTS: Final = st.lists(CALLS | st.just(Billed(reports=False)))
 
 
 def at_work(told: tuple[Outcome, ...]) -> int:
@@ -146,3 +146,12 @@ JSON: Final = st.recursive(
 @given(settings=st.dictionaries(st.text(), JSON, min_size=1))
 def test_the_settings_of_the_session_are_found_untouched_in_its_meta(settings: dict[str, object]) -> None:
     assert session_meta(settings)["claudeCode"] == {"options": {"settings": settings}}
+
+
+@given(spoken_of=st.lists(st.booleans()))
+def test_each_background_work_reported_without_a_word_is_reminded_once(spoken_of: list[bool]) -> None:
+    reports: list[list[Heard]] = [
+        [spoken("Done."), Billed(reports=True)] if aloud else [Billed(reports=True), ANSWERED] for aloud in spoken_of
+    ]
+    _, told = played([event for report in reports for event in report])
+    assert count(told, Remind) == spoken_of.count(False)

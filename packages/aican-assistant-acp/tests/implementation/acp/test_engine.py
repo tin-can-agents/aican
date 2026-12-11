@@ -318,7 +318,47 @@ def test_a_tool_name_that_is_no_text_is_no_tool(meta: dict[str, object]) -> None
 
 def test_the_usage_of_a_turn_that_ends_with_its_cost_bills_it() -> None:
     usage = UsageUpdate(used=1, size=2, cost=Cost(amount=0.1, currency="USD"), session_update="usage_update")
-    assert heard_of(usage, MORNING, None, HIDDEN) == Billed()
+    assert heard_of(usage, MORNING, None, HIDDEN) == Billed(reports=False)
+
+
+def billed(origin: object) -> dict[str, object]:
+    return {
+        "sessionUpdate": "usage_update",
+        "used": 1,
+        "size": 2,
+        "cost": {"amount": 0.1, "currency": "USD"},
+        "_meta": {"_claude/origin": origin},
+    }
+
+
+def test_a_turn_opened_by_the_end_of_a_background_work_is_billed_as_its_report() -> None:
+    usage = UsageUpdate.model_validate(billed({"kind": "task-notification"}))
+    assert heard_of(usage, MORNING, None, HIDDEN) == Billed(reports=True)
+
+
+@pytest.mark.parametrize("origin", ["human", {"kind": "peer"}, {"kind": "task-notification", "subkind": "cron"}])
+def test_a_turn_opened_by_anything_else_is_billed_as_no_report(origin: object) -> None:
+    usage = UsageUpdate.model_validate(billed(origin))
+    assert heard_of(usage, MORNING, None, HIDDEN) == Billed(reports=False)
+
+
+def reporting() -> dict[str, object]:
+    return {
+        "turn": [
+            {"update": billed({"kind": "task-notification"})},
+            {"count": {"question": WORDS.unreported, "text": ""}},
+        ]
+    }
+
+
+async def test_a_background_work_that_ends_without_a_word_reminds_the_agent_of_its_result(tmp_path: Path) -> None:
+    session = await held(section_of(reporting(), tmp_path), prompted)
+    assert session.spoken == ["1"]
+
+
+async def test_a_background_work_that_ends_after_a_stop_reminds_the_agent_of_nothing(tmp_path: Path) -> None:
+    session = await held(section_of(reporting(), tmp_path), prompted, stopping=True)
+    assert session.spoken == []
 
 
 def test_a_usage_without_a_cost_bills_nothing() -> None:

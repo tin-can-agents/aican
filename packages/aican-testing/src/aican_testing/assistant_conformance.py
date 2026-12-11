@@ -104,6 +104,7 @@ WORDS: Final = Words(
     refused_tool="{tool} is refused",
     new_session="A new conversation starts.",
     unsaid="Say it with reply.",
+    unreported="Say the result with reply.",
     foreground="Hand it out within {seconds} s.",
     command_action="runs a command",
     search_action="searches the files",

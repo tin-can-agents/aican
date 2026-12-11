@@ -36,6 +36,7 @@ from aican_assistant_acp.domain.session import (
     Session,
     Spoke,
     Told,
+    Unheard,
     prompt_meta,
     session_meta,
     step,
@@ -50,6 +51,10 @@ WITH_A_CHILD_DONE: Final = replace(
 )
 ENDED: Final = TurnEnded(working=False)
 ANSWERED: Final = Answered(stopped=False)
+UNSAID: Final = Remind(unheard=Unheard.TEXT)
+BILLED: Final = Billed(reports=False)
+REPORTED: Final = Billed(reports=True)
+UNREPORTED: Final = Remind(unheard=Unheard.RESULT)
 
 
 def heard(session: Session, *events: Heard) -> tuple[Outcome, ...]:
@@ -95,20 +100,20 @@ def test_the_text_the_assistant_writes_is_never_said() -> None:
 
 
 def test_a_turn_that_wrote_text_and_said_nothing_reminds_the_assistant_instead_of_ending() -> None:
-    assert heard(QUIET, Prompted(), Said(text="Done."), ANSWERED) == (TurnStarted(), Remind())
+    assert heard(QUIET, Prompted(), Said(text="Done."), ANSWERED) == (TurnStarted(), UNSAID)
 
 
 def test_a_reminded_turn_that_says_nothing_again_ends_in_silence() -> None:
     assert heard(QUIET, Prompted(), Said(text="Done."), ANSWERED, Said(text="Done."), ANSWERED) == (
         TurnStarted(),
-        Remind(),
+        UNSAID,
         ENDED,
     )
 
 
 def test_the_turn_after_a_reminded_one_may_be_reminded_again() -> None:
     reminded = (Prompted(), Said(text="Done."), ANSWERED, ANSWERED)
-    assert heard(QUIET, *reminded, *reminded).count(Remind()) == 2
+    assert heard(QUIET, *reminded, *reminded).count(UNSAID) == 2
 
 
 def test_a_turn_that_spoke_and_wrote_more_ends() -> None:
@@ -128,7 +133,9 @@ def test_a_turn_answered_while_another_runs_does_not_end() -> None:
 
 
 def test_what_was_said_in_a_turn_does_not_count_for_the_next() -> None:
-    assert heard(QUIET, Prompted(), spoke("Hi."), ANSWERED, Prompted(), Said(text="Done."), ANSWERED)[-1] == Remind()
+    assert heard(QUIET, Prompted(), spoke("Hi."), ANSWERED, Prompted(), Said(text="Done."), ANSWERED)[-1] == Remind(
+        unheard=Unheard.TEXT
+    )
 
 
 def test_an_answer_with_no_turn_running_ends_none_below_zero() -> None:
@@ -137,6 +144,66 @@ def test_an_answer_with_no_turn_running_ends_none_below_zero() -> None:
 
 def test_text_written_outside_a_turn_is_neither_said_nor_remembered() -> None:
     assert step(QUIET, Said(text="News.")) == (QUIET, ())
+
+
+def test_a_background_work_reported_without_a_word_reminds_the_assistant() -> None:
+    assert heard(QUIET, REPORTED) == (TurnStarted(), UNREPORTED)
+
+
+def test_a_prompt_answered_while_a_background_work_is_reminded_of_does_not_end_the_turn() -> None:
+    assert heard(QUIET, REPORTED, Prompted(), ANSWERED) == (TurnStarted(), UNREPORTED)
+
+
+def test_what_was_said_outside_a_turn_does_not_count_for_the_next() -> None:
+    assert heard(QUIET, spoke("News."), Prompted(), Said(text="Done."), ANSWERED)[-1] == UNSAID
+
+
+def test_a_background_work_reported_aloud_reminds_of_nothing() -> None:
+    assert heard(QUIET, spoke("The tests pass."), REPORTED) == (said("The tests pass."),)
+
+
+def test_what_was_said_before_a_work_was_billed_reports_no_other() -> None:
+    assert heard(QUIET, spoke("The tests pass."), REPORTED, REPORTED)[-1] == UNREPORTED
+
+
+def test_a_work_billed_that_reports_no_background_work_reminds_of_nothing() -> None:
+    assert heard(QUIET, BILLED) == ()
+
+
+def test_a_background_work_reminded_of_lets_its_turn_end_without_a_word() -> None:
+    assert heard(QUIET, REPORTED, Said(text="Only a step."), ANSWERED)[-1] == ENDED
+
+
+def test_the_reminder_of_a_background_work_leaves_nothing_behind() -> None:
+    assert after(QUIET, spoke("News."), BILLED, REPORTED, ANSWERED) == QUIET
+
+
+def test_a_background_work_reported_while_the_assistant_is_reminded_reminds_it_no_more() -> None:
+    assert heard(QUIET, REPORTED, REPORTED, ANSWERED) == (TurnStarted(), UNREPORTED, ENDED)
+
+
+def test_a_background_work_reported_during_a_turn_waits_for_its_end_to_remind() -> None:
+    assert heard(RUNNING, REPORTED) == ()
+
+
+def test_a_background_work_reported_during_a_turn_that_speaks_of_something_else_is_reminded_at_its_end() -> None:
+    assert heard(RUNNING, REPORTED, spoke("Something else."), ANSWERED)[-1] == UNREPORTED
+
+
+def test_a_reminder_of_a_background_work_replaces_the_one_of_a_text() -> None:
+    assert heard(RUNNING, REPORTED, Said(text="Done."), ANSWERED) == (UNREPORTED,)
+
+
+def test_a_background_work_of_a_stopped_turn_reminds_of_nothing() -> None:
+    assert heard(RUNNING, REPORTED, Answered(stopped=True)) == (ENDED,)
+
+
+def test_a_background_work_of_a_stopped_turn_is_not_reminded_at_the_end_of_the_next() -> None:
+    assert heard(RUNNING, REPORTED, Answered(stopped=True), Prompted(), ANSWERED)[-1] == ENDED
+
+
+def test_a_background_command_reported_without_a_word_finishes_its_agent_then_reminds() -> None:
+    assert heard(QUIET, *launched(), EXITED, REPORTED) == (STARTED, finished(), TurnStarted(), UNREPORTED)
 
 
 def test_a_child_session_announced_at_work_starts_an_agent() -> None:
@@ -221,7 +288,7 @@ def test_a_notice_of_the_bridge_is_said() -> None:
 def test_what_the_bridge_tells_is_said_and_does_not_count_as_the_assistant_speaking() -> None:
     assert heard(RUNNING, Said(text="Let me run it."), Told(text="rm is refused."), ANSWERED) == (
         said("rm is refused."),
-        Remind(),
+        UNSAID,
     )
 
 
@@ -319,7 +386,7 @@ def test_a_call_first_seen_by_its_exit_is_kept_as_an_untitled_call_in_the_foregr
 
 
 def test_a_later_change_of_a_background_command_still_running_does_not_end_it() -> None:
-    assert heard(QUIET, *launched(), called(status="completed", exited=False), Billed()) == (STARTED,)
+    assert heard(QUIET, *launched(), called(status="completed", exited=False), BILLED) == (STARTED,)
 
 
 def test_a_command_in_the_foreground_starts_no_agent() -> None:
@@ -339,31 +406,31 @@ def test_a_background_command_that_ends_stays_at_work_until_a_turn_is_billed() -
 
 
 def test_the_first_turn_billed_once_a_background_command_ended_finishes_its_agent() -> None:
-    assert heard(QUIET, *launched(), EXITED, Billed()) == (STARTED, finished())
+    assert heard(QUIET, *launched(), EXITED, BILLED) == (STARTED, finished())
 
 
 def test_a_turn_billed_while_a_background_command_runs_finishes_nothing() -> None:
-    assert heard(QUIET, *launched(), Billed()) == (STARTED,)
+    assert heard(QUIET, *launched(), BILLED) == (STARTED,)
 
 
 def test_a_background_command_ended_after_a_billed_turn_is_finished_by_the_next() -> None:
-    assert heard(QUIET, *launched(), Billed(), EXITED, Billed()) == (STARTED, finished())
+    assert heard(QUIET, *launched(), BILLED, EXITED, BILLED) == (STARTED, finished())
 
 
 def test_a_finished_command_is_forgotten() -> None:
-    assert after(QUIET, *launched(), EXITED, Billed()) == QUIET
+    assert after(QUIET, *launched(), EXITED, BILLED) == QUIET
 
 
 def test_a_call_that_completed_is_forgotten() -> None:
-    assert heard(QUIET, called(status="completed", exited=True), EXITED, Billed()) == ()
+    assert heard(QUIET, called(status="completed", exited=True), EXITED, BILLED) == ()
 
 
 def test_a_billed_turn_forgets_the_calls_it_left_unfinished() -> None:
-    assert after(QUIET, called(status="pending", exited=False), Billed()) == QUIET
+    assert after(QUIET, called(status="pending", exited=False), BILLED) == QUIET
 
 
 def test_an_exit_of_a_call_never_seen_finishes_nothing() -> None:
-    assert heard(QUIET, EXITED, Billed()) == ()
+    assert heard(QUIET, EXITED, BILLED) == ()
 
 
 def test_two_background_commands_are_two_agents() -> None:

@@ -81,6 +81,7 @@ class Words:
     refused_tool: str
     new_session: str
     unsaid: str
+    unreported: str
     foreground: str
     command_action: str
     search_action: str
