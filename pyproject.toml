@@ -3531,6 +3531,7 @@ containers = [
     "aican_acknowledgement_router",
     "aican_assistant_acp",
     "aican_effect_ffmpeg",
+    "aican_encoder_onnx",
     "aican_error_reporter_sentry",
     "aican_speech_openai",
     "aican_tool_call_dbus",
@@ -3555,6 +3556,7 @@ modules = [
     "aican_acknowledgement_router.implementation.*",
     "aican_assistant_acp.implementation.*",
     "aican_effect_ffmpeg.implementation.*",
+    "aican_encoder_onnx.implementation.*",
     "aican_error_reporter_sentry.implementation.*",
     "aican_speech_openai.implementation.*",
     "aican_tool_call_dbus.implementation.*",
@@ -3574,6 +3576,7 @@ source_modules = [
     "aican_acknowledgement_router.domain",
     "aican_assistant_acp.domain",
     "aican_effect_ffmpeg.domain",
+    "aican_encoder_onnx.domain",
     "aican_error_reporter_sentry.domain",
     "aican_speech_openai.domain",
     "aican_tool_call_dbus.domain",
@@ -3736,7 +3739,7 @@ protected_modules = ["onnxruntime"]
 allowed_importers = [
     "aican_turn_detector_smart_turn.engine",
     "aican_voice_detector_silero.implementation.onnx.engine",
-    "aican_encoder_onnx.engine",
+    "aican_encoder_onnx.implementation.onnx.engine",
 ]
 
 [[tool.importlinter.contracts]]
@@ -3745,7 +3748,7 @@ type = "protected"
 protected_modules = ["huggingface_hub"]
 allowed_importers = [
     "aican_turn_detector_smart_turn.engine",
-    "aican_encoder_onnx.engine",
+    "aican_encoder_onnx.implementation.onnx.engine",
 ]
 
 [[tool.importlinter.contracts]]
@@ -3761,7 +3764,7 @@ name = "Only the encoder adapter imports tokenizers"
 type = "protected"
 protected_modules = ["tokenizers"]
 allowed_importers = [
-    "aican_encoder_onnx.engine",
+    "aican_encoder_onnx.implementation.onnx.engine",
 ]
 
 [[tool.importlinter.contracts]]
@@ -3822,7 +3825,7 @@ type = "protected"
 protected_modules = ["numpy"]
 allowed_importers = [
     "aican_audio",
-    "aican_encoder_onnx.engine",
+    "aican_encoder_onnx.implementation.onnx.engine",
     "aican_input_processor_livekit.delay",
     "aican_transcriber_faster_whisper.implementation.whisper.engine",
     "aican_turn_detector_smart_turn.engine",

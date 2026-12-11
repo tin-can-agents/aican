@@ -1,14 +1,19 @@
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Final, Protocol
+from typing import TYPE_CHECKING, Final, Protocol, override
 
 import numpy as np
 import numpy.typing as npt
 import onnxruntime as ort
+from aican_encoder.ports import Encoder
 from huggingface_hub import hf_hub_download
 from tokenizers import Tokenizer
 
+from aican_encoder_onnx.domain.routes import closest, sentences, spans
+
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
+
+    from aican_encoder_onnx.domain.routes import Span
 
 LONGEST: Final = 128
 
@@ -35,7 +40,7 @@ def _normalized(vectors: Vectors) -> Vectors:
 
 
 @dataclass(frozen=True, slots=True)
-class Encoder:
+class OnnxEncoder(Encoder):
     session: Session
     tokenizer: Tokenizer
 
@@ -50,11 +55,12 @@ class Encoder:
         counts = np.maximum(_row_sums(weights), np.float32(1.0))
         return _normalized((summed / counts[:, np.newaxis]).astype(np.float32))
 
+    @override
     def scorer(self, examples: Sequence[Sequence[str]], /) -> Router:
         return router(self, examples)
 
 
-def loaded(repository: str, file: str, tokenizer_file: str, revision: str) -> Encoder:
+def loaded(repository: str, file: str, tokenizer_file: str, revision: str) -> OnnxEncoder:
     options = ort.SessionOptions()
     options.inter_op_num_threads = 1
     options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
@@ -62,7 +68,7 @@ def loaded(repository: str, file: str, tokenizer_file: str, revision: str) -> En
     tokenizer = Tokenizer.from_file(hf_hub_download(repository, tokenizer_file, revision=revision))
     tokenizer.enable_truncation(max_length=LONGEST)
     tokenizer.enable_padding()
-    return Encoder(
+    return OnnxEncoder(
         session=ort.InferenceSession(model, sess_options=options, providers=["CPUExecutionProvider"]),
         tokenizer=tokenizer,
     )
@@ -72,21 +78,12 @@ def loaded(repository: str, file: str, tokenizer_file: str, revision: str) -> En
 class Router:
     embed: Embed
     examples: Vectors
-    owners: npt.NDArray[np.intp]
-    routes: int
+    spans: tuple[Span, ...]
 
     def __call__(self, text: str) -> list[float]:
-        similarities = (self.examples @ self.embed([text]).T)[:, 0]
-        best = np.full(self.routes, -1.0, dtype=np.float32)
-        np.maximum.at(best, self.owners, similarities)
-        return [float(score) for score in best]
+        similarities = np.ravel(self.examples @ self.embed([text]).T).astype(np.float32)
+        return closest([float(similarity) for similarity in similarities], self.spans)
 
 
 def router(embed: Embed, examples: Sequence[Sequence[str]]) -> Router:
-    owners = np.array([index for index, route in enumerate(examples) for _ in route], dtype=np.intp)
-    return Router(
-        embed=embed,
-        examples=embed([example for route in examples for example in route]),
-        owners=owners,
-        routes=len(examples),
-    )
+    return Router(embed=embed, examples=embed(sentences(examples)), spans=spans(examples))
