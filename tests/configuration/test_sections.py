@@ -284,6 +284,11 @@ def test_a_speech_adapter_that_is_not_installed_is_reported_with_the_ones_that_a
     assert wrong == (problem("adapter", "no adapter named no-such-adapter is installed; installed: openai"),)
 
 
+def test_the_schema_of_the_channels_documents_the_effects_of_the_voice(schema: dict[str, JsonValue]) -> None:
+    definitions = cast("dict[str, dict[str, JsonValue]]", schema["$defs"])
+    assert sorted(cast("dict[str, JsonValue]", definitions["EffectsSettings"]["properties"])) == ["adapter", "ffmpeg"]
+
+
 def test_the_schema_of_the_speech_synthesis_documents_its_adapter(schema: dict[str, JsonValue]) -> None:
     definitions = cast("dict[str, dict[str, JsonValue]]", schema["$defs"])
     assert sorted(cast("dict[str, JsonValue]", definitions["SpeechSynthesisSettings"]["properties"])) == [

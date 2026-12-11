@@ -11,13 +11,12 @@ import numpy as np
 import pytest
 import stamina
 from aican_audio.wav import encode
-from aican_speech.ports import Synthesis, SynthesisFailed
+from aican_speech.ports import Shape, Shaping, Synthesis, SynthesisFailed
 from aican_speech_openai.implementation.http.client import client
 from aican_speech_openai.implementation.http.speech import (
     NOT_ANSWERING_YET,
-    Effect,
     OpenAICompatibleSpeech,
-    PostProcessing,
+    Unshaped,
     Voice,
 )
 
@@ -34,53 +33,21 @@ LONG_TIMEOUT = 10.0
 
 
 @dataclass(frozen=True)
-class KeptEffect:
-    def push(self, pcm: bytes) -> bytes:
-        return pcm
+class Shaped:
+    fingerprint: str = "shaped"
+    tail: bytes = b""
 
-    def end(self) -> bytes:
-        return b""
+    def started(self) -> Shape:
+        return self
 
-
-@dataclass(frozen=True)
-class HalvedEffect:
-    def push(self, pcm: bytes) -> bytes:
+    def push(self, pcm: bytes, /) -> bytes:
         return pcm[: len(pcm) // 2]
 
     def end(self) -> bytes:
-        return b""
+        return self.tail
 
-
-@dataclass(frozen=True)
-class TailedEffect:
-    def push(self, pcm: bytes) -> bytes:
-        return pcm
-
-    def end(self) -> bytes:
-        return SAMPLES
-
-
-@dataclass
-class Processing:
-    effect: Effect = field(default_factory=KeptEffect)
-    fingerprint: str = "kept"
-    asked: list[int] = field(default_factory=list)
-
-    def __call__(self, rate: int) -> Effect:
-        self.asked.append(rate)
-        return self.effect
-
-
-def unchanged() -> Processing:
-    return Processing()
-
-
-def halved() -> Processing:
-    return Processing(effect=HalvedEffect())
-
-
-def tailed() -> Processing:
-    return Processing(effect=TailedEffect())
+    def whole(self, pcm: bytes, /) -> bytes:
+        return pcm[: len(pcm) // 2] + self.tail
 
 
 @dataclass
@@ -124,7 +91,7 @@ class Clips:
 def engine(
     handler: httpx.MockTransport,
     gain: float = 1.0,
-    post_processing: PostProcessing | None = None,
+    shaping: Shaping | None = None,
     told: Told | None = None,
     clips: Clips | None = None,
 ) -> OpenAICompatibleSpeech:
@@ -133,7 +100,7 @@ def engine(
         model="mistralai/Voxtral-4B-TTS-2603",
         voice="fr_female",
         gain=gain,
-        post_processing=unchanged() if post_processing is None else post_processing,
+        shaping=Unshaped() if shaping is None else shaping,
         rate=48000,
         first_audio_timeout=WHOLE_TIMEOUT,
         readiness=Told() if told is None else told,
@@ -191,15 +158,25 @@ async def test_synthesis_asks_the_openai_compatible_speech_endpoint() -> None:
     assert await engine(httpx.MockTransport(answering_only_the_speech_request)).whole("Hello.") == SAMPLES
 
 
-async def test_synthesis_post_processes_the_audio_at_the_rate_of_the_server() -> None:
-    processing = Processing()
-    _ = await engine(httpx.MockTransport(answering_at_24_khz), post_processing=processing).whole("Hello.")
-    assert processing.asked == [24000]
+async def test_synthesis_resamples_the_audio_to_the_rate_of_the_engine() -> None:
+    pcm = await engine(httpx.MockTransport(answering_at_24_khz)).whole("Hello.")
+    assert len(voice(pcm)) == len(TENTH_OF_A_SECOND_AT_24_KHZ) * 2
 
 
-async def test_synthesis_resamples_the_post_processed_audio_to_the_rate_of_the_engine() -> None:
-    pcm = await engine(httpx.MockTransport(answering_at_24_khz), post_processing=halved()).whole("Hello.")
+async def test_synthesis_shapes_the_audio_once_at_the_rate_of_the_engine() -> None:
+    pcm = await engine(httpx.MockTransport(answering_at_24_khz), shaping=Shaped()).whole("Hello.")
     assert len(voice(pcm)) == len(TENTH_OF_A_SECOND_AT_24_KHZ)
+
+
+async def test_a_voice_shaped_shapes_what_it_says() -> None:
+    shaped = engine(httpx.MockTransport(answering_wav)).shaped(Shaped())
+    assert await shaped.whole("Hello.") == SAMPLES[:2]
+
+
+async def test_a_voice_shaped_keeps_its_clips_under_the_name_of_its_shaping() -> None:
+    clips = Clips()
+    _ = engine(httpx.MockTransport(answering_wav), clips=clips).shaped(Shaped(fingerprint="faster")).cache("any")
+    assert clips.kept[0].key == replace(SPEECH, shaping=Shaped(fingerprint="faster")).fingerprint
 
 
 async def test_a_server_error_is_a_synthesis_failure() -> None:
@@ -214,10 +191,6 @@ async def test_a_synthesis_failure_names_its_sentence_and_the_error() -> None:
 
 async def test_an_unreachable_server_is_a_synthesis_failure() -> None:
     assert isinstance(await engine(httpx.MockTransport(refusing)).whole("Hello."), SynthesisFailed)
-
-
-async def test_synthesis_keeps_the_audio_the_post_processing_gives_back_at_its_end() -> None:
-    assert await engine(httpx.MockTransport(answering_wav), post_processing=tailed()).whole("Hello.") == SAMPLES * 2
 
 
 async def pieces(*chunks: bytes) -> AsyncIterator[bytes]:
@@ -280,20 +253,19 @@ async def test_the_streamed_voice_gets_the_gain() -> None:
     assert await heard_from(engine(streaming(SAMPLES), gain=2.0)) != [SAMPLES]
 
 
-async def test_the_audio_the_post_processing_gives_back_at_the_end_is_heard_last() -> None:
-    assert await heard_from(engine(streaming(OTHER_SAMPLES), post_processing=tailed())) == [OTHER_SAMPLES, SAMPLES]
+async def test_the_streamed_voice_is_shaped_and_what_the_shaping_holds_back_is_heard_last() -> None:
+    heard = await heard_from(engine(streaming(OTHER_SAMPLES), shaping=Shaped(tail=SAMPLES)))
+    assert heard == [OTHER_SAMPLES[:2], SAMPLES]
 
 
-async def test_the_streamed_voice_is_post_processed_at_the_rate_the_server_names() -> None:
-    processing = Processing()
-    _ = await heard_from(engine(streaming(SAMPLES, rate="24000"), post_processing=processing))
-    assert processing.asked == [24000]
+async def test_the_end_of_the_resampled_voice_is_shaped_too() -> None:
+    heard = await heard_from(engine(streaming(TENTH_OF_A_SECOND_AT_24_KHZ, rate="24000"), shaping=Shaped()))
+    assert len(b"".join(heard)) == len(TENTH_OF_A_SECOND_AT_24_KHZ)
 
 
 async def test_a_server_naming_no_rate_streams_at_24_khz() -> None:
-    processing = Processing()
-    _ = await heard_from(engine(streaming(SAMPLES, rate=None), post_processing=processing))
-    assert processing.asked == [24000]
+    heard = await heard_from(engine(streaming(TENTH_OF_A_SECOND_AT_24_KHZ, rate=None)))
+    assert len(b"".join(heard)) == len(TENTH_OF_A_SECOND_AT_24_KHZ) * 2
 
 
 async def test_the_streamed_voice_is_resampled_to_the_rate_of_the_engine() -> None:
@@ -508,8 +480,8 @@ async def test_another_gain_changes_the_fingerprint() -> None:
     assert replace(SPEECH, gain=2.0).fingerprint != SPEECH.fingerprint
 
 
-async def test_another_post_processing_changes_the_fingerprint() -> None:
-    assert replace(SPEECH, post_processing=Processing(fingerprint="faster")).fingerprint != SPEECH.fingerprint
+async def test_another_shaping_changes_the_fingerprint() -> None:
+    assert replace(SPEECH, shaping=Shaped(fingerprint="faster")).fingerprint != SPEECH.fingerprint
 
 
 async def test_another_rate_changes_the_fingerprint() -> None:
@@ -524,7 +496,7 @@ async def test_the_engine_describes_itself_to_the_telemetry() -> None:
     assert SPEECH.attributes == {
         "aican.speech.model": "mistralai/Voxtral-4B-TTS-2603",
         "aican.speech.voice": "fr_female",
-        "aican.speech.pace": "atempo",
+        "aican.speech.effects": "",
     }
 
 

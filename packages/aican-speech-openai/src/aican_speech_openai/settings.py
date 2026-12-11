@@ -117,24 +117,6 @@ class OpenAISettings(BaseModel):
         return self
 
 
-class Compressor(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(strict=True, frozen=True, extra="ignore")
-
-    enabled: bool
-    threshold: float
-    ratio: float
-    attack: float
-    release: float
-    makeup: float
-
-
-class PostProcessing(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(strict=True, frozen=True, extra="ignore")
-
-    speed: float
-    compressor: Compressor
-
-
 class Handed(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(strict=True, frozen=True, extra="forbid")
 
@@ -142,4 +124,3 @@ class Handed(BaseModel):
     cache_directory: Path = Field(strict=False)
     language_voice: str
     probe_sentence: str
-    post_processing: PostProcessing

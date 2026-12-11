@@ -1,7 +1,7 @@
 [project]
 name = "aican-speech-openai"
 version = "0.1.0"
-description = "An Aican speech synthesis served over the OpenAI speech API, such as Voxtral on vLLM, with FFmpeg post-processing and a clip cache"
+description = "An Aican speech synthesis served over the OpenAI speech API, such as Voxtral on vLLM and a clip cache"
 license = "MIT"
 license-files = ["LICENSE"]
 classifiers = [
@@ -15,9 +15,7 @@ dependencies = [
     "aican-kernel>=0.1,<1",
     "aican-speech>=0.1,<1",
     "anyio>=4.15.1",
-    "av>=19.0.2",
     "httpx>=0.28.1",
-    "numpy>=2.4.6",
     "pydantic>=2.14.2",
     "stamina>=26.1.0",
 ]

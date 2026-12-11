@@ -22,7 +22,7 @@
 
 - Reading `converse` gives the structure of the bridge in the order the sound travels; a new adapter changes its port's factory and its package, never the assembly.
 - A new piece of the pipeline, or a side channel, is a decision of its own, and the diagrams of the documentation change with it ([ADR-007](ADR-007-hand-written-mermaid-for-the-system.md)).
-- The pieces are values of the entry point, not ports of their own: the stages before the agent are not yet a list that one may extend from the settings, and the stages after the agent are the synthesis and its post-processing, inside the speech adapter, until the mixing console of #253 moves them.
+- The pieces are values of the entry point, not ports of their own: the stages before the agent are not yet a list that one may extend from the settings, and the stages after the agent are the synthesis and the effects of its channel.
 
 ## Alternatives considered
 

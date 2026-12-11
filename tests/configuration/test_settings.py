@@ -16,12 +16,10 @@ from aican.configuration.settings import (
     AcknowledgementSettings,
     CommandSheetsSettings,
     CompletionSheetSettings,
-    CompressorSettings,
     DuckingSettings,
     InputProcessingSettings,
     LocalControlSettings,
     McpServerSettings,
-    PostProcessingSettings,
     RecordingSettings,
     Settings,
     ToolSettings,
@@ -258,87 +256,37 @@ def test_the_gain_is_neutral_by_default(config_file: Path) -> None:
     assert load_settings(config_file).speech_synthesis.gain == 1.0
 
 
-def test_the_speech_keeps_its_natural_speed_by_default(config_file: Path) -> None:
-    assert load_settings(config_file).post_processing.speed == 1.0
+def test_the_voice_goes_through_the_effects_of_ffmpeg_by_default(config_file: Path) -> None:
+    assert load_settings(config_file).channels.voice.effects.adapter == "ffmpeg"
 
 
-def test_the_speed_of_the_speech_comes_from_the_config_file(tmp_path: Path) -> None:
+def test_the_effects_of_the_voice_come_from_the_table_of_their_adapter(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    chain = '[[channels.voice.effects.ffmpeg.chain]]\neffect = "speed"\nfactor = 1.2\n'
+    _ = path.write_text(MINIMAL + chain, encoding="utf-8")
+    assert load_settings(path).channels.voice.effects.tables() == {
+        "ffmpeg": {"chain": [{"effect": "speed", "factor": 1.2}]}
+    }
+
+
+def test_an_effect_the_adapter_does_not_know_stops_the_start(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    _ = path.write_text(MINIMAL + '[[channels.voice.effects.ffmpeg.chain]]\neffect = "echo"\n', encoding="utf-8")
+    with pytest.raises(SystemExit, match=r"voice\.effects\.ffmpeg\.chain\.0"):
+        _ = load_settings(path)
+
+
+def test_the_former_post_processing_says_what_replaced_it(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
     _ = path.write_text(MINIMAL + "[post_processing]\nspeed = 1.2\n", encoding="utf-8")
-    assert load_settings(path).post_processing.speed == 1.2
-
-
-def test_a_speed_below_half_stops_the_start() -> None:
-    with pytest.raises(ValidationError, match="speed"):
-        _ = PostProcessingSettings(speed=0.49)
-
-
-def test_a_speed_above_double_stops_the_start() -> None:
-    with pytest.raises(ValidationError, match="speed"):
-        _ = PostProcessingSettings(speed=2.01)
-
-
-def test_the_extreme_speeds_are_accepted() -> None:
-    assert (PostProcessingSettings(speed=0.5).speed, PostProcessingSettings(speed=2.0).speed) == (0.5, 2.0)
-
-
-def test_the_voice_is_post_processed_with_ffmpeg_by_default(config_file: Path) -> None:
-    assert load_settings(config_file).post_processing.adapter == "ffmpeg"
-
-
-def test_the_voice_is_not_compressed_by_default(config_file: Path) -> None:
-    assert not load_settings(config_file).post_processing.compressor.enabled
-
-
-def test_the_compressor_starts_from_settings_made_for_speech() -> None:
-    assert CompressorSettings() == CompressorSettings(
-        enabled=False, threshold=-20.0, ratio=3.0, attack=10.0, release=150.0, makeup=4.0
-    )
-
-
-def test_the_compressor_comes_from_the_config_file(tmp_path: Path) -> None:
-    path = tmp_path / "config.toml"
-    _ = path.write_text(MINIMAL + "[post_processing.compressor]\nenabled = true\nthreshold = -24.0\n", encoding="utf-8")
-    compressor = load_settings(path).post_processing.compressor
-    assert (compressor.enabled, compressor.threshold) == (True, -24.0)
-
-
-@pytest.mark.parametrize(
-    ("setting", "value"),
-    [
-        ("threshold", -60.01),
-        ("threshold", 0.01),
-        ("ratio", 0.99),
-        ("ratio", 20.01),
-        ("attack", 0.0),
-        ("attack", 2000.01),
-        ("release", 0.0),
-        ("release", 9000.01),
-        ("makeup", -0.01),
-        ("makeup", 36.01),
-    ],
-)
-def test_a_compressor_setting_ffmpeg_would_refuse_stops_the_start(setting: str, value: float) -> None:
-    with pytest.raises(ValidationError, match=setting):
-        _ = CompressorSettings.model_validate({setting: value})
-
-
-def lowest_compressor() -> CompressorSettings:
-    return CompressorSettings(threshold=-60.0, ratio=1.0, attack=0.01, release=0.01, makeup=0.0)
-
-
-def highest_compressor() -> CompressorSettings:
-    return CompressorSettings(threshold=0.0, ratio=20.0, attack=2000.0, release=9000.0, makeup=36.0)
-
-
-def test_the_extreme_compressor_settings_are_accepted() -> None:
-    assert (lowest_compressor().makeup, highest_compressor().makeup) == (0.0, 36.0)
+    with pytest.raises(SystemExit, match=r"\[channels\.voice\.effects\.ffmpeg\]"):
+        _ = load_settings(path)
 
 
 def test_the_former_speed_of_the_speech_synthesis_says_what_replaced_it(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
     _ = path.write_text(MINIMAL + "[speech_synthesis]\nspeed = 1.2\n", encoding="utf-8")
-    with pytest.raises(SystemExit, match=r"speech_synthesis\.speed became speed in \[post_processing\]"):
+    with pytest.raises(SystemExit, match=r"speech_synthesis\.speed became an effect"):
         _ = load_settings(path)
 
 

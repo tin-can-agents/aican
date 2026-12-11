@@ -7,7 +7,6 @@ from aican_speech.settings import (
     GAIN,
     HANDED,
     LANGUAGE_VOICE,
-    POST_PROCESSING,
     PROBE_SENTENCE,
     SCHEMA,
 )
@@ -37,4 +36,4 @@ def test_each_adapter_keeps_its_own_settings_in_a_table_named_after_it() -> None
 
 
 def test_the_bridge_hands_the_adapter_the_shared_keys_and_what_it_still_reads_of_the_core() -> None:
-    assert {GAIN, CACHE_DIRECTORY, LANGUAGE_VOICE, POST_PROCESSING, PROBE_SENTENCE} == HANDED
+    assert {GAIN, CACHE_DIRECTORY, LANGUAGE_VOICE, PROBE_SENTENCE} == HANDED

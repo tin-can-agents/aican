@@ -1,7 +1,7 @@
 # ADR-059 — The post-processing may compress the voice, with FFmpeg's acompressor
 
 **Date**: 2026-12-02
-**Status**: proposed, extends [ADR-039](ADR-039-the-voice-goes-through-a-post-processing-port-and-its-speed-is-one-of-its-effects.md) with a second effect
+**Status**: proposed, extends [ADR-039](ADR-039-the-voice-goes-through-a-post-processing-port-and-its-speed-is-one-of-its-effects.md) with a second effect; amended on 2026-12-11 (#253): the compressor is an effect of the chain of the voice's channel, on when it is listed
 
 ## Context
 
@@ -9,14 +9,12 @@ The speech server's voice keeps the dynamics of each sentence: a soft word or th
 
 ## Decision
 
-- **FFmpeg's `acompressor`, right after `atempo`, in the same graph.** `FfmpegEffects`, in the package of the speech adapter, takes an optional compression and adds the filter, then an `aformat` back to 16-bit samples, since `acompressor` works in doubles. The voice is compressed at the server's rate, before resampling and gain, as [ADR-039](ADR-039-the-voice-goes-through-a-post-processing-port-and-its-speed-is-one-of-its-effects.md) keeps the stage.
-- **Settings in `[post_processing.compressor]`, as a need of the stage.** The compressor is off unless enabled, and its values are said in the units of every compressor, dB and milliseconds, and handed to FFmpeg as the linear amplitudes it takes; their bounds are FFmpeg's own, and their starting values common ones for speech.
-- **The cache follows the compressor.** When enabled, the post-processing's fingerprint adds the compressor and its values, so a change voices the acknowledgements and announcements again, at a reload too. Disabled, the graph and the fingerprint are those of the pace alone: the voice and the cache stay as they were.
+- **FFmpeg's `acompressor`, an effect of the chain**, where the list puts it, as [ADR-039](ADR-039-the-voice-goes-through-a-post-processing-port-and-its-speed-is-one-of-its-effects.md) says.
+- **Settings in its entry of the chain.** The compressor is off unless listed, and its values are said in the units of every compressor, dB and milliseconds, and handed to FFmpeg as the linear amplitudes it takes; their bounds are FFmpeg's own, and their starting values common ones for speech.
 
 ## Consequences
 
-- Nothing changes until the compressor is enabled; enabling it voices every cached clip again once.
-- The stage now has two effects in a fixed order. A third effect, or a need to reorder them, is the time to decide on a list of effects in the settings.
+- Nothing changes until the compressor is listed; listing it voices every cached clip again once.
 - The values are a starting point, to be set by ear: the tests only show, on a synthetic signal, that the gap between a loud and a soft passage narrows.
 
 ## Alternatives considered
@@ -24,4 +22,3 @@ The speech server's voice keeps the dynamics of each sentence: a soft word or th
 - **FFmpeg's `dynaudnorm` or `speechnorm`**: they even out the level over seconds rather than within a word, with settings further from those of a compressor that a person knows; `acompressor` is the textbook tool and leaves room for a normaliser later.
 - **`loudnorm`**: it targets an integrated loudness over the whole programme and needs two passes for its precise mode, which a voice streamed sentence by sentence does not allow.
 - **Threshold and makeup as FFmpeg's linear values**: exact to the tool, but no one sets a compressor in amplitudes, and the settings would speak the adapter's language rather than the need's.
-- **A list of effects in the settings now**: two effects with a fixed order do not yet need one, as [ADR-039](ADR-039-the-voice-goes-through-a-post-processing-port-and-its-speed-is-one-of-its-effects.md) expected.

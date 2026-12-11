@@ -3,8 +3,6 @@ language: python
 severity: error
 message: The core holds no adapter name and compares none; only the entry points of the adapters' packages name them (ADR-041).
 files: ["src/aican/**/*.py"]
-ignores:
-  - src/aican/configuration/settings.py
 rule:
   any:
     - kind: comparison_operator

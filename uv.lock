@@ -21,6 +21,8 @@ members = [
     "aican-audio-source-none",
     "aican-audio-source-stream",
     "aican-audio-source-subsonic",
+    "aican-effect",
+    "aican-effect-ffmpeg",
     "aican-encoder",
     "aican-encoder-onnx",
     "aican-error-reporter",
@@ -84,6 +86,7 @@ dependencies = [
     { name = "aican-assistant" },
     { name = "aican-audio" },
     { name = "aican-audio-source" },
+    { name = "aican-effect" },
     { name = "aican-encoder" },
     { name = "aican-error-reporter" },
     { name = "aican-grammar" },
@@ -136,6 +139,7 @@ dev = [
     { name = "aican-audio-source-none" },
     { name = "aican-audio-source-stream" },
     { name = "aican-audio-source-subsonic" },
+    { name = "aican-effect-ffmpeg" },
     { name = "aican-encoder-onnx" },
     { name = "aican-error-reporter-sentry" },
     { name = "aican-grammar-hassil" },
@@ -194,6 +198,7 @@ requires-dist = [
     { name = "aican-assistant", editable = "packages/aican-assistant" },
     { name = "aican-audio", editable = "packages/aican-audio" },
     { name = "aican-audio-source", editable = "packages/aican-audio-source" },
+    { name = "aican-effect", editable = "packages/aican-effect" },
     { name = "aican-encoder", editable = "packages/aican-encoder" },
     { name = "aican-error-reporter", editable = "packages/aican-error-reporter" },
     { name = "aican-grammar", editable = "packages/aican-grammar" },
@@ -241,6 +246,7 @@ dev = [
     { name = "aican-audio-source-none", editable = "packages/aican-audio-source-none" },
     { name = "aican-audio-source-stream", editable = "packages/aican-audio-source-stream" },
     { name = "aican-audio-source-subsonic", editable = "packages/aican-audio-source-subsonic" },
+    { name = "aican-effect-ffmpeg", editable = "packages/aican-effect-ffmpeg" },
     { name = "aican-encoder-onnx", editable = "packages/aican-encoder-onnx" },
     { name = "aican-error-reporter-sentry", editable = "packages/aican-error-reporter-sentry" },
     { name = "aican-grammar-hassil", editable = "packages/aican-grammar-hassil" },
@@ -498,6 +504,36 @@ requires-dist = [
     { name = "aican-kernel", editable = "packages/aican-kernel" },
     { name = "anyio", specifier = ">=4.15.1" },
     { name = "httpx", specifier = ">=0.28.1" },
+    { name = "pydantic", specifier = ">=2.14.2" },
+]
+
+[[package]]
+name = "aican-effect"
+version = "0.1.0"
+source = { editable = "packages/aican-effect" }
+dependencies = [
+    { name = "aican-kernel" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "aican-kernel", editable = "packages/aican-kernel" }]
+
+[[package]]
+name = "aican-effect-ffmpeg"
+version = "0.1.0"
+source = { editable = "packages/aican-effect-ffmpeg" }
+dependencies = [
+    { name = "aican-audio" },
+    { name = "aican-effect" },
+    { name = "aican-kernel" },
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aican-audio", editable = "packages/aican-audio" },
+    { name = "aican-effect", editable = "packages/aican-effect" },
+    { name = "aican-kernel", editable = "packages/aican-kernel" },
     { name = "pydantic", specifier = ">=2.14.2" },
 ]
 
@@ -788,9 +824,7 @@ dependencies = [
     { name = "aican-kernel" },
     { name = "aican-speech" },
     { name = "anyio" },
-    { name = "av" },
     { name = "httpx" },
-    { name = "numpy" },
     { name = "pydantic" },
     { name = "stamina" },
 ]
@@ -801,9 +835,7 @@ requires-dist = [
     { name = "aican-kernel", editable = "packages/aican-kernel" },
     { name = "aican-speech", editable = "packages/aican-speech" },
     { name = "anyio", specifier = ">=4.15.1" },
-    { name = "av", specifier = ">=19.0.2" },
     { name = "httpx", specifier = ">=0.28.1" },
-    { name = "numpy", specifier = ">=2.4.6" },
     { name = "pydantic", specifier = ">=2.14.2" },
     { name = "stamina", specifier = ">=26.1.0" },
 ]
@@ -856,6 +888,7 @@ dependencies = [
     { name = "aican-acknowledgement" },
     { name = "aican-assistant" },
     { name = "aican-audio-source" },
+    { name = "aican-effect" },
     { name = "aican-encoder" },
     { name = "aican-error-reporter" },
     { name = "aican-grammar" },
@@ -882,6 +915,7 @@ requires-dist = [
     { name = "aican-acknowledgement", editable = "packages/aican-acknowledgement" },
     { name = "aican-assistant", editable = "packages/aican-assistant" },
     { name = "aican-audio-source", editable = "packages/aican-audio-source" },
+    { name = "aican-effect", editable = "packages/aican-effect" },
     { name = "aican-encoder", editable = "packages/aican-encoder" },
     { name = "aican-error-reporter", editable = "packages/aican-error-reporter" },
     { name = "aican-grammar", editable = "packages/aican-grammar" },
