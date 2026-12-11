@@ -1,13 +1,16 @@
 from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
+from enum import Enum
 from typing import override
 
+import anyio
 import pytest
 from aican_kernel.adapter import Context, Schema, Section
-from aican_kernel.events import Failed, Ready, Reloaded
+from aican_kernel.events import Event, Failed, Ready, Reloaded
 from aican_kernel.problems import Category, Problem
 from aican_speech.ports import Cache, Shaping, Synthesis, SynthesisFailed
 from aican_testing.speech_conformance import (
+    Outage,
     SpeechConformance,
     Told,
     Verdict,
@@ -18,6 +21,7 @@ from aican_testing.speech_conformance import (
     undescribed,
     unfounded,
     unnamed,
+    unrecovered,
     verdict,
 )
 
@@ -83,6 +87,60 @@ class ScriptedAdapter:
         yield Scripted()
 
 
+class Flaw(Enum):
+    NEVER_READY = "never ready"
+    NEVER_FAILED = "never failed"
+    NEVER_BACK = "never back"
+
+
+class LosingAdapter(ScriptedAdapter):
+    def __init__(self, flaw: Flaw | None = None) -> None:
+        super().__init__()
+        self._flaw: Flaw | None = flaw
+        self._back: anyio.Event = anyio.Event()
+
+    def ends(self) -> None:
+        self._back.set()
+
+    @override
+    @asynccontextmanager
+    async def opened(self, _section: Section, context: Context, /) -> AsyncGenerator[Synthesis]:
+        async def told(event: Event, silenced: Flaw) -> None:
+            if self._flaw is not silenced:
+                await context.publish(event)
+
+        async def followed() -> None:
+            await self._back.wait()
+            await told(Ready(brick=context.brick), Flaw.NEVER_BACK)
+
+        async def lost() -> None:
+            await told(Failed(brick=context.brick, problem=TROUBLE), Flaw.NEVER_FAILED)
+
+        await told(Ready(brick=context.brick), Flaw.NEVER_READY)
+        async with anyio.create_task_group() as tasks:
+            _ = tasks.start_soon(followed)
+            yield Losing(lost)
+            tasks.cancel_scope.cancel()
+
+
+class Losing(Scripted):
+    def __init__(self, lost: Callable[[], Awaitable[None]]) -> None:
+        self._lost: Callable[[], Awaitable[None]] = lost
+
+    @override
+    async def whole(self, sentence: str, /) -> bytes | SynthesisFailed:
+        await self._lost()
+        return SynthesisFailed(sentence=sentence, reason="down")
+
+
+def nothing() -> None:
+    return None
+
+
+def outage_of(adapter: LosingAdapter) -> Outage:
+    return Outage(adapter=adapter, section={}, begins=nothing, ends=adapter.ends)
+
+
 class TestASpeechConforms(SpeechConformance):
     @pytest.fixture
     def speech_adapter(self) -> ScriptedAdapter:
@@ -91,6 +149,28 @@ class TestASpeechConforms(SpeechConformance):
     @pytest.fixture
     def speech_section(self) -> Section:
         return {}
+
+    @pytest.fixture
+    def outage(self) -> Outage:
+        return outage_of(LosingAdapter())
+
+
+@pytest.mark.parametrize(
+    ("flaw", "wrongs"),
+    [
+        (None, []),
+        (Flaw.NEVER_READY, ["the adapter did not say that it is ready with a server that answers"]),
+        (Flaw.NEVER_FAILED, ["the adapter did not say that it failed once its server was down"]),
+        (
+            Flaw.NEVER_BACK,
+            ["the adapter did not say by itself that it is ready again once its server was back"],
+        ),
+    ],
+)
+async def test_an_adapter_that_does_not_follow_the_outage_of_its_server_is_found(
+    flaw: Flaw | None, wrongs: list[str]
+) -> None:
+    assert await unrecovered(outage_of(LosingAdapter(flaw)), 0.05) == wrongs
 
 
 def test_a_check_with_nothing_wrong_passes() -> None:

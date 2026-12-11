@@ -70,8 +70,8 @@ class OpenAISettings(BaseModel):
     health: str = Field(
         default="/health",
         description=(
-            "The route the bridge polls at start until the speech server answers; empty for a server "
-            "without one, which is then taken as ready."
+            "The route the bridge polls at start, and once a sentence failed, until the speech server answers; "
+            "empty for a server without one, which is then only asked to voice a sentence."
         ),
     )
 

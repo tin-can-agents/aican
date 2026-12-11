@@ -1,18 +1,22 @@
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Final, cast, override
 
 import anyio
 import anyio.lowlevel
+import httpx
 import pytest
+import stamina
 from aican_kernel.adapter import Section
-from aican_kernel.events import Event, Failed, Starting, Stopped
+from aican_kernel.events import Event, Failed, Ready, Starting, Stopped
 from aican_kernel.problems import Category
 from aican_speech.discovery import speech_adapter
+from aican_speech.ports import Synthesis
 from aican_speech_openai.adapter import OpenAISpeechAdapter
 from aican_speech_openai.implementation.process.local_server import LocalServer
 from aican_speech_openai.settings import OpenAISettings
 from aican_testing.conformance import AdapterConformance, Settled, said_its_first_word
-from aican_testing.speech_conformance import SpeechConformance, Told, context
+from aican_testing.speech_conformance import Outage, Recovery, SpeechConformance, Told, context
 
 pytestmark = pytest.mark.anyio
 
@@ -30,6 +34,36 @@ UNREACHABLE: Final[Section] = {
 }
 
 
+SAMPLES: Final = bytes(960)
+
+
+class Server:
+    def __init__(self) -> None:
+        self.down: bool = False
+        self.asked: list[str] = []
+
+    def begins(self) -> None:
+        self.down = True
+
+    def ends(self) -> None:
+        self.down = False
+
+    async def _answered(self, request: httpx.Request) -> httpx.Response:
+        self.asked.append(request.url.path)
+        await anyio.lowlevel.checkpoint()
+        return httpx.Response(503) if self.down else httpx.Response(200, content=SAMPLES)
+
+    def client(self, url: str, /, *, timeout: float, connect_timeout: float) -> httpx.AsyncClient:
+        bounded = httpx.Timeout(timeout, connect=connect_timeout)
+        return httpx.AsyncClient(transport=httpx.MockTransport(self._answered), base_url=url, timeout=bounded)
+
+
+@pytest.fixture
+def without_a_wait() -> Iterator[None]:
+    with stamina.set_testing(True, attempts=10_000):
+        yield
+
+
 class TestTheOpenAISpeechConforms(SpeechConformance, AdapterConformance):
     @pytest.fixture
     def speech_adapter(self) -> OpenAISpeechAdapter:
@@ -38,6 +72,13 @@ class TestTheOpenAISpeechConforms(SpeechConformance, AdapterConformance):
     @pytest.fixture
     def speech_section(self) -> Section:
         return UNREACHABLE
+
+    @pytest.fixture
+    def outage(self, without_a_wait: None) -> Outage:
+        del without_a_wait
+        server = Server()
+        adapter = OpenAISpeechAdapter(connect=server.client)
+        return Outage(adapter=adapter, section=UNREACHABLE, begins=server.begins, ends=server.ends)
 
     @pytest.fixture
     def adapter(self, speech_adapter: OpenAISpeechAdapter) -> OpenAISpeechAdapter:
@@ -247,3 +288,52 @@ async def test_a_server_whose_unit_failed_is_still_asked_for_its_health(monkeypa
         with anyio.fail_after(5.0):
             await asked_again.wait()
     assert told.failed.is_set()
+
+
+async def ready_then_down(server: Server, told: Recovery, speech: Synthesis) -> None:
+    _ = await told.says(Ready, 5.0)
+    server.begins()
+    _ = await speech.whole("Hello.")
+    _ = await told.says(Failed, 5.0)
+
+
+@pytest.mark.usefixtures("without_a_wait")
+async def test_a_server_that_answers_is_not_asked_again() -> None:
+    server, told = Server(), Recovery()
+    async with OpenAISpeechAdapter(connect=server.client).opened(UNREACHABLE, context(told)):
+        _ = await told.says(Ready, 5.0)
+        await anyio.wait_all_tasks_blocked()
+    assert server.asked == ["/health", "/v1/audio/speech"]
+
+
+@pytest.mark.usefixtures("without_a_wait")
+async def test_a_server_that_came_back_is_not_asked_again() -> None:
+    server, told = Server(), Recovery()
+    async with OpenAISpeechAdapter(connect=server.client).opened(UNREACHABLE, context(told)) as speech:
+        await ready_then_down(server, told, speech)
+        server.ends()
+        _ = await told.says(Ready, 5.0)
+        asked = len(server.asked)
+        await anyio.wait_all_tasks_blocked()
+        assert len(server.asked) == asked
+
+
+@pytest.mark.usefixtures("without_a_wait")
+async def test_a_server_lost_is_not_asked_once_the_adapter_is_left() -> None:
+    server, told = Server(), Recovery()
+    async with OpenAISpeechAdapter(connect=server.client).opened(UNREACHABLE, context(told)) as speech:
+        await ready_then_down(server, told, speech)
+    asked = len(server.asked)
+    await anyio.wait_all_tasks_blocked()
+    assert len(server.asked) == asked
+
+
+@pytest.mark.usefixtures("without_a_wait")
+async def test_a_server_lost_is_waited_for_and_never_started_again() -> None:
+    server, told, local = Server(), Recovery(), Recorded()
+    section = {**UNREACHABLE, "url": "http://127.0.0.1:8123"}
+    async with OpenAISpeechAdapter(local=local, connect=server.client).opened(section, context(told)) as speech:
+        await ready_then_down(server, told, speech)
+        server.ends()
+        _ = await told.says(Ready, 5.0)
+    assert local.asked == ["release"]
