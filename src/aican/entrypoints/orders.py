@@ -10,6 +10,7 @@ from aican_local_control.discovery import local_control_adapter
 from aican_tool_call import ports, standards
 from aican_tool_call.discovery import tool_call_adapter
 from aican_tool_watch.discovery import tool_watch_adapter
+from aican_tool_watch.tools import Tool as WatchedTool
 
 from aican.entrypoints.adapters import adapter_of, context_of, section_of
 from aican.entrypoints.lifecycle import Cut, published
@@ -28,7 +29,6 @@ from aican.features.control.abilities.recognize_orders.domain.standards import (
 )
 from aican.features.control.abilities.serve_tools.domain.one_instance import Presence
 from aican.features.control.abilities.serve_tools.domain.ports import NoOpening
-from aican.features.control.abilities.watch_tools.domain.watch import watched_of
 from aican.features.control.abilities.watch_tools.implementation.tool_watch import ToolWatch
 from aican.features.control.domain.ports import Done, Failed
 from aican.features.conversation.domain.turn_taking import CutAsked, NotificationAsked
@@ -43,7 +43,7 @@ if TYPE_CHECKING:
     from aican_tool_watch.ports import ToolWatchAdapter
     from anyio.streams.memory import MemoryObjectSendStream
 
-    from aican.configuration.settings import AdaptedSection, ToolCallsSettings
+    from aican.configuration.settings import AdaptedSection, ToolCallsSettings, ToolWatchSettings
     from aican.entrypoints.lifecycle import Switched
     from aican.features.control.abilities.recognize_orders.domain.direct_orders import ToolCommands
     from aican.features.control.abilities.recognize_orders.domain.standards import Standards
@@ -88,22 +88,22 @@ async def controlled(
         tasks.cancel_scope.cancel()
 
 
-def watched_tools(tools: tuple[ToolCommands, ...]) -> ToolWatch | None:
-    watched = tuple(
-        found
-        for tool in tools
-        if (found := watched_of(tool.alias, tuple(each.action for each in tool.commands))) is not None
+def watched_tools(settings: ToolWatchSettings, tools: tuple[ToolCommands, ...]) -> tuple[WatchedTool, ...]:
+    adapter = adapter_of(tool_watch_adapter, settings, "tool watch")
+    declared = (
+        WatchedTool(alias=tool.alias, actions=tuple(command.action for command in tool.commands)) for tool in tools
     )
-    return ToolWatch(tools=watched) if watched else None
+    return tuple(tool for tool in declared if adapter.watches(tool))
 
 
 @asynccontextmanager
 async def watched(
-    adapter: ToolWatchAdapter, section: Section, watch: ToolWatch, publish: Publish
+    adapter: ToolWatchAdapter, section: Section, tools: tuple[WatchedTool, ...], publish: Publish
 ) -> AsyncGenerator[ToolWatch]:
     opening = adapter.opened(section, context_of(TOOL_WATCH, publish))
     async with published(TOOL_WATCH, opening, publish) as watcher, anyio.create_task_group() as tasks:
-        await tasks.start(watcher.serve, watch)
+        watch = ToolWatch()
+        await tasks.start(watcher.serve, tools, watch)
         yield watch
         tasks.cancel_scope.cancel()
 
@@ -189,9 +189,9 @@ def opened_local_control(
 
 
 def opened_tool_watch(
-    settings: AdaptedSection, watch: ToolWatch, publish: Publish
+    settings: ToolWatchSettings, tools: tuple[WatchedTool, ...], publish: Publish
 ) -> AbstractAsyncContextManager[ToolWatch]:
-    return watched(adapter_of(tool_watch_adapter, settings, "tool watch"), section_of(settings), watch, publish)
+    return watched(adapter_of(tool_watch_adapter, settings, "tool watch"), section_of(settings), tools, publish)
 
 
 def opened_grammar(

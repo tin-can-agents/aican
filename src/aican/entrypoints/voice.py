@@ -1106,10 +1106,10 @@ async def _open_local_control(local: _Local, settings: Settings, bus: Bus) -> bo
 
 
 async def _open_tool_watch(local: _Local, settings: Settings, bus: Bus) -> bool:
-    watch = watched_tools(local.repertoire.tools)
-    if watch is None:
+    tools = watched_tools(settings.tool_watch, local.repertoire.tools)
+    if not tools:
         return True
-    opening = opened_tool_watch(settings.tool_watch, watch, bus.publish)
+    opening = opened_tool_watch(settings.tool_watch, tools, bus.publish)
     return await switched_to(local.watch, opening, "watched tools: off")
 
 

@@ -1,38 +1,15 @@
 from dataclasses import dataclass, replace
-from functools import reduce
-from typing import TYPE_CHECKING, Final
+from typing import Final
 
-from aican.features.control.domain.action import DbusMethod, DbusProperty, action_of
 from aican.features.control.domain.running import Running
-
-if TYPE_CHECKING:
-    from aican.features.control.domain.calls import Action
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class Activity:
-    interface: str
-    member: str
-    active: str
-
-
-ACTIVITIES: Final = (Activity(interface="org.mpris.MediaPlayer2.Player", member="PlaybackStatus", active="Playing"),)
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class Watched:
-    alias: str
-    destination: str
-    path: str
-    activity: Activity | None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Seen:
-    tool: Watched
+    alias: str
     name: str
-    owner: str
-    status: str | None
+    declared: bool
+    active: bool
     rank: int | None
 
 
@@ -45,85 +22,34 @@ class Watch:
 NOTHING_SEEN: Final = Watch(seen=(), ranks=0)
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ReadStatus:
-    name: str
-    path: str
-    activity: Activity
-    fresh: bool
+def left(watch: Watch, name: str) -> Watch:
+    return replace(watch, seen=tuple(seen for seen in watch.seen if seen.name != name))
 
 
-def watched_of(alias: str, actions: tuple[Action, ...]) -> Watched | None:
-    calls = tuple(call for call in map(action_of, actions) if isinstance(call, DbusMethod | DbusProperty))
-    if not calls:
-        return None
-    standard = next(
-        ((activity, call) for call in calls for activity in ACTIVITIES if activity.interface == call.interface), None
-    )
-    if standard is None:
-        return Watched(alias=alias, destination=calls[0].destination, path=calls[0].path, activity=None)
-    activity, call = standard
-    return Watched(alias=alias, destination=call.destination, path=call.path, activity=activity)
+def appeared(watch: Watch, alias: str, name: str, *, declared: bool) -> Watch:
+    others = left(watch, name)
+    seen = Seen(alias=alias, name=name, declared=declared, active=False, rank=None)
+    return replace(others, seen=(*others.seen, seen))
 
 
-def _tool_named(tools: tuple[Watched, ...], name: str) -> Watched | None:
-    return next((tool for tool in tools if name == tool.destination or name.startswith(f"{tool.destination}.")), None)
-
-
-def watched_name(tools: tuple[Watched, ...], name: str) -> bool:
-    return _tool_named(tools, name) is not None
-
-
-def owner_changed(
-    watch: Watch, tools: tuple[Watched, ...], name: str, owner: str, *, fresh: bool
-) -> tuple[Watch, tuple[ReadStatus, ...]]:
-    tool = _tool_named(tools, name)
-    if tool is None:
-        return watch, ()
-    others = tuple(seen for seen in watch.seen if seen.name != name)
-    if not owner:
-        return replace(watch, seen=others), ()
-    seen = Seen(tool=tool, name=name, owner=owner, status=None, rank=None)
-    if tool.activity is None:
-        return replace(watch, seen=(*others, seen)), ()
-    read = ReadStatus(name=name, path=tool.path, activity=tool.activity, fresh=fresh)
-    return replace(watch, seen=(*others, seen)), (read,)
-
-
-def _active(seen: Seen) -> bool:
-    return seen.tool.activity is not None and seen.status == seen.tool.activity.active
-
-
-def _status(watch: Watch, seen: Seen, status: str, *, ranked: bool) -> Watch:
-    changed = replace(seen, status=status)
-    rises = ranked and not _active(seen) and _active(changed)
+def _played(watch: Watch, seen: Seen, *, active: bool, fresh: bool) -> Watch:
+    rises = fresh and active and not seen.active
     ranks = watch.ranks + 1 if rises else watch.ranks
-    now = replace(changed, rank=ranks) if rises else changed
+    now = replace(seen, active=active, rank=ranks if rises else seen.rank)
     return Watch(seen=tuple(now if each is seen else each for each in watch.seen), ranks=ranks)
 
 
-def status_read(watch: Watch, name: str, status: str, *, fresh: bool) -> Watch:
-    seen = next((each for each in watch.seen if each.name == name and each.status is None), None)
-    return watch if seen is None else _status(watch, seen, status, ranked=fresh)
-
-
-def _signalled(seen: Seen, owner: str, path: str, interface: str) -> bool:
-    activity = seen.tool.activity
-    return activity is not None and (seen.owner, seen.tool.path, activity.interface) == (owner, path, interface)
-
-
-def status_changed(watch: Watch, owner: str, path: str, interface: str, status: str) -> Watch:
-    signalled = tuple(each for each in watch.seen if _signalled(each, owner, path, interface))
-    return reduce(lambda changed, seen: _status(changed, seen, status, ranked=True), signalled, watch)
+def played(watch: Watch, name: str, *, active: bool, fresh: bool) -> Watch:
+    seen = next((each for each in watch.seen if each.name == name), None)
+    return watch if seen is None else _played(watch, seen, active=active, fresh=fresh)
 
 
 def _main(watch: Watch, seen: Seen) -> bool:
-    named = any(each.name == seen.tool.destination for each in watch.seen)
-    return seen.name == seen.tool.destination or not named
+    return seen.declared or not any(each.declared for each in watch.seen if each.alias == seen.alias)
 
 
 def running(watch: Watch) -> tuple[Running, ...]:
     return tuple(
-        Running(alias=seen.tool.alias, name=seen.name, active=_active(seen), rank=seen.rank, main=_main(watch, seen))
+        Running(alias=seen.alias, name=seen.name, active=seen.active, rank=seen.rank, main=_main(watch, seen))
         for seen in watch.seen
     )

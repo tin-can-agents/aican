@@ -15,6 +15,7 @@ from aican_local_control.ports import LocalControl, LocalControlAdapter, Orders
 from aican_tool_call import ports
 from aican_tool_watch.ports import ToolWatch as ToolWatchPort
 from aican_tool_watch.ports import ToolWatchAdapter, Watching
+from aican_tool_watch.tools import Tool as WatchedTool
 from anyio.abc import TaskStatus
 
 from aican.configuration.settings import GrammarSettings, LocalControlSettings, ToolCallsSettings, ToolWatchSettings
@@ -144,13 +145,24 @@ class ControlAdapter(Described, LocalControlAdapter):
 
 
 class Watcher:
-    async def serve(self, watching: Watching, /, *, task_status: TaskStatus[None] = anyio.TASK_STATUS_IGNORED) -> None:
-        _ = watching.owner_changed("org.mpris.MediaPlayer2.player", ":1.1", fresh=False)
+    async def serve(
+        self,
+        tools: tuple[WatchedTool, ...],
+        watching: Watching,
+        /,
+        *,
+        task_status: TaskStatus[None] = anyio.TASK_STATUS_IGNORED,
+    ) -> None:
+        watching.appeared(tools[0].alias, "the player", declared=True)
         task_status.started()
         await anyio.sleep_forever()
 
 
 class WatchAdapter(Described, ToolWatchAdapter):
+    @override
+    def watches(self, tool: WatchedTool, /) -> bool:
+        return bool(tool.actions)
+
     @override
     @asynccontextmanager
     async def opened(self, _section: Section, _context: Context, /) -> AsyncGenerator[ToolWatchPort]:
@@ -187,10 +199,8 @@ def vocabulary() -> Vocabulary:
     return found
 
 
-def watch() -> ToolWatch:
-    found = watched_tools(TOOLS)
-    assert found is not None
-    return found
+def watchable() -> tuple[WatchedTool, ...]:
+    return watched_tools(ToolWatchSettings(), TOOLS)
 
 
 class NoOrder:
@@ -235,7 +245,11 @@ async def test_a_local_control_that_cannot_start_leaves_the_running_one(caplog: 
 
 
 def test_tools_with_no_command_on_the_bus_are_not_watched() -> None:
-    assert (watched_tools(()), watched_tools(BARE)) == (None, None)
+    assert (watched_tools(ToolWatchSettings(), ()), watched_tools(ToolWatchSettings(), BARE)) == ((), ())
+
+
+def test_a_tool_with_a_command_on_the_bus_is_watched_by_its_commands() -> None:
+    assert watchable() == (WatchedTool(alias="Player", actions=(PAUSE,)),)
 
 
 def test_no_vocabulary_is_made_when_no_tool_follows_a_standard_and_no_order_of_level_is_worded() -> None:
@@ -275,11 +289,11 @@ async def test_the_players_are_those_the_watch_in_place_sees() -> None:
     async with switched(nullcontext[ToolWatch | None](None), DRAINING) as switch:
         players = Players(switch=switch)
         before = players()
-        _ = await switched_to(switch, watched(WatchAdapter(), {}, watch(), Published()), "off")
+        _ = await switched_to(switch, watched(WatchAdapter(), {}, watchable(), Published()), "off")
         after = players()
     assert (before, after) == (
         (),
-        (Running(alias="Player", name="org.mpris.MediaPlayer2.player", active=False, rank=None, main=True),),
+        (Running(alias="Player", name="the player", active=False, rank=None, main=True),),
     )
 
 
@@ -308,7 +322,7 @@ async def test_the_local_control_the_settings_name_is_opened_with_its_lifecycle_
 
 async def test_a_tool_watch_that_is_not_installed_cannot_be_opened() -> None:
     with pytest.raises(LookupError, match="inotify"):
-        _ = opened_tool_watch(ToolWatchSettings(adapter="inotify"), watch(), Published())
+        _ = opened_tool_watch(ToolWatchSettings(adapter="inotify"), watchable(), Published())
 
 
 async def test_a_grammar_that_is_not_installed_cannot_be_opened() -> None:

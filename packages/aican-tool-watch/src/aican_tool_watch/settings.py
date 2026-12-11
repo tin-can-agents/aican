@@ -10,7 +10,7 @@ SCHEMA: Final[Schema] = {
     "title": "tool_watch",
     "description": (
         "What tells which of your tools run and which are active, for the orders that name none. Nothing is "
-        "watched when no declared tool has a D-Bus command. The settings of one adapter live in the table named "
+        "watched when the adapter watches none of them. The settings of one adapter live in the table named "
         "after it, which only that adapter reads."
     ),
     "type": "object",
