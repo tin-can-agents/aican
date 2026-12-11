@@ -15,6 +15,7 @@ from aican_recording.discovery import recording_adapter, recording_names
 from aican_speech.discovery import speech_adapter, speech_names
 from aican_telemetry_sink.discovery import telemetry_sink_adapter, telemetry_sink_names
 from aican_tool_call.discovery import tool_call_adapter, tool_call_names
+from aican_tool_launch.discovery import tool_launch_adapter, tool_launch_names
 from aican_tool_server.discovery import tool_server_adapter, tool_server_names
 from aican_tool_sound.discovery import tool_sound_adapter, tool_sound_names
 from aican_tool_watch.discovery import tool_watch_adapter, tool_watch_names
@@ -29,7 +30,6 @@ from aican.configuration.settings import (
     APP_NAME,
     REMOVED_ROOT_KEYS,
     AcknowledgementSettings,
-    AdaptedSection,
     AssistantSettings,
     ChannelsSettings,
     ClipsSourceSettings,
@@ -44,8 +44,10 @@ from aican.configuration.settings import (
     SpeechRecognitionSettings,
     SpeechSynthesisSettings,
     StartupMusicSettings,
+    TabledSection,
     TelemetrySettings,
     ToolCallsSettings,
+    ToolLaunchSettings,
     ToolServerSettings,
     ToolSoundSettings,
     ToolWatchSettings,
@@ -107,7 +109,7 @@ OWNED: tuple[Owned, ...] = tuple(Owned.of(name, field) for name, field in Settin
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Adapted:
     name: str
-    model: type[AdaptedSection]
+    model: type[TabledSection]
     find: Callable[[str], Adapter[object] | Unknown | Unfit]
     names: Callable[[], tuple[str, ...]]
     port: str
@@ -117,15 +119,15 @@ class Adapted:
     def prefix(self) -> str:
         return "".join(f"{step}." for step in self.within)
 
-    def _default(self) -> AdaptedSection:
+    def _default(self) -> TabledSection:
         if not self.within:
             return self.model.model_validate({})
         found = cast("object", Settings.model_fields[self.name].get_default(call_default_factory=True))
         for step in self.within:
             found = cast("object", getattr(found, step))
-        return cast("AdaptedSection", found)
+        return cast("TabledSection", found)
 
-    def chosen(self, values: Mapping[str, object]) -> AdaptedSection:
+    def chosen(self, values: Mapping[str, object]) -> TabledSection:
         found: object = values.get(self.name)
         for step in self.within:
             found = cast("Mapping[str, object]", found).get(step) if isinstance(found, dict) else None
@@ -163,24 +165,26 @@ class Adapted:
                 )
 
     def used(self, values: Mapping[str, object]) -> frozenset[str]:
-        chosen = self.chosen(values)
-        return frozenset(f"{self.port}.{adapter}" for adapter in (chosen.adapter, *chosen.beside()))
+        return frozenset(f"{self.port}.{adapter}" for adapter in self.chosen(values).named())
+
+    def _strays(self, chosen: TabledSection, named: dict[str, str]) -> tuple[Problem, ...]:
+        tables = chosen.tables()
+        keys = sorted(tables.keys() - named.keys())
+        if chosen.any_installed:
+            return tuple(problem for key in keys for problem in self._of(key, key, self.find(key), tables))
+        adapter = next(iter(named))
+        return tuple(_problem(f"{self.prefix}{key}", f"not a section of the adapter chosen, {adapter}") for key in keys)
 
     def problems(self, values: Mapping[str, object]) -> tuple[Problem, ...]:
         chosen = self.chosen(values)
-        tables = chosen.tables()
-        used = dict.fromkeys((chosen.adapter, *chosen.beside()), "fallback") | {chosen.adapter: "adapter"}
-        found = {adapter: self.find(adapter) for adapter in used}
+        tables, named = chosen.tables(), chosen.named()
+        found = {adapter: self.find(adapter) for adapter in named}
         own = tuple(
-            problem for adapter, key in used.items() for problem in self._of(key, adapter, found[adapter], tables)
+            problem for adapter, key in named.items() for problem in self._of(key, adapter, found[adapter], tables)
         )
-        if isinstance(found[chosen.adapter], Unknown | Unfit):
+        if any(isinstance(each, Unknown | Unfit) for each in found.values()):
             return own
-        strays = tuple(
-            _problem(f"{self.prefix}{key}", f"not a section of the adapter chosen, {chosen.adapter}")
-            for key in sorted(tables.keys() - used.keys())
-        )
-        return strays + own
+        return self._strays(chosen, named) + own
 
     def documented(self, schema: dict[str, JsonValue]) -> dict[str, JsonValue]:
         installed = {name: self.find(name) for name in self.names()}
@@ -254,6 +258,15 @@ ADAPTED: dict[str, tuple[Adapted, ...]] = {
     "tool_calls": (
         Adapted(
             name="tool_calls", model=ToolCallsSettings, find=tool_call_adapter, port="tool_call", names=tool_call_names
+        ),
+    ),
+    "tool_launch": (
+        Adapted(
+            name="tool_launch",
+            model=ToolLaunchSettings,
+            find=tool_launch_adapter,
+            port="tool_launch",
+            names=tool_launch_names,
         ),
     ),
     "tool_server": (

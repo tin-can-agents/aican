@@ -9,20 +9,28 @@ if TYPE_CHECKING:
 
     from aican_kernel.adapter import Publish
 
-    from aican.configuration.settings import AdaptedSection
+    from aican.configuration.settings import AdaptedSection, TabledSection
 
 
-def adapter_of[A](find: Callable[[str], A | Unknown | Unfit], settings: AdaptedSection, step: str) -> A:
-    match find(settings.adapter):
+def adapter_named[A](find: Callable[[str], A | Unknown | Unfit], name: str, step: str) -> A:
+    match find(name):
         case Unknown() | Unfit():
-            message = f"the {step} {settings.adapter} is not an installed adapter"
+            message = f"the {step} {name} is not an installed adapter"
             raise LookupError(message)
         case adapter:
             return adapter
 
 
+def adapter_of[A](find: Callable[[str], A | Unknown | Unfit], settings: AdaptedSection, step: str) -> A:
+    return adapter_named(find, settings.adapter, step)
+
+
+def table_of(settings: TabledSection, adapter: str) -> Mapping[str, object]:
+    return cast("Mapping[str, object]", settings.tables().get(adapter, {}))
+
+
 def section_of(settings: AdaptedSection) -> Mapping[str, object]:
-    return cast("Mapping[str, object]", settings.tables().get(settings.adapter, {}))
+    return table_of(settings, settings.adapter)
 
 
 def context_of(brick: str, publish: Publish) -> Context:

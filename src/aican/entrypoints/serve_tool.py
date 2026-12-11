@@ -1,6 +1,8 @@
 import sys
+from argparse import ArgumentParser, Namespace
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
 import anyio
@@ -9,15 +11,14 @@ from aican_tool_server import ports
 from aican_tool_server.discovery import tool_server_adapter
 
 from aican.configuration.sections import load_settings
+from aican.configuration.settings import default_config_file
 from aican.entrypoints.adapters import adapter_of, context_of, section_of
-from aican.entrypoints.arguments import serve_tool_options
 from aican.entrypoints.lifecycle import Draining, published, switched
-from aican.entrypoints.orders import TOOL_CALLS, Calling, opened_tool_calls, runnable_with, tool_calls_of
+from aican.entrypoints.orders import TOOL_CALLS, Calling, opened_tool_calls, tool_calls_of
+from aican.entrypoints.tool_launch import opened_launchers, runnable_with
 from aican.entrypoints.tool_sound import entry_of, sound_output
 from aican.entrypoints.tools import accepted_commands, declared_tool
-from aican.features.control.abilities.serve_tools.implementation.gio_launch import GioLaunch
 from aican.features.control.abilities.serve_tools.implementation.one_instance import OneInstance
-from aican.features.control.abilities.serve_tools.implementation.program_start import ProgramStart
 from aican.features.control.abilities.serve_tools.implementation.serve_tools import Runners, ServedTool
 from aican.features.control.domain.calls import environment_for
 
@@ -86,19 +87,20 @@ class ToolCatalogue:
 
 @asynccontextmanager
 async def catalogue_for(settings: Settings, tool: Tool) -> AsyncGenerator[ToolCatalogue]:
-    timeout = settings.command_sheets.dbus.timeout
     environment = environment_for(sound_output(settings.tool_sound, entry_of(settings.tools, tool.alias)))
-    runnable = runnable_with(tool_calls_of(settings.tool_calls))
+    runnable = runnable_with(tool_calls_of(settings.tool_calls), settings.tool_launch)
     commands = accepted_commands(settings.command_sheets, tool, runnable)
-    async with switched(
-        opened_tool_calls(settings.tool_calls, _unheard),
-        Draining(port=TOOL_CALLS, after=settings.drain_after),
-    ) as calls:
+    async with (
+        switched(
+            opened_tool_calls(settings.tool_calls, _unheard),
+            Draining(port=TOOL_CALLS, after=settings.drain_after),
+        ) as calls,
+        opened_launchers(settings.tool_launch, environment, _unheard) as launchers,
+    ):
         calling = Calling(calls)
         runners = Runners(
             calls=calling,
-            launcher=GioLaunch(timeout=timeout, environment=environment),
-            starter=ProgramStart(timeout=timeout, environment=environment),
+            launchers=launchers,
             instance=OneInstance(
                 alias=tool.alias,
                 actions=tuple(command.action for command in commands),
@@ -111,6 +113,22 @@ async def catalogue_for(settings: Settings, tool: Tool) -> AsyncGenerator[ToolCa
 def opened_tool_server(settings: ToolServerSettings, find: Find) -> AbstractAsyncContextManager[ports.ToolServer]:
     adapter = adapter_of(find, settings, "tool server")
     return published(TOOL_SERVER, adapter.opened(section_of(settings), context_of(TOOL_SERVER, _unheard)), _unheard)
+
+
+class ServeToolOptions(Namespace):
+    def __init__(self) -> None:
+        super().__init__()
+        self.config: Path = default_config_file()
+        self.alias: str = ""
+
+
+def serve_tool_options(arguments: list[str] | None) -> ServeToolOptions:
+    parser = ArgumentParser(
+        description="Serve over MCP on stdio the commands of an accepted tool that the bridge runs itself."
+    )
+    _ = parser.add_argument("--config", type=Path, help="the TOML settings file")
+    _ = parser.add_argument("--alias", required=True, help="the declared tool whose accepted commands are served")
+    return parser.parse_args(arguments, namespace=ServeToolOptions())
 
 
 async def _serve(arguments: list[str] | None, find: Find) -> None:

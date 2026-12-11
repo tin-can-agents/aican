@@ -163,6 +163,12 @@ Provisional: the future mixing console (#253) may move where the music is played
 - **Reload.** A change of either section builds the new adapter beside the running one, which stays when the new one cannot start.
 - **Conformance.** `EncoderConformance` and `ToolCallConformance`.
 
+### Tool launch (#379)
+
+- **Contract.** `aican-tool-launch` is the contract, group `aican.tool_launches`, with `aican-tool-launch-gio`, for a desktop entry, registered as `gio`, and `aican-tool-launch-setsid`, for a declared program, as `setsid`. An adapter says which actions it launches, takes or refuses the targets given, and starts the application with them and the environment the core gives. The rule on targets, an absolute path or an absolute URI with its scheme, is a pure function of the contract.
+- **Several adapters at once.** `[tool_launch]` lists its `adapters`, in order: the first that launches an action starts it. The table of any installed adapter is checked by that adapter, listed or not.
+- **Conformance.** `ToolLaunchConformance`: an adapter claims only what it launches, and never takes an option for a target.
+
 ### Tool server (#379)
 
 - **Contract.** `aican-tool-server` is the contract, group `aican.tool_servers`, with `aican-tool-server-mcp` registered as `mcp`. An adapter is handed the catalogue of one tool, with its name, its instructions, its commands and the function that calls one, and serves it until the assistant leaves. `[tool_server]` keeps `adapter`.

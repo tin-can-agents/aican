@@ -2,19 +2,22 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
+    from collections.abc import Awaitable, Callable, Mapping
 
     from aican.features.control.abilities.serve_tools.domain.one_instance import Presence
-    from aican.features.control.domain.calls import Action, Launch, Start
+    from aican.features.control.domain.calls import Action
     from aican.features.control.domain.ports import Failed, Outcome
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Refused:
+    reason: str
+
+
 class Launcher(Protocol):
-    async def launch(self, launch: Launch, /) -> Outcome: ...
-
-
-class Starter(Protocol):
-    async def start(self, start: Start, /) -> Outcome: ...
+    def runs(self, action: Action, /) -> bool: ...
+    def targets(self, action: Action, arguments: Mapping[str, object], /) -> tuple[str, ...] | Refused: ...
+    async def launch(self, action: Action, targets: tuple[str, ...], /) -> Outcome: ...
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

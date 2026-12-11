@@ -1,14 +1,15 @@
 from dataclasses import dataclass
 from functools import partial
-from typing import TYPE_CHECKING, assert_never
+from typing import TYPE_CHECKING
 
 from aican.features.control.abilities.serve_tools.domain.answer import Answer, answer_of, failure
-from aican.features.control.domain.calls import Call, Launch, Refused, Start, launch_call
+from aican.features.control.abilities.serve_tools.domain.ports import Refused
+from aican.features.control.domain.calls import Call
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from aican.features.control.abilities.serve_tools.domain.ports import Instance, Launcher, Starter
+    from aican.features.control.abilities.serve_tools.domain.ports import Instance, Launcher
     from aican.features.control.domain.ports import Calls, Outcome
     from aican.features.control.domain.sheet import Command
 
@@ -16,31 +17,25 @@ if TYPE_CHECKING:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Runners:
     calls: Calls
-    launcher: Launcher
-    starter: Starter
+    launchers: tuple[Launcher, ...]
     instance: Instance
 
 
-async def _launched(launch: Launch | Start, runners: Runners) -> Outcome:
-    match launch:
-        case Launch():
-            return await runners.instance.launch(launch.targets, partial(runners.launcher.launch, launch))
-        case Start():
-            return await runners.instance.launch(launch.targets, partial(runners.starter.start, launch))
-        case _:
-            assert_never(launch)
+async def _launched(
+    launcher: Launcher, command: Command, arguments: Mapping[str, object], instance: Instance
+) -> Outcome | Refused:
+    targets = launcher.targets(command.action, arguments)
+    if isinstance(targets, Refused):
+        return targets
+    return await instance.launch(targets, partial(launcher.launch, command.action, targets))
 
 
 async def _run(command: Command, arguments: Mapping[str, object], runners: Runners) -> Outcome | Refused:
-    launch = launch_call(command.action, arguments)
-    match launch:
-        case None:
-            call = Call(action=command.action, parameters=command.input_schema, arguments=arguments, instance=None)
-            return await runners.calls.call(call)
-        case Refused():
-            return launch
-        case _:
-            return await _launched(launch, runners)
+    launcher = next((each for each in runners.launchers if each.runs(command.action)), None)
+    if launcher is not None:
+        return await _launched(launcher, command, arguments, runners.instance)
+    call = Call(action=command.action, parameters=command.input_schema, arguments=arguments, instance=None)
+    return await runners.calls.call(call)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

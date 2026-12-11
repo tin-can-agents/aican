@@ -16,8 +16,8 @@ from anyio.abc import TaskStatus
 from aican.configuration.language import LanguagePack, language_pack
 from aican.configuration.reload import Configuration, Loaded
 from aican.configuration.sections import validated
-from aican.configuration.settings import Settings
-from aican.entrypoints.bridge import Reloading, main, now, relogged, serve, watched
+from aican.configuration.settings import Settings, default_config_file
+from aican.entrypoints.bridge import Reloading, config_file, main, now, relogged, serve, watched
 from aican.entrypoints.reload import pid_file
 from aican.entrypoints.speech import SPEECH_SYNTHESIS
 from aican.entrypoints.voice import AssistantSide, Conversing, Wiring
@@ -303,3 +303,11 @@ def test_the_bridge_does_not_start_on_refused_settings(home: Path) -> None:
 
 def test_the_time_of_the_board_carries_its_time_zone() -> None:
     assert now().utcoffset() is not None
+
+
+def test_the_config_file_is_in_the_user_configuration_directory_by_default() -> None:
+    assert config_file([]) == default_config_file()
+
+
+def test_the_config_file_can_be_given_on_the_command_line() -> None:
+    assert config_file(["--config", "/etc/aican.toml"]) == Path("/etc/aican.toml")

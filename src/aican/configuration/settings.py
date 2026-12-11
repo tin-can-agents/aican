@@ -34,6 +34,8 @@ from aican_telemetry_sink.settings import DEFAULT_ADAPTER as TELEMETRY_DEFAULT_A
 from aican_telemetry_sink.settings import SCHEMA as TELEMETRY_SCHEMA
 from aican_tool_call.settings import DEFAULT_ADAPTER as TOOL_CALL_DEFAULT_ADAPTER
 from aican_tool_call.settings import SCHEMA as TOOL_CALL_SCHEMA
+from aican_tool_launch.settings import DEFAULT_ADAPTERS as TOOL_LAUNCH_DEFAULT_ADAPTERS
+from aican_tool_launch.settings import SCHEMA as TOOL_LAUNCH_SCHEMA
 from aican_tool_server.settings import DEFAULT_ADAPTER as TOOL_SERVER_DEFAULT_ADAPTER
 from aican_tool_server.settings import SCHEMA as TOOL_SERVER_SCHEMA
 from aican_tool_sound.settings import DEFAULT_ADAPTER as TOOL_SOUND_DEFAULT_ADAPTER
@@ -114,15 +116,16 @@ class Section(BaseModel):
     adapter_names_what_reloads: ClassVar[bool] = False
 
 
-class AdaptedSection(Section):
+class TabledSection(Section):
     model_config: ClassVar[ConfigDict] = ConfigDict(extra="allow", frozen=True)
-    adapter: Annotated[str, Field(min_length=1)]
+    any_installed: ClassVar[bool] = False
+    listing: ClassVar[str] = "adapters"
 
     def tables(self) -> dict[str, object]:
         return dict(self.model_extra or {})
 
-    def beside(self) -> tuple[str, ...]:
-        return ()
+    def named(self) -> dict[str, str]:
+        return dict.fromkeys(cast("tuple[str, ...]", getattr(self, self.listing)), self.listing)
 
     @override
     def __repr_args__(self) -> Iterable[tuple[str | None, object]]:
@@ -134,6 +137,30 @@ SPEED_AS_AN_EFFECT = (
     '[channels.voice.effects.ffmpeg] chain = [{ effect = "loudness" }, { effect = "speed", factor = 1.2 }], '
     "in place of speed = 1.2"
 )
+
+
+class AdaptedSection(TabledSection):
+    adapter: Annotated[str, Field(min_length=1)]
+
+    def beside(self) -> tuple[str, ...]:
+        return ()
+
+    @override
+    def named(self) -> dict[str, str]:
+        chosen = {self.adapter: "adapter"}
+        return chosen | dict.fromkeys(self.beside(), "fallback") | chosen
+
+
+def _each_once(adapters: tuple[str, ...]) -> tuple[str, ...]:
+    if len(set(adapters)) != len(adapters):
+        message = "an adapter is listed twice"
+        raise ValueError(message)
+    return adapters
+
+
+type Adapters = Annotated[tuple[Annotated[str, Field(min_length=1)], ...], AfterValidator(_each_once)]
+
+
 REMOVED_SPEECH_SYNTHESIS_KEYS: dict[str, str] = {
     "gain": (
         "speech_synthesis.gain became channels.voice.gain, over a voice brought to -23 LUFS: start from 1, and 2 "
@@ -658,6 +685,13 @@ class ToolCallsSettings(AdaptedSection):
     )
 
 
+class ToolLaunchSettings(TabledSection):
+    any_installed: ClassVar[bool] = True
+    adapters: Adapters = Field(
+        default=TOOL_LAUNCH_DEFAULT_ADAPTERS, description=_shared(TOOL_LAUNCH_SCHEMA, "adapters")
+    )
+
+
 class ToolServerSettings(AdaptedSection):
     adapter: Annotated[str, Field(min_length=1)] = Field(
         default=TOOL_SERVER_DEFAULT_ADAPTER, description=_shared(TOOL_SERVER_SCHEMA, "adapter")
@@ -1089,6 +1123,11 @@ class Settings(BaseSettings):
     tool_calls: ToolCallsSettings = Field(
         default=ToolCallsSettings(),
         description="What carries your direct orders to your tools.",
+        json_schema_extra=_without_default,
+    )
+    tool_launch: ToolLaunchSettings = Field(
+        default=ToolLaunchSettings(),
+        description="What starts the applications of your tools.",
         json_schema_extra=_without_default,
     )
     tool_server: ToolServerSettings = Field(

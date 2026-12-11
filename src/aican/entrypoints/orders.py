@@ -30,12 +30,11 @@ from aican.features.control.abilities.serve_tools.domain.one_instance import Pre
 from aican.features.control.abilities.serve_tools.domain.ports import NoOpening
 from aican.features.control.abilities.watch_tools.domain.watch import watched_of
 from aican.features.control.abilities.watch_tools.implementation.tool_watch import ToolWatch
-from aican.features.control.domain.calls import launches
 from aican.features.control.domain.ports import Done, Failed
 from aican.features.conversation.domain.turn_taking import CutAsked, NotificationAsked
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Callable, Mapping
+    from collections.abc import AsyncGenerator, Mapping
     from contextlib import AbstractAsyncContextManager
 
     from aican_grammar.ports import GrammarAdapter, Recognizer
@@ -211,13 +210,6 @@ def tool_calls_of(settings: ToolCallsSettings) -> ports.ToolCallAdapter:
 def opened_tool_calls(settings: ToolCallsSettings, publish: Publish) -> AbstractAsyncContextManager[ports.ToolCalls]:
     opening = tool_calls_of(settings).opened(section_of(settings), context_of(TOOL_CALLS, publish))
     return published(TOOL_CALLS, opening, publish)
-
-
-def runnable_with(adapter: ports.ToolCallAdapter) -> Callable[[Action], bool]:
-    def runnable(action: Action) -> bool:
-        return launches(action) or adapter.runs(action)
-
-    return runnable
 
 
 def _order(order: standards.StandardOrder) -> StandardOrder:
