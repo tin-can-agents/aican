@@ -2,6 +2,7 @@ code = "it"
 voice = "it_female"
 unanswered = "Claude non risponde: la sessione probabilmente attende una conferma sullo schermo del computer."
 voice_lost = "Ho perso la voce: il server vocale non risponde."
+work_running = "C'è ancora del lavoro in corso. Bisogna fermare tutto?"
 refused_tool = "L'assistente ha chiesto di usare {tool}, che non è tra gli strumenti accettati, quindi è stato rifiutato. Per permetterlo, dichiaralo e accettalo nel terminale con aican tools allow."
 waiting_tool = "Uno strumento attende la tua approvazione nel terminale: {tool}."
 waiting_tools = "Alcuni strumenti attendono la tua approvazione nel terminale: {tools}."
@@ -159,6 +160,7 @@ cut_while_talking = "Non sono parole della persona: un programma della persona h
 cut_while_silent = "Non sono parole della persona: un programma della persona ha interrotto il ponte mentre era in silenzio. Tutti gli strumenti tranne reply, TaskStop, ToolSearch, SubagentHandback e quelli delle applicazioni della persona, il cui nome inizia con mcp__tool-, sono rifiutati fino al suo prossimo messaggio: ferma il lavoro in corso, ferma le sue attività in background con TaskStop, caricato con ToolSearch se è differito, poi aspetta il suo prossimo messaggio senza chiamare reply."
 notification_said = "Non sono parole della persona: un programma della persona ha fatto dire al ponte una notifica di tipo {kind}, che la persona ha sentito. Non ripeterla e non chiamare reply per questo messaggio."
 notification_missed = "Non sono parole della persona: un programma della persona ha chiesto al ponte di dire una notifica di tipo {kind}, che la persona non ha mai sentito: non ha trovato nessuna pausa prima di scadere, oppure la sua voce non si è potuta generare. Al prossimo momento opportuno, dille brevemente che è arrivata una notifica di tipo {kind} mentre non poteva sentirla."
+ending_held = "Non sono parole dell'utente: la sessione non è finita, perché c'è ancora del lavoro in corso. Il ponte ha chiesto all'utente ad alta voce se bisogna fermare tutto. Se dice di sì, chiama di nuovo end_session; altrimenti continua. Non chiamare reply per questo messaggio."
 
 [[acknowledgements]]
 name = "stop"

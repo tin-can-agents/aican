@@ -111,3 +111,8 @@ def test_a_failure_exits_with_one_and_its_message_on_the_error_output(tmp_path: 
 def test_a_wrong_usage_exits_with_two(tmp_path: Path) -> None:
     result = CliRunner().invoke(aican, ["--config", config_without_tools(tmp_path), "tools", "refresh", "ghost"])
     assert (result.exit_code, "not declared" in result.stderr) == (2, True)
+
+
+def test_a_session_cannot_start_without_a_running_bridge(tmp_path: Path) -> None:
+    started = CliRunner().invoke(aican, ["session", "start"], env={"XDG_RUNTIME_DIR": str(tmp_path)})
+    assert (started.exit_code, "no bridge runs" in started.output) == (1, True)

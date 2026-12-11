@@ -850,7 +850,7 @@ type = "protected"
 protected_modules = ["platformdirs"]
 allowed_importers = [
     "aican.configuration.settings",
-    "aican.entrypoints.commands.reload",
+    "aican.entrypoints.commands.running_bridge",
     "aican_agent_output_socket.implementation.disk.runtime",
     "aican_assistant_acp.settings",
     "aican_recording_files.implementation.disk.state",

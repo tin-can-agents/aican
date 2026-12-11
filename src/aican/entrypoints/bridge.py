@@ -2,9 +2,10 @@ import logging
 import math
 import os
 import signal
+import sys
 import sysconfig
 from argparse import ArgumentParser, Namespace
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from functools import partial
 from pathlib import Path
@@ -19,7 +20,8 @@ from aican.configuration.log_config import logging_of, reapply_logging
 from aican.configuration.reload import Configuration, Loaded, kept_logging, logging_changed
 from aican.configuration.sections import Refused, report, validated
 from aican.configuration.settings import Settings, default_config_file, history_directory, read_config
-from aican.entrypoints.commands.reload import pid_file as bridge_pid_file
+from aican.entrypoints.commands.running_bridge import pid_file as bridge_pid_file
+from aican.entrypoints.commands.session import START, STOP
 from aican.entrypoints.conversation.agent_output import opened_agent_output
 from aican.entrypoints.conversation.assistant import (
     ASSISTANT,
@@ -28,7 +30,6 @@ from aican.entrypoints.conversation.assistant import (
     Spoken,
     accepted_tools,
     bridge_of,
-    for_a_new_call,
     opened_assistant,
 )
 from aican.entrypoints.conversation.updates import AssistantSide
@@ -40,7 +41,8 @@ from aican.entrypoints.logs import configure_logging, run_logged
 from aican.entrypoints.speaking.audio_source import CLIP_SOURCE, location_of, opened_clips
 from aican.entrypoints.speaking.listening import ListeningDesk
 from aican.entrypoints.speaking.speech import SPEECH_SYNTHESIS
-from aican.entrypoints.transport import TRANSPORT, opened_transport
+from aican.entrypoints.standby import Awake, Sentry, standing
+from aican.entrypoints.transport import TRANSPORT, Exchange, Told, carry, opened_transport
 from aican.entrypoints.voice import Wiring, converse
 from aican.features.conversation.abilities.hold_conversation.domain.assistant import SessionUpdate
 from aican.features.conversation.abilities.hold_conversation.implementation.work_board import WorkBoard
@@ -50,8 +52,10 @@ from aican.libraries.pid_file.pid_file import Taken, Written, written
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterable, Awaitable, Callable
+    from contextlib import AbstractAsyncContextManager
 
     from aican_assistant import ports
+    from aican_transport.ports import Transport
     from anyio.abc import TaskGroup, TaskStatus
     from anyio.streams.memory import MemoryObjectReceiveStream, MemoryObjectSendStream
 
@@ -113,6 +117,7 @@ def _log_pid_file(outcome: Written | Taken) -> None:
 class Reloading:
     configuration: Configuration
     hangups: AsyncIterable[object]
+    sessions: AsyncIterable[int]
     rewatch: Callable[[float], None]
 
 
@@ -165,18 +170,69 @@ class _Service:
     converse: Converse
     serving: _Serving
     language: LanguagePack
-    reloading: Reloading
-    wiring: Wiring
+    configuration: Configuration
+    sentry: Sentry
+    bus: Bus
     updates_in: MemoryObjectSendStream[SessionUpdate]
     updates_out: MemoryObjectReceiveStream[SessionUpdate]
     voice_watch: Watch
-    tasks: TaskGroup
     line: Line
     board: WorkBoard
     output: Callable[[ports.AgentOutput], None]
+    loaded: anyio.Event = field(default_factory=anyio.Event)
     conversing: Conversing | None = None
 
-    def _bridge(self, greeted: anyio.Event) -> ports.Bridge:
+    @property
+    def awake(self) -> Awake:
+        return Awake(call=self.line.call, leave=self.leave, grace=lambda: self.serving.settings.standby.after)
+
+    async def leave(self) -> None:
+        if self.conversing is None:
+            self.sentry.asleep.set()
+            return
+        await self.conversing.leave()
+
+    async def retune(self, settings: Settings) -> Settings:
+        if not self.sentry.woken.is_set():
+            return settings
+        return await (await self._conversing()).retune(settings)
+
+    async def live(self, transport: Transport) -> None:
+        exchange = Exchange()
+        told = Told(
+            frames=exchange.heard,
+            stalled=exchange.waited,
+            arrived=self.sentry.arrived,
+            departed=self.sentry.departed,
+        )
+        async with anyio.create_task_group() as tasks:
+            _ = tasks.start_soon(carry, transport, exchange.sent, told, self.serving.settings.transport.listened)
+            await self.sentry.woken.wait()
+            _ = tasks.start_soon(self._until_asleep, tasks.cancel_scope)
+            await self._talk(transport, exchange, tasks)
+            tasks.cancel_scope.cancel()
+
+    async def _until_asleep(self, scope: anyio.CancelScope) -> None:
+        await self.sentry.asleep.wait()
+        scope.cancel()
+
+    async def _talk(self, transport: Transport, exchange: Exchange, tasks: TaskGroup) -> None:
+        publish = self.bus.publish
+        context = Context(brick=CLIP_SOURCE, clock=anyio.current_time, publish=publish)
+        opening = opened_clips(self.serving.settings.clips.source, context)
+        async with published(CLIP_SOURCE, opening, publish) as clips:
+            wiring = Wiring(
+                transport=transport,
+                exchange=exchange,
+                spoke=self.sentry.spoke,
+                called=self.sentry.called,
+                bus=self.bus,
+                clips=clips,
+                listening=ListeningDesk(),
+            )
+            await self.line.held(partial(self._conversation, wiring, tasks))
+
+    def _bridge(self, wiring: Wiring, greeted: anyio.Event) -> ports.Bridge:
         settings = self.serving.settings
 
         async def until_voice_ready() -> None:
@@ -190,18 +246,18 @@ class _Service:
                 board=self.board.report,
                 voice_ready=self.voice_watch.is_ready,
                 until_voice_ready=until_voice_ready,
-                check_clip=_clip_check(self.wiring.clips),
-                listen=self.wiring.listening.listen,
-                control_listening=self.wiring.listening.control,
+                check_clip=_clip_check(wiring.clips),
+                listen=wiring.listening.listen,
+                control_listening=wiring.listening.control,
                 output=self.output,
             ),
             self.updates_in.send,
-            accepted_tools(
-                settings, scripts=Path(sysconfig.get_path("scripts")), config=self.reloading.configuration.path
-            ),
+            accepted_tools(settings, scripts=Path(sysconfig.get_path("scripts")), config=self.configuration.path),
         )
 
-    async def _started(self, peer: ports.AssistantPeer) -> Conversing:
+    async def _load(self, peer: ports.AssistantPeer, wiring: Wiring, tasks: TaskGroup) -> None:
+        if self.conversing is not None:
+            return
         side = AssistantSide(
             assistant=Logged(assistant=self.line),
             updates=self.updates_out,
@@ -209,98 +265,133 @@ class _Service:
             tool_refusal=self.line,
             unanswered_after=peer.unanswered_after,
             attributes=peer.attributes,
+            worked=self.sentry.worked,
         )
 
         async def conversing(*, task_status: TaskStatus[Conversing]) -> None:
-            await self.converse(self.serving.settings, self.language, side, self.wiring, task_status=task_status)
+            await self.converse(self.serving.settings, self.language, side, wiring, task_status=task_status)
 
-        started = cast("Conversing", await self.tasks.start(conversing))
-        _ = self.tasks.start_soon(
-            reload_on,
-            self.reloading.hangups,
-            self.reloading.configuration,
-            os.environ,
-            partial(_retune_all, self.serving, self.reloading.rewatch, started.retune),
-            self.wiring.bus.publish,
-        )
-        return started
+        self.conversing = cast("Conversing", await tasks.start(conversing))
+        self.loaded.set()
 
-    async def conversation(self) -> None:
-        publish = self.wiring.bus.publish
+    async def _conversing(self) -> Conversing:
+        while self.conversing is None:
+            await self.loaded.wait()
+        return self.conversing
+
+    async def _conversation(self, wiring: Wiring, tasks: TaskGroup) -> None:
+        publish = self.bus.publish
         greeted = anyio.Event()
         self.board.board = EMPTY_BOARD
-        async with published(ASSISTANT, opened_assistant(self.serving.settings.assistant, publish), publish) as peer:
+        async with (
+            published(ASSISTANT, opened_assistant(self.serving.settings.assistant, publish), publish) as peer,
+            anyio.create_task_group() as loading,
+        ):
+            _ = loading.start_soon(self._load, peer, wiring, tasks)
 
             async def talk_to(assistant: ports.Assistant) -> None:
                 self.line.take(Spoken(assistant=assistant), peer.tool_refusal)
                 try:
-                    if self.conversing is None:
-                        self.conversing = await self._started(peer)
-                    await self.conversing.started()
+                    await (await self._conversing()).started()
                     greeted.set()
                     await anyio.sleep_forever()
                 finally:
                     self.line.free()
 
-            bridge = self._bridge(greeted)
-            await peer.serve(bridge if self.conversing is None else for_a_new_call(bridge), talk_to)
+            await peer.serve(self._bridge(wiring, greeted), talk_to)
+            loading.cancel_scope.cancel()
         if self.conversing is not None:
             await self.conversing.ended()
 
 
-async def serve(converse: Converse, settings: Settings, language: LanguagePack, reloading: Reloading) -> None:
+async def serve(converse: Converse, settings: Settings, language: LanguagePack, reloading: Reloading) -> bool:
     updates_in, updates_out = anyio.create_memory_object_stream[SessionUpdate](math.inf)
     bus = Bus(buffer=BUFFER)
-    context = Context(brick=TRANSPORT, clock=anyio.current_time, publish=bus.publish)
-    line = Line()
 
-    async with (
-        updates_in,
-        updates_out,
-        opened_agent_output(settings.agent_output, history_directory(), now, bus.publish) as output,
-        watching(bus, SPEECH_SYNTHESIS) as voice_watch,
-        published(TRANSPORT, opened_transport(settings.transport, context), bus.publish) as transport,
-        published(
-            CLIP_SOURCE,
-            opened_clips(
-                settings.clips.source, Context(brick=CLIP_SOURCE, clock=anyio.current_time, publish=bus.publish)
-            ),
-            bus.publish,
-        ) as clips,
-        anyio.create_task_group() as tasks,
+    def opening() -> AbstractAsyncContextManager[Transport]:
+        context = Context(brick=TRANSPORT, clock=anyio.current_time, publish=bus.publish)
+        return published(TRANSPORT, opened_transport(settings.transport, context), bus.publish)
+
+    with standing() as sentry:
+        async with (
+            updates_in,
+            updates_out,
+            opened_agent_output(settings.agent_output, history_directory(), now, bus.publish) as output,
+            watching(bus, SPEECH_SYNTHESIS) as voice_watch,
+            anyio.create_task_group() as tasks,
+        ):
+            service = _Service(
+                converse=converse,
+                serving=_Serving(settings=settings),
+                language=language,
+                configuration=reloading.configuration,
+                sentry=sentry,
+                bus=bus,
+                updates_in=updates_in,
+                updates_out=updates_out,
+                voice_watch=voice_watch,
+                line=Line(sentry.tell),
+                board=WorkBoard(clock=now),
+                output=output,
+            )
+            _ = tasks.start_soon(sentry.ordered, reloading.sessions)
+            _ = tasks.start_soon(
+                reload_on,
+                reloading.hangups,
+                reloading.configuration,
+                os.environ,
+                partial(_retune_all, service.serving, reloading.rewatch, service.retune),
+                bus.publish,
+            )
+            await _lived(service, opening, tasks)
+            tasks.cancel_scope.cancel()
+        return sentry.asleep.is_set()
+
+
+async def _lived(
+    service: _Service, opening: Callable[[], AbstractAsyncContextManager[Transport]], tasks: TaskGroup
+) -> None:
+    async with opening() as transport:
+        tells_presence = transport.capabilities.tells_presence
+        _ = tasks.start_soon(partial(service.sentry.watch, service.awake, tells_presence=tells_presence))
+        if tells_presence:
+            await service.live(transport)
+            return
+    logger.info("the transport tells nobody's presence: it is closed until aican session start")
+    await service.sentry.woken.wait()
+    async with opening() as transport:
+        await service.live(transport)
+
+
+@dataclass(slots=True, kw_only=True)
+class _Outcome:
+    asleep: bool = False
+
+
+async def _serve_reloading(
+    converse: Converse, configuration: Configuration, outcome: _Outcome, rewatch: Callable[[float], None]
+) -> None:
+    settings = configuration.loaded.settings
+    with (
+        anyio.open_signal_receiver(signal.SIGHUP) as hangups,
+        anyio.open_signal_receiver(START, STOP) as sessions,
+        written(bridge_pid_file()) as pid_file,
     ):
-        service = _Service(
-            converse=converse,
-            serving=_Serving(settings=settings),
-            language=language,
-            reloading=reloading,
-            wiring=Wiring(transport=transport, called=line.call, bus=bus, clips=clips, listening=ListeningDesk()),
-            updates_in=updates_in,
-            updates_out=updates_out,
-            voice_watch=voice_watch,
-            tasks=tasks,
-            line=line,
-            board=WorkBoard(clock=now),
-            output=output,
-        )
-        await line.held(service.conversation)
-        tasks.cancel_scope.cancel()
-
-
-async def _serve_reloading(converse: Converse, configuration: Configuration, rewatch: Callable[[float], None]) -> None:
-    settings = configuration.loaded.settings
-    with anyio.open_signal_receiver(signal.SIGHUP) as hangups, written(bridge_pid_file()) as pid_file:
         _log_pid_file(pid_file)
-        reloading = Reloading(configuration=configuration, hangups=hangups, rewatch=rewatch)
+        reloading = Reloading(configuration=configuration, hangups=hangups, sessions=sessions, rewatch=rewatch)
         async with ending_on_termination():
-            await serve(converse, settings, language_pack(settings.language), reloading)
+            outcome.asleep = await serve(converse, settings, language_pack(settings.language), reloading)
 
 
-async def watched(converse: Converse, configuration: Configuration) -> None:
+async def watched(converse: Converse, configuration: Configuration) -> bool:
     settings = configuration.loaded.settings
+    outcome = _Outcome()
     async with reporting_errors(Bus(buffer=BUFFER).publish):
         with watching_crashes(crash_file_of(settings.log_file)) as watch:
-            await watching_hangs(watch, settings.hang_after, partial(_serve_reloading, converse, configuration))
+            await watching_hangs(
+                watch, settings.hang_after, partial(_serve_reloading, converse, configuration, outcome)
+            )
+    return outcome.asleep
 
 
 class Options(Namespace):
@@ -315,7 +406,7 @@ def config_file(arguments: list[str] | None) -> Path:
     return parser.parse_args(arguments, namespace=Options()).config
 
 
-def main(arguments: list[str] | None = None) -> None:
+def main(arguments: list[str] | None = None, replace: Callable[[str, tuple[str, ...]], object] = os.execv) -> None:
     path = config_file(arguments)
     file = read_config(path)
     settings = validated(file)
@@ -323,4 +414,7 @@ def main(arguments: list[str] | None = None) -> None:
         message = f"the settings of {path} are refused, so nothing started:\n{report(settings)}"
         raise SystemExit(message)
     configure_logging(settings.log_file, settings.log_retention, settings.logging)
-    run_logged(watched, converse, Configuration(path=path, loaded=Loaded(settings=settings, file=file)))
+    asleep = run_logged(watched, converse, Configuration(path=path, loaded=Loaded(settings=settings, file=file)))
+    if asleep:
+        logger.info("the bridge starts again, asleep, with nothing loaded")
+        _ = replace(sys.executable, (sys.executable, *sys.orig_argv[1:]))

@@ -32,11 +32,13 @@ from aican.features.conversation.domain.turn_taking import (
     CutAsked,
     CutOff,
     Dropped,
+    EndingHeld,
     Event,
     Forward,
     HoldLasted,
     Interjected,
     Leave,
+    LeaveAsked,
     NotificationAsked,
     NotificationExpired,
     NotificationMissed,
@@ -91,6 +93,7 @@ from aican.features.conversation.domain.turn_taking import (
     VoiceNotification,
     VoiceReady,
     WarnVoiceLost,
+    WarnWorkRunning,
     new_conversation,
     step,
     unspoken,
@@ -376,6 +379,7 @@ def claude_started_working_on_its_own() -> Turn:
     )
 
 
+@given("the assistant starts working on its own", target_fixture="turn")
 @when("the assistant starts working on its own", target_fixture="turn")
 def claude_starts_working_on_its_own(turn: Turn) -> Turn:
     return after(turn, AssistantBusy(at=SILENT_AT))
@@ -384,6 +388,26 @@ def claude_starts_working_on_its_own(turn: Turn) -> Turn:
 @given(parsers.parse('the assistant said goodbye with "{sentence}"'), target_fixture="turn")
 def claude_said_goodbye(turn: Turn, sentence: str) -> Turn:
     return after(turn, Asked(sentences=(sentence,), ending=True))
+
+
+@when(parsers.parse('the assistant says goodbye with "{sentence}"'), target_fixture="turn")
+def claude_says_goodbye(turn: Turn, sentence: str) -> Turn:
+    return claude_said_goodbye(turn, sentence)
+
+
+@given("the person asked to end the session", target_fixture="turn")
+def the_person_asked_to_end_the_session(turn: Turn) -> Turn:
+    return after(turn, LeaveAsked(at=SILENT_AT))
+
+
+@when("the person asks to end the session", target_fixture="turn")
+def the_person_asks_to_end_the_session(turn: Turn) -> Turn:
+    return after(turn, LeaveAsked(at=SILENT_AT))
+
+
+@then("the bridge holds the end of the session and tells the assistant so")
+def the_bridge_holds_the_end_of_the_session(turn: Turn) -> None:
+    assert turn.commands == (WarnWorkRunning(), Tell(news=EndingHeld()))
 
 
 @given(parsers.parse('the assistant is saying goodbye with "{sentence}"'), target_fixture="turn")
@@ -1006,6 +1030,11 @@ def the_bridge_leaves_at_once(turn: Turn) -> None:
     assert leaves(turn) == (Leave(until=0.0),)
 
 
+@then("the bridge leaves as soon as asked")
+def the_bridge_leaves_as_soon_as_asked(turn: Turn) -> None:
+    assert leaves(turn) == (Leave(until=SILENT_AT),)
+
+
 @then("the bridge does not leave yet")
 def the_bridge_does_not_leave_yet(turn: Turn) -> None:
     assert leaves(turn) == ()
@@ -1540,12 +1569,12 @@ def the_bridge_started_before_the_voice() -> Turn:
 
 @given("the voice is loading", target_fixture="turn")
 def the_voice_is_loading() -> Turn:
-    return after(the_bridge_started_before_the_voice(), VoiceLoading())
+    return after(the_bridge_started_before_the_voice(), VoiceLoading(said=False))
 
 
 @when("the voice is found loading", target_fixture="turn")
 def the_voice_is_found_loading(turn: Turn) -> Turn:
-    return after(turn, VoiceLoading())
+    return after(turn, VoiceLoading(said=False))
 
 
 @when("the voice is found unable to start", target_fixture="turn")
@@ -1556,6 +1585,16 @@ def the_voice_is_found_unable_to_start(turn: Turn) -> Turn:
 @given("the voice could not start", target_fixture="turn")
 def the_voice_could_not_start() -> Turn:
     return the_voice_is_found_unable_to_start(the_voice_is_loading())
+
+
+@when("the voice is found loading, as already said", target_fixture="turn")
+def the_voice_is_found_loading_as_already_said(turn: Turn) -> Turn:
+    return after(turn, VoiceLoading(said=True))
+
+
+@then("only the startup music starts")
+def only_the_startup_music_starts(turn: Turn) -> None:
+    assert turn.commands == (StartStartupMusic(),)
 
 
 @when("the voice becomes ready", target_fixture="turn")

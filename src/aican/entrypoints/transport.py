@@ -1,6 +1,6 @@
 import logging
 from contextlib import aclosing
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Final, assert_never, cast
 
 import anyio
@@ -58,15 +58,46 @@ def _is_listened(listened: frozenset[str], speaker: Speaker) -> bool:
 class Told:
     frames: Callable[[Frame], Awaitable[None]]
     stalled: Callable[[float], None]
-    called: Callable[[], None]
+    arrived: Callable[[str], None]
+    departed: Callable[[str], None]
+
+
+def _silence(_size: int, _due: float, /) -> bytes:
+    return b""
+
+
+async def _unheard(_frame: Frame) -> None:
+    return None
+
+
+def _untold(_waited: float) -> None:
+    return None
+
+
+@dataclass(slots=True, kw_only=True)
+class Exchange:
+    outgoing: Outgoing = field(default=_silence)
+    frames: Callable[[Frame], Awaitable[None]] = field(default=_unheard)
+    stalled: Callable[[float], None] = field(default=_untold)
+
+    def sent(self, size: int, due: float, /) -> bytes:
+        return self.outgoing(size, due)
+
+    async def heard(self, frame: Frame) -> None:
+        await self.frames(frame)
+
+    def waited(self, waited: float) -> None:
+        self.stalled(waited)
 
 
 def _on_presence(each: TransmissionEnded | Speaking | SpeakerJoined | SpeakerLeft, told: Told, *, heard: bool) -> None:
     match each:
         case TransmissionEnded(speaker=speaker) if not heard:
             logger.info("ignored a transmission from %r, speaker %s", speaker.name, speaker.id)
-        case SpeakerJoined() if heard:
-            told.called()
+        case SpeakerJoined(speaker=speaker) if heard:
+            told.arrived(speaker.id)
+        case SpeakerLeft(speaker=speaker) if heard:
+            told.departed(speaker.id)
         case _:
             pass
 

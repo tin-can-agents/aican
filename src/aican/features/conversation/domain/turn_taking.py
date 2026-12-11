@@ -177,6 +177,11 @@ class CutAsked:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class LeaveAsked:
+    at: float
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class NotificationAsked:
     sentence: str
     kind: str
@@ -236,7 +241,7 @@ class OrderRan:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class VoiceLoading:
-    pass
+    said: bool
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -279,6 +284,7 @@ type Event = (
     | AgentsChanged
     | Interjected
     | CutAsked
+    | LeaveAsked
     | NotificationAsked
     | NotificationVoiced
     | NotificationUnvoiced
@@ -406,6 +412,11 @@ class WarnVoiceLost:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class WarnWorkRunning:
+    pass
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class CutOff:
     at: float
 
@@ -430,7 +441,12 @@ class NotificationMissed:
     kind: str
 
 
-type News = BridgeCut | NotificationSaid | NotificationMissed
+@dataclass(frozen=True, slots=True, kw_only=True)
+class EndingHeld:
+    pass
+
+
+type News = BridgeCut | NotificationSaid | NotificationMissed | EndingHeld
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -532,6 +548,7 @@ type Command = (
     | Leave
     | Announce
     | WarnVoiceLost
+    | WarnWorkRunning
     | CutOff
     | RefuseTools
     | Tell
@@ -649,6 +666,7 @@ class Conversation:
     working: bool
     at_work: int
     work_ended: bool
+    confirming: bool
     heard_from_claude_code: bool
     awaiting_answer: int | None
     ending: bool
@@ -708,6 +726,7 @@ def new_conversation(
         working=False,
         at_work=NONE_AT_WORK,
         work_ended=False,
+        confirming=False,
         heard_from_claude_code=False,
         awaiting_answer=None,
         ending=False,
@@ -1266,25 +1285,41 @@ def _on_aside(state: Conversation, event: Voiced | Synthesized | SynthesisFailed
     return replace(state, aside=moved), commands
 
 
+def _hold_the_end(state: Conversation) -> Step:
+    return replace(state, confirming=True), (WarnWorkRunning(), Tell(news=EndingHeld()))
+
+
+def _leave(state: Conversation, at: float) -> Step:
+    if _busy(state) and state.voice_ready and not state.confirming:
+        return _hold_the_end(state)
+    return state, (Leave(until=at),)
+
+
+def _asked(state: Conversation, event: Asked) -> Step:
+    if state.discarding:
+        return state, ()
+    if event.ending and state.at_work > 0 and not state.confirming:
+        return _hold_the_end(state)
+    return _synthesize_next(
+        replace(
+            _work_answered(state),
+            waiting=(*state.waiting, *event.sentences),
+            acknowledged=False,
+            awaiting_hold=None,
+            ending=event.ending,
+            replied=True,
+        ),
+        commands=(),
+    )
+
+
 def _on_claude(state: Conversation, event: Asked | Voiced | Synthesized | SynthesisFailed) -> Step:
     aside = None if isinstance(event, Asked) else _on_aside(state, event)
     if aside is not None:
         return aside
     match event:
-        case Asked() if state.discarding:
-            return state, ()
-        case Asked(sentences=sentences, ending=ending):
-            return _synthesize_next(
-                replace(
-                    _work_answered(state),
-                    waiting=(*state.waiting, *sentences),
-                    acknowledged=False,
-                    awaiting_hold=None,
-                    ending=ending,
-                    replied=True,
-                ),
-                commands=(),
-            )
+        case Asked():
+            return _asked(state, event)
         case Voiced():
             return _play(state, event)
         case Synthesized():
@@ -1401,7 +1436,13 @@ def _on_activity(
             busy = replace(_work_unsaid(state), working=True, heard_from_claude_code=True)
             return (busy, ()) if busy.hearing else _await_hold_after_voice(busy, (), at)
         case AssistantIdle():
-            idle = replace(state, working=False, heard_from_claude_code=True, discarding=False)
+            idle = replace(
+                state,
+                working=False,
+                heard_from_claude_code=True,
+                discarding=False,
+                confirming=state.confirming and state.at_work > 0,
+            )
             return _say_no_work_is_left(*_quit_holding(_answering(idle, answering=False)))
         case TurnOver() | ClipBackDue() | ClipStopAsked():
             return _on_clip(state, event)
@@ -1441,7 +1482,8 @@ def _hold_for_agents(state: Conversation, commands: tuple[Command, ...], at: flo
 
 
 def _on_agents(state: Conversation, event: AgentsChanged) -> Step:
-    changed = replace(state, at_work=event.at_work, work_ended=_work_ends(state, event))
+    confirming = state.confirming and (event.at_work > 0 or state.working)
+    changed = replace(state, at_work=event.at_work, work_ended=_work_ends(state, event), confirming=confirming)
     counted, commands = _hold_for_agents(*_quit_holding(changed), event.at)
     if event.at_work < ANNOUNCED_FROM:
         return replace(counted, announcing=None), commands
@@ -1593,9 +1635,20 @@ def _miss(state: Conversation, ticket: int) -> Step:
     return replace(state, notifications=left), (Tell(news=NotificationMissed(kind=missed[0].kind)),)
 
 
+def _on_end_asked(state: Conversation, event: CutAsked | LeaveAsked) -> Step:
+    match event:
+        case CutAsked(at=at):
+            return _cut_off(state, at)
+        case LeaveAsked(at=at):
+            return _leave(state, at)
+        case _:
+            assert_never(event)
+
+
 def _on_program(
     state: Conversation,
     event: CutAsked
+    | LeaveAsked
     | PauseAsked
     | ResumeAsked
     | NotificationAsked
@@ -1604,8 +1657,8 @@ def _on_program(
     | NotificationExpired,
 ) -> Step:
     match event:
-        case CutAsked(at=at):
-            return _cut_off(state, at)
+        case CutAsked() | LeaveAsked():
+            return _on_end_asked(state, event)
         case PauseAsked() | ResumeAsked():
             return _on_listening(state, event)
         case NotificationAsked():
@@ -1648,10 +1701,11 @@ def _unheeded_speaker(
             assert_never(event)
 
 
-def _loading(state: Conversation) -> Step:
+def _loading(state: Conversation, *, said: bool) -> Step:
     if state.voice_ready or state.loading:
         return state, ()
-    return replace(state, loading=True), (SayVoiceStarting(), StartStartupMusic())
+    notice = () if said else (SayVoiceStarting(),)
+    return replace(state, loading=True), (*notice, StartStartupMusic())
 
 
 def _voice_ready(state: Conversation, event: VoiceReady) -> Step:
@@ -1672,8 +1726,8 @@ def _voice_failed(state: Conversation) -> Step:
 
 def _on_readiness(state: Conversation, event: VoiceLoading | VoiceReady | VoiceFailed | ConversationEnded) -> Step:
     match event:
-        case VoiceLoading():
-            return _loading(state)
+        case VoiceLoading(said=said):
+            return _loading(state, said=said)
         case VoiceReady():
             return _voice_ready(state, event)
         case VoiceFailed():
@@ -1778,6 +1832,7 @@ def _step(state: Conversation, event: Event) -> Step:
             CutAsked()
             | PauseAsked()
             | ResumeAsked()
+            | LeaveAsked()
             | NotificationAsked()
             | NotificationVoiced()
             | NotificationUnvoiced()

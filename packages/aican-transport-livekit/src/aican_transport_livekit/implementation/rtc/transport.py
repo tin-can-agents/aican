@@ -86,7 +86,7 @@ class LiveKit:
 
     @property
     def capabilities(self) -> Capabilities:
-        return replace(NO_CAPABILITIES, several_speakers=True)
+        return replace(NO_CAPABILITIES, several_speakers=True, tells_presence=True)
 
     async def run(self) -> None:
         async for attempt in stamina.retry_context(

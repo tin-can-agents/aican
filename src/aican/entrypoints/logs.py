@@ -24,11 +24,11 @@ def log_hook_to(log_file: Path) -> None:
     logging.basicConfig(filename=log_file, format=LOG_FORMAT, level=logging.INFO, encoding="utf-8")
 
 
-def run_logged[*Arguments](
-    function: Callable[[*Arguments], Coroutine[object, object, None]], *arguments: *Arguments
-) -> None:
+def run_logged[R, *Arguments](
+    function: Callable[[*Arguments], Coroutine[object, object, R]], *arguments: *Arguments
+) -> R:
     try:
-        anyio.run(function, *arguments)
+        return anyio.run(function, *arguments)
     except Exception:
         logger.exception("stopped on an unexpected error")
         raise

@@ -32,6 +32,7 @@ from aican.features.conversation.domain.turn_taking import (
     Forward,
     HoldLasted,
     Interjected,
+    LeaveAsked,
     NotificationAsked,
     NotificationExpired,
     NotificationMissed,
@@ -148,7 +149,8 @@ EVENTS: st.SearchStrategy[Event] = st.one_of(
         at=MOMENTS,
         ran_at=st.datetimes(),
     ),
-    st.builds(VoiceLoading),
+    st.builds(VoiceLoading, said=st.booleans()),
+    st.builds(LeaveAsked, at=st.floats(min_value=0.0, max_value=100.0)),
     st.builds(VoiceFailed),
     st.builds(VoiceReady, sentences=st.lists(st.text(min_size=1), max_size=2).map(tuple)),
     st.builds(ConversationEnded),
@@ -234,7 +236,7 @@ def wait_tickets(commands: tuple[Command, ...]) -> list[int]:
 
 
 def test_the_flags_of_the_conversation_are_its_boolean_fields() -> None:
-    assert len(FLAGS) == 19
+    assert len(FLAGS) == 20
 
 
 def test_a_clip_set_aside_has_one_flag() -> None:

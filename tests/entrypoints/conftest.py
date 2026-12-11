@@ -46,6 +46,7 @@ from aican.entrypoints.speaking.effects import CLIP, EffectedRecordings, entered
 from aican.entrypoints.speaking.mixing import Levels, mix_of
 from aican.entrypoints.speaking.speech import Revoicing, Voices
 from aican.entrypoints.speaking.voicing import VOICE, AfterTheAgent, wording_of
+from aican.entrypoints.transport import Exchange
 from aican.entrypoints.understanding.routing import route_finder, routes_of
 from aican.entrypoints.understanding.text_stages import text_stages
 from aican.entrypoints.understanding.understanding import Scoring
@@ -382,7 +383,11 @@ def _loudest(summed: bytes, _size: int, /) -> bytes:
     return summed
 
 
-def _uncalled() -> None:
+def _unspoken() -> None:
+    return None
+
+
+def _unworked(_event: Event) -> None:
     return None
 
 
@@ -426,10 +431,11 @@ async def _wired(settings: Settings, engine: Synthesis) -> AsyncGenerator[Wired]
             tool_refusal=flag,
             unanswered_after=30.0,
             attributes={"aican.assistant": "agent"},
+            worked=_unworked,
         )
         pipeline = Pipeline(
             transport=NoTransport(),
-            called=_uncalled,
+            exchange=Exchange(),
             audio_in=Processing(await _entered(adapters, None), settings.input_processing, RATE),
             before_the_agent=_before(
                 settings,
@@ -489,6 +495,7 @@ async def _wired(settings: Settings, engine: Synthesis) -> AsyncGenerator[Wired]
                 before=pipeline.before_the_agent,
                 language=language_spoken,
                 voices=pipeline.after_the_agent.voices,
+                spoke=_unspoken,
             ),
             agent=agent,
             flag=flag,

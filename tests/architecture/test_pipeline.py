@@ -24,6 +24,7 @@ ASSEMBLY: Final = tuple(
         "speaking.audio_out",
         "speaking.mixing",
         "speaking.voicing",
+        "speaking.waking",
         "understanding.acknowledging",
         "understanding.routing",
         "understanding.text_stages",

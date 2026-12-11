@@ -12,6 +12,7 @@ class Running:
     told: RunTold
     unanswered_after: float
     voice_ready: bool = False
+    said_to_start: bool = False
     listening_paused: bool = False
 
     @property

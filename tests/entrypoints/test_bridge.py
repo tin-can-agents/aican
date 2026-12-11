@@ -2,12 +2,14 @@ import json
 import logging
 import logging.config
 import os
-from collections.abc import AsyncIterator, Callable, Coroutine, Iterator
+import sys
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Final
 
 import anyio
+import anyio.lowlevel
 import pytest
 from aican_kernel.events import Ready
 from aican_testing.acp_agent import launch
@@ -18,7 +20,8 @@ from aican.configuration.reload import Configuration, Loaded
 from aican.configuration.sections import validated
 from aican.configuration.settings import Settings, default_config_file, history_directory
 from aican.entrypoints.bridge import Reloading, config_file, main, now, relogged, serve, watched
-from aican.entrypoints.commands.reload import pid_file
+from aican.entrypoints.commands.running_bridge import pid_file
+from aican.entrypoints.commands.session import START, STOP
 from aican.entrypoints.conversation.updates import AssistantSide
 from aican.entrypoints.speaking.speech import SPEECH_SYNTHESIS
 from aican.entrypoints.voice import Conversing, Wiring
@@ -27,6 +30,7 @@ from aican.features.conversation.abilities.hold_conversation.domain.assistant im
     Prompt,
     SessionUpdate,
 )
+from aican.features.conversation.domain.turn_taking import AssistantBusy, AssistantIdle
 from aican.libraries.pid_file.pid_file import written
 
 PATIENCE: Final = 30.0
@@ -63,7 +67,7 @@ def file_of(home: Path, script: dict[str, object]) -> dict[str, object]:
     return {
         "language": "en",
         "log_file": str(home / "aican.log"),
-        "transport": {"adapter": "loopback"},
+        "transport": {"adapter": "loopback", "loopback": {"visits": [0.0]}},
         "clips": {"source": {"adapter": "none"}},
         "command_sheets": {"directory": str(home / "sheets")},
         "assistant": {"acp": {"command": command, "args": list(args), "session_file": str(home / "session")}},
@@ -86,6 +90,28 @@ def keeping_history(home: Path) -> Configuration:
     return Configuration(path=home / "config.toml", loaded=Loaded(settings=settings_of(file), file=file))
 
 
+class Orders:
+    def __init__(self) -> None:
+        self._pending: list[int] = []
+        self._given: anyio.Event = anyio.Event()
+
+    def give(self, order: int) -> None:
+        self._pending.append(order)
+        self._given.set()
+
+    async def __aiter__(self) -> AsyncIterator[int]:
+        while True:
+            await self._given.wait()
+            self._given = anyio.Event()
+            orders, self._pending = self._pending, []
+            for order in orders:
+                yield order
+
+
+def fake(talk: Talk, *, calls: int = 0) -> FakeConversation:
+    return FakeConversation(talk=talk, calls=calls)
+
+
 @dataclass(slots=True, kw_only=True)
 class FakeConversation:
     talk: Talk
@@ -95,6 +121,8 @@ class FakeConversation:
     told: list[SessionUpdate] = field(default_factory=list[SessionUpdate])
     reloaded: anyio.Event = field(default_factory=anyio.Event)
     over: anyio.Event = field(default_factory=anyio.Event)
+    loading: Callable[[], Awaitable[None]] = anyio.lowlevel.checkpoint
+    sessions: Orders = field(default_factory=Orders)
 
     async def __call__(
         self,
@@ -116,9 +144,14 @@ class FakeConversation:
             async def ended() -> None:
                 if self.started > self.calls:
                     self.over.set()
-                wiring.called()
+                self.sessions.give(START)
 
-            task_status.started(Conversing(retune=self.retune, started=started, ended=ended))
+            async def leave() -> None:
+                self.over.set()
+
+            side.worked(AssistantBusy(at=0.0))
+            await self.loading()
+            task_status.started(Conversing(retune=self.retune, started=started, ended=ended, leave=leave))
             await anyio.sleep_forever()
 
     async def retune(self, settings: Settings) -> Settings:
@@ -169,9 +202,9 @@ def ignored(_after: float) -> None:
 async def served(
     configuration: Configuration, talk: Talk, *, calls: int = 0, text: str | None = None
 ) -> FakeConversation:
-    conversation = FakeConversation(talk=talk, calls=calls)
+    conversation = fake(talk, calls=calls)
     hangups = hung_up(configuration.path, text)
-    reloading = Reloading(configuration=configuration, hangups=hangups, rewatch=ignored)
+    reloading = Reloading(configuration=configuration, hangups=hangups, sessions=conversation.sessions, rewatch=ignored)
     with anyio.fail_after(PATIENCE):
         async with anyio.create_task_group() as tasks:
             settings = configuration.loaded.settings
@@ -192,8 +225,20 @@ async def test_each_call_after_a_goodbye_opens_a_conversation(home: Path) -> Non
 
 
 @pytest.mark.anyio
-async def test_a_call_after_a_goodbye_opens_a_new_session_without_a_notice(home: Path) -> None:
+async def test_calls_one_after_a_goodbye_open_new_sessions_without_a_notice(home: Path) -> None:
     conversation = await served(configuration_of(home, {**SAYING_GOODBYE, **RELOADING}), saying_goodbye, calls=1)
+    assert notices(conversation) == []
+
+
+async def hearing_the_notice(conversation: FakeConversation, side: AssistantSide) -> None:
+    conversation.told.append(await anext(side.updates))
+    await side.assistant.close()
+
+
+@pytest.mark.anyio
+async def test_a_session_the_agent_lost_is_told_once_the_voice_is_ready(home: Path) -> None:
+    _ = (home / "session").write_text("lost", encoding="utf-8")
+    conversation = await served(configuration_of(home, SAYING_GOODBYE), hearing_the_notice)
     assert len(notices(conversation)) == 1
 
 
@@ -209,6 +254,8 @@ log_file = "{home}/aican.log"
 hang_after = 7.0
 [transport]
 adapter = "loopback"
+[transport.loopback]
+visits = [0.0]
 [clips.source]
 adapter = "none"
 [command_sheets]
@@ -238,9 +285,9 @@ async def test_the_settings_reloaded_are_handed_to_the_conversation(home: Path) 
 
 
 async def ended_by_its_agent(home: Path) -> FakeConversation:
-    conversation = FakeConversation(talk=asking, calls=0)
+    conversation = fake(asking)
     with anyio.fail_after(PATIENCE):
-        await watched(conversation, configuration_of(home, CRASHING))
+        _ = await watched(conversation, configuration_of(home, CRASHING))
     return conversation
 
 
@@ -271,8 +318,8 @@ async def test_a_second_bridge_says_that_a_reload_reaches_the_first(
 async def test_a_bridge_whose_agent_cannot_be_launched_ends(home: Path) -> None:
     file = {**file_of(home, {}), "assistant": {"acp": {"command": str(home / "no-agent")}}}
     configuration = Configuration(path=home / "config.toml", loaded=Loaded(settings=settings_of(file), file=file))
-    conversation = FakeConversation(talk=asking, calls=0)
-    await watched(conversation, configuration)
+    conversation = fake(asking)
+    assert not await watched(conversation, configuration)
     assert conversation.started == 0
 
 
@@ -323,3 +370,114 @@ def test_the_config_file_is_in_the_user_configuration_directory_by_default() -> 
 
 def test_the_config_file_can_be_given_on_the_command_line() -> None:
     assert config_file(["--config", "/etc/aican.toml"]) == Path("/etc/aican.toml")
+
+
+def sleepy(home: Path, *visits: float) -> Configuration:
+    file = {
+        **file_of(home, SAYING_GOODBYE),
+        "transport": {"adapter": "loopback", "loopback": {"visits": list(visits)}},
+        "standby": {"after": 0.05},
+    }
+    return Configuration(path=home / "config.toml", loaded=Loaded(settings=settings_of(file), file=file))
+
+
+async def lived(conversation: FakeConversation, configuration: Configuration, *orders: int) -> bool:
+    for order in orders:
+        conversation.sessions.give(order)
+    reloading = Reloading(
+        configuration=configuration,
+        hangups=hung_up(configuration.path, None),
+        sessions=conversation.sessions,
+        rewatch=ignored,
+    )
+    with anyio.fail_after(PATIENCE):
+        return await serve(conversation, configuration.loaded.settings, language_pack("en"), reloading)
+
+
+async def silent(_conversation: FakeConversation, side: AssistantSide) -> None:
+    side.worked(AssistantIdle())
+
+
+@pytest.mark.anyio
+async def test_the_bridge_goes_back_to_sleep_once_the_speaker_left_for_the_grace_delay(home: Path) -> None:
+    assert await lived(fake(silent), sleepy(home, 0.0, 0.01))
+
+
+@pytest.mark.anyio
+async def test_the_session_of_an_agent_left_without_a_goodbye_is_kept_for_the_next_wake(home: Path) -> None:
+    _ = await lived(fake(silent), sleepy(home, 0.0, 0.01))
+    assert (home / "session").exists()
+
+
+@pytest.mark.anyio
+async def test_a_goodbye_puts_to_sleep_a_bridge_whose_transport_tells_no_presence(home: Path) -> None:
+    assert await lived(fake(saying_goodbye), sleepy(home), START)
+
+
+async def agent_up(home: Path) -> None:
+    if not await anyio.Path(home / "session").exists():
+        await anyio.sleep(0.01)
+        await agent_up(home)
+
+
+@pytest.mark.anyio
+async def test_the_bridge_sleeps_at_once_when_asked_to_end_a_session_that_still_loads(home: Path) -> None:
+    conversation = fake(silent)
+
+    async def stopped_while_loading() -> None:
+        await agent_up(home)
+        conversation.sessions.give(STOP)
+        await anyio.sleep_forever()
+
+    conversation.loading = stopped_while_loading
+    assert await lived(conversation, sleepy(home), START)
+
+
+@pytest.mark.anyio
+async def test_an_asked_end_of_session_is_handed_to_the_conversation(home: Path) -> None:
+    conversation = fake(silent)
+
+    async def stopping(_conversation: FakeConversation, _side: AssistantSide) -> None:
+        conversation.sessions.give(STOP)
+
+    conversation.talk = stopping
+    async with anyio.create_task_group() as tasks:
+        _ = tasks.start_soon(lived, conversation, configuration_of(home, SAYING_GOODBYE))
+        with anyio.fail_after(PATIENCE):
+            await conversation.over.wait()
+        tasks.cancel_scope.cancel()
+    assert conversation.started == 1
+
+
+@pytest.mark.anyio
+async def test_nothing_is_loaded_until_a_communication_starts(home: Path) -> None:
+    conversation = fake(silent)
+    with anyio.move_on_after(0.3):
+        _ = await lived(conversation, sleepy(home, 60.0))
+    assert conversation.started == 0
+
+
+@pytest.mark.anyio
+async def test_settings_reloaded_while_asleep_are_taken_at_the_next_wake(home: Path) -> None:
+    configuration = sleepy(home, 60.0)
+    text = toml_of(home, *launch(SAYING_GOODBYE))
+    conversation = fake(silent)
+    reloading = Reloading(
+        configuration=configuration,
+        hangups=hung_up(configuration.path, text),
+        sessions=conversation.sessions,
+        rewatch=ignored,
+    )
+    with anyio.move_on_after(1.0):
+        _ = await serve(conversation, configuration.loaded.settings, language_pack("en"), reloading)
+    assert (configuration.loaded.settings.hang_after, conversation.retuned) == (7.0, [])
+
+
+def test_a_bridge_that_goes_to_sleep_starts_its_process_again(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    started: list[tuple[str, tuple[str, ...]]] = []
+    config = home / "config.toml"
+    text = toml_of(home, *launch(SAYING_GOODBYE)).replace("visits = [0.0]", "visits = [0.0, 0.01]")
+    _ = config.write_text(f"{text}[standby]\nafter = 0.01\n", encoding="utf-8")
+    monkeypatch.setattr("aican.entrypoints.bridge.converse", fake(silent))
+    main(["--config", str(config)], lambda program, arguments: started.append((program, arguments)))
+    assert started == [(sys.executable, (sys.executable, *sys.orig_argv[1:]))]

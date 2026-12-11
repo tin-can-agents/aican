@@ -2,13 +2,14 @@ from array import array
 from collections import deque
 from contextlib import asynccontextmanager
 from dataclasses import replace
+from itertools import cycle
 from typing import TYPE_CHECKING, ClassVar, Final, cast
 
 import anyio
 from aican_kernel.problems import Category, Problem
 from aican_transport.audio import RATE, WIDTH
 from aican_transport.capabilities import NO_CAPABILITIES, Capabilities
-from aican_transport.received import Frame, Overrun, Received, Speaker
+from aican_transport.received import Frame, Overrun, Received, Speaker, SpeakerJoined, SpeakerLeft
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 if TYPE_CHECKING:
@@ -58,12 +59,22 @@ class LoopbackSettings(BaseModel):
         ),
     )
 
+    visits: tuple[float, ...] = Field(
+        default=(),
+        strict=False,
+        description=(
+            "Seconds after which the speaker of the loopback arrives, then leaves, then arrives again, and so on, "
+            "each counted from the one before; empty, the loopback tells no presence."
+        ),
+    )
+
 
 class _Inbox:
     def __init__(self, bound: int) -> None:
         self._frames: deque[Frame] = deque()
         self._bound: int = bound
         self._dropped: int = 0
+        self._told: deque[Received] = deque()
         self._arrived: anyio.Event = anyio.Event()
 
     def put(self, frame: Frame) -> None:
@@ -72,10 +83,16 @@ class _Inbox:
         self._frames.append(frame)
         self._arrived.set()
 
+    def tell(self, word: Received) -> None:
+        self._told.append(word)
+        self._arrived.set()
+
     async def next(self) -> Received:
-        while not self._frames:
+        while not self._frames and not self._told:
             self._arrived = anyio.Event()
             await self._arrived.wait()
+        if self._told:
+            return self._told.popleft()
         if self._dropped:
             dropped, self._dropped = self._dropped, 0
             return Overrun(dropped=dropped)
@@ -96,22 +113,35 @@ class Loopback:
 
     @property
     def capabilities(self) -> Capabilities:
-        return replace(NO_CAPABILITIES, exact_timing=True, overlaps=True)
+        return replace(NO_CAPABILITIES, exact_timing=True, overlaps=True, tells_presence=bool(self._settings.visits))
 
     async def carry(self, outgoing: Outgoing, /) -> AsyncGenerator[Received]:
         inbox = _Inbox(self._settings.queue)
         scope = cast("anyio.CancelScope", await self._tasks.start(self._device, outgoing, inbox))
+        visits = cast("anyio.CancelScope", await self._tasks.start(self._visits, inbox))
         try:
             while True:
                 yield await inbox.next()
         finally:
             scope.cancel()
+            visits.cancel()
 
     async def write(self, _text: str, /) -> bool:
         return False
 
     def discard(self) -> None:
         self._ahead[:] = bytes(len(self._ahead))
+
+    async def _visits(self, inbox: _Inbox, *, task_status: TaskStatus[anyio.CancelScope]) -> None:
+        with anyio.CancelScope() as scope:
+            task_status.started(scope)
+            for after, word in zip(
+                self._settings.visits,
+                cycle((SpeakerJoined(speaker=LOOPBACK), SpeakerLeft(speaker=LOOPBACK))),
+                strict=False,
+            ):
+                await anyio.sleep(after)
+                inbox.tell(word)
 
     async def _device(self, outgoing: Outgoing, inbox: _Inbox, *, task_status: TaskStatus[anyio.CancelScope]) -> None:
         latency = round(self._settings.delay * RATE)

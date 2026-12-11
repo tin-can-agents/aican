@@ -95,6 +95,7 @@ class LocalControlWording(_Strict):
     cut_while_silent: str
     notification_said: str
     notification_missed: str
+    ending_held: str
 
 
 class LanguagePack(_Strict):
@@ -108,6 +109,7 @@ class LanguagePack(_Strict):
     local_control: LocalControlWording
     unanswered: str
     voice_lost: str
+    work_running: str
     refused_tool: str
     waiting_tool: str
     waiting_tools: str

@@ -1,5 +1,5 @@
 import logging
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, assert_never
 
 import anyio
@@ -20,6 +20,7 @@ from aican.features.conversation.abilities.hold_conversation.domain.assistant im
     TurnStarted,
 )
 from aican.features.conversation.domain.turn_taking import Recording
+from aican.features.standby.domain.standby import AgentQuit, HungUp
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -32,6 +33,7 @@ if TYPE_CHECKING:
     from aican.configuration.settings import AssistantSettings, Settings
     from aican.features.conversation.abilities.hold_conversation.domain.assistant import Prompt, SessionUpdate
     from aican.features.conversation.abilities.hold_conversation.domain.ports import Assistant
+    from aican.features.standby.domain.standby import Event as StandbyEvent
 
 ASSISTANT: Final = "assistant"
 
@@ -118,10 +120,6 @@ def bridge_of(
     )
 
 
-def for_a_new_call(bridge: ports.Bridge) -> ports.Bridge:
-    return replace(bridge, words=replace(bridge.words, new_session=""))
-
-
 def _activity_of(update: ports.Activity) -> SessionUpdate:
     match update:
         case ports.TurnStarted():
@@ -174,7 +172,8 @@ class Spoken:
 
 
 class Line:
-    def __init__(self) -> None:
+    def __init__(self, told: Callable[[StandbyEvent], None]) -> None:
+        self._told: Callable[[StandbyEvent], None] = told
         self.hung_up: bool = False
         self._assistant: Assistant | None = None
         self._refusal: ports.ToolRefusal | None = None
@@ -206,6 +205,7 @@ class Line:
     async def close(self) -> None:
         assistant = self._assistant
         self.hung_up, self._called = True, anyio.Event()
+        self._told(HungUp())
         self.free()
         if assistant is not None:
             await assistant.close()
@@ -219,6 +219,7 @@ class Line:
 
     async def held(self, conversation: Callable[[], Awaitable[None]]) -> None:
         while await self._hung_up_after(conversation):
+            self._told(AgentQuit())
             logger.info("the agent is gone, the bridge waits for a new call")
             await self._called.wait()
             logger.info("a new call: the bridge launches a new agent")

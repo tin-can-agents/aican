@@ -615,6 +615,18 @@ class TransportSettings(AdaptedSection):
     )
 
 
+class StandbySettings(Section):
+    replaced: ClassVar[bool] = True
+    after: PositiveFloat = Field(
+        default=600.0,
+        description=(
+            "Seconds the bridge stays awake once nobody is in the call and no work is running, before it goes to "
+            "sleep, which frees the processor, the graphics card and the memory; someone who comes back within them "
+            "finds it as it was. With the microphone and speakers of this machine, the seconds without a word."
+        ),
+    )
+
+
 class LocalControlSettings(AdaptedSection):
     replaced: ClassVar[bool] = True
     adapter: Annotated[str, Field(min_length=1)] = Field(
@@ -973,6 +985,7 @@ class Settings(BaseSettings):
             "telemetry",
             "recording",
             "hang_after",
+            "standby",
         }
     )
 
@@ -984,6 +997,11 @@ class Settings(BaseSettings):
         ),
     )
     transport: TransportSettings = Field(description="What carries the voice between you and the bridge.")
+    standby: StandbySettings = Field(
+        default=StandbySettings(),
+        description="When the bridge goes to sleep.",
+        json_schema_extra=_without_default,
+    )
     speech_synthesis: SpeechSynthesisSettings = Field(
         default=SpeechSynthesisSettings(), description="What voices the replies.", json_schema_extra=_without_default
     )

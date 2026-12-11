@@ -35,6 +35,7 @@ from aican.features.conversation.domain.turn_taking import (
     ClipStopAsked,
     CutAsked,
     Event,
+    LeaveAsked,
     NotificationAsked,
     OrderDone,
     Ordering,
@@ -131,6 +132,7 @@ NEWS = NewsWording(
     notification_said="Said a {kind}.",
     notification_missed="Missed a {kind}.",
     order_ran="Ran {order} at {time}.",
+    ending_held="Held.",
 )
 NOTIFICATION_CLIP = b"\x09\x00" * 480
 
@@ -443,6 +445,7 @@ async def talking(
         hold_music=hold_music if music else None,
         hold_music_delay=0.0,
         unanswered=unanswered,
+        work_running=("Stop everything?",),
         unanswered_after=0.0,
         telemetry=reports.append,
         refuse_tools=Refusals(refused_in),
@@ -1181,21 +1184,21 @@ async def test_a_rebuild_after_the_rebuilds_ended_keeps_the_running_voice() -> N
 
 async def test_the_startup_music_plays_after_the_notice_that_the_voice_is_starting() -> None:
     async with talking(voices=LOADING) as talk:
-        await talk.say.send(VoiceLoading())
+        await talk.say.send(VoiceLoading(said=False))
         played = [await talk.played.receive(), await talk.played.receive()]
     assert played == [STARTING_CLIP, STARTUP_MUSIC]
 
 
 async def test_the_startup_music_plays_alone_before_any_notice_is_recorded() -> None:
     async with talking(voices=LOADING_UNRECORDED) as talk:
-        await talk.say.send(VoiceLoading())
+        await talk.say.send(VoiceLoading(said=False))
         played = await talk.played.receive()
     assert played == STARTUP_MUSIC
 
 
 async def test_the_startup_music_fades_once_the_voice_is_ready() -> None:
     async with talking(voices=LOADING_UNRECORDED) as talk:
-        await talk.say.send(VoiceLoading())
+        await talk.say.send(VoiceLoading(said=False))
         _ = await talk.played.receive()
         await talk.say.send(VoiceReady(sentences=()))
         played = await talk.played.receive()
@@ -1231,7 +1234,7 @@ async def test_a_voice_that_could_not_start_and_cannot_be_said_at_all_is_logged(
 
 async def test_without_a_startup_music_the_voice_ready_plays_nothing_more() -> None:
     async with talking(voices=LOADING_UNRECORDED, music=False) as talk:
-        await talk.say.send(VoiceLoading())
+        await talk.say.send(VoiceLoading(said=False))
         await talk.say.send(VoiceReady(sentences=("Ready to start.",)))
         played = await talk.played.receive()
     assert played == SOUND
@@ -1240,7 +1243,7 @@ async def test_without_a_startup_music_the_voice_ready_plays_nothing_more() -> N
 async def test_words_heard_before_the_voice_is_ready_are_dropped_without_an_acknowledgement() -> None:
     async with talking(voices=LOADING) as talk:
         await talk.say.send(plain_words("Where are we?", at=LATER))
-        await talk.say.send(VoiceLoading())
+        await talk.say.send(VoiceLoading(said=False))
         played = await talk.played.receive()
     assert played == STARTING_CLIP
 
@@ -1252,3 +1255,19 @@ async def test_the_listening_is_paused_then_resumed_as_the_speaker_asks() -> Non
         await talk.say.send(ResumeAsked(spoken=False, at=LATER))
         await anyio.wait_all_tasks_blocked()
     assert switches.asked == ["pause", "resume"]
+
+
+async def test_an_end_held_for_a_confirmation_is_asked_aloud() -> None:
+    async with talking(voices=Voices(voice=voiced_in_pieces), music=False) as talk:
+        await talk.say.send(AgentsChanged(at_work=1, at=0.0))
+        await talk.say.send(LeaveAsked(at=0.0))
+        played = [await talk.played.receive(), await talk.played.receive()]
+    assert played[1] == b"Stop everything?"
+
+
+async def test_an_end_held_for_a_confirmation_is_told_to_the_assistant() -> None:
+    async with talking() as talk:
+        await talk.say.send(AgentsChanged(at_work=1, at=0.0))
+        await talk.say.send(LeaveAsked(at=0.0))
+        told = await talk.told.receive()
+    assert told == NEWS.ending_held

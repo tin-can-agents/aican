@@ -2,11 +2,12 @@ import anyio
 import pytest
 
 from aican.configuration.language import language_pack
-from aican.entrypoints.conversation.call import call_ended, call_started
+from aican.entrypoints.conversation.call import call_ended, call_left, call_started
 from aican.features.conversation.domain.turn_taking import (
     Asked,
     ConversationEnded,
     Event,
+    LeaveAsked,
     VoiceFailed,
     VoiceLoading,
     VoiceReady,
@@ -40,7 +41,21 @@ async def test_a_call_starts_with_the_greeting_once_the_voice_is_ready(wire: Wir
 async def test_a_call_that_starts_before_the_voice_is_told_that_it_loads(wire: Wire) -> None:
     async with wire() as wired:
         events = await started(wired, ready=False)
-    assert events[:2] == [VoiceLoading(), READY]
+    assert events[:2] == [VoiceLoading(said=False), READY]
+
+
+async def test_a_call_that_woke_the_bridge_with_a_notice_does_not_say_it_twice(wire: Wire) -> None:
+    async with wire() as wired:
+        wired.tunable.running.said_to_start = True
+        events = await started(wired)
+    assert events[:2] == [VoiceLoading(said=True), READY]
+
+
+async def test_the_person_may_ask_to_end_the_session(wire: Wire) -> None:
+    async with wire() as wired:
+        await call_left(wired.tunable)
+        (asked,) = taken(wired.events)
+    assert isinstance(asked, LeaveAsked)
 
 
 async def test_a_call_whose_voice_could_not_start_is_told_so_then_goes_on_once_it_does(wire: Wire) -> None:

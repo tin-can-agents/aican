@@ -33,6 +33,7 @@ def _news(language: LanguagePack) -> NewsWording:
         notification_said=wording.notification_said,
         notification_missed=wording.notification_missed,
         order_ran=language.order_ran,
+        ending_held=wording.ending_held,
     )
 
 
@@ -94,6 +95,7 @@ def base_mouth(settings: Settings, kit: Kit, running: Running) -> Mouth:
         hold_music=audio_out.music.holding(HOLD_MUSIC),
         hold_music_delay=settings.hold_music.delay,
         unanswered=sentences_of(language.unanswered),
+        work_running=sentences_of(language.work_running),
         unanswered_after=agent.unanswered_after,
         telemetry=kit.sides.telemetry,
         refuse_tools=agent.tool_refusal.hoist,

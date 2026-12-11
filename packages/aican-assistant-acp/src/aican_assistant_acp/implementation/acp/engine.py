@@ -1,6 +1,6 @@
 import logging
 import os
-from contextlib import AsyncExitStack
+from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import TYPE_CHECKING, Final, TypedDict, assert_never, cast
@@ -91,7 +91,8 @@ from aican_assistant_acp.implementation.acp.voice import Failure, Voice, relayed
 
 if TYPE_CHECKING:
     from asyncio.subprocess import Process
-    from collections.abc import Awaitable, Callable
+    from collections.abc import AsyncGenerator, Awaitable, Callable
+    from contextlib import AbstractAsyncContextManager
 
     from acp.client.connection import ClientSideConnection
     from acp.connection import StreamEvent
@@ -495,7 +496,7 @@ async def _reopened(opening: _Opening, plan: Reopening) -> str | None:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class _Opened:
     session_id: str
-    fresh: bool
+    lost_the_previous: bool
 
 
 def _transport(initialized: InitializeResponse) -> Transport | Unreachable:
@@ -544,16 +545,17 @@ async def _session(starting: _Starting, bridge: ports.Bridge, saved: SessionStor
         servers=_servers(own, starting.found),
         client=starting.client,
     )
-    reopened = await _reopened(opening, _reopening(initialized, saved.read()))
+    previous = saved.read()
+    reopened = await _reopened(opening, _reopening(initialized, previous))
     if reopened is not None:
         logger.info("the agent reloaded its session %s", reopened)
-        return _Opened(session_id=reopened, fresh=False)
+        return _Opened(session_id=reopened, lost_the_previous=False)
     created = await opening.connection.new_session(
         cwd=opening.agent.directory, mcp_servers=opening.servers, **_meta_of(opening.agent)
     )
     saved.write(created.session_id)
     logger.info("the agent started a new session %s", created.session_id)
-    return _Opened(session_id=created.session_id, fresh=True)
+    return _Opened(session_id=created.session_id, lost_the_previous=previous is not None)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -586,11 +588,21 @@ async def _conversing(
         link.client.reminders.append(agent.remind)
         link.client.delegations.append(agent.delegate)
         _ = tasks.start_soon(_watched, link.process, agent, context)
-        if link.opened.fresh:
+        if link.opened.lost_the_previous:
             _ = tasks.start_soon(_noticed, link.client, bridge)
         await context.publish(Ready(brick=context.brick))
         await converse(agent)
         tasks.cancel_scope.cancel()
+
+
+@asynccontextmanager
+async def _quit_at_last[P](spawning: AbstractAsyncContextManager[P]) -> AsyncGenerator[P]:
+    spawned = await spawning.__aenter__()
+    try:
+        yield spawned
+    finally:
+        with anyio.CancelScope(shield=True):
+            _ = await spawning.__aexit__(None, None, None)
 
 
 async def served(launch: Launch, stop: Stop, context: Context, bridge: ports.Bridge, converse: ports.Converse) -> None:
@@ -611,15 +623,17 @@ async def served(launch: Launch, stop: Stop, context: Context, bridge: ports.Bri
     try:
         async with (
             AsyncExitStack() as lasting,
-            spawn_agent_process(
-                cast("Client", cast("object", client)),
-                agent.command,
-                *agent.args,
-                env=environment_of(agent.inherited, os.environ, agent.environment),
-                cwd=agent.directory,
-                transport_kwargs={"stderr": None},
-                use_unstable_protocol=True,
-                observers=[client.observed],
+            _quit_at_last(
+                spawn_agent_process(
+                    cast("Client", cast("object", client)),
+                    agent.command,
+                    *agent.args,
+                    env=environment_of(agent.inherited, os.environ, agent.environment),
+                    cwd=agent.directory,
+                    transport_kwargs={"stderr": None},
+                    use_unstable_protocol=True,
+                    observers=[client.observed],
+                )
             ) as (connection, process),
         ):
             starting = _Starting(
