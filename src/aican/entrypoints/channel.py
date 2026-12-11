@@ -65,11 +65,9 @@ def _clip_check(source: AudioSource) -> Callable[[str], Awaitable[None]]:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class _Logged:
     assistant: Assistant
-    board: WorkBoard
 
     async def prompt(self, prompt: Prompt) -> None:
         logger.info("forwarded %r%s", prompt.text, " after an interruption" if prompt.interrupted else "")
-        self.board.forwarded()
         await self.assistant.prompt(prompt)
 
     async def tell(self, text: str) -> None:
@@ -165,7 +163,7 @@ async def serve(settings: Settings, language: LanguagePack, reloading: _Reloadin
 
         async def talk_to(assistant: ports.Assistant) -> None:
             side = AssistantSide(
-                assistant=_Logged(assistant=Spoken(assistant=assistant), board=board),
+                assistant=_Logged(assistant=Spoken(assistant=assistant)),
                 updates=updates_out,
                 board=board,
                 tool_refusal=peer.tool_refusal,

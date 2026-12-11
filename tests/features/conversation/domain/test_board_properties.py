@@ -99,8 +99,6 @@ STARTED = Board(
         for agent_id in ("a1", "a2", "a3", "a4")
     ),
     finished=(),
-    unheard_since=None,
-    gap_since=None,
 )
 NEVER = MORNING - timedelta(days=1)
 

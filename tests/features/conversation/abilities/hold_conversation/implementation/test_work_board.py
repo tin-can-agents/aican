@@ -1,8 +1,5 @@
 import json
-from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-
-import pytest
 
 from aican.features.conversation.abilities.hold_conversation.domain.assistant import (
     ToolCall,
@@ -76,7 +73,6 @@ def test_the_board_reports_the_agents_at_work_with_their_description() -> None:
             }
         ],
         "finished": [],
-        "reliable": True,
     }
 
 
@@ -205,56 +201,3 @@ def test_another_agent_no_longer_running_is_finished_with_the_agent_stopping() -
     assert work.events_of(ToolCallCompleted(tool_call_id="a2", agents=(), content=""), 2.0) == (
         AgentsChanged(at_work=0, at=2.0),
     )
-
-
-@dataclass(slots=True)
-class Clock:
-    now: datetime = MORNING
-
-    def read(self) -> datetime:
-        return self.now
-
-
-def board_left_without_news(clock: Clock) -> WorkBoard:
-    work = WorkBoard(clock=clock.read)
-    work.forwarded()
-    clock.now = MORNING + timedelta(minutes=1)
-    return work
-
-
-def test_a_message_forwarded_without_news_from_the_assistant_makes_the_board_unreliable() -> None:
-    assert json.loads(board_left_without_news(Clock()).report())["reliable"] is False
-
-
-def test_an_unreliable_board_tells_since_when() -> None:
-    assert json.loads(board_left_without_news(Clock()).report())["unreliable_since"] == "2026-11-13T09:00:00+00:00"
-
-
-def test_an_unreliable_board_tells_why() -> None:
-    assert "No news from the assistant" in json.loads(board_left_without_news(Clock()).report())["reason"]
-
-
-def test_an_unreliable_board_read_is_logged(caplog: pytest.LogCaptureFixture) -> None:
-    _ = board_left_without_news(Clock()).report()
-    assert "board read while unreliable since 2026-11-13T09:00:00+00:00" in caplog.text
-
-
-def test_a_turn_started_in_time_after_a_message_keeps_the_board_reliable() -> None:
-    clock = Clock()
-    work = WorkBoard(clock=clock.read)
-    work.forwarded()
-    _ = work.events_of(TurnStarted(), 0.0)
-    clock.now = MORNING + timedelta(minutes=1)
-    assert json.loads(work.report())["reliable"] is True
-
-
-def test_a_turn_started_too_late_is_logged_as_a_gap(caplog: pytest.LogCaptureFixture) -> None:
-    _ = board_left_without_news(Clock()).events_of(TurnStarted(), 0.0)
-    assert "no news from the assistant from 2026-11-13T09:00:00+00:00" in caplog.text
-
-
-def test_a_stop_listing_the_tasks_after_a_gap_makes_the_board_reliable_again() -> None:
-    work = board_left_without_news(Clock())
-    _ = work.events_of(TurnStarted(), 0.0)
-    _ = work.events_of(TurnEnded(agents=(), working=False), 0.0)
-    assert json.loads(work.report())["reliable"] is True
