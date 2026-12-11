@@ -4,7 +4,6 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from datetime import datetime
 
-    from aican.features.conversation.domain.board import Task
     from aican.features.conversation.domain.turn_taking import Recording
 
 
@@ -30,7 +29,6 @@ class TurnStarted:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class TurnEnded:
     working: bool
-    agents: tuple[Task, ...] | None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -50,7 +48,6 @@ class ToolCallUpdate:
 class ToolCallCompleted:
     tool_call_id: str
     content: str
-    agents: tuple[Task, ...] | None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

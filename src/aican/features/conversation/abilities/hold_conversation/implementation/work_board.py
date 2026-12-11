@@ -15,10 +15,8 @@ from aican.features.conversation.domain.board import (
     Agent,
     Board,
     Finished,
-    Task,
     act,
     finish,
-    reconcile,
     start,
 )
 from aican.features.conversation.domain.turn_taking import AgentsChanged, AssistantBusy, AssistantIdle, Event, TurnOver
@@ -64,25 +62,19 @@ class WorkBoard:
         self.board = board
         return () if len(board.at_work) == before else (AgentsChanged(at_work=len(board.at_work), at=at),)
 
-    def _reconciled(self, agents: tuple[Task, ...] | None, leaving: str = "") -> Board:
-        if agents is None:
-            return self.board
-        return reconcile(self.board, agents, at=self.clock(), leaving=leaving)[0]
-
     def events_of(self, activity: Activity, at: float) -> tuple[Event, ...]:
         match activity:
             case TurnStarted():
                 return (AssistantBusy(at=at),)
-            case TurnEnded(working=True, agents=agents):
-                return (AssistantBusy(at=at), TurnOver(), *self._counted(self._reconciled(agents), at))
-            case TurnEnded(agents=agents):
-                return (AssistantIdle(), TurnOver(), *self._counted(self._reconciled(agents), at))
+            case TurnEnded(working=True):
+                return (AssistantBusy(at=at), TurnOver())
+            case TurnEnded():
+                return (AssistantIdle(), TurnOver())
             case ToolCall(tool_call_id=agent_id, title=kind):
                 return self._counted(start(self.board, agent_id=agent_id, kind=kind, at=self.clock())[0], at)
-            case ToolCallCompleted(tool_call_id=agent_id, content=last_message, agents=agents):
-                reconciled = self._reconciled(agents, leaving=agent_id)
+            case ToolCallCompleted(tool_call_id=agent_id, content=last_message):
                 return self._counted(
-                    finish(reconciled, agent_id=agent_id, last_message=last_message, at=self.clock())[0], at
+                    finish(self.board, agent_id=agent_id, last_message=last_message, at=self.clock())[0], at
                 )
             case ToolCallUpdate(tool_call_id=agent_id, title=action, at=moment):
                 self.board = act(self.board, agent_id=agent_id, action=action, at=moment)

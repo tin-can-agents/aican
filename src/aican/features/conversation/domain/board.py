@@ -29,13 +29,6 @@ class Finished:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class Task:
-    id: str
-    description: str
-    kind: str
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
 class Board:
     at_work: tuple[Agent, ...]
     finished: tuple[Finished, ...]
@@ -103,30 +96,3 @@ def act(board: Board, *, agent_id: str, action: str, at: datetime) -> Board:
         board,
         at_work=tuple(_acted(agent, action, at) if agent.id == agent_id else agent for agent in board.at_work),
     )
-
-
-def _listed(agent: Agent, running: dict[str, Task]) -> Agent:
-    task = running.get(agent.id)
-    if task is None:
-        return agent
-    return replace(agent, background=True, description=task.description or agent.description)
-
-
-def _new(task: Task, at: datetime) -> Agent:
-    return _starting(agent_id=task.id, kind=task.kind, at=at, description=task.description, background=True)
-
-
-def reconcile(board: Board, running: tuple[Task, ...], *, at: datetime, leaving: str) -> Changed:
-    listed = {task.id: task for task in running}
-    stays = tuple(agent for agent in board.at_work if not agent.background or agent.id in listed or agent.id == leaving)
-    ended = tuple(Finished(agent=agent, ended=at, last_message="") for agent in board.at_work if agent not in stays)
-    known = {leaving, *(agent.id for agent in board.at_work), *(done.agent.id for done in board.finished)}
-    added = tuple(_new(task, at) for task in listed.values() if task.kind and task.id not in known)
-    reconciled = replace(
-        board,
-        at_work=(*(_listed(agent, listed) for agent in stays), *added),
-        finished=(*board.finished, *ended)[-KEPT_FINISHED:],
-    )
-    if len(reconciled.at_work) == len(board.at_work):
-        return reconciled, None
-    return reconciled, len(reconciled.at_work)

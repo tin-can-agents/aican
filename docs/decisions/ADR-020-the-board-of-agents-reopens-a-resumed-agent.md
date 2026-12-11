@@ -1,4 +1,4 @@
-# ADR-020 — The board of agents reopens a resumed agent and heals from the assistant's list
+# ADR-020 — The board of agents reopens a resumed agent
 
 **Date**: 2026-11-14, amended 2026-12-10 and 2026-12-11
 **Status**: accepted, amends [ADR-016](ADR-016-the-bridge-keeps-and-speaks-the-board-of-agents.md) for the rules of the board
@@ -13,17 +13,13 @@ The board of agents ([ADR-016](ADR-016-the-bridge-keeps-and-speaks-the-board-of-
 ## Decision
 
 - **A resume reopens the same entry.** A start for an agent found among the finished moves it back to work, so that an agent appears at most once on the board.
-- **The board heals from the assistant's own list.** When an end of turn or an agent's end carries the agents still at work, as the port allows, the board reconciles its agents with that list; only a start reopens an entry.
 
 ## Consequences
 
-- A board healed by a reconciliation is exact for the agents listed, but the agents that finished without their end being heard have no last message.
-- An agent added by reconciliation is counted from the moment it was seen, not from its real start, which nothing told.
 - A resume is a change of the count like any other: going from three agents to two then three again in 65 ms may be said twice when nobody speaks.
-- An assistant that never lists its agents at work never reconciles the board: an agent whose end was lost stays at work until the bridge stops. The ACP adapter lists none, since ACP announces each subagent as a child session and its end as the child's own update.
+- The board knows an agent only by its start and its end: an agent whose end was lost stays at work until the bridge stops. Over ACP, each subagent is a child session whose end is the child's own update.
 
 ## Alternatives considered
 
+- **Heal the board from a list of the agents at work that the assistant gives at the end of a turn or of an agent**: the assistant port allowed it until 2026-12-11, and the board then finished the agents missing from the list and added those it lacked. Only the Claude Code channel sent such a list; ACP announces each subagent as a child session and never lists them, so the list stayed empty and the code that read it served nothing.
 - **Tell the agent that the board may be stale when no prompt turn starts within 30 s of a message forwarded to it**: the board did so until 2026-12-11, for the Claude Code channel, where a silence could mean that updates were lost. Over ACP, a silence only means that the agent is thinking, and the doubt, once raised, was cleared only by a list of the agents at work, which ACP never sends: the board then stayed unreliable until the bridge stopped, for nothing lost.
-- **Reopen a finished agent that the list shows as running**: it would bring back an agent whose end was heard just before a list read a moment earlier, as a ghost until the next list.
-- **Finish every agent at work missing from the list**: an agent started by another agent may never be listed, and would be finished while it runs.

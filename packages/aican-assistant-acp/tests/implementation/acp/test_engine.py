@@ -317,7 +317,7 @@ async def test_a_command_the_agent_leaves_in_the_background_is_at_work_until_its
     session = await held(section_of({"turn": launched}, tmp_path), prompted)
     assert counted_work(session) == [
         ToolCall(tool_call_id="b1", title=WORDS.command_action),
-        ToolCallCompleted(tool_call_id="b1", content="", agents=None),
+        ToolCallCompleted(tool_call_id="b1", content=""),
     ]
 
 

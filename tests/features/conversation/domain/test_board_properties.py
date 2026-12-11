@@ -11,28 +11,23 @@ from aican.features.conversation.domain.board import (
     Agent,
     Board,
     Changed,
-    Task,
     act,
     finish,
-    reconcile,
     start,
 )
 
 MORNING = datetime(2026, 11, 13, 9, 0, tzinfo=UTC)
 IDS = st.sampled_from(["a1", "a2", "a3", "a4"])
 KINDS = st.sampled_from(["", "general-purpose"])
-type Move = tuple[str, str, str, tuple[Task, ...]]
-TASKS = st.lists(st.builds(Task, id=IDS, description=st.just("Search"), kind=KINDS), max_size=4).map(tuple)
-MOVES = st.lists(st.tuples(st.sampled_from(["start", "finish", "reconcile"]), IDS, KINDS, TASKS), max_size=40)
+type Move = tuple[str, str, str]
+MOVES = st.lists(st.tuples(st.sampled_from(["start", "finish"]), IDS, KINDS), max_size=40)
 
 
 def moved(board: Board, move: Move) -> Changed:
-    name, agent_id, kind, running = move
+    name, agent_id, kind = move
     if name == "start":
         return start(board, agent_id=agent_id, kind=kind, at=MORNING)
-    if name == "finish":
-        return finish(board, agent_id=agent_id, last_message=kind, at=MORNING)
-    return reconcile(board, running, at=MORNING, leaving=agent_id if kind else "")
+    return finish(board, agent_id=agent_id, last_message=kind, at=MORNING)
 
 
 def history(moves: list[Move]) -> list[Changed]:
