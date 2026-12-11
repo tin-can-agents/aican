@@ -310,14 +310,14 @@ Feature: Turn taking
     Scenario: An order that ran is not told with words the acknowledgement answers, whose turn may be cancelled
       Given the assistant is silent
       And the order "VLC pause." ran
-      And the speaker said "Can you hear me?", which its acknowledgement answers
+      And the speaker said "Can you hear me?", of a route its acknowledgement answers
       When the speaker stays silent
       Then the assistant is told of no order
 
     Scenario: An order that ran is told with the words that follow those the acknowledgement answers
       Given the assistant is silent
       And the order "VLC pause." ran
-      And the speaker said "Can you hear me?", which its acknowledgement answers
+      And the speaker said "Can you hear me?", of a route its acknowledgement answers
       And the speaker stayed silent
       And the speaker said "Where are we?"
       When the speaker stays silent
@@ -1028,28 +1028,28 @@ Feature: Turn taking
       Then nothing happens
 
   Rule: Words the acknowledgement answers reach the assistant, whose turn is cancelled when the acknowledgement wins
-    Presence, thanks and compliments reach the assistant like any words. When their acknowledgement, which
-    answers them, plays before the assistant has replied, the bridge cancels the assistant's turn and drops
+    Presence, thanks and compliments reach the assistant like any words. When they are short and their
+    acknowledgement, which answers them, plays before the assistant has replied, the bridge cancels the assistant's turn and drops
     whatever it says until that turn is over. When the assistant replied first, nothing is cancelled and
     both are heard; when the acknowledgement cannot be played, the turn goes on. Nor is anything cancelled
     when the assistant was already working, for its work would be lost with the turn.
 
     Scenario: Words the acknowledgement answers reach the assistant
       Given the assistant is silent
-      And the speaker said "Can you hear me?", which its acknowledgement answers
+      And the speaker said "Can you hear me?", of a route its acknowledgement answers
       When the speaker stays silent
       Then the assistant hears "Can you hear me?"
 
     Scenario: An acknowledgement that answers the words, played before any reply, cancels the assistant's turn
       Given the assistant is silent
-      And the speaker said "Can you hear me?", which its acknowledgement answers
+      And the speaker said "Can you hear me?", of a route its acknowledgement answers
       And the speaker stayed silent
       When the acknowledgement is ready
       Then the bridge cancels the assistant's turn
 
     Scenario: A reply of the cancelled turn is not said
       Given the assistant is silent
-      And the speaker said "Can you hear me?", which its acknowledgement answers
+      And the speaker said "Can you hear me?", of a route its acknowledgement answers
       And the speaker stayed silent
       And the acknowledgement was ready
       When the assistant replies "I can hear you too."
@@ -1057,7 +1057,7 @@ Feature: Turn taking
 
     Scenario: A reply once the cancelled turn is over is said
       Given the assistant is silent
-      And the speaker said "Can you hear me?", which its acknowledgement answers
+      And the speaker said "Can you hear me?", of a route its acknowledgement answers
       And the speaker stayed silent
       And the acknowledgement was ready
       And the assistant is done
@@ -1066,7 +1066,7 @@ Feature: Turn taking
 
     Scenario: An acknowledgement that answers the words, ready after the assistant replied, cancels nothing
       Given the assistant is silent
-      And the speaker said "Can you hear me?", which its acknowledgement answers
+      And the speaker said "Can you hear me?", of a route its acknowledgement answers
       And the speaker stayed silent
       And the assistant replied "I can hear you too."
       When the acknowledgement is ready
@@ -1074,7 +1074,7 @@ Feature: Turn taking
 
     Scenario: Both the acknowledgement and a reply sent before it are heard
       Given the assistant is silent
-      And the speaker said "Can you hear me?", which its acknowledgement answers
+      And the speaker said "Can you hear me?", of a route its acknowledgement answers
       And the speaker stayed silent
       And the assistant replied "I can hear you too."
       When the acknowledgement is ready
@@ -1082,7 +1082,7 @@ Feature: Turn taking
 
     Scenario: An acknowledgement that answers the words but cannot be made cancels nothing
       Given the assistant is silent
-      And the speaker said "Can you hear me?", which its acknowledgement answers
+      And the speaker said "Can you hear me?", of a route its acknowledgement answers
       And the speaker stayed silent
       When the acknowledgement cannot be made
       Then the bridge cancels nothing
@@ -1090,7 +1090,7 @@ Feature: Turn taking
     Scenario: An acknowledgement that answers words said while the assistant works cancels nothing
       Given the assistant is working on "Where are we?"
       And the assistant said "Let me look at your notes."
-      And the speaker said "Can you hear me?", which its acknowledgement answers
+      And the speaker said "Can you hear me?", of a route its acknowledgement answers
       And the speaker stayed silent
       When the acknowledgement is ready
       Then the bridge cancels nothing
@@ -1101,6 +1101,52 @@ Feature: Turn taking
       And the speaker stayed silent
       When the acknowledgement is ready
       Then the bridge cancels nothing
+
+  Rule: Only short words are answered by their acknowledgement alone
+    Words of a route the acknowledgement answers are answered by it only when they hold at most
+    as many words as the limit; a word holds a letter or a digit, so that a question mark counts for
+    nothing. Longer ones, such as a complaint about being thanked or thanks followed by a request,
+    are the speaker's words like any others: the assistant's turn is not cancelled and the hold music
+    waits for its reply.
+
+    Scenario: Words of a route the acknowledgement answers, as many as the limit, cancel the assistant's turn
+      Given the assistant is silent
+      And the acknowledgement answers alone at most 5 words
+      And the speaker said "Claude, can you hear me ?", of a route its acknowledgement answers
+      And the speaker stayed silent
+      When the acknowledgement is ready
+      Then the bridge cancels the assistant's turn
+
+    Scenario: Words of a route the acknowledgement answers, one more than the limit, cancel nothing
+      Given the assistant is silent
+      And the acknowledgement answers alone at most 5 words
+      And the speaker said "Claude, can you hear me now ?", of a route its acknowledgement answers
+      And the speaker stayed silent
+      When the acknowledgement is ready
+      Then the bridge cancels nothing
+
+    Scenario Outline: Longer words of a route the acknowledgement answers cancel nothing
+      Given the assistant is silent
+      And the acknowledgement answers alone at most 5 words
+      And the speaker said "<words>", of a route its acknowledgement answers
+      And the speaker stayed silent
+      When the acknowledgement is ready
+      Then the bridge cancels nothing
+
+      Examples:
+        | words                                              |
+        | You thanked me while I was asking you a question. |
+        | And there, you did it again.                       |
+        | Actually, all you do is say thank you. Thank you.  |
+        | All you ever do is thank me.                       |
+        | Thanks, and can you look at the log?               |
+
+    Scenario: Longer words of a route the acknowledgement answers bring the hold music
+      Given the assistant is silent
+      And the acknowledgement answers alone at most 5 words
+      And the speaker said "All you ever do is thank me.", of a route its acknowledgement answers
+      When the speaker stays silent
+      Then the bridge waits for the hold music
 
   Rule: Only one acknowledgement is played until the assistant replies
 
@@ -1123,7 +1169,7 @@ Feature: Turn taking
 
     Scenario: Words answered by their acknowledgement alone let the next ones be acknowledged
       Given the assistant is silent
-      And the speaker said "Can you hear me?", which its acknowledgement answers
+      And the speaker said "Can you hear me?", of a route its acknowledgement answers
       And the speaker stayed silent
       And the acknowledgement was ready
       And the speaker said "And now?"
@@ -1170,27 +1216,27 @@ Feature: Turn taking
 
     Scenario: Words the acknowledgement answers bring no hold music
       Given the assistant is silent
-      And the speaker said "Can you hear me?", which its acknowledgement answers
+      And the speaker said "Can you hear me?", of a route its acknowledgement answers
       When the speaker stays silent
       Then the bridge waits for no hold music
 
     Scenario: Words the acknowledgement answers keep the hold music of an assistant at work
       Given the assistant started working on its own
-      And the speaker said "Can you hear me?", which its acknowledgement answers
+      And the speaker said "Can you hear me?", of a route its acknowledgement answers
       When the speaker stays silent
       Then the bridge waits for the hold music
 
     Scenario: Words the acknowledgement answers, said over the assistant, bring the hold music
       Given the assistant is replying "Let me look at your notes." then "I found three of them."
       And the speaker cut the assistant off
-      And the speaker said "Can you hear me?", which its acknowledgement answers
+      And the speaker said "Can you hear me?", of a route its acknowledgement answers
       When the speaker stays silent
       Then the bridge waits for the hold music
 
     Scenario: Words said in pieces bring the hold music even when the last piece is answered
       Given the assistant is silent
       And the speaker said "The logs."
-      And the speaker said "Can you hear me?", which its acknowledgement answers
+      And the speaker said "Can you hear me?", of a route its acknowledgement answers
       When the speaker stays silent
       Then the bridge waits for the hold music
 
@@ -2246,7 +2292,7 @@ Feature: Turn taking
 
     Scenario: An acknowledgement while no hold music is awaited brings none
       Given the assistant is silent
-      And the speaker said "Can you hear me?", which its acknowledgement answers
+      And the speaker said "Can you hear me?", of a route its acknowledgement answers
       And the speaker stayed silent
       When the acknowledgement plays for 2.0 s
       Then nothing happens
@@ -2857,34 +2903,42 @@ Feature: Turn taking
 
     Scenario: Reloading the settings does nothing at once
       Given the assistant is silent
-      When the settings are reloaded with a settle of 2.0 s, music after 3.0 s and an answer awaited for 20.0 s
+      When the settings are reloaded with a settle of 2.0 s, music after 3.0 s, an answer awaited for 20.0 s and words answered alone up to 5
       Then nothing happens
 
     Scenario: A wait under way keeps the length it started with
       Given the assistant is silent
       And the speaker said "Where are we?"
-      When the settings are reloaded with a settle of 2.0 s, music after 3.0 s and an answer awaited for 20.0 s
+      When the settings are reloaded with a settle of 2.0 s, music after 3.0 s, an answer awaited for 20.0 s and words answered alone up to 5
       Then nothing happens
 
     Scenario: The speaker's next words wait for the reloaded settle
       Given the assistant is silent
-      And the settings were reloaded with a settle of 2.0 s, music after 3.0 s and an answer awaited for 20.0 s
+      And the settings were reloaded with a settle of 2.0 s, music after 3.0 s, an answer awaited for 20.0 s and words answered alone up to 5
       When the speaker says "Where are we?"
       Then the bridge waits for 2.0 s of silence
 
     Scenario: The hold music waits for the reloaded delay
       Given the assistant is silent
-      And the settings were reloaded with a settle of 2.0 s, music after 3.0 s and an answer awaited for 20.0 s
+      And the settings were reloaded with a settle of 2.0 s, music after 3.0 s, an answer awaited for 20.0 s and words answered alone up to 5
       And the speaker said "Where are we?"
       When the speaker stays silent
       Then the bridge waits for the hold music for 3.0 s
 
     Scenario: An assistant never heard from is waited for as long as the reloaded settings say
       Given the assistant has not answered since the bridge started
-      And the settings were reloaded with a settle of 2.0 s, music after 3.0 s and an answer awaited for 20.0 s
+      And the settings were reloaded with a settle of 2.0 s, music after 3.0 s, an answer awaited for 20.0 s and words answered alone up to 5
       And the speaker said "Where are we?"
       When the speaker stays silent
       Then the bridge waits 20.0 s for the assistant to answer
+
+    Scenario: Words of a route the acknowledgement answers are held to the reloaded limit
+      Given the assistant is silent
+      And the settings were reloaded with a settle of 0.0 s, music after 0.0 s, an answer awaited for 0.0 s and words answered alone up to 2
+      And the speaker said "Can you hear me?", of a route its acknowledgement answers
+      And the speaker stayed silent
+      When the acknowledgement is ready
+      Then the bridge cancels nothing
 
   Rule: A rebuilt voice is taken between turns
     A reload that changes the voice voices the clips again in the background, and one that changes

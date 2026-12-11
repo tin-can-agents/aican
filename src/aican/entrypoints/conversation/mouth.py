@@ -99,6 +99,7 @@ def base_mouth(settings: Settings, kit: Kit, running: Running) -> Mouth:
         unanswered=sentences_of(language.unanswered),
         work_running=sentences_of(language.work_running),
         unanswered_after=agent.unanswered_after,
+        answered_most_words=settings.understanding.answered_most_words,
         telemetry=kit.sides.telemetry,
         refuse_tools=agent.tool_refusal.hoist,
         news=_news(language),

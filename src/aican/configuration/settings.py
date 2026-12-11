@@ -750,6 +750,18 @@ class UnderstandingSettings(AdaptedSection):
             "goodbye. A reload applies it from the next sentence."
         ),
     )
+    answered_most_words: int = Field(
+        default=5,
+        ge=1,
+        description=(
+            "The most words that words of a route whose acknowledgement answers them, presence, thanks and "
+            "compliment, may hold to be answered by it alone: the acknowledgement then cancels the agent's turn "
+            "when it plays first. Longer words reach the agent as any others, with nothing cancelled. A word is "
+            "a run of characters between spaces that holds a letter or a digit. 5 keeps « Claude, est-ce que tu "
+            "m'entends ? » and « Oui, parfait, très bien, merci. » and lets through, from 6 words, complaints "
+            "such as « Tu ne fais que me remercier. », which the router takes for thanks."
+        ),
+    )
 
 
 REMOVED_TOOL_CALLS_KEYS: dict[str, str] = {

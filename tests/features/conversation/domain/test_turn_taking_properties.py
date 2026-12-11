@@ -71,6 +71,7 @@ from aican.features.conversation.domain.turn_taking import (
     Tell,
     Transcribed,
     TurnOver,
+    TurnSettings,
     Voiced,
     VoiceDetected,
     VoiceFailed,
@@ -93,6 +94,13 @@ ENDS_OF_TURN = st.builds(
     settle=MOMENTS,
 )
 SAID = st.text(min_size=1) | st.builds(Recording, name=st.just("song"), path=st.just("/music/song.ogg"))
+TURN_SETTINGS = st.builds(
+    TurnSettings,
+    end_of_turn=ENDS_OF_TURN,
+    hold_music_delay=MOMENTS,
+    unanswered_after=MOMENTS,
+    answered_most_words=st.integers(min_value=1, max_value=12),
+)
 EVENTS: st.SearchStrategy[Event] = st.one_of(
     st.builds(Asked, sentences=st.lists(SAID, max_size=3).map(tuple), ending=st.booleans()),
     st.builds(AssistantBusy, at=MOMENTS),
@@ -139,7 +147,7 @@ EVENTS: st.SearchStrategy[Event] = st.one_of(
     st.builds(NotificationVoiced, ticket=TICKETS, pcm=st.just(b"notice")),
     st.builds(NotificationUnvoiced, ticket=TICKETS),
     st.builds(NotificationExpired, ticket=TICKETS),
-    st.builds(Reconfigured, end_of_turn=ENDS_OF_TURN, hold_music_delay=MOMENTS, unanswered_after=MOMENTS),
+    st.builds(Reconfigured, settings=TURN_SETTINGS),
     st.builds(Rebuilt),
     st.builds(OrderFailed, text=st.text(), reason=st.text(min_size=1), at=MOMENTS),
     st.builds(
@@ -160,13 +168,11 @@ EVENTS: st.SearchStrategy[Event] = st.one_of(
     st.builds(AcknowledgementReady, ticket=TICKETS, words=st.text(), sentence=st.text(min_size=1), pcm=st.just(b"")),
     st.builds(AcknowledgementMissed, ticket=TICKETS),
 )
-RECONFIGURATIONS = st.builds(Reconfigured, end_of_turn=ENDS_OF_TURN, hold_music_delay=MOMENTS, unanswered_after=MOMENTS)
+RECONFIGURATIONS = st.builds(Reconfigured, settings=TURN_SETTINGS)
 START = new_conversation(
     voice_ready=True,
     unanswered=("Claude Code does not answer.",),
-    end_of_turn=AT_ONCE,
-    hold_music_delay=0.0,
-    unanswered_after=0.0,
+    settings=TurnSettings(end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered_after=0.0, answered_most_words=5),
 )
 LOADING = replace(START, voice_ready=False)
 FLAGS = [field.name for field in fields(Conversation) if field.type is bool]
@@ -459,9 +465,10 @@ def reconfigured_from(events: list[Event], reconfiguration: Reconfigured) -> Con
 def with_settings_of(state: Conversation, reconfiguration: Reconfigured) -> Conversation:
     return replace(
         state,
-        end_of_turn=reconfiguration.end_of_turn,
-        hold_music_delay=reconfiguration.hold_music_delay,
-        unanswered_after=reconfiguration.unanswered_after,
+        end_of_turn=reconfiguration.settings.end_of_turn,
+        hold_music_delay=reconfiguration.settings.hold_music_delay,
+        unanswered_after=reconfiguration.settings.unanswered_after,
+        answered_most_words=reconfiguration.settings.answered_most_words,
     )
 
 
@@ -604,3 +611,30 @@ def test_an_acknowledgement_plays_only_once_ready_or_again_after_a_noise(events:
 @given(st.lists(EVENTS, max_size=50), MOMENTS)
 def test_a_cut_by_a_program_leaves_no_phrase_to_finish(events: list[Event], at: float) -> None:
     assert step(state_after(events), CutAsked(at=at))[0].uninterruptible == ()
+
+
+WORDS = st.from_regex(r"[A-Za-z0-9][A-Za-z0-9']{0,7}[,.?!]?", fullmatch=True)
+
+
+def phrase(most: int, least: int) -> st.SearchStrategy[str]:
+    return st.lists(WORDS, min_size=least, max_size=most).map(" ".join)
+
+
+def answered_after(text: str) -> bool:
+    words = Transcribed(ordered=None, text=text, at=0.0, noise=False, stops=False, answered=True, approving=False)
+    return step(START, words)[0].answered
+
+
+@given(phrase(most=20, least=START.answered_most_words + 1))
+def test_words_longer_than_the_limit_are_never_answered_by_their_acknowledgement(text: str) -> None:
+    assert not answered_after(text)
+
+
+@given(phrase(most=START.answered_most_words, least=1))
+def test_words_within_the_limit_of_a_route_that_answers_are_answered(text: str) -> None:
+    assert answered_after(text)
+
+
+@given(phrase(most=START.answered_most_words, least=1), st.sampled_from(("?", "!", "…", "-")))
+def test_a_mark_standing_alone_is_no_word(text: str, mark: str) -> None:
+    assert answered_after(f"{text} {mark}")
