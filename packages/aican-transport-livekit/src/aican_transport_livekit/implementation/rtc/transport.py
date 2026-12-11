@@ -1,5 +1,5 @@
 import logging
-from collections.abc import AsyncGenerator, AsyncIterator, Callable, Mapping
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import AbstractAsyncContextManager, aclosing
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Final, Protocol, assert_never
@@ -73,7 +73,7 @@ type Connecting = Callable[[Ticket], AbstractAsyncContextManager[Room]]
 @dataclass(slots=True, kw_only=True)
 class LiveKit:
     connecting: Connecting
-    tickets: Callable[[], Ticket]
+    tickets: Callable[[], Awaitable[Ticket]]
     clock: Callable[[], float]
     publish: Publish
     brick: str
@@ -97,7 +97,7 @@ class LiveKit:
 
     async def _call(self) -> None:
         try:
-            async with self.connecting(self.tickets()) as room, anyio.create_task_group() as tasks:
+            async with self.connecting(await self.tickets()) as room, anyio.create_task_group() as tasks:
                 self.room = room
                 _ = tasks.start_soon(self._send, room)
                 async for event in room.events():

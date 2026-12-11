@@ -1,6 +1,7 @@
 from base64 import urlsafe_b64decode
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Final, cast
 
 import anyio
@@ -18,6 +19,7 @@ from aican_transport_livekit.adapter import LiveKitTransportAdapter, Unencrypted
 from aican_transport_livekit.domain.call import Connected, Decrypted, Subscribed, Track
 from aican_transport_livekit.domain.call import Event as RoomEvent
 from aican_transport_livekit.domain.envelope import Phone
+from aican_transport_livekit.implementation.disk.phones import PhonesFile
 from aican_transport_livekit.implementation.rtc.transport import Connecting, Room, Ticket
 from aican_transport_livekit.settings import LiveKitSettings
 from cryptography.hazmat.primitives import hpke
@@ -79,7 +81,15 @@ def public_key() -> bytes:
 
 
 def paired(_settings: LiveKitSettings) -> tuple[Phone, ...]:
+    return paired_phones()
+
+
+def paired_phones() -> tuple[Phone, ...]:
     return (Phone(id="phone", name="Marc's phone", public_key=public_key(), suites=frozenset({1})),)
+
+
+def nobody(_settings: LiveKitSettings) -> tuple[Phone, ...]:
+    return ()
 
 
 def with_a_phone_paired() -> LiveKitTransportAdapter:
@@ -121,6 +131,7 @@ def test_the_schema_is_the_one_of_its_own_settings() -> None:
         "api_key",
         "api_secret",
         "identity",
+        "phones",
         "queue_size_ms",
         "room",
         "url",
@@ -145,7 +156,7 @@ async def test_a_call_no_phone_holds_a_key_for_is_never_carried() -> None:
 
     told = Context(brick="transport", clock=context().clock, publish=publish)
     with pytest.raises(UnencryptedCallError):
-        async with LiveKitTransportAdapter(connecting=endless).opened(SECTION, told):
+        async with LiveKitTransportAdapter(phones=nobody, connecting=endless).opened(SECTION, told):
             pass
     assert events == [Failed(brick="transport", problem=NO_KEY)]
 
@@ -167,10 +178,11 @@ def test_the_call_is_livekits_own() -> None:
     assert callable(LiveKitTransportAdapter().connecting(60))
 
 
-def recording(tickets: list[Ticket]) -> LiveKitTransportAdapter:
+def recording(tickets: list[Ticket], made: anyio.Event | None = None) -> LiveKitTransportAdapter:
     @asynccontextmanager
     async def call(ticket: Ticket) -> AsyncGenerator[Room]:
         tickets.append(ticket)
+        (made or anyio.Event()).set()
         yield EndlessRoom()
 
     return LiveKitTransportAdapter(phones=paired, connecting=lambda _queue_size_ms: call)
@@ -179,8 +191,9 @@ def recording(tickets: list[Ticket]) -> LiveKitTransportAdapter:
 async def tickets_of_calls(count: int) -> list[Ticket]:
     tickets: list[Ticket] = []
     for _ in range(count):
-        async with recording(tickets).opened(SECTION, context()):
-            await anyio.wait_all_tasks_blocked()
+        made = anyio.Event()
+        async with recording(tickets, made).opened(SECTION, context()):
+            await made.wait()
     return tickets
 
 
@@ -207,3 +220,31 @@ async def test_the_token_of_a_call_opens_one_room_to_the_bridge_for_five_minutes
         "aican",
         300,
     )
+
+
+@pytest.mark.anyio
+async def test_the_phones_paired_are_those_of_the_file_of_the_settings(tmp_path: Path) -> None:
+    path = tmp_path / "phones.json"
+    phone = Phone(id="3f2a", name="Marc's phone", public_key=b"public", suites=frozenset({1}))
+    PhonesFile(path).save((phone,))
+    settings = LiveKitSettings.model_validate({**SECTION, "phones": path})
+    assert LiveKitTransportAdapter().phones(settings) == (phone,)
+
+
+@pytest.mark.anyio
+async def test_the_call_of_a_phone_revoked_since_is_never_made() -> None:
+    calls: list[Ticket] = []
+    told = anyio.Event()
+    left = iter((paired_phones(), ()))
+
+    async def publish(_event: Event, /) -> None:
+        await anyio.lowlevel.checkpoint()
+        told.set()
+
+    def revoked_since(_settings: LiveKitSettings) -> tuple[Phone, ...]:
+        return next(left, ())
+
+    adapter = LiveKitTransportAdapter(phones=revoked_since, connecting=recording(calls).connecting)
+    async with adapter.opened(SECTION, Context(brick="transport", clock=context().clock, publish=publish)):
+        await told.wait()
+    assert calls == []
