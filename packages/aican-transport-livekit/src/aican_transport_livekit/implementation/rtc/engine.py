@@ -64,6 +64,7 @@ class _RemoteParticipant(_Participant, Protocol):
 
 
 class _LocalParticipant(Protocol):
+    async def set_attributes(self, attributes: dict[str, str], /) -> None: ...
     async def publish_track(self, track: rtc.LocalAudioTrack, options: rtc.TrackPublishOptions, /) -> _Publication: ...
 
 
@@ -134,6 +135,7 @@ class LiveKitRoom:
         track = rtc.LocalAudioTrack.create_audio_track(VOICE, self._source)
         try:
             await self._engine.connect(ticket.url, ticket.token, _options(ticket.key))
+            await self._engine.local_participant.set_attributes(dict(ticket.attributes))
             publication = await self._engine.local_participant.publish_track(
                 track, rtc.TrackPublishOptions(source=rtc.TrackSource.SOURCE_MICROPHONE)
             )

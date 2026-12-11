@@ -33,6 +33,12 @@ These decisions are one pure state machine, `step(state, event) -> (state, comma
 
 **LiveKit sets the pace.** The bridge pulls 20 ms at once from its player ([ADR-030](ADR-030-the-transport-pulls-what-it-sends-from-one-player.md)) and hands them to `capture_frame`, which waits when the queue is full; the adapter runs no clock. The queue is short, since an interruption must be heard at once, and `discard` empties it. While the connection is interrupted nothing is pulled and the queue is emptied.
 
+**The key is drawn for each call and sealed for each paired phone.** The bridge draws 256 random bits each time it joins the room, written as text since the Android SDK takes a key as a string, and seals them under HPKE (RFC 9180) for the public key of each phone, with `cryptography`, which provides the whole suite: the hybrid KEM X-Wing (`MLKEM768_X25519`, `0x647a`), HKDF-SHA256 and AES-256-GCM. The envelopes go in the bridge's participant attributes, which the server sees and cannot open; each is bound to its phone and its room.
+
+**A suite has a version.** The versions are a table of IANA's identifiers, the version is in the name of each envelope and in what it is bound to, each phone says which versions it knows, and the latest one both sides know is taken: adding a suite is one line of the table, and a phone that does not know it keeps its own. A phone that shares none gets no envelope, and the log says so.
+
+**The bridge makes its own token**, valid five minutes and for one room, with an API key pair of the server kept for it alone. It is a JWT signed by PyJWT, with the claims LiveKit documents. `livekit-api`, which makes the same token, brings an HTTP client the bridge has no other use for, whose licence, `Apache-2.0 AND MIT`, is not in the list of those accepted.
+
 **A speaker is the identity of a LiveKit participant**, which `transport.listened` names. The adapter declares `several_speakers` only: what leaves the phone's echo canceller and the delay of the network are unknown to it, and the server drops an identity that joins twice, so two calls cannot overlap.
 
 **The connection is told on the bus**: the SDK reconnects by itself, and when it gives up the adapter joins the room again, with a growing wait.
@@ -41,6 +47,10 @@ These decisions are one pure state machine, `step(state, event) -> (state, comma
 
 - Until a phone can be paired, the adapter refuses to start: there is no key.
 - The very first frames of a voice may be lost, until the one that proves the key is known.
+- A phone can tell that an envelope was made for it, not that the bridge made it: HPKE's base mode, the only one of `cryptography`, does not authenticate the sender. A server that lies could hand the phone a key of its own and pass for the bridge, though never be heard by the bridge. The pairing has to give the phone a proof of who sealed the envelope before a call is trusted.
+- A revoked phone keeps the key of the call under way, until the bridge joins the room again.
+- X-Wing is still a draft of the IETF: its encoding may change, and would take a new version.
+- The secret of an API key pair of LiveKit opens every room of the server; the encryption bounds what its theft gives to rooms, never to sounds.
 - The duration of the Opus packets is LiveKit's own: neither SDK lets it be set.
 - The server still sees who calls, when, and how much each one speaks.
 - A key wrapped with 256 bits protects frames encrypted with 128, until the Python SDK lets the size be chosen.
@@ -51,4 +61,7 @@ These decisions are one pure state machine, `step(state, event) -> (state, comma
 - **A clock of the adapter's own**, every 10 or 20 ms. LiveKit's queue would drift from it.
 - **Trusting the identity the server gives**, as the Mumble adapter trusts the certificate's hash. Mumble's hash proves a private key; LiveKit's identity proves only a token, and any holder of the server's API secret can make one.
 - **Encryption as a setting, on by default.** A setting can be turned off, and a call in clear would then look like any other.
+- **HPKE with P-256**, whose private key can stay in the phone's secure element. It does not resist a quantum computer, and a call recorded today could be opened then.
+- **The key in LiveKit's data messages.** They are themselves encrypted with that key.
+- **The envelopes in the token.** The token travels in an address, which a few phones would make too long.
 - **Believing the encryption the server announces.** It is the server that the encryption protects from.

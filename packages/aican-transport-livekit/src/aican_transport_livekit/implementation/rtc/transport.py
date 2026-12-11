@@ -1,5 +1,5 @@
 import logging
-from collections.abc import AsyncGenerator, AsyncIterator, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Callable, Mapping
 from contextlib import AbstractAsyncContextManager, aclosing
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Final, Protocol, assert_never
@@ -54,6 +54,7 @@ class Ticket:
     url: str
     token: str = field(repr=False)
     key: bytes = field(repr=False)
+    attributes: Mapping[str, str] = field(repr=False)
 
 
 class Room(Protocol):

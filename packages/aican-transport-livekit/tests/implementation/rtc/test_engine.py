@@ -33,7 +33,9 @@ from livekit.rtc.room import EventTypes
 pytestmark = pytest.mark.anyio
 
 OPAQUE = "opaque"
-TICKET = Ticket(url="wss://livekit.example.org", token=OPAQUE, key=b"a key")
+TICKET = Ticket(
+    url="wss://livekit.example.org", token=OPAQUE, key=b"a key", attributes={"aican.call_key.1.phone": "wrapped"}
+)
 MARC = Speaker(id="phone", name="Marc")
 TWENTY_MS = b"\x10\x00" * BLOCK_BYTES
 GCM = rtc.EncryptionType.GCM
@@ -64,7 +66,12 @@ class FakeParticipant:
 class FakeLocalParticipant:
     publication: FakePublication = field(default_factory=FakePublication)
     refuses: bool = False
+    attributes: dict[str, str] = field(default_factory=dict[str, str])
     options: list[rtc.TrackPublishOptions] = field(default_factory=list[rtc.TrackPublishOptions])
+
+    async def set_attributes(self, attributes: dict[str, str], /) -> None:
+        await anyio.lowlevel.checkpoint()
+        self.attributes.update(attributes)
 
     async def publish_track(self, _track: rtc.LocalAudioTrack, options: rtc.TrackPublishOptions, /) -> FakePublication:
         await anyio.lowlevel.checkpoint()
@@ -178,6 +185,13 @@ async def test_the_voice_is_published_as_a_microphone() -> None:
     async with joined(FakeEngine(voice=voice)):
         pass
     assert [options.source for options in voice.options] == [rtc.TrackSource.SOURCE_MICROPHONE]
+
+
+async def test_the_wrapped_keys_are_shown_to_the_room() -> None:
+    voice = FakeLocalParticipant()
+    async with joined(FakeEngine(voice=voice)):
+        pass
+    assert voice.attributes == {"aican.call_key.1.phone": "wrapped"}
 
 
 async def test_a_room_joined_is_told() -> None:

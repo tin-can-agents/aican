@@ -5130,6 +5130,7 @@ forbidden_modules = [
     "av",
     "cffi",
     "click",
+    "cryptography",
     "dbus_fast",
     "faster_whisper",
     "hassil",
@@ -5137,6 +5138,7 @@ forbidden_modules = [
     "httpx",
     "huggingface_hub",
     "jack",
+    "jwt",
     "livekit",
     "mcp",
     "numpy",
@@ -5191,6 +5193,7 @@ forbidden_modules = [
     "av",
     "cffi",
     "click",
+    "cryptography",
     "dbus_fast",
     "faster_whisper",
     "hassil",
@@ -5198,6 +5201,7 @@ forbidden_modules = [
     "httpx",
     "huggingface_hub",
     "jack",
+    "jwt",
     "livekit",
     "mcp",
     "numpy",
@@ -5350,6 +5354,22 @@ protected_modules = ["livekit"]
 allowed_importers = [
     "aican_input_processor_livekit.implementation.livekit.engine",
     "aican_transport_livekit.implementation.rtc.engine",
+]
+
+[[tool.importlinter.contracts]]
+name = "Only the envelopes of the LiveKit transport import cryptography"
+type = "protected"
+protected_modules = ["cryptography"]
+allowed_importers = [
+    "aican_transport_livekit.implementation.hpke.call_key",
+]
+
+[[tool.importlinter.contracts]]
+name = "Only the token of the LiveKit transport imports PyJWT"
+type = "protected"
+protected_modules = ["jwt"]
+allowed_importers = [
+    "aican_transport_livekit.implementation.jwt.token",
 ]
 
 [[tool.importlinter.contracts]]
