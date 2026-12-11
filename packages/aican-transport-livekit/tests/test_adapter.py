@@ -23,8 +23,9 @@ from aican_transport_livekit.implementation.disk.phones import PhonesFile
 from aican_transport_livekit.implementation.rtc.transport import Connecting, Room, Ticket
 from aican_transport_livekit.settings import LiveKitSettings
 from cryptography.hazmat.primitives import hpke
-from cryptography.hazmat.primitives.asymmetric.mlkem import MLKEM768PrivateKey
-from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+from cryptography.hazmat.primitives.asymmetric.ec import SECP384R1, generate_private_key
+from cryptography.hazmat.primitives.asymmetric.mlkem import MLKEM1024PrivateKey
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 OPAQUE: Final = "0123456789abcdef0123456789abcdef"
 SECTION: Final[Section] = {
@@ -34,7 +35,7 @@ SECTION: Final[Section] = {
     "room": "home",
     "queue_size_ms": 40,
 }
-RECIPIENT: Final = (MLKEM768PrivateKey.generate(), X25519PrivateKey.generate())
+RECIPIENT: Final = (MLKEM1024PrivateKey.generate(), generate_private_key(SECP384R1()))
 MARC: Final = Speaker(id="phone", name="Marc")
 NO_KEY: Final = Problem(
     category=Category.COULD_NOT_START,
@@ -77,7 +78,9 @@ def endless(_queue_size_ms: int) -> Connecting:
 
 
 def public_key() -> bytes:
-    return RECIPIENT[0].public_key().public_bytes_raw() + RECIPIENT[1].public_key().public_bytes_raw()
+    return RECIPIENT[0].public_key().public_bytes_raw() + RECIPIENT[1].public_key().public_bytes(
+        Encoding.X962, PublicFormat.UncompressedPoint
+    )
 
 
 def paired(_settings: LiveKitSettings) -> tuple[Phone, ...]:
@@ -200,9 +203,9 @@ async def tickets_of_calls(count: int) -> list[Ticket]:
 @pytest.mark.anyio
 async def test_the_key_of_a_call_is_wrapped_for_the_phone_paired() -> None:
     ticket = (await tickets_of_calls(1))[0]
-    suite = hpke.Suite(hpke.KEM.MLKEM768_X25519, hpke.KDF.HKDF_SHA256, hpke.AEAD.AES_256_GCM)
+    suite = hpke.Suite(hpke.KEM.MLKEM1024_P384, hpke.KDF.HKDF_SHA384, hpke.AEAD.AES_256_GCM)
     wrapped = urlsafe_b64decode(ticket.attributes["aican.call_key.1.phone"])
-    unwrapped = suite.decrypt(wrapped, hpke.MLKEM768X25519PrivateKey(*RECIPIENT), info=b"aican.call_key 1\nphone\nhome")
+    unwrapped = suite.decrypt(wrapped, hpke.MLKEM1024P384PrivateKey(*RECIPIENT), info=b"aican.call_key 1\nphone\nhome")
     assert unwrapped == ticket.key
 
 
