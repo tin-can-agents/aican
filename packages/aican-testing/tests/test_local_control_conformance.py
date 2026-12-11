@@ -56,10 +56,12 @@ def test_an_adapter_of_no_port_does_not_fill_it() -> None:
 def test_what_nobody_asked_for_is_told() -> None:
     orders = Unasked()
     orders.cut()
+    orders.pause()
     _ = orders.notify("Tea.", "timer")
     orders.resume()
     assert orders.asked == [
         "a cut nobody asked for",
+        "a pause nobody asked for",
         "a notification nobody asked for: Tea.",
         "a resume nobody asked for",
     ]

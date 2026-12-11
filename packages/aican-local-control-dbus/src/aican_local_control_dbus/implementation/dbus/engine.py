@@ -39,8 +39,8 @@ def interface() -> Interface:
         methods=[
             Method("Cut"),
             Method("Pause"),
-            Method("Resume"),
             Method("Announce", in_args=[Arg("s", ArgDirection.IN, "sentence"), Arg("s", ArgDirection.IN, "kind")]),
+            Method("Resume"),
         ],
     )
 
