@@ -4,11 +4,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
-from aican_completion.command_line import (
-    Entry,
-    executable,
-    walk,
-)
+from aican_completion.command_line import executable, walk
+from aican_completion.domain.walk import Entry
 
 pytestmark = pytest.mark.anyio
 

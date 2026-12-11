@@ -1,26 +1,13 @@
 import shutil
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass
 from pathlib import Path
-from typing import Final, Protocol
+from typing import Final
 
-
-class Candidate(Protocol):
-    @property
-    def word(self) -> str: ...
-    @property
-    def description(self) -> str: ...
-
+from aican_completion.domain.walk import Candidate, Entry, over, question, started, taken
 
 type Ask = Callable[[tuple[str, ...]], Awaitable[Sequence[Candidate] | None]]
 
 WHOLE: Final = -1
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class Entry:
-    words: tuple[str, ...]
-    description: str
 
 
 def executable(command: str) -> Path | None:
@@ -45,12 +32,9 @@ async def walk(ask: Ask, *, depth: int, largest: int) -> tuple[Entry, ...] | Non
     top = await ask(())
     if top is None:
         return None
-    pending = [Entry(words=(each.word,), description=each.description) for each in top]
-    entries: list[Entry] = []
-    while pending and len(entries) < largest:
-        entry = pending.pop(0)
-        entries.append(entry)
-        if len(entry.words) < depth:
-            below = await ask(entry.words) or ()
-            pending[0:0] = [Entry(words=(*entry.words, each.word), description=each.description) for each in below]
-    return tuple(entries)
+    walking = started(top)
+    while not over(walking, largest):
+        asked = question(walking, depth)
+        below = () if asked is None else await ask(asked) or ()
+        walking = taken(walking, below)
+    return walking.entries

@@ -7,13 +7,13 @@ from typing import TYPE_CHECKING, Final, Protocol, cast
 
 import anyio
 
+from aican_completion.domain.environment import neutral
+
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
     from anyio.abc import ByteReceiveStream
 
-INHERITED: Final = ("PATH", "HOME")
-NEUTRAL: Final = {"LANG": "C.UTF-8", "LC_ALL": "C.UTF-8", "NO_COLOR": "1", "TERM": "dumb"}
 LARGEST_ANSWER: Final = 1 << 20
 
 
@@ -22,8 +22,7 @@ class Run(Protocol):
 
 
 def neutral_environment() -> dict[str, str]:
-    inherited = {name: os.environ[name] for name in INHERITED if name in os.environ}
-    return {**inherited, **NEUTRAL}
+    return neutral(os.environ)
 
 
 async def _read(stream: ByteReceiveStream) -> bytes | None:
