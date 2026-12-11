@@ -81,6 +81,11 @@ def configuration_of(home: Path, script: dict[str, object]) -> Configuration:
     return Configuration(path=home / "config.toml", loaded=Loaded(settings=settings_of(file), file=file))
 
 
+def keeping_history(home: Path) -> Configuration:
+    file = {**file_of(home, SAYING_GOODBYE), "agent_output": {"history": True}}
+    return Configuration(path=home / "config.toml", loaded=Loaded(settings=settings_of(file), file=file))
+
+
 @dataclass(slots=True, kw_only=True)
 class FakeConversation:
     talk: Talk
@@ -221,7 +226,7 @@ def toml_of(home: Path, command: str, args: tuple[str, ...]) -> str:
 
 @pytest.mark.anyio
 async def test_the_conversation_is_kept_in_the_history(home: Path) -> None:
-    _ = await served(configuration_of(home, SAYING_GOODBYE), telling_then_leaving)
+    _ = await served(keeping_history(home), telling_then_leaving)
     assert [path.name async for path in anyio.Path(history_directory()).iterdir()] == ["scripted.jsonl"]
 
 

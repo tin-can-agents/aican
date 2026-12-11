@@ -13,8 +13,7 @@ from aican_kernel.bus import Bus
 from aican_kernel.events import Failed
 from aican_kernel.launches import Launch
 from aican_kernel.problems import Category
-from aican_testing.conformance import AdapterConformance, Settled, context, said_nothing
-from aican_testing.launch_conformance import LaunchConformance
+from aican_testing.conformance import AdapterConformance, LaunchConformance, Settled, context, said_nothing
 from aican_testing.samples import silence, speech
 from aican_testing.transcriber_conformance import TranscriberConformance
 from aican_transcriber_faster_whisper.adapter import LAUNCH, FasterWhisperRecognizerAdapter

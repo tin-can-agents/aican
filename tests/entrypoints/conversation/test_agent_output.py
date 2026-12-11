@@ -29,7 +29,7 @@ def now() -> datetime:
 
 
 def said(text: str, conversation: str = "c") -> ports.AgentOutput:
-    return ports.AgentOutput(conversation=conversation, params={"text": text})
+    return ports.AgentOutput(conversation=conversation, directory="/work", params={"text": text})
 
 
 def text_of(line: str) -> str:
@@ -37,7 +37,7 @@ def text_of(line: str) -> str:
 
 
 def settings_of(**values: object) -> AgentOutputSettings:
-    return AgentOutputSettings.model_validate(values)
+    return AgentOutputSettings.model_validate({"history": True, **values})
 
 
 @asynccontextmanager
@@ -77,6 +77,20 @@ async def test_what_the_agent_says_is_kept_without_any_output(tmp_path: Path) ->
         tell(said("one"))
         tell(said("two"))
     assert await lines_of(tmp_path / "history" / "c.jsonl") == ["one", "two"]
+
+
+async def test_nothing_is_written_unless_the_history_is_turned_on(tmp_path: Path) -> None:
+    async with opened(tmp_path, settings_of(history=False)) as tell:
+        tell(said("one"))
+    assert [path async for path in anyio.Path(tmp_path).iterdir()] == []
+
+
+async def test_an_output_is_sent_what_comes_without_a_history(tmp_path: Path) -> None:
+    settings = settings_of(history=False, adapters=("file",), file={"path": str(tmp_path / "said")})
+    async with opened(tmp_path, settings) as tell:
+        tell(said("one"))
+        _ = await eventually(anyio.Path(tmp_path / "said").exists)
+    assert await lines_of(tmp_path / "said") == ["one"]
 
 
 async def test_the_conversations_older_than_the_retention_are_deleted_at_the_start(tmp_path: Path) -> None:

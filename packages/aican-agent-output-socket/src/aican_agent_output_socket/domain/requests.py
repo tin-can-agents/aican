@@ -19,6 +19,7 @@ type Id = str | int | None
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Listed:
     id: Id
+    directory: str | None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -48,14 +49,18 @@ def _id(value: object) -> Id:
 
 def _asked(id_: Id, request: object) -> Request:
     match request:
-        case {"method": "_aican/sessions"}:
-            return Listed(id=id_)
+        case {"method": "session/list", "params": {"cursor": str()}}:
+            return Refused(id=id_, code=INVALID_PARAMS, message="the sessions are listed at once, without a cursor")
+        case {"method": "session/list", "params": {"cwd": str() as directory}}:
+            return Listed(id=id_, directory=directory)
+        case {"method": "session/list"}:
+            return Listed(id=id_, directory=None)
         case {"method": "session/load", "params": {"sessionId": str() as conversation}}:
             return Loaded(id=id_, conversation=conversation)
         case {"method": "session/load"}:
             return Refused(id=id_, code=INVALID_PARAMS, message="session/load needs a sessionId")
         case _:
-            return Refused(id=id_, code=METHOD_NOT_FOUND, message="only session/load and _aican/sessions are answered")
+            return Refused(id=id_, code=METHOD_NOT_FOUND, message="only session/list and session/load are answered")
 
 
 def _is_table(value: object) -> TypeGuard[Mapping[str, object]]:
@@ -72,9 +77,17 @@ def _line(message: Mapping[str, object]) -> str:
     return json.dumps({"jsonrpc": "2.0", **message})
 
 
-def listing(id_: Id, conversations: tuple[Conversation, ...]) -> str:
-    sessions = [{"sessionId": each.name, "updatedAt": each.updated_at.isoformat()} for each in conversations]
-    return _line({"id": id_, "result": {"sessions": sessions}})
+def _is_listed(directory: str | None, wanted: str | None) -> bool:
+    return directory is not None and directory.startswith("/") and wanted in {None, directory}
+
+
+def listing(request: Listed, conversations: tuple[Conversation, ...]) -> str:
+    sessions = [
+        {"sessionId": each.name, "cwd": each.directory, "updatedAt": each.updated_at.isoformat()}
+        for each in conversations
+        if _is_listed(each.directory, request.directory)
+    ]
+    return _line({"id": request.id, "result": {"sessions": sessions}})
 
 
 def loaded(id_: Id) -> str:

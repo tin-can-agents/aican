@@ -67,6 +67,7 @@ class ClipStopRequested:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class AgentOutput:
     conversation: str
+    directory: str
     params: Mapping[str, object]
 
 

@@ -2,6 +2,7 @@ import fcntl
 import json
 import os
 import tempfile
+from collections import deque
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -12,7 +13,7 @@ from urllib.parse import quote, unquote
 
 import anyio
 
-from aican.features.history.abilities.keep_history.domain.message import AT
+from aican.features.history.abilities.keep_history.domain.message import AT, DIRECTORY
 from aican.features.history.abilities.keep_history.domain.ports import Conversation
 
 if TYPE_CHECKING:
@@ -47,12 +48,27 @@ def _moment(path: Path) -> datetime:
     return datetime.fromtimestamp(path.stat().st_mtime, tz=UTC)
 
 
-def _told_at(line: bytes) -> datetime | None:
+def _stamp(line: bytes, key: str) -> str | None:
     try:
-        message = cast("Mapping[str, Mapping[str, Mapping[str, str]]]", json.loads(line))
-        return datetime.fromisoformat(message["params"]["_meta"][AT])
+        message = cast("Mapping[str, Mapping[str, Mapping[str, object]]]", json.loads(line))
+        stamped = message["params"]["_meta"][key]
     except KeyError, TypeError, ValueError:
         return None
+    return stamped if isinstance(stamped, str) else None
+
+
+def _told_at(line: bytes) -> datetime | None:
+    try:
+        return datetime.fromisoformat(_stamp(line, AT) or "")
+    except ValueError:
+        return None
+
+
+def _conversation(path: Path) -> Conversation:
+    with path.open("rb") as lines:
+        last = b"".join(deque(lines, maxlen=1))
+    name = unquote(path.name.removesuffix(SUFFIX))
+    return Conversation(name=name, directory=_stamp(last, DIRECTORY), updated_at=_moment(path))
 
 
 def _expired(line: bytes, before: datetime) -> bool:
@@ -96,6 +112,8 @@ class HistoryFiles:
         await anyio.to_thread.run_sync(self._purge, before)
 
     def _purge(self, before: datetime) -> None:
+        if not self.directory.exists():
+            return
         with _locked(self.directory):
             self.directory.chmod(PRIVATE_DIRECTORY)
             for draft in _drafts_in(self.directory):
@@ -111,10 +129,7 @@ class HistoryFiles:
 
     def _conversations(self) -> tuple[Conversation, ...]:
         with _locked(self.directory):
-            found = [
-                Conversation(name=unquote(path.name.removesuffix(SUFFIX)), updated_at=_moment(path))
-                for path in _kept_in(self.directory)
-            ]
+            found = [_conversation(path) for path in _kept_in(self.directory)]
         return tuple(sorted(found, key=lambda conversation: conversation.updated_at))
 
     async def read(self, conversation: str, /) -> tuple[str, ...]:
@@ -123,6 +138,23 @@ class HistoryFiles:
     def _read(self, conversation: str) -> tuple[str, ...]:
         path = self._path(conversation)
         return tuple(path.read_text(encoding="utf-8").removesuffix("\n").split("\n")) if path.exists() else ()
+
+
+@dataclass(frozen=True, slots=True)
+class HistoryOff:
+    files: HistoryFiles
+
+    async def keep(self, _conversation: str, _line: str, /) -> None:
+        return None
+
+    async def purge(self, before: datetime, /) -> None:
+        await self.files.purge(before)
+
+    async def conversations(self) -> tuple[Conversation, ...]:
+        return ()
+
+    async def read(self, _conversation: str, /) -> tuple[str, ...]:
+        return ()
 
 
 def cleared(directory: Path) -> int:

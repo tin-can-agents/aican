@@ -4,13 +4,14 @@ if TYPE_CHECKING:
     from aican_kernel.adapter import Schema
 
 DEFAULT_ADAPTERS: Final = ()
+DEFAULT_HISTORY: Final = False
 DEFAULT_RETENTION: Final = 7
 
 SCHEMA: Final[Schema] = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "title": "agent_output",
     "description": (
-        "Where what the agent says and does is sent, beside the history kept on this machine. The keys below are "
+        "Where what the agent says and does is sent, beside the history this machine may keep. The keys below are "
         "shared by every output; the settings of one output live in the table named after it, such as "
         "[agent_output.file], which only that adapter reads."
     ),
@@ -28,12 +29,22 @@ SCHEMA: Final[Schema] = {
                 "as they are. A change needs a restart."
             ),
         },
+        "history": {
+            "type": "boolean",
+            "default": DEFAULT_HISTORY,
+            "description": (
+                "Whether what you say to the agent, what it says and what it does are kept on this machine, one file "
+                "per conversation in `~/.local/state/aican/history`, readable by you only. Off by default: nothing "
+                "is then written, and a program that connects late to an output gets only what comes next. A change "
+                "needs a restart."
+            ),
+        },
         "retention": {
             "type": "integer",
             "exclusiveMinimum": 0,
             "default": DEFAULT_RETENTION,
             "description": (
-                "How many days the history keeps each message, in `~/.local/state/aican/history`: what is older is "
+                "How many days the history keeps each message: what is older is "
                 "deleted when the bridge starts and every hour while it runs, and `aican history clear` deletes "
                 "everything at once. A change needs a restart."
             ),

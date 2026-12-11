@@ -1106,6 +1106,10 @@ def test_the_agent_has_no_output_by_default(config_file: Path) -> None:
     assert load_settings(config_file).agent_output.adapters == ()
 
 
+def test_no_history_is_kept_by_default(config_file: Path) -> None:
+    assert not load_settings(config_file).agent_output.history
+
+
 def test_the_history_keeps_seven_days_by_default(config_file: Path) -> None:
     assert load_settings(config_file).agent_output.retention == 7
 

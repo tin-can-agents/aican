@@ -58,7 +58,7 @@ flowchart LR
     transport -.->|"frames heard, tapped before the input processing"| recording
     player -.->|"frames sent, tapped on the reference"| recording
     recording -.->|"WAV"| wavs
-    assistant -->|"session/update, in order"| history -->|"kept a few days"| conversations
+    assistant -->|"session/update, in order"| history -.->|"kept a few days,<br/>only when the settings turn it on"| conversations
     history -.->|"ACP messages, one per line"| followers
 ```
 
@@ -114,7 +114,7 @@ src/aican/
     conversation/  turn taking, interruptions, turn traces and events, told to a telemetry adapter, the board of agents, the assistant port shaped like ACP
     understanding/ routes by meaning for acknowledgements and stops, through an encoder adapter, and the one shape of the text stages before the agent, which the filters of hearing and the direct orders of control take
     recording/     what the bridge hears and plays, cut into takes at silences, which a recording adapter keeps; plugged in by the entry points only, when the adapter keeps something
-    history/       what the agent says and does, kept one file per conversation for a few days, and followed by the outputs an agent output adapter gives
+    history/       what the agent says and does, kept one file per conversation for a few days when the settings turn it on, and followed by the outputs an agent output adapter gives
     control/       your tools: accepted or refused in the terminal before the session, the catalogue of their commands kept in their sheets, the orders said or given by your own programs, what the bridge knows of your running tools, and the service of an accepted tool. How a tool is described, called, launched, watched and presented to the agent is left to adapters, each in a package of its own
   libraries/
     rotation/      the name a [logging] section gives the daily file of the aican-rotation package

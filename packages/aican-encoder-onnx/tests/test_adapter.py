@@ -12,9 +12,8 @@ from aican_encoder_onnx.adapter import LAUNCH, OnnxEncoderAdapter
 from aican_encoder_onnx.implementation.onnx.engine import Runtime, loaded
 from aican_kernel.adapter import Section
 from aican_kernel.launches import Launch
-from aican_testing.conformance import AdapterConformance, Settled, context, said_nothing
+from aican_testing.conformance import AdapterConformance, LaunchConformance, Settled, context, said_nothing
 from aican_testing.encoder_conformance import EncoderConformance
-from aican_testing.launch_conformance import LaunchConformance
 
 
 @pytest.fixture

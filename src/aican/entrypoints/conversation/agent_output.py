@@ -11,7 +11,7 @@ from aican_agent_output.ports import Conversation
 from aican.entrypoints.adapters import adapter_named, context_of, table_of
 from aican.entrypoints.lifecycle import published
 from aican.features.history.abilities.keep_history.domain.message import Message
-from aican.features.history.abilities.keep_history.implementation.history_files import HistoryFiles
+from aican.features.history.abilities.keep_history.implementation.history_files import HistoryFiles, HistoryOff
 from aican.features.history.abilities.keep_history.implementation.keep_history import History
 
 if TYPE_CHECKING:
@@ -46,7 +46,9 @@ class Fed:
 
     async def conversations(self) -> tuple[Conversation, ...]:
         kept = await self.history.conversations()
-        return tuple(Conversation(name=each.name, updated_at=each.updated_at) for each in kept)
+        return tuple(
+            Conversation(name=each.name, directory=each.directory, updated_at=each.updated_at) for each in kept
+        )
 
 
 async def _sent(name: str, settings: AgentOutputSettings, feed: Fed, publish: Publish) -> None:
@@ -64,10 +66,13 @@ async def opened_agent_output(
     settings: AgentOutputSettings, directory: Path, now: Callable[[], datetime], publish: Publish
 ) -> AsyncGenerator[Callable[[ports.AgentOutput], None]]:
     told, heard = anyio.create_memory_object_stream[Message](math.inf)
-    history = History(store=HistoryFiles(directory), now=now, days=settings.retention)
+    files = HistoryFiles(directory)
+    history = History(store=files if settings.history else HistoryOff(files), now=now, days=settings.retention)
 
     def tell(output: ports.AgentOutput) -> None:
-        told.send_nowait(Message(conversation=output.conversation, at=now(), params=output.params))
+        told.send_nowait(
+            Message(conversation=output.conversation, directory=output.directory, at=now(), params=output.params)
+        )
 
     async with told, heard, anyio.create_task_group() as outputs:
         _ = outputs.start_soon(history.purge_every, PURGED_EVERY)

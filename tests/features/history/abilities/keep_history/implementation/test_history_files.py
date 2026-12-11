@@ -7,7 +7,7 @@ import anyio
 import pytest
 
 from aican.features.history.abilities.keep_history.domain.message import Message, line_of
-from aican.features.history.abilities.keep_history.implementation.history_files import HistoryFiles, cleared
+from aican.features.history.abilities.keep_history.implementation.history_files import HistoryFiles, HistoryOff, cleared
 
 pytestmark = pytest.mark.anyio
 
@@ -16,7 +16,7 @@ WEEK_AGO = NOW - timedelta(days=7)
 
 
 def line(text: str, at: datetime = NOW) -> str:
-    return line_of(Message(conversation="c", at=at, params={"text": text}))
+    return line_of(Message(conversation="c", directory="/work", at=at, params={"text": text}))
 
 
 OLD = line("old", NOW - timedelta(days=8))
@@ -92,6 +92,46 @@ async def test_the_conversations_are_listed_from_the_oldest(tmp_path: Path) -> N
     assert [each.name for each in await files.conversations()] == ["b", "a"]
 
 
+async def test_a_conversation_is_listed_with_the_folder_of_its_last_message(tmp_path: Path) -> None:
+    files = await kept(tmp_path, line("one").replace("/work", "/before"), line("two"))
+    assert [each.directory for each in await files.conversations()] == ["/work"]
+
+
+async def test_a_conversation_that_tells_no_folder_is_listed_without_one(tmp_path: Path) -> None:
+    files = await kept(tmp_path, '{"params": {"_meta": {}}}')
+    assert [each.directory for each in await files.conversations()] == [None]
+
+
+async def test_a_conversation_left_empty_is_listed_without_a_folder(tmp_path: Path) -> None:
+    await anyio.Path(tmp_path / "c.jsonl").touch()
+    assert [each.directory for each in await HistoryFiles(tmp_path).conversations()] == [None]
+
+
+async def test_a_history_never_written_is_not_created_by_its_purge(tmp_path: Path) -> None:
+    await HistoryFiles(tmp_path / "history").purge(WEEK_AGO)
+    assert names(tmp_path) == []
+
+
+async def off(directory: Path) -> HistoryOff:
+    return HistoryOff(await kept(directory, OLD, line("recent")))
+
+
+async def test_a_history_turned_off_writes_nothing(tmp_path: Path) -> None:
+    await HistoryOff(HistoryFiles(tmp_path / "history")).keep("c", "one")
+    assert names(tmp_path) == []
+
+
+async def test_a_history_turned_off_tells_no_conversation_it_kept_before(tmp_path: Path) -> None:
+    history = await off(tmp_path)
+    assert (await history.conversations(), await history.read("c")) == ((), ())
+
+
+async def test_a_history_turned_off_still_deletes_what_is_old(tmp_path: Path) -> None:
+    history = await off(tmp_path)
+    await history.purge(WEEK_AGO)
+    assert await lines_of(history.files) == [line("recent")]
+
+
 async def test_a_history_never_written_lists_no_conversation(tmp_path: Path) -> None:
     assert await HistoryFiles(tmp_path / "history").conversations() == ()
 
@@ -134,7 +174,10 @@ async def test_a_recent_conversation_keeps_all_its_messages(tmp_path: Path) -> N
     assert await lines_of(await purged(tmp_path, line("one"), line("two"))) == [line("one"), line("two")]
 
 
-@pytest.mark.parametrize("broken", ["{", '"text"', "{}", '{"params": {"_meta": {"aican/at": "soon"}}}'])
+@pytest.mark.parametrize(
+    "broken",
+    ["{", '"text"', "{}", '{"params": {"_meta": {"aican/at": "soon"}}}', '{"params": {"_meta": {"aican/at": 1}}}'],
+)
 async def test_a_line_that_tells_no_moment_goes_with_the_old_ones(tmp_path: Path, broken: str) -> None:
     assert await lines_of(await purged(tmp_path, broken, line("recent"))) == [line("recent")]
 

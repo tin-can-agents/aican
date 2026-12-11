@@ -89,6 +89,7 @@ jitter = 0.06
 
 [agent_output]
 adapters = []
+history = false
 retention = 7
 
 [tool_sound]

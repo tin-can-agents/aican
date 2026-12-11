@@ -142,8 +142,10 @@ async def test_a_program_is_let_go_when_the_feed_drops_it(tmp_path: Path) -> Non
 
 
 async def test_the_conversations_kept_may_be_asked_for(tmp_path: Path) -> None:
-    answer = await answered(tmp_path / "s", '{"id": 1, "method": "_aican/sessions"}')
-    assert answer["result"] == {"sessions": [{"sessionId": EARLIER, "updatedAt": "2026-12-11T09:00:00+00:00"}]}
+    answer = await answered(tmp_path / "s", '{"id": 1, "method": "session/list"}')
+    assert answer["result"] == {
+        "sessions": [{"sessionId": EARLIER, "cwd": "/work", "updatedAt": "2026-12-11T09:00:00+00:00"}]
+    }
 
 
 async def test_an_earlier_conversation_is_told_again_then_its_end(tmp_path: Path) -> None:

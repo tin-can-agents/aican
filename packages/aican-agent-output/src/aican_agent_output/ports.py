@@ -12,6 +12,7 @@ if TYPE_CHECKING:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Conversation:
     name: str
+    directory: str | None
     updated_at: datetime
 
 

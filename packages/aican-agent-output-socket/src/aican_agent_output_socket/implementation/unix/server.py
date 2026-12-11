@@ -71,8 +71,8 @@ class Client:
         except ValueError, RecursionError:
             request = unreadable()
         match request:
-            case Listed(id=id_):
-                await self._send(listing(id_, await self.feed.conversations()))
+            case Listed():
+                await self._send(listing(request, await self.feed.conversations()))
             case Loaded():
                 await self._replayed(request)
             case Refused():

@@ -248,6 +248,7 @@ def _clash(clash: Unnamed | Shared) -> str:
 @dataclass(slots=True, kw_only=True)
 class _Client:
     bridge: ports.Bridge
+    directory: str
     accepted: Accepted
     stop: Stop
     lock: anyio.Lock
@@ -277,7 +278,8 @@ class _Client:
         if self.replaying:
             return
         for params in updates_of(event.message, sent=event.direction is StreamDirection.OUTGOING):
-            self.bridge.output(AgentOutput(conversation=self.root or session_of(params), params=params))
+            conversation = self.root or session_of(params)
+            self.bridge.output(AgentOutput(conversation=conversation, directory=self.directory, params=params))
 
     async def spoke(self, chunk: ports.AgentMessageChunk) -> None:
         await self.heard(Spoke(chunk=chunk))
@@ -604,7 +606,7 @@ async def served(launch: Launch, stop: Stop, context: Context, bridge: ports.Bri
         after_a_stop=OWN_AFTER_A_STOP,
         foreground_limit=agent.foreground_limit,
     )
-    client = _Client(bridge=bridge, accepted=accepted, stop=stop, lock=anyio.Lock())
+    client = _Client(bridge=bridge, directory=agent.directory, accepted=accepted, stop=stop, lock=anyio.Lock())
     voice = Voice(bridge=bridge, spoke=client.spoke, meta=agent.tool_meta)
     try:
         async with (

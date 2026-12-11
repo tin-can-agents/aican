@@ -50,7 +50,7 @@ class ScriptedFeed:
         return self.past if conversation == EARLIER else ()
 
     async def conversations(self) -> tuple[Conversation, ...]:
-        return (Conversation(name=EARLIER, updated_at=ON),)
+        return (Conversation(name=EARLIER, directory="/work", updated_at=ON),)
 
 
 FEED: Final = ScriptedFeed(past=("{}",), coming=("{}", "{}"))

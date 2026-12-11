@@ -12,8 +12,7 @@ from aican_kernel.adapter import Context, Section
 from aican_kernel.events import Event, Failed, Ready
 from aican_kernel.launches import Launch
 from aican_kernel.problems import Category
-from aican_testing.conformance import AdapterConformance, Settled, said_nothing
-from aican_testing.launch_conformance import LaunchConformance
+from aican_testing.conformance import AdapterConformance, LaunchConformance, Settled, said_nothing
 from aican_testing.transport_conformance import TransportConformance, context
 from aican_transport.ports import Transport
 from aican_transport.received import Frame, Received

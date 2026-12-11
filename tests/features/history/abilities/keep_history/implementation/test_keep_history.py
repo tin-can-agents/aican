@@ -37,7 +37,7 @@ class Memory:
             raise OSError(28, "No space left on device", "private-name")
 
     async def conversations(self) -> tuple[Conversation, ...]:
-        return tuple(Conversation(name=name, updated_at=NOW) for name in self.kept)
+        return tuple(Conversation(name=name, directory="/work", updated_at=NOW) for name in self.kept)
 
     async def read(self, conversation: str, /) -> tuple[str, ...]:
         return tuple(self.kept.get(conversation, []))
@@ -56,7 +56,7 @@ async def keeping(history: History) -> AsyncGenerator[Tell]:
     told, heard = anyio.create_memory_object_stream[Message](100)
 
     async def tell(conversation: str, text: str) -> None:
-        told.send_nowait(Message(conversation=conversation, at=NOW, params={"text": text}))
+        told.send_nowait(Message(conversation=conversation, directory="/work", at=NOW, params={"text": text}))
         await anyio.wait_all_tasks_blocked()
 
     async with told, heard, anyio.create_task_group() as tasks:

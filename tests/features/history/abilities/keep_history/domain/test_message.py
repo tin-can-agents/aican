@@ -7,7 +7,7 @@ MORNING = datetime(2026, 12, 11, 9, 0, tzinfo=UTC)
 
 
 def message(**params: object) -> Message:
-    return Message(conversation="session-1", at=MORNING, params=params)
+    return Message(conversation="session-1", directory="/work", at=MORNING, params=params)
 
 
 def test_a_message_is_the_acp_notification_of_a_session_update() -> None:
@@ -17,7 +17,7 @@ def test_a_message_is_the_acp_notification_of_a_session_update() -> None:
         "params": {
             "sessionId": "session-1",
             "update": {"sessionUpdate": "plan"},
-            "_meta": {"aican/at": "2026-12-11T09:00:00+00:00"},
+            "_meta": {"aican/at": "2026-12-11T09:00:00+00:00", "aican/cwd": "/work"},
         },
     }
 
@@ -26,15 +26,19 @@ def test_the_moment_is_added_to_the_meta_the_agent_gave() -> None:
     assert json.loads(line_of(message(_meta={"traceparent": "00"})))["params"]["_meta"] == {
         "traceparent": "00",
         "aican/at": "2026-12-11T09:00:00+00:00",
+        "aican/cwd": "/work",
     }
 
 
 def test_a_meta_that_is_no_table_gives_way_to_the_moment() -> None:
-    assert json.loads(line_of(message(_meta="odd")))["params"]["_meta"] == {"aican/at": "2026-12-11T09:00:00+00:00"}
+    assert json.loads(line_of(message(_meta="odd")))["params"]["_meta"] == {
+        "aican/at": "2026-12-11T09:00:00+00:00",
+        "aican/cwd": "/work",
+    }
 
 
 def test_the_moment_keeps_its_time_zone() -> None:
-    told = Message(conversation="c", at=MORNING.astimezone(timezone(timedelta(hours=1))), params={})
+    told = Message(conversation="c", directory="/work", at=MORNING.astimezone(timezone(timedelta(hours=1))), params={})
     assert '"aican/at": "2026-12-11T10:00:00+01:00"' in line_of(told)
 
 

@@ -8,11 +8,13 @@ if TYPE_CHECKING:
     from datetime import datetime
 
 AT: Final = "aican/at"
+DIRECTORY: Final = "aican/cwd"
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Message:
     conversation: str
+    directory: str
     at: datetime
     params: Mapping[str, object]
 
@@ -23,7 +25,7 @@ def _is_table(value: object) -> TypeGuard[Mapping[str, object]]:
 
 def line_of(message: Message) -> str:
     meta = message.params.get("_meta")
-    stamped = {**(meta if _is_table(meta) else {}), AT: message.at.isoformat()}
+    stamped = {**(meta if _is_table(meta) else {}), AT: message.at.isoformat(), DIRECTORY: message.directory}
     notification = {
         "jsonrpc": "2.0",
         "method": "session/update",
