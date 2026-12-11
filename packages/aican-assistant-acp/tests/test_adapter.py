@@ -1,3 +1,4 @@
+import inspect
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import replace
@@ -7,6 +8,7 @@ from typing import Final, assert_never
 
 import anyio
 import pytest
+from acp.client.connection import ClientSideConnection
 from aican_assistant.ports import (
     AcceptedTools,
     Assistant,
@@ -20,6 +22,7 @@ from aican_assistant.ports import (
 )
 from aican_assistant.ports import AgentMessageChunk as AgentMessage
 from aican_assistant_acp.adapter import AcpAssistantAdapter
+from aican_assistant_acp.settings import REQUEST_PARAMETERS
 from aican_kernel.adapter import Context, Section
 from aican_kernel.events import Ready
 from aican_kernel.problems import Category
@@ -640,33 +643,47 @@ async def test_the_sign_in_status_the_agent_tells_is_no_error(tmp_path: Path, ca
     assert [record.getMessage() for record in caplog.records if record.name == "acp.connection"] == []
 
 
-SETTINGS: Final = {"autoCompactEnabled": True, "autoCompactWindow": 200000}
+SESSION_META: Final = {"com.example/compaction": {"enabled": True, "window": 200000}}
 
 
-META: Final = '{"claudeCode": {"options": {"settings": {"autoCompactEnabled": true, "autoCompactWindow": 200000}}}}'
+META: Final = '{"com.example/compaction": {"enabled": true, "window": 200000}}'
 
 
-def with_settings(script: dict[str, object], saved: Path) -> Section:
-    return {**section_of(script, saved), "settings": SETTINGS}
+def with_session_meta(script: dict[str, object], saved: Path) -> Section:
+    return {**section_of(script, saved), "session_meta": SESSION_META}
 
 
-async def test_a_new_session_carries_the_settings_of_the_session(tmp_path: Path) -> None:
-    session = await held(with_settings({"turn": [{"meta": True}]}, tmp_path), prompted)
+async def test_a_new_session_carries_the_meta_of_the_settings_as_it_is(tmp_path: Path) -> None:
+    session = await held(with_session_meta({"turn": [{"meta": True}]}, tmp_path), prompted)
     assert session.spoken == [META]
 
 
-async def test_a_loaded_session_carries_the_settings_of_the_session(tmp_path: Path) -> None:
+async def test_a_loaded_session_carries_the_meta_of_the_settings_as_it_is(tmp_path: Path) -> None:
     _ = (tmp_path / "session").write_text(SESSION_ID, encoding="utf-8")
-    session = await held(with_settings({"loads": True, "turn": [{"meta": True}]}, tmp_path), prompted)
+    session = await held(with_session_meta({"loads": True, "turn": [{"meta": True}]}, tmp_path), prompted)
     assert session.spoken == [META]
 
 
-async def test_a_resumed_session_carries_the_settings_of_the_session(tmp_path: Path) -> None:
+async def test_a_resumed_session_carries_the_meta_of_the_settings_as_it_is(tmp_path: Path) -> None:
     _ = (tmp_path / "session").write_text(SESSION_ID, encoding="utf-8")
-    session = await held(with_settings({"resumes": True, "turn": [{"meta": True}]}, tmp_path), prompted)
+    session = await held(with_session_meta({"resumes": True, "turn": [{"meta": True}]}, tmp_path), prompted)
     assert session.spoken == [META]
 
 
-async def test_a_session_without_settings_carries_no_meta(tmp_path: Path) -> None:
+async def test_a_session_without_meta_in_the_settings_carries_none(tmp_path: Path) -> None:
     session = await held(section_of({"turn": [{"meta": True}]}, tmp_path), prompted)
     assert session.spoken == ["null"]
+
+
+def parameters_of(*methods: Callable[..., object]) -> frozenset[str]:
+    return frozenset(
+        name
+        for method in methods
+        for name, parameter in inspect.signature(method).parameters.items()
+        if name != "self" and parameter.kind is not parameter.VAR_KEYWORD
+    )
+
+
+def test_the_refused_keys_are_the_parameters_of_the_requests_that_open_a_session() -> None:
+    opening = (ClientSideConnection.new_session, ClientSideConnection.load_session, ClientSideConnection.resume_session)
+    assert parameters_of(*opening) == REQUEST_PARAMETERS

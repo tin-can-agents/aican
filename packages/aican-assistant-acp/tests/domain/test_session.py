@@ -40,7 +40,6 @@ from aican_assistant_acp.domain.session import (
     Told,
     Unheard,
     UsedTool,
-    session_meta,
     step,
 )
 
@@ -469,20 +468,6 @@ def test_a_closed_session_forgets_every_call() -> None:
         after(QUIET, *launched("b1"), replace(called(status="pending", exited=False), tool_call_id="b2"), Closed())
         == QUIET
     )
-
-
-def test_no_settings_of_the_session_send_no_meta() -> None:
-    assert session_meta({}) == {}
-
-
-def test_the_settings_of_the_session_reach_claude_code_s_options() -> None:
-    settings: dict[str, object] = {"autoCompactEnabled": True, "autoCompactWindow": 200000}
-    assert session_meta(settings) == {"claudeCode": {"options": {"settings": settings}}}
-
-
-def test_nested_settings_of_the_session_are_sent_as_they_are() -> None:
-    settings: dict[str, object] = {"permissions": {"allow": ["Bash(ls)"]}, "env": {"A": "1"}}
-    assert session_meta(settings) == {"claudeCode": {"options": {"settings": settings}}}
 
 
 def test_the_words_of_the_user_start_a_turn_whose_tools_are_refused_until_the_assistant_speaks() -> None:

@@ -21,7 +21,6 @@ from aican_assistant_acp.domain.session import (
     Session,
     Spoke,
     UsedTool,
-    session_meta,
     step,
 )
 from hypothesis import given
@@ -138,18 +137,6 @@ def test_background_commands_are_never_finished_more_often_than_they_started(eve
 def test_a_closed_session_leaves_no_background_command_at_work(events: list[Heard]) -> None:
     session, told = played([*events, Closed()])
     assert (at_work(told), session) == (0, QUIET)
-
-
-JSON: Final = st.recursive(
-    st.none() | st.booleans() | st.integers() | st.text(),
-    lambda children: st.lists(children) | st.dictionaries(st.text(), children),
-    max_leaves=10,
-)
-
-
-@given(settings=st.dictionaries(st.text(), JSON, min_size=1))
-def test_the_settings_of_the_session_are_found_untouched_in_its_meta(settings: dict[str, object]) -> None:
-    assert session_meta(settings)["claudeCode"] == {"options": {"settings": settings}}
 
 
 @given(spoken_of=st.lists(st.booleans()))
