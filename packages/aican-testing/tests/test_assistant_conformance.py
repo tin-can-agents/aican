@@ -139,7 +139,7 @@ def failing(category: Category) -> Session:
 
 
 def test_a_turn_heard_without_its_start_is_told() -> None:
-    assert turn_unframed(heard(said("Hi."), TurnEnded(working=False, agents=None))) != []
+    assert turn_unframed(heard(said("Hi."), TurnEnded(working=False))) != []
 
 
 def test_a_turn_heard_without_its_end_is_told() -> None:
@@ -177,15 +177,13 @@ def test_a_subagent_told_in_full_is_not() -> None:
     told = heard(
         ToolCall(tool_call_id="c1", title="Explore"),
         ToolCallUpdate(tool_call_id="c1", title="Read", at=MORNING),
-        ToolCallCompleted(tool_call_id="c1", content="Done.", agents=None),
+        ToolCallCompleted(tool_call_id="c1", content="Done."),
     )
     assert untold_subagent(told, SUBAGENT) == []
 
 
 def test_a_background_subagent_completed_within_the_turn_is_told() -> None:
-    told = heard(
-        ToolCallCompleted(tool_call_id="c1", content="Done.", agents=None), TurnEnded(working=False, agents=None)
-    )
+    told = heard(ToolCallCompleted(tool_call_id="c1", content="Done."), TurnEnded(working=False))
     assert told_within_the_turn(told, SUBAGENT) != []
 
 
@@ -262,6 +260,6 @@ def test_a_clip_stopped_is_not() -> None:
 @pytest.mark.anyio
 async def test_a_second_end_of_turn_is_told_apart_from_the_first() -> None:
     session = Session()
-    await session.heard(TurnEnded(working=False, agents=None))
-    await session.heard(TurnEnded(working=False, agents=None))
+    await session.heard(TurnEnded(working=False))
+    await session.heard(TurnEnded(working=False))
     assert (session.ended.is_set(), session.ended_again.is_set()) == (True, True)

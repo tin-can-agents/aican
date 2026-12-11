@@ -29,13 +29,6 @@ class AgentMessageChunk:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class Task:
-    id: str
-    description: str
-    kind: str
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
 class TurnStarted:
     pass
 
@@ -43,7 +36,6 @@ class TurnStarted:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class TurnEnded:
     working: bool
-    agents: tuple[Task, ...] | None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -63,7 +55,6 @@ class ToolCallUpdate:
 class ToolCallCompleted:
     tool_call_id: str
     content: str
-    agents: tuple[Task, ...] | None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

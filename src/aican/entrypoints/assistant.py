@@ -17,7 +17,6 @@ from aican.features.conversation.abilities.hold_conversation.domain.assistant im
     TurnEnded,
     TurnStarted,
 )
-from aican.features.conversation.domain.board import Task
 from aican.features.conversation.domain.turn_taking import Recording
 
 if TYPE_CHECKING:
@@ -103,24 +102,18 @@ def bridge_of(
     )
 
 
-def _tasks(tasks: tuple[ports.Task, ...] | None) -> tuple[Task, ...] | None:
-    if tasks is None:
-        return None
-    return tuple(Task(id=each.id, description=each.description, kind=each.kind) for each in tasks)
-
-
 def _activity_of(update: ports.Activity) -> SessionUpdate:
     match update:
         case ports.TurnStarted():
             return TurnStarted()
-        case ports.TurnEnded(working=working, agents=agents):
-            return TurnEnded(working=working, agents=_tasks(agents))
+        case ports.TurnEnded(working=working):
+            return TurnEnded(working=working)
         case ports.ToolCall(tool_call_id=tool_call_id, title=title):
             return ToolCall(tool_call_id=tool_call_id, title=title)
         case ports.ToolCallUpdate(tool_call_id=tool_call_id, title=title, at=at):
             return ToolCallUpdate(tool_call_id=tool_call_id, title=title, at=at)
-        case ports.ToolCallCompleted(tool_call_id=tool_call_id, content=content, agents=agents):
-            return ToolCallCompleted(tool_call_id=tool_call_id, content=content, agents=_tasks(agents))
+        case ports.ToolCallCompleted(tool_call_id=tool_call_id, content=content):
+            return ToolCallCompleted(tool_call_id=tool_call_id, content=content)
         case _:
             assert_never(update)
 

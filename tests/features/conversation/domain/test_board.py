@@ -6,10 +6,8 @@ from aican.features.conversation.domain.board import (
     Agent,
     Board,
     Finished,
-    Task,
     act,
     finish,
-    reconcile,
     start,
 )
 
@@ -19,8 +17,6 @@ SEARCHER = Agent(
     id="a1",
     kind="general-purpose",
     since=MORNING,
-    description="",
-    background=False,
     resumed=0,
     resumed_at=None,
     last_action="",
@@ -31,8 +27,6 @@ WRITER = Agent(
     id="a2",
     kind="Explore",
     since=MORNING,
-    description="",
-    background=False,
     resumed=0,
     resumed_at=None,
     last_action="",
@@ -43,7 +37,7 @@ AT_WORK = Board(at_work=(SEARCHER, WRITER), finished=())
 
 
 def started_once() -> Board:
-    return start(EMPTY_BOARD, agent_id="a1", kind="general-purpose", at=MORNING)[0]
+    return start(EMPTY_BOARD, agent_id="a1", kind="general-purpose", at=MORNING)
 
 
 def finished_many(count: int) -> Board:
@@ -55,50 +49,37 @@ def test_an_agent_started_is_at_work_since_it_started() -> None:
     assert started_once() == Board(at_work=(SEARCHER,), finished=())
 
 
-def test_an_agent_started_has_no_description_until_its_task_tells_one() -> None:
-    assert started_once().at_work[0].description == ""
-
-
-def test_an_agent_started_changes_the_count_at_work() -> None:
-    assert (
-        start(
-            Board(at_work=(WRITER,), finished=()),
-            agent_id="a1",
-            kind="general-purpose",
-            at=MORNING,
-        )[1]
-        == 2
+def test_an_agent_started_joins_the_agents_at_work() -> None:
+    assert start(Board(at_work=(WRITER,), finished=()), agent_id="a1", kind="general-purpose", at=MORNING).at_work == (
+        WRITER,
+        SEARCHER,
     )
 
 
-def test_an_agent_started_twice_is_counted_once() -> None:
-    assert start(started_once(), agent_id="a1", kind="general-purpose", at=LATER) == (started_once(), None)
+def test_an_agent_started_twice_is_listed_once() -> None:
+    assert start(started_once(), agent_id="a1", kind="general-purpose", at=LATER) == started_once()
 
 
-def test_an_internal_agent_without_a_type_is_not_counted() -> None:
-    assert start(EMPTY_BOARD, agent_id="a1", kind="", at=MORNING) == (EMPTY_BOARD, None)
+def test_an_internal_agent_without_a_type_is_not_listed() -> None:
+    assert start(EMPTY_BOARD, agent_id="a1", kind="", at=MORNING) == EMPTY_BOARD
 
 
 def test_an_agent_finished_leaves_the_others_at_work() -> None:
-    assert finish(AT_WORK, agent_id="a1", last_message="Found it.", at=LATER)[0].at_work == (WRITER,)
+    assert finish(AT_WORK, agent_id="a1", last_message="Found it.", at=LATER).at_work == (WRITER,)
 
 
 def test_an_agent_finished_keeps_its_last_message() -> None:
-    assert finish(AT_WORK, agent_id="a1", last_message="Found it.", at=LATER)[0].finished == (
+    assert finish(AT_WORK, agent_id="a1", last_message="Found it.", at=LATER).finished == (
         Finished(agent=SEARCHER, ended=LATER, last_message="Found it."),
     )
 
 
-def test_an_agent_finished_is_counted_with_the_agents_left() -> None:
-    assert finish(AT_WORK, agent_id="a2", last_message="Done.", at=LATER)[1] == 1
-
-
 def test_an_agent_never_seen_starting_changes_nothing_when_it_stops() -> None:
-    assert finish(AT_WORK, agent_id="internal", last_message="Hint.", at=LATER) == (AT_WORK, None)
+    assert finish(AT_WORK, agent_id="internal", last_message="Hint.", at=LATER) == AT_WORK
 
 
 def test_only_the_latest_finished_agents_are_kept() -> None:
-    board = finish(finished_many(20), agent_id="a2", last_message="last", at=LATER)[0]
+    board = finish(finished_many(20), agent_id="a2", last_message="last", at=LATER)
     assert (len(board.finished), board.finished[0].last_message, board.finished[-1].last_message) == (
         20,
         "1",
@@ -106,88 +87,19 @@ def test_only_the_latest_finished_agents_are_kept() -> None:
     )
 
 
-SEARCH = Task(id="a1", description="Search the notes", kind="general-purpose")
-BACKGROUND = replace(SEARCHER, description="Search the notes", background=True)
-IN_BACKGROUND = Board(at_work=(BACKGROUND, WRITER), finished=())
-
-
-def test_an_agent_at_work_takes_the_description_of_its_task() -> None:
-    assert reconcile(AT_WORK, (SEARCH,), at=LATER, leaving="")[0].at_work == (BACKGROUND, WRITER)
-
-
-def test_a_task_without_description_keeps_the_one_known() -> None:
-    assert reconcile(IN_BACKGROUND, (replace(SEARCH, description=""),), at=LATER, leaving="")[0] == IN_BACKGROUND
-
-
-def test_the_finished_agents_keep_their_description() -> None:
-    described = reconcile(AT_WORK, (SEARCH,), at=LATER, leaving="")[0]
-    assert finish(described, agent_id="a1", last_message="Found.", at=LATER)[0].finished[0].agent.description == (
-        "Search the notes"
-    )
-
-
-def test_a_background_agent_no_longer_running_is_finished() -> None:
-    assert reconcile(IN_BACKGROUND, (), at=LATER, leaving="")[0] == Board(
-        at_work=(WRITER,),
-        finished=(Finished(agent=BACKGROUND, ended=LATER, last_message=""),),
-    )
-
-
-def test_a_background_agent_no_longer_running_changes_the_count_at_work() -> None:
-    assert reconcile(IN_BACKGROUND, (), at=LATER, leaving="")[1] == 1
-
-
-def test_an_agent_never_seen_in_the_background_stays_at_work() -> None:
-    assert reconcile(AT_WORK, (), at=LATER, leaving="") == (AT_WORK, None)
-
-
-def test_the_agent_stopping_is_left_to_its_own_stop() -> None:
-    assert reconcile(IN_BACKGROUND, (), at=LATER, leaving="a1") == (IN_BACKGROUND, None)
-
-
-def test_a_running_task_missing_from_the_board_is_added_with_its_description() -> None:
-    assert reconcile(Board(at_work=(WRITER,), finished=()), (SEARCH,), at=LATER, leaving="")[0] == Board(
-        at_work=(WRITER, replace(BACKGROUND, since=LATER)), finished=()
-    )
-
-
-def test_a_running_task_added_changes_the_count_at_work() -> None:
-    assert reconcile(Board(at_work=(WRITER,), finished=()), (SEARCH,), at=LATER, leaving="")[1] == 2
-
-
-def test_a_running_task_already_finished_is_not_added_again() -> None:
-    board = Board(
-        finished=(Finished(agent=SEARCHER, ended=LATER, last_message="Found."),),
-        at_work=(),
-    )
-    assert reconcile(board, (SEARCH,), at=LATER, leaving="") == (board, None)
-
-
-def test_the_agent_stopping_is_not_added_when_still_listed() -> None:
-    assert reconcile(EMPTY_BOARD, (SEARCH,), at=LATER, leaving="a1") == (EMPTY_BOARD, None)
-
-
-def test_a_running_task_without_an_agent_type_is_not_added() -> None:
-    assert reconcile(EMPTY_BOARD, (replace(SEARCH, kind=""),), at=LATER, leaving="") == (EMPTY_BOARD, None)
-
-
-def test_a_task_listed_twice_is_added_once() -> None:
-    assert len(reconcile(EMPTY_BOARD, (SEARCH, SEARCH), at=LATER, leaving="")[0].at_work) == 1
-
-
 RESUMED_AT = LATER + timedelta(minutes=1)
 
 
 def paused_once() -> Board:
-    return finish(started_once(), agent_id="a1", last_message="Paused.", at=LATER)[0]
+    return finish(started_once(), agent_id="a1", last_message="Paused.", at=LATER)
 
 
 def resumed_once() -> Board:
-    return start(paused_once(), agent_id="a1", kind="general-purpose", at=RESUMED_AT)[0]
+    return start(paused_once(), agent_id="a1", kind="general-purpose", at=RESUMED_AT)
 
 
 def finished_after_a_resume() -> Board:
-    return finish(resumed_once(), agent_id="a1", last_message="Done.", at=RESUMED_AT + timedelta(minutes=1))[0]
+    return finish(resumed_once(), agent_id="a1", last_message="Done.", at=RESUMED_AT + timedelta(minutes=1))
 
 
 def test_a_resumed_agent_is_at_work_again_since_its_first_start() -> None:
@@ -199,8 +111,6 @@ def test_a_resumed_agent_is_at_work_again_since_its_first_start() -> None:
                 since=MORNING,
                 resumed=1,
                 resumed_at=RESUMED_AT,
-                description="",
-                background=False,
                 last_action="",
                 last_action_at=None,
                 actions=0,
@@ -210,8 +120,8 @@ def test_a_resumed_agent_is_at_work_again_since_its_first_start() -> None:
     )
 
 
-def test_a_resumed_agent_changes_the_count_at_work() -> None:
-    assert start(paused_once(), agent_id="a1", kind="general-purpose", at=RESUMED_AT)[1] == 1
+def test_a_resumed_agent_is_back_at_work() -> None:
+    assert len(start(paused_once(), agent_id="a1", kind="general-purpose", at=RESUMED_AT).at_work) == 1
 
 
 def test_an_agent_finished_after_a_resume_has_a_single_entry() -> None:
@@ -223,8 +133,6 @@ def test_an_agent_finished_after_a_resume_has_a_single_entry() -> None:
                 since=MORNING,
                 resumed=1,
                 resumed_at=RESUMED_AT,
-                description="",
-                background=False,
                 last_action="",
                 last_action_at=None,
                 actions=0,
@@ -236,12 +144,12 @@ def test_an_agent_finished_after_a_resume_has_a_single_entry() -> None:
 
 
 def test_an_agent_resumed_twice_counts_both_resumes() -> None:
-    again = finish(resumed_once(), agent_id="a1", last_message="Paused.", at=RESUMED_AT)[0]
-    assert start(again, agent_id="a1", kind="general-purpose", at=LATER)[0].at_work[0].resumed == 2
+    again = finish(resumed_once(), agent_id="a1", last_message="Paused.", at=RESUMED_AT)
+    assert start(again, agent_id="a1", kind="general-purpose", at=LATER).at_work[0].resumed == 2
 
 
 def test_a_resume_of_an_agent_at_work_changes_nothing() -> None:
-    assert start(resumed_once(), agent_id="a1", kind="general-purpose", at=LATER) == (resumed_once(), None)
+    assert start(resumed_once(), agent_id="a1", kind="general-purpose", at=LATER) == resumed_once()
 
 
 def test_a_resume_leaves_the_other_finished_agents() -> None:
@@ -250,9 +158,9 @@ def test_a_resume_leaves_the_other_finished_agents() -> None:
         at_work=(),
     )
     paused = finish(
-        start(board, agent_id="a1", kind="general-purpose", at=MORNING)[0], agent_id="a1", last_message="", at=LATER
-    )[0]
-    assert start(paused, agent_id="a1", kind="general-purpose", at=RESUMED_AT)[0].finished == board.finished
+        start(board, agent_id="a1", kind="general-purpose", at=MORNING), agent_id="a1", last_message="", at=LATER
+    )
+    assert start(paused, agent_id="a1", kind="general-purpose", at=RESUMED_AT).finished == board.finished
 
 
 AT_THE_CI = LATER + timedelta(minutes=2)
@@ -298,6 +206,6 @@ def test_an_action_of_an_agent_not_at_work_changes_nothing() -> None:
 
 
 def test_a_finished_agent_keeps_its_latest_action() -> None:
-    assert finish(acted_once(), agent_id="a1", last_message="Done.", at=AT_THE_CI)[0].finished[0].agent.last_action == (
+    assert finish(acted_once(), agent_id="a1", last_message="Done.", at=AT_THE_CI).finished[0].agent.last_action == (
         "Watch the CI"
     )

@@ -179,7 +179,7 @@ def _answered(session: Session, event: Answered) -> tuple[Session, tuple[Outcome
     if _unsaid(session, stopped=event.stopped):
         return replace(session, running=1, wrote=False, reminding=True), (Remind(),)
     ended = replace(session, running=0, wrote=False, spoke=False, reminding=False)
-    return ended, (TurnEnded(working=False, agents=None),)
+    return ended, (TurnEnded(working=False),)
 
 
 def _child(session: Session, session_id: str) -> Child | None:
@@ -202,7 +202,7 @@ def _announced(session: Session, event: ChildChanged) -> tuple[Session, tuple[Up
 def _changed(session: Session, child: Child, event: ChildChanged) -> tuple[Session, tuple[Update, ...]]:
     labelled = replace(child, label=event.label or child.label)
     if event.state == IDLE and child.running:
-        done = ToolCallCompleted(tool_call_id=child.session_id, content=child.message.strip(), agents=None)
+        done = ToolCallCompleted(tool_call_id=child.session_id, content=child.message.strip())
         return _kept(session, replace(labelled, running=False, message="")), (done,)
     if event.state not in {None, IDLE} and not child.running:
         again = ToolCall(tool_call_id=child.session_id, title=labelled.label)
@@ -286,7 +286,7 @@ def _called(session: Session, event: Called) -> tuple[Session, tuple[Update, ...
 
 
 def _finished(calls: tuple[Call, ...]) -> tuple[Update, ...]:
-    return tuple(ToolCallCompleted(tool_call_id=call.tool_call_id, content="", agents=None) for call in calls)
+    return tuple(ToolCallCompleted(tool_call_id=call.tool_call_id, content="") for call in calls)
 
 
 def _billed(session: Session) -> tuple[Session, tuple[Update, ...]]:

@@ -48,7 +48,7 @@ WITH_A_CHILD: Final = replace(QUIET, children=(AT_WORK,))
 WITH_A_CHILD_DONE: Final = replace(
     QUIET, children=(Child(session_id="c1", label="Explore", running=False, message=""),)
 )
-ENDED: Final = TurnEnded(working=False, agents=None)
+ENDED: Final = TurnEnded(working=False)
 ANSWERED: Final = Answered(stopped=False)
 
 
@@ -167,7 +167,7 @@ def test_an_idle_child_session_completes_its_agent_with_its_last_message() -> No
         ChildSaid(session_id="c1", text="Three notes. "),
         child(label=None, state="idle"),
     )
-    assert heard(WITH_A_CHILD, *events)[-1] == ToolCallCompleted(tool_call_id="c1", content="Three notes.", agents=None)
+    assert heard(WITH_A_CHILD, *events)[-1] == ToolCallCompleted(tool_call_id="c1", content="Three notes.")
 
 
 def test_a_completed_agent_is_kept_at_rest_with_nothing_left_to_tell() -> None:
@@ -182,7 +182,7 @@ def test_what_a_child_session_says_at_rest_is_left_out_of_its_next_completion() 
         ChildSaid(session_id="c1", text="Fresh."),
         child(label=None, state="idle"),
     )
-    assert heard(WITH_A_CHILD_DONE, *events)[-1] == ToolCallCompleted(tool_call_id="c1", content="Fresh.", agents=None)
+    assert heard(WITH_A_CHILD_DONE, *events)[-1] == ToolCallCompleted(tool_call_id="c1", content="Fresh.")
 
 
 def test_what_a_child_session_says_is_never_said_aloud() -> None:
@@ -270,7 +270,7 @@ def launched(tool_call_id: str = "b1") -> tuple[Heard, ...]:
 
 
 def finished(tool_call_id: str = "b1") -> ToolCallCompleted:
-    return ToolCallCompleted(tool_call_id=tool_call_id, content="", agents=None)
+    return ToolCallCompleted(tool_call_id=tool_call_id, content="")
 
 
 EXITED: Final = Called(tool_call_id="b1", title=None, tool=None, background=False, status=None, exited=True)

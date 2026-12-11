@@ -12,8 +12,6 @@ class Agent:
     id: str
     kind: str
     since: datetime
-    description: str
-    background: bool
     resumed: int
     resumed_at: datetime | None
     last_action: str
@@ -29,13 +27,6 @@ class Finished:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class Task:
-    id: str
-    description: str
-    kind: str
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
 class Board:
     at_work: tuple[Agent, ...]
     finished: tuple[Finished, ...]
@@ -43,16 +34,12 @@ class Board:
 
 EMPTY_BOARD: Final = Board(at_work=(), finished=())
 
-type Changed = tuple[Board, int | None]
 
-
-def _starting(*, agent_id: str, kind: str, at: datetime, description: str, background: bool) -> Agent:
+def _starting(*, agent_id: str, kind: str, at: datetime) -> Agent:
     return Agent(
         id=agent_id,
         kind=kind,
         since=at,
-        description=description,
-        background=background,
         resumed=0,
         resumed_at=None,
         last_action="",
@@ -65,30 +52,25 @@ def _resumed(paused: Finished, at: datetime) -> Agent:
     return replace(paused.agent, resumed=paused.agent.resumed + 1, resumed_at=at)
 
 
-def start(board: Board, *, agent_id: str, kind: str, at: datetime) -> Changed:
+def start(board: Board, *, agent_id: str, kind: str, at: datetime) -> Board:
     if not kind or any(agent.id == agent_id for agent in board.at_work):
-        return board, None
+        return board
     paused = tuple(finished for finished in board.finished if finished.agent.id == agent_id)
-    agent = (
-        _resumed(paused[0], at)
-        if paused
-        else _starting(agent_id=agent_id, kind=kind, at=at, description="", background=False)
-    )
-    started = replace(
+    agent = _resumed(paused[0], at) if paused else _starting(agent_id=agent_id, kind=kind, at=at)
+    return replace(
         board,
         at_work=(*board.at_work, agent),
         finished=tuple(finished for finished in board.finished if finished.agent.id != agent_id),
     )
-    return started, len(started.at_work)
 
 
-def finish(board: Board, *, agent_id: str, last_message: str, at: datetime) -> Changed:
+def finish(board: Board, *, agent_id: str, last_message: str, at: datetime) -> Board:
     done = tuple(agent for agent in board.at_work if agent.id == agent_id)
     if not done:
-        return board, None
+        return board
     left = tuple(agent for agent in board.at_work if agent.id != agent_id)
     finished = (*board.finished, Finished(agent=done[0], ended=at, last_message=last_message))
-    return replace(board, at_work=left, finished=finished[-KEPT_FINISHED:]), len(left)
+    return replace(board, at_work=left, finished=finished[-KEPT_FINISHED:])
 
 
 def _acted(agent: Agent, action: str, at: datetime) -> Agent:
@@ -103,30 +85,3 @@ def act(board: Board, *, agent_id: str, action: str, at: datetime) -> Board:
         board,
         at_work=tuple(_acted(agent, action, at) if agent.id == agent_id else agent for agent in board.at_work),
     )
-
-
-def _listed(agent: Agent, running: dict[str, Task]) -> Agent:
-    task = running.get(agent.id)
-    if task is None:
-        return agent
-    return replace(agent, background=True, description=task.description or agent.description)
-
-
-def _new(task: Task, at: datetime) -> Agent:
-    return _starting(agent_id=task.id, kind=task.kind, at=at, description=task.description, background=True)
-
-
-def reconcile(board: Board, running: tuple[Task, ...], *, at: datetime, leaving: str) -> Changed:
-    listed = {task.id: task for task in running}
-    stays = tuple(agent for agent in board.at_work if not agent.background or agent.id in listed or agent.id == leaving)
-    ended = tuple(Finished(agent=agent, ended=at, last_message="") for agent in board.at_work if agent not in stays)
-    known = {leaving, *(agent.id for agent in board.at_work), *(done.agent.id for done in board.finished)}
-    added = tuple(_new(task, at) for task in listed.values() if task.kind and task.id not in known)
-    reconciled = replace(
-        board,
-        at_work=(*(_listed(agent, listed) for agent in stays), *added),
-        finished=(*board.finished, *ended)[-KEPT_FINISHED:],
-    )
-    if len(reconciled.at_work) == len(board.at_work):
-        return reconciled, None
-    return reconciled, len(reconciled.at_work)

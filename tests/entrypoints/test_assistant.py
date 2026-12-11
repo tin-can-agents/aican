@@ -25,7 +25,6 @@ from aican.features.conversation.abilities.hold_conversation.domain.assistant im
     TurnEnded,
     TurnStarted,
 )
-from aican.features.conversation.domain.board import Task
 from aican.features.conversation.domain.turn_taking import Recording
 from aican.libraries.console.invocation import Terminal
 
@@ -66,19 +65,16 @@ async def publish(_event: Event, /) -> None:
         ),
         (ports.ClipStopRequested(), ClipStopRequested()),
         (ports.TurnStarted(), TurnStarted()),
-        (ports.TurnEnded(working=True, agents=None), TurnEnded(working=True, agents=None)),
-        (
-            ports.TurnEnded(working=False, agents=(ports.Task(id="a1", description="d", kind="k"),)),
-            TurnEnded(working=False, agents=(Task(id="a1", description="d", kind="k"),)),
-        ),
+        (ports.TurnEnded(working=True), TurnEnded(working=True)),
+        (ports.TurnEnded(working=False), TurnEnded(working=False)),
         (ports.ToolCall(tool_call_id="a1", title="Explore"), ToolCall(tool_call_id="a1", title="Explore")),
         (
             ports.ToolCallUpdate(tool_call_id="a1", title="Read", at=MORNING),
             ToolCallUpdate(tool_call_id="a1", title="Read", at=MORNING),
         ),
         (
-            ports.ToolCallCompleted(tool_call_id="a1", content="Done.", agents=()),
-            ToolCallCompleted(tool_call_id="a1", content="Done.", agents=()),
+            ports.ToolCallCompleted(tool_call_id="a1", content="Done."),
+            ToolCallCompleted(tool_call_id="a1", content="Done."),
         ),
     ],
 )
