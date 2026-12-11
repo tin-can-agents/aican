@@ -1,6 +1,6 @@
 from dataclasses import dataclass, field, replace
 from functools import reduce
-from typing import TYPE_CHECKING, Final, Protocol
+from typing import TYPE_CHECKING, Final, Protocol, override
 
 import numpy as np
 import numpy.typing as npt
@@ -8,12 +8,14 @@ import onnxruntime as ort
 import pooch
 import soxr
 from aican_audio.pcm import Samples, to_float
+from aican_voice_detector.ports import VoiceDetector
+
+from aican_voice_detector_silero.domain.windows import WINDOW, whole
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
 SILERO_RATE: Final = 16000
-WINDOW: Final = 512
 CONTEXT: Final = 64
 STATE_SHAPE: Final = (2, 1, 128)
 _RATE_INPUT: Final = np.array(SILERO_RATE, dtype=np.int64)
@@ -55,7 +57,7 @@ def _score(session: Session, state: Silero, window: Samples) -> Silero:
 
 def listen(session: Session, state: Silero, pcm: bytes, rate: int) -> Silero:
     samples = np.concatenate([state.pending, soxr.resample(to_float(pcm), rate, SILERO_RATE)])
-    usable = samples.size // WINDOW * WINDOW
+    usable = whole(samples.size)
     scored = reduce(
         lambda current, window: _score(session, current, window), samples[:usable].reshape(-1, WINDOW), state
     )
@@ -63,15 +65,21 @@ def listen(session: Session, state: Silero, pcm: bytes, rate: int) -> Silero:
 
 
 @dataclass(slots=True, kw_only=True)
-class SileroDetector:
+class SileroDetector(VoiceDetector):
     session: Session
-    threshold: float
+    voice_probability: float
     state: Silero = field(default_factory=Silero)
 
+    @property
+    @override
+    def threshold(self) -> float:
+        return self.voice_probability
+
+    @override
     def probability(self, pcm: bytes, rate: int, /) -> float:
         self.state = listen(self.session, self.state, pcm, rate)
         return self.state.probability
 
 
-def opened_detector(url: str, known_hash: str, threshold: float) -> SileroDetector:
-    return SileroDetector(session=load_silero(url, known_hash), threshold=threshold)
+def opened_detector(url: str, known_hash: str, voice_probability: float) -> SileroDetector:
+    return SileroDetector(session=load_silero(url, known_hash), voice_probability=voice_probability)

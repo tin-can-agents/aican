@@ -1,10 +1,10 @@
 from contextlib import asynccontextmanager
-from typing import TYPE_CHECKING, Final, cast, override
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Final, cast
 
 import anyio
 from aican_kernel.discovery import deferred
 from aican_kernel.problems import Category, Problem
-from aican_voice_detector.ports import VoiceDetector, VoiceDetectorAdapter
 from pydantic import ValidationError
 
 from aican_voice_detector_silero.settings import SileroSettings
@@ -13,23 +13,20 @@ if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable
 
     from aican_kernel.adapter import Context, Schema, Section
+    from aican_voice_detector.ports import VoiceDetector
 
-    from aican_voice_detector_silero.engine import SileroDetector
-
-ENGINE: Final = "aican_voice_detector_silero.engine:opened_detector"
+ENGINE: Final = "aican_voice_detector_silero.implementation.onnx.engine:opened_detector"
 
 
-class SileroVoiceDetectorAdapter(VoiceDetectorAdapter):
+@dataclass(frozen=True, slots=True)
+class SileroVoiceDetectorAdapter:
     @property
-    @override
     def schema(self) -> Schema:
         return SileroSettings.model_json_schema()
 
-    @override
     def available(self) -> bool:
         return True
 
-    @override
     def problems(self, section: Section, /) -> list[Problem]:
         try:
             _ = SileroSettings.model_validate(dict(section))
@@ -44,9 +41,8 @@ class SileroVoiceDetectorAdapter(VoiceDetectorAdapter):
             ]
         return []
 
-    @override
     @asynccontextmanager
     async def opened(self, section: Section, _context: Context, /) -> AsyncGenerator[VoiceDetector]:
         settings = SileroSettings.model_validate(dict(section))
-        opening = cast("Callable[[str, str, float], SileroDetector]", await anyio.to_thread.run_sync(deferred, ENGINE))
+        opening = cast("Callable[[str, str, float], VoiceDetector]", await anyio.to_thread.run_sync(deferred, ENGINE))
         yield await anyio.to_thread.run_sync(opening, str(settings.url), settings.hash, settings.voice_probability)
