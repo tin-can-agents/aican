@@ -5499,6 +5499,7 @@ allowed_importers = [
     "aican_assistant_acp.settings",
     "aican_recording_files.implementation.disk.state",
     "aican_telemetry_sink_opentelemetry.implementation.disk.state",
+    "aican_transport_livekit.implementation.disk.phones",
 ]
 
 [[tool.importlinter.contracts]]

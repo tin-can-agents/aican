@@ -1,6 +1,10 @@
-from typing import Annotated, ClassVar
+from pathlib import Path
+from typing import TYPE_CHECKING, Annotated, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, SecretStr
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 
 class LiveKitSettings(BaseModel):
@@ -31,3 +35,15 @@ class LiveKitSettings(BaseModel):
             "more survives a longer pause of the bridge, less is sent sooner."
         ),
     )
+    phones: Annotated[Path, Field(strict=False), AfterValidator(Path.expanduser)] | None = Field(
+        default=None,
+        description=(
+            "The file where the bridge keeps the phones paired with it, which it alone writes. Unset, "
+            "`~/.local/state/aican/livekit/phones.json`."
+        ),
+    )
+
+
+def phones_path(sections: Mapping[str, Mapping[str, object]]) -> Path | None:
+    section = sections.get("transport")
+    return LiveKitSettings.model_validate(dict(section)).phones if section else None

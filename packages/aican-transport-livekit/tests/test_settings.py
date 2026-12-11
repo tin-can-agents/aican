@@ -1,5 +1,7 @@
+from pathlib import Path
+
 import pytest
-from aican_transport_livekit.settings import LiveKitSettings
+from aican_transport_livekit.settings import LiveKitSettings, phones_path
 from pydantic import SecretStr, ValidationError
 
 URL = "wss://livekit.example.org"
@@ -15,6 +17,7 @@ def test_only_the_server_and_its_key_pair_are_required() -> None:
         "room": "aican",
         "identity": "aican",
         "queue_size_ms": 60,
+        "phones": None,
     }
 
 
@@ -42,3 +45,18 @@ def test_a_queue_lasts_a_whole_number_of_ten_milliseconds(queue: int) -> None:
 def test_a_wrong_setting_is_refused(wrong: dict[str, object]) -> None:
     with pytest.raises(ValidationError):
         _ = LiveKitSettings.model_validate({**REQUIRED, **wrong})
+
+
+def test_the_file_of_the_phones_is_the_one_of_the_section() -> None:
+    assert phones_path({"transport": {**REQUIRED, "phones": "/state/phones.json"}}) == Path("/state/phones.json")
+
+
+def test_the_file_of_the_phones_is_found_from_the_home() -> None:
+    assert phones_path({"transport": {**REQUIRED, "phones": "~/phones.json"}}) == Path.home() / "phones.json"
+
+
+@pytest.mark.parametrize("sections", [{}, {"transport": {}}, {"transport": REQUIRED}])
+def test_the_file_of_the_phones_is_the_bridges_own_when_nothing_names_it(
+    sections: dict[str, dict[str, object]],
+) -> None:
+    assert phones_path(sections) is None

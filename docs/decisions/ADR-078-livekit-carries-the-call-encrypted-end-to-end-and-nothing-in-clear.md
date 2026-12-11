@@ -37,6 +37,8 @@ These decisions are one pure state machine, `step(state, event) -> (state, comma
 
 **A suite has a version.** The versions are a table of IANA's identifiers, the version is in the name of each envelope and in what it is bound to, each phone says which versions it knows, and the latest one both sides know is taken: adding a suite is one line of the table, and a phone that does not know it keeps its own. A phone that shares none gets no envelope, and the log says so.
 
+**The paired phones are kept in a file of the bridge's own**, under its state directory, readable by its user only, apart from the settings a person edits. It is read again before each call, so a phone revoked gets no envelope at the next one, and a call with no phone left is not made. `aican transport livekit phones` lists them and `aican transport livekit revoke` revokes them. What pairs a phone, the QR code and the exchange of the keys, waits for the format to be settled with Owncall.
+
 **The bridge makes its own token**, valid five minutes and for one room, with an API key pair of the server kept for it alone. It is a JWT signed by PyJWT, with the claims LiveKit documents. `livekit-api`, which makes the same token, brings an HTTP client the bridge has no other use for, whose licence, `Apache-2.0 AND MIT`, is not in the list of those accepted.
 
 **A speaker is the identity of a LiveKit participant**, which `transport.listened` names. The adapter declares `several_speakers` only: what leaves the phone's echo canceller and the delay of the network are unknown to it, and the server drops an identity that joins twice, so two calls cannot overlap.

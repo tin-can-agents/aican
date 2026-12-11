@@ -1,4 +1,4 @@
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass
 from functools import partial
@@ -12,9 +12,10 @@ from pydantic import ValidationError
 
 from aican_transport_livekit.domain.admission import Admission
 from aican_transport_livekit.domain.suite import SUITES
+from aican_transport_livekit.implementation.disk.phones import phones_file
 from aican_transport_livekit.implementation.hpke.call_key import new_call_key, wrapped
 from aican_transport_livekit.implementation.jwt.token import Minter
-from aican_transport_livekit.implementation.rtc.transport import Connecting, LiveKit, Room, Ticket
+from aican_transport_livekit.implementation.rtc.transport import CallLostError, Connecting, LiveKit, Room, Ticket
 from aican_transport_livekit.settings import LiveKitSettings
 
 if TYPE_CHECKING:
@@ -25,7 +26,7 @@ if TYPE_CHECKING:
 
     from aican_transport_livekit.domain.envelope import Phone
 
-type Tickets = Callable[[], Ticket]
+type Tickets = Callable[[], Awaitable[Ticket]]
 
 TOKEN_LIFETIME: Final = 300
 ENGINE: Final = "aican_transport_livekit.implementation.rtc.engine:connected"
@@ -40,11 +41,11 @@ class UnencryptedCallError(Exception):
     pass
 
 
-def nobody(_settings: LiveKitSettings) -> tuple[Phone, ...]:
-    return ()
+def paired(settings: LiveKitSettings) -> tuple[Phone, ...]:
+    return phones_file(settings.phones).load()
 
 
-def _tickets(settings: LiveKitSettings, phones: tuple[Phone, ...]) -> Tickets:
+def _tickets(settings: LiveKitSettings, phones: Callable[[LiveKitSettings], tuple[Phone, ...]]) -> Tickets:
     token = Minter(
         admission=Admission(
             room=settings.room, identity=settings.identity, issuer=settings.api_key, lifetime=TOKEN_LIFETIME
@@ -52,9 +53,14 @@ def _tickets(settings: LiveKitSettings, phones: tuple[Phone, ...]) -> Tickets:
         secret=settings.api_secret.get_secret_value(),
     )
 
-    def ticket() -> Ticket:
+    async def ticket() -> Ticket:
         key = new_call_key()
-        return Ticket(url=settings.url, token=token(), key=key, attributes=wrapped(key, SUITES, phones, settings.room))
+        recipients = await anyio.to_thread.run_sync(phones, settings)
+        if not recipients:
+            raise CallLostError(NO_KEY.message)
+        return Ticket(
+            url=settings.url, token=token(), key=key, attributes=wrapped(key, SUITES, recipients, settings.room)
+        )
 
     return ticket
 
@@ -77,7 +83,7 @@ def _problems(error: ValidationError) -> list[Problem]:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class LiveKitTransportAdapter:
-    phones: Callable[[LiveKitSettings], tuple[Phone, ...]] = nobody
+    phones: Callable[[LiveKitSettings], tuple[Phone, ...]] = paired
     connecting: Callable[[int], Connecting] = engine
 
     @property
@@ -97,13 +103,12 @@ class LiveKitTransportAdapter:
     @asynccontextmanager
     async def opened(self, section: Section, context: Context, /) -> AsyncGenerator[Transport]:
         settings = LiveKitSettings.model_validate(dict(section))
-        phones = self.phones(settings)
-        if not phones:
+        if not await anyio.to_thread.run_sync(self.phones, settings):
             await context.publish(Failed(brick=context.brick, problem=NO_KEY))
             raise UnencryptedCallError(NO_KEY.message)
         livekit = LiveKit(
             connecting=await anyio.to_thread.run_sync(self.connecting, settings.queue_size_ms),
-            tickets=_tickets(settings, phones),
+            tickets=_tickets(settings, self.phones),
             clock=context.clock,
             publish=context.publish,
             brick=context.brick,

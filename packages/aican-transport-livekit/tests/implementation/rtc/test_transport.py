@@ -71,7 +71,8 @@ def now() -> float:
     return NOW
 
 
-def given_ticket() -> Ticket:
+async def given_ticket() -> Ticket:
+    await anyio.lowlevel.checkpoint()
     return TICKET
 
 
