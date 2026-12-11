@@ -130,7 +130,9 @@ class FakeTranscriber:
         return {"aican.fake.text": self.settings.text}
 
     async def recognize(self, pcm: bytes, *, rate: int, language: str) -> Transcript:
-        return Transcript(text=self.settings.text, scores=f"{len(pcm)} bytes at {rate} Hz in {language}")
+        return Transcript(
+            text=self.settings.text, scores=f"{len(pcm)} bytes at {rate} Hz in {language}", confidence=None
+        )
 
 
 def fake_encoder() -> FakeAdapter[EncoderSettings, Encoder]:

@@ -14,12 +14,18 @@ BRICK: Final = "speech_recognition"
 LANGUAGE: Final = "en"
 
 
+def _unsure(confidence: object) -> list[str]:
+    if confidence is None or (isinstance(confidence, float | int) and not isinstance(confidence, bool)):
+        return []
+    return ["the confidence of the transcript is neither a number nor nothing"]
+
+
 def malformed(transcript: Transcript) -> list[str]:
     return [
         f"the {name} of the transcript is not a text"
         for name, value in (("text", cast("object", transcript.text)), ("scores", cast("object", transcript.scores)))
         if not isinstance(value, str)
-    ]
+    ] + _unsure(cast("object", transcript.confidence))
 
 
 def unfilled(adapter: object) -> list[str]:

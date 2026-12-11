@@ -176,7 +176,7 @@ class Words:
         return {"aican.transcriber.model": "words"}
 
     async def recognize(self, pcm: bytes, *, rate: int, language: str) -> Transcript:
-        return Transcript(text=f"{len(pcm)} bytes in {language} at {rate}", scores="")
+        return Transcript(text=f"{len(pcm)} bytes in {language} at {rate}", scores="", confidence=None)
 
 
 class NoCalls:

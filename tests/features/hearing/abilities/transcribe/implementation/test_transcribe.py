@@ -23,13 +23,13 @@ class SayingRecognizer:
     words: str
 
     async def recognize(self, pcm: bytes, *, rate: int, language: str) -> Transcript:
-        return Transcript(text=self.words, scores=f"{len(pcm)} bytes at {rate} Hz in {language}")
+        return Transcript(text=self.words, scores=f"{len(pcm)} bytes at {rate} Hz in {language}", confidence=None)
 
 
 @dataclass(frozen=True)
 class EchoingRecognizer:
     async def recognize(self, pcm: bytes, *, rate: int, language: str) -> Transcript:
-        return Transcript(text=f"{len(pcm)} {rate} {language}", scores="")
+        return Transcript(text=f"{len(pcm)} {rate} {language}", scores="", confidence=None)
 
 
 def transcription_by(recognizer: SpeechRecognizer) -> Transcription:
