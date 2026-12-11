@@ -14,6 +14,7 @@ order_ran = "Ce ne sont pas les mots de l'utilisateur : à {time}, le pont a dé
 order_failed = "Ce ne sont pas les mots de l'utilisateur : ce qui suit est un ordre qu'il a donné à l'une de ses applications, et le pont n'a pas pu l'exécuter lui-même, pour cette raison : {reason}. Exécute-le avec l'outil de cette application si tu peux, sinon dis en une phrase pourquoi ce n'est pas possible."
 cut_off = "Ce ne sont pas les mots de l'utilisateur : il t'a coupé la parole et n'a pas entendu la fin de ta réponse précédente."
 foreground_refusal = "En session vocale, une commande ne peut pas bloquer la conversation plus de {seconds} secondes, alors celle-ci a été refusée : lance-la en arrière-plan ou confie-la à un agent en arrière-plan, termine ton tour tout de suite et reste disponible pour parler."
+unannounced_refusal = "Refusé : en session vocale, après les paroles de l'utilisateur, tout outil sauf reply et end_session est refusé tant que tu n'as pas parlé. Parle d'abord : dis avec reply, en une phrase courte, ce que tu vas faire, ou donne la réponse, puis continue et utilise tes outils. Quand ton tour a été annulé pour cela, les paroles de l'utilisateur suivent, pour y répondre maintenant."
 command_action = "lance une commande"
 search_action = "cherche dans les fichiers"
 web_action = "consulte le web"

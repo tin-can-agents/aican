@@ -81,6 +81,7 @@ class AssistantConformance:
 
 
 REPLY: Final = "Here is the answer you asked for."
+ANNOUNCEMENT: Final = "Let me look."
 GRANTED: Final = "The tool ran."
 REFUSED: Final = "The tool was refused."
 HISTORY: Final = "We spoke of the garden."
@@ -112,6 +113,7 @@ WORDS: Final = Words(
     unsaid="Say it with reply.",
     unreported="Say the result with reply.",
     foreground="Hand it out within {seconds} s.",
+    unannounced="Speak first, then use your tools.",
     command_action="runs a command",
     search_action="searches the files",
     web_action="browses the web",
@@ -188,6 +190,27 @@ class AskingForAServerTool:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class AskingBeforeSpeaking:
+    command: str
+    granted: str
+    refused: str
+    announcement: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CallingBeforeSpeaking:
+    tool_call_id: str
+    title: str
+    content: str
+    announcement: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ReadingTheBoardBeforeSpeaking:
+    pass
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Crashing:
     pass
 
@@ -234,6 +257,9 @@ type Scenario = (
     | CallingATool
     | AskingForACommand
     | AskingForAServerTool
+    | AskingBeforeSpeaking
+    | CallingBeforeSpeaking
+    | ReadingTheBoardBeforeSpeaking
     | Crashing
     | Cancelling
     | RunningASubagent
@@ -422,8 +448,13 @@ def unstopped(session: Session) -> list[str]:
 
 
 def unrefused(session: Session) -> list[str]:
-    told = session.spoken[1:] == [REFUSED]
-    return [] if told else [f"said {session.spoken!r} instead of a refusal, then {REFUSED!r}"]
+    told = [*session.spoken[:1], *session.spoken[2:]] == [ANNOUNCEMENT, REFUSED]
+    return [] if told else [f"said {session.spoken!r} instead of {ANNOUNCEMENT!r}, a refusal, then {REFUSED!r}"]
+
+
+def turns_told(session: Session) -> list[str]:
+    framing = [type(update) for update in session.told if isinstance(update, TurnStarted | TurnEnded)]
+    return [] if framing == [TurnStarted, TurnEnded] else [f"the turn is told as {framing!r} instead of once"]
 
 
 type _AgentUpdate = ToolCall | ToolCallUpdate | ToolCallCompleted
@@ -596,26 +627,30 @@ class AssistantSessionConformance:
         self, assistant_adapter: AssistantAdapter, assistant_scripted: Scripted
     ) -> None:
         scenario = AskingForACommand(command=f"{ACCEPTED_COMMAND} -l notes", granted=GRANTED, refused=REFUSED)
-        nothing_wrong(unsaid(await held(assistant_adapter, assistant_scripted(scenario)), [GRANTED]))
+        nothing_wrong(unsaid(await held(assistant_adapter, assistant_scripted(scenario)), [ANNOUNCEMENT, GRANTED]))
 
     async def test_a_tool_of_an_accepted_server_is_granted(
         self, assistant_adapter: AssistantAdapter, assistant_scripted: Scripted
     ) -> None:
         scenario = AskingForAServerTool(server=ACCEPTED_SERVER, tool="search", granted=GRANTED, refused=REFUSED)
-        nothing_wrong(unsaid(await held(assistant_adapter, assistant_scripted(scenario)), [GRANTED]))
+        nothing_wrong(unsaid(await held(assistant_adapter, assistant_scripted(scenario)), [ANNOUNCEMENT, GRANTED]))
 
     async def test_a_command_not_accepted_is_refused_and_the_refusal_is_told(
         self, assistant_adapter: AssistantAdapter, assistant_scripted: Scripted
     ) -> None:
         scenario = AskingForACommand(command="rm -r notes", granted=GRANTED, refused=REFUSED)
-        nothing_wrong(unsaid(await held(assistant_adapter, assistant_scripted(scenario)), [refused("rm"), REFUSED]))
+        session = await held(assistant_adapter, assistant_scripted(scenario))
+        nothing_wrong(unsaid(session, [ANNOUNCEMENT, refused("rm"), REFUSED]))
 
     async def test_an_accepted_command_joined_to_another_by_the_shell_is_refused(
         self, assistant_adapter: AssistantAdapter, assistant_scripted: Scripted
     ) -> None:
         scenario = AskingForACommand(command=f"{ACCEPTED_COMMAND} && rm -r notes", granted=GRANTED, refused=REFUSED)
         nothing_wrong(
-            unsaid(await held(assistant_adapter, assistant_scripted(scenario)), [refused(ACCEPTED_COMMAND), REFUSED])
+            unsaid(
+                await held(assistant_adapter, assistant_scripted(scenario)),
+                [ANNOUNCEMENT, refused(ACCEPTED_COMMAND), REFUSED],
+            )
         )
 
     async def test_a_tool_of_a_server_not_accepted_is_refused_and_the_refusal_is_told(
@@ -628,7 +663,8 @@ class AssistantSessionConformance:
         self, assistant_adapter: AssistantAdapter, assistant_scripted: Scripted
     ) -> None:
         scenario = AskingForACommand(command=ACCEPTED_COMMAND, granted=GRANTED, refused=REFUSED)
-        nothing_wrong(unsaid(await held(assistant_adapter, assistant_scripted(scenario), stopped=True), [REFUSED]))
+        session = await held(assistant_adapter, assistant_scripted(scenario), stopped=True)
+        nothing_wrong(unsaid(session, [ANNOUNCEMENT, REFUSED]))
 
     async def test_a_cancel_reaches_the_assistant_and_leaves_its_tools_allowed(
         self, assistant_adapter: AssistantAdapter, assistant_scripted: Scripted
@@ -690,7 +726,8 @@ class AssistantSessionConformance:
     async def test_the_assistant_reads_the_board_of_the_bridge(
         self, assistant_adapter: AssistantAdapter, assistant_scripted: Scripted
     ) -> None:
-        nothing_wrong(unsaid(await held(assistant_adapter, assistant_scripted(ReadingTheBoard())), [BOARD]))
+        session = await held(assistant_adapter, assistant_scripted(ReadingTheBoard()))
+        nothing_wrong(unsaid(session, [ANNOUNCEMENT, BOARD]))
 
     async def test_the_assistant_gets_the_voice_instructions_of_the_bridge(
         self, assistant_adapter: AssistantAdapter, assistant_scripted: Scripted
@@ -713,4 +750,28 @@ class AssistantSessionConformance:
         self, assistant_adapter: AssistantAdapter, assistant_scripted: Scripted
     ) -> None:
         session = await held(assistant_adapter, assistant_scripted(ListeningTo(name="Jazz")))
-        nothing_wrong(unsaid(session, ["listening to Jazz"]))
+        nothing_wrong(unsaid(session, [ANNOUNCEMENT, "listening to Jazz"]))
+
+    async def test_a_tool_asked_for_before_speaking_is_refused_in_silence_and_the_assistant_told_to_speak_first(
+        self, assistant_adapter: AssistantAdapter, assistant_scripted: Scripted
+    ) -> None:
+        scenario = AskingBeforeSpeaking(
+            command=ACCEPTED_COMMAND, granted=GRANTED, refused=REFUSED, announcement=ANNOUNCEMENT
+        )
+        session = await held(assistant_adapter, assistant_scripted(scenario))
+        nothing_wrong([*unsaid(session, [REFUSED, ANNOUNCEMENT]), *turns_told(session)])
+
+    async def test_a_tool_used_before_speaking_cancels_the_turn_and_the_assistant_is_told_to_speak_first(
+        self, assistant_adapter: AssistantAdapter, assistant_scripted: Scripted
+    ) -> None:
+        scenario = CallingBeforeSpeaking(
+            tool_call_id="call-2", title="Read the notes", content="Three notes.", announcement=ANNOUNCEMENT
+        )
+        session = await held(assistant_adapter, assistant_scripted(scenario))
+        nothing_wrong([*unsaid(session, [ANNOUNCEMENT, CANCELLED]), *turns_told(session)])
+
+    async def test_a_tool_of_the_bridge_used_before_speaking_is_refused_with_the_reason(
+        self, assistant_adapter: AssistantAdapter, assistant_scripted: Scripted
+    ) -> None:
+        session = await held(assistant_adapter, assistant_scripted(ReadingTheBoardBeforeSpeaking()))
+        nothing_wrong(unsaid(session, [WORDS.unannounced]))

@@ -15,27 +15,34 @@ from aican_assistant.ports import (
     ToolCall,
     ToolCallCompleted,
     ToolServer,
+    TurnEnded,
+    TurnStarted,
 )
+from aican_assistant.ports import AgentMessageChunk as AgentMessage
 from aican_assistant_acp.adapter import AcpAssistantAdapter
 from aican_kernel.adapter import Context, Section
 from aican_kernel.events import Ready
 from aican_kernel.problems import Category
-from aican_testing.acp_agent import SESSION_ID, launch
+from aican_testing.acp_agent import LATER, SESSION_ID, launch
 from aican_testing.assistant_conformance import (
     ACCEPTED,
+    ANNOUNCEMENT,
     WAIT,
     WORDS,
+    AskingBeforeSpeaking,
     AskingForACommand,
     AskingForAServerTool,
     AssistantConformance,
     AssistantSessionConformance,
     CallingATool,
+    CallingBeforeSpeaking,
     Cancelling,
     Crashing,
     Forgetting,
     ListeningTo,
     PlayingAClip,
     ReadingTheBoard,
+    ReadingTheBoardBeforeSpeaking,
     ReadingTheInstructions,
     Remembering,
     Replying,
@@ -127,6 +134,41 @@ def step_of(scenario: Stepped) -> dict[str, object]:
             assert_never(scenario)
 
 
+ANNOUNCED: Final = {"say": ANNOUNCEMENT}
+
+
+def told_first(then: list[object], before: dict[str, object]) -> list[object]:
+    return [{"when": {"starts": WORDS.unannounced, "then": then, "otherwise": [before]}}]
+
+
+def before_speaking(
+    scenario: AskingBeforeSpeaking | CallingBeforeSpeaking | ReadingTheBoardBeforeSpeaking,
+) -> list[object]:
+    match scenario:
+        case AskingBeforeSpeaking(command=command, granted=granted, refused=refused, announcement=announcement):
+            asked = step_of(AskingForACommand(command=command, granted=granted, refused=refused))
+            return told_first([{"say": announcement}], asked)
+        case CallingBeforeSpeaking(tool_call_id=tool_call_id, title=title, content=content, announcement=announcement):
+            called: dict[str, object] = {"tool": {"id": tool_call_id, "title": title, "content": content}}
+            return told_first([{"say": announcement}, {"cancelled": True}], called)
+        case ReadingTheBoardBeforeSpeaking():
+            return [{"board": True}]
+        case _:
+            assert_never(scenario)
+
+
+def announced(
+    scenario: Stepped | AskingBeforeSpeaking | CallingBeforeSpeaking | ReadingTheBoardBeforeSpeaking,
+) -> list[object]:
+    match scenario:
+        case AskingBeforeSpeaking() | CallingBeforeSpeaking() | ReadingTheBoardBeforeSpeaking():
+            return before_speaking(scenario)
+        case Replying() | SayingGoodbye() | ReadingTheInstructions() | Crashing():
+            return [step_of(scenario)]
+        case _:
+            return [ANNOUNCED, step_of(scenario)]
+
+
 def script_of(scenario: Scenario) -> dict[str, object]:
     match scenario:
         case Remembering(history=history, remembered=remembered, fresh=fresh, resumes=resumes):
@@ -142,7 +184,7 @@ def script_of(scenario: Scenario) -> dict[str, object]:
         case Writing(text=text, question=question):
             return {"turn": [{"count": {"text": text, "question": question}}]}
         case _:
-            return {"turn": [step_of(scenario)]}
+            return {"turn": announced(scenario)}
 
 
 def section_of(script: dict[str, object], saved: Path) -> Section:
@@ -374,8 +416,76 @@ async def test_a_refused_tool_whose_request_offers_no_way_to_reject_is_cancelled
     asked = {"title": "`rm notes`", "kind": "execute", "rawInput": {"command": "rm notes"}}
     allowing = [{"optionId": "allow", "name": "Allow", "kind": "allow_once"}]
     step = {"ask": asked, "options": allowing, "granted": "ran", "refused": "not run"}
-    session = await held(section_of({"turn": [step]}, tmp_path), prompted)
-    assert session.spoken == ["rm is refused", "not run"]
+    session = await held(section_of({"turn": [{"say": "Let me look."}, step]}, tmp_path), prompted)
+    assert session.spoken == ["Let me look.", "rm is refused", "not run"]
+
+
+LISTED: Final = {"ask": {"title": "`ls`", "kind": "execute", "rawInput": {"command": "ls", "timeout": 1000}}}
+ASKED_FOR_LS: Final[dict[str, object]] = {**LISTED, "granted": "ran", "refused": "not run"}
+READ: Final[dict[str, object]] = {"tool": {"id": "r1", "title": "Read notes.md", "content": "Three notes."}}
+REPLY_BEGUN: Final = {
+    "sessionUpdate": "tool_call",
+    "toolCallId": "s1",
+    "title": "mcp__voice__reply",
+    "status": "pending",
+}
+
+
+async def test_a_tool_the_agent_uses_before_speaking_cancels_its_turn_and_tells_it_the_words_again(
+    tmp_path: Path,
+) -> None:
+    script: dict[str, object] = {"turn": told_first([{"echo": True}, {"cancelled": True}], READ)}
+    session = await held(section_of(script, tmp_path), prompted)
+    assert session.spoken == [f"{WORDS.unannounced} Hello. {{}}", "cancelled"]
+
+
+async def test_a_tool_the_agent_asks_for_before_speaking_is_refused_in_silence(tmp_path: Path) -> None:
+    script: dict[str, object] = {"turn": told_first([{"say": "Let me look."}], ASKED_FOR_LS)}
+    session = await held(section_of(script, tmp_path), prompted)
+    assert session.spoken == ["not run", "Let me look."]
+
+
+async def test_a_turn_whose_tools_were_refused_is_told_once_from_its_start_to_its_end(tmp_path: Path) -> None:
+    script: dict[str, object] = {"turn": told_first([{"say": "Let me look."}], READ)}
+    session = await held(section_of(script, tmp_path), prompted)
+    assert [type(update) for update in session.updates if not isinstance(update, AgentMessage)] == [
+        TurnStarted,
+        TurnEnded,
+    ]
+
+
+async def test_a_tool_the_agent_uses_before_speaking_again_ends_its_turn(tmp_path: Path) -> None:
+    script: dict[str, object] = {"turn": told_first([{"pause": LATER}, READ], READ)}
+    session = await held(section_of(script, tmp_path), prompted)
+    assert [type(update) for update in session.updates] == [TurnStarted, TurnEnded]
+
+
+async def test_a_tool_a_subagent_asks_for_before_the_agent_speaks_is_answered_as_ever(tmp_path: Path) -> None:
+    session = await held(section_of({"turn": [{**ASKED_FOR_LS, "session": "child-1"}]}, tmp_path), prompted)
+    assert session.spoken == ["ran"]
+
+
+async def test_a_tool_of_the_bridge_the_agent_calls_before_speaking_is_refused_with_the_reason(
+    tmp_path: Path,
+) -> None:
+    session = await held(section_of({"turn": [{"board": True}]}, tmp_path), prompted)
+    assert session.spoken == [WORDS.unannounced]
+
+
+async def test_the_agent_that_speaks_first_uses_its_tools(tmp_path: Path) -> None:
+    session = await held(section_of({"turn": [{"say": "Let me look."}, ASKED_FOR_LS]}, tmp_path), prompted)
+    assert session.spoken == ["Let me look.", "ran"]
+
+
+async def test_a_reply_begun_before_a_tool_lets_the_tool_through(tmp_path: Path) -> None:
+    turn: list[object] = [{"update": REPLY_BEGUN}, READ, {"say": "Let me look."}, {"cancelled": True}]
+    session = await held(section_of({"turn": turn}, tmp_path), prompted)
+    assert session.spoken == ["Let me look.", "running"]
+
+
+async def test_the_agent_uses_its_tools_in_a_turn_the_bridge_starts(tmp_path: Path) -> None:
+    session = await held(section_of({"turn": [ASKED_FOR_LS]}, tmp_path), told)
+    assert session.spoken == ["ran"]
 
 
 async def test_an_agent_of_another_protocol_could_not_start(tmp_path: Path) -> None:
@@ -502,7 +612,7 @@ async def test_a_new_session_is_not_told_before_the_voice_is_ready(tmp_path: Pat
 
 def asking_to_run(raw_input: dict[str, object]) -> dict[str, object]:
     asked = {"title": "`ls`", "kind": "execute", "rawInput": raw_input}
-    return {"turn": [{"ask": asked, "granted": "ran", "refused": "not run"}, {"echo": True}]}
+    return {"turn": [{"say": "Let me look."}, {"ask": asked, "granted": "ran", "refused": "not run"}, {"echo": True}]}
 
 
 async def test_a_foreground_command_of_the_main_agent_without_a_timeout_is_refused_and_handed_out(
@@ -510,8 +620,10 @@ async def test_a_foreground_command_of_the_main_agent_without_a_timeout_is_refus
 ) -> None:
     session = await held(section_of(asking_to_run({"command": "ls"}), tmp_path), prompted)
     assert session.spoken == [
+        "Let me look.",
         "not run",
         "Hello. {}",
+        "Let me look.",
         "not run",
         "Hand it out within 3 s. {}",
     ]
@@ -519,7 +631,7 @@ async def test_a_foreground_command_of_the_main_agent_without_a_timeout_is_refus
 
 async def test_a_foreground_command_of_the_main_agent_within_the_limit_runs(tmp_path: Path) -> None:
     session = await held(section_of(asking_to_run({"command": "ls", "timeout": 2000}), tmp_path), prompted)
-    assert session.spoken == ["ran", "Hello. {}"]
+    assert session.spoken == ["Let me look.", "ran", "Hello. {}"]
 
 
 async def test_the_sign_in_status_the_agent_tells_is_no_error(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:

@@ -112,6 +112,7 @@ def bridge_of(
         unsaid=language.unsaid_reminder,
         unreported=language.unreported_reminder,
         foreground=language.foreground_refusal,
+        unannounced=language.unannounced_refusal,
         command_action=language.command_action,
         search_action=language.search_action,
         web_action=language.web_action,

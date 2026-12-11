@@ -93,6 +93,7 @@ class Words:
     unsaid: str
     unreported: str
     foreground: str
+    unannounced: str
     command_action: str
     search_action: str
     web_action: str

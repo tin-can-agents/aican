@@ -34,6 +34,7 @@ class Accepted:
     commands: frozenset[str]
     own: str
     after_a_stop: frozenset[str]
+    speaking: frozenset[str]
     foreground_limit: float
 
 
@@ -77,16 +78,26 @@ def granted(request: Request, accepted: Accepted) -> bool:
     return _served(request.title, accepted.prefixes)
 
 
-def _own_tool(request: Request, accepted: Accepted) -> str | None:
-    rest = request.title.removeprefix(accepted.own)
-    own = request.kind != EXECUTE and request.title.startswith(accepted.own) and _tool_name(rest)
+def _own_tool(title: str, kind: str | None, accepted: Accepted) -> str | None:
+    rest = title.removeprefix(accepted.own)
+    own = kind != EXECUTE and title.startswith(accepted.own) and _tool_name(rest)
     return rest if own else None
 
 
-def permitted(request: Request, accepted: Accepted, *, stopped: bool) -> bool:
-    own = _own_tool(request, accepted)
+def speaks(title: str, kind: str | None, accepted: Accepted) -> bool:
+    return _own_tool(title, kind, accepted) in accepted.speaking
+
+
+def _own_permitted(own: str, accepted: Accepted, *, stopped: bool, unannounced: bool) -> bool:
+    return (not stopped or own in accepted.after_a_stop) and (not unannounced or own in accepted.speaking)
+
+
+def permitted(request: Request, accepted: Accepted, *, stopped: bool, unannounced: bool) -> bool:
+    own = _own_tool(request.title, request.kind, accepted)
     if own is not None:
-        return not stopped or own in accepted.after_a_stop
+        return _own_permitted(own, accepted, stopped=stopped, unannounced=unannounced)
+    if unannounced:
+        return False
     if stopped:
         return request.kind != EXECUTE and _served(request.title, accepted.prefixes)
     return granted(request, accepted)
@@ -115,15 +126,16 @@ def _rejected(request: Request, refused: str | None, *, blocking: bool) -> Answe
     return Answer(outcome=_option(request.options, REJECTING), refused=refused, blocking=blocking)
 
 
-def answer(request: Request, accepted: Accepted, *, stopped: bool) -> Answer:
-    if not permitted(request, accepted, stopped=stopped):
-        return _rejected(request, None if stopped else refused_name(request), blocking=False)
+def answer(request: Request, accepted: Accepted, *, stopped: bool, unannounced: bool) -> Answer:
+    silent = stopped or unannounced
+    if not permitted(request, accepted, stopped=stopped, unannounced=unannounced):
+        return _rejected(request, None if silent else refused_name(request), blocking=False)
     if blocks(request, accepted.foreground_limit):
         return _rejected(request, None, blocking=True)
     allowed = _option(request.options, ALLOWING)
     if isinstance(allowed, Selected):
         return Answer(outcome=allowed, refused=None, blocking=False)
-    return _rejected(request, None if stopped else refused_name(request), blocking=False)
+    return _rejected(request, None if silent else refused_name(request), blocking=False)
 
 
 def refusal(sentence: str, tool: str) -> str:

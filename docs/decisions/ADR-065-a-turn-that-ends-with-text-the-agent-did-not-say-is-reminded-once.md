@@ -27,6 +27,7 @@ The bridge is the client of every prompt turn of its agent: it sees the text the
 - A turn that spoke and then wrote more still ends: the adapter checks that the turn spoke, not that every word was said.
 - Every background work that ends in silence costs one more model call, steps included, and a turn of the conversation. Several works that end together may cost one even when the agent then speaks: `claude-agent-acp` bills each before the one turn that reports them all.
 - The report of a background work is known from a field of `claude-agent-acp`, not of ACP: with another agent, or a release that renames it, the end of a background work passes in silence again.
+- The reminder belongs to the turn it ends: in a turn the user's words started, the tools stay refused until the agent speaks, as [ADR-029](ADR-029-the-assistant-is-reached-through-a-port-shaped-like-acp.md) says, so a reminded agent says its text before it does anything else.
 - An agent that stays silent a second time is not heard: what the speaker then knows is what the bridge says by itself.
 
 ## Alternatives considered

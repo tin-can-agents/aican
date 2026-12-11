@@ -36,6 +36,7 @@ The end route, which gives a goodbye as acknowledgement, took noise for a goodby
 - Stopping no longer depends on the agent obeying: its turn is cancelled, and every permission it asks is refused until the next sentence, but for the bridge's `reply` and the user's applications. A tool that asks no permission is not refused, and a tool call already running ends as the agent's own cancellation lets it.
 - A goodbye said in a single word, such as « Bye. », or heard with too little confidence, gets an ordinary acknowledgement; the agent still reads it and decides whether the session ends. With the log's numbers, the two rules leave 28 of the 45 false ends, 8 of them said alone, and kept the 5 genuine goodbyes; they are few, so the values are to be revised from the log.
 - A false stop cancels the turn and refuses the agent's permission requests until the next sentence; a missed stop falls back on the instructions.
+- The words of a stop are words of the user like others: until the agent has said something, every tool of its, the user's applications included, is refused too, and one it reports cancels its turn, so the agent first says that it stops, then stops what it ran.
 - A true stop leaves the user's applications driven: a call to one of their tools still runs after it, such as a `Play` the agent was about to send.
 - The numbers come from 50 sentences, 11 of them stops: the thresholds are to be revised from the `understood … as … (score)` lines of the log.
 - The first start needs network access to Hugging Face for the model.

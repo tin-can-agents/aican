@@ -15,6 +15,7 @@ from aican_assistant_acp.domain.session import (
     UNTITLED,
     UNTITLED_COMMAND,
     Answered,
+    Asked,
     Billed,
     Blocked,
     Call,
@@ -30,12 +31,14 @@ from aican_assistant_acp.domain.session import (
     Outcome,
     Phase,
     Prompted,
+    Refuse,
     Remind,
     Said,
     Session,
     Spoke,
     Told,
     Unheard,
+    UsedTool,
     session_meta,
     step,
 )
@@ -53,6 +56,10 @@ UNSAID: Final = Remind(unheard=Unheard.TEXT)
 BILLED: Final = Billed(reports=False)
 REPORTED: Final = Billed(reports=True)
 UNREPORTED: Final = Remind(unheard=Unheard.RESULT)
+ASKED: Final = Asked(words=("Note.", "Hello."))
+BEFORE: Final = UsedTool(speaking=False)
+SPEAKING: Final = UsedTool(speaking=True)
+REFUSED: Final = Refuse(words=("Note.", "Hello."), told=True)
 
 
 def heard(session: Session, *events: Heard) -> tuple[Outcome, ...]:
@@ -454,3 +461,95 @@ def test_the_settings_of_the_session_reach_claude_code_s_options() -> None:
 def test_nested_settings_of_the_session_are_sent_as_they_are() -> None:
     settings: dict[str, object] = {"permissions": {"allow": ["Bash(ls)"]}, "env": {"A": "1"}}
     assert session_meta(settings) == {"claudeCode": {"options": {"settings": settings}}}
+
+
+def test_the_words_of_the_user_start_a_turn_whose_tools_are_refused_until_the_assistant_speaks() -> None:
+    assert step(QUIET, ASKED) == (replace(RUNNING, unannounced=True, words=("Note.", "Hello.")), (TurnStarted(),))
+
+
+def test_a_tool_used_before_speaking_cancels_the_turn_and_tells_the_words_again() -> None:
+    assert heard(QUIET, ASKED, BEFORE) == (TurnStarted(), REFUSED)
+
+
+def test_the_turn_cancelled_before_speaking_lasts_until_the_assistant_answers_its_refusal() -> None:
+    assert heard(QUIET, ASKED, BEFORE, ANSWERED) == (TurnStarted(), REFUSED)
+
+
+def test_the_refusal_told_ends_the_turn_once_answered() -> None:
+    assert heard(QUIET, ASKED, BEFORE, ANSWERED, ANSWERED)[-1] == ENDED
+
+
+def test_the_tools_used_while_the_turn_is_being_cancelled_are_refused_with_it() -> None:
+    assert heard(QUIET, ASKED, BEFORE, BEFORE) == (TurnStarted(), REFUSED)
+
+
+def test_a_tool_used_before_speaking_again_after_the_refusal_cancels_without_telling_it_again() -> None:
+    assert heard(QUIET, ASKED, BEFORE, ANSWERED, BEFORE) == (TurnStarted(), REFUSED, Refuse(words=(), told=False))
+
+
+def test_a_tool_that_speaks_lifts_the_refusal() -> None:
+    assert heard(QUIET, ASKED, SPEAKING, BEFORE) == (TurnStarted(),)
+
+
+def test_what_the_assistant_says_lifts_the_refusal() -> None:
+    assert heard(QUIET, ASKED, spoke("Let me look."), BEFORE) == (TurnStarted(), said("Let me look."))
+
+
+def test_a_tool_that_speaks_while_the_turn_is_being_cancelled_lifts_the_refusal() -> None:
+    assert not after(QUIET, ASKED, BEFORE, SPEAKING).unannounced
+
+
+def test_a_turn_the_bridge_starts_refuses_no_tool() -> None:
+    assert heard(QUIET, Prompted(), BEFORE) == (TurnStarted(),)
+
+
+def test_a_turn_a_background_work_starts_refuses_no_tool() -> None:
+    assert heard(QUIET, REPORTED, BEFORE) == (TurnStarted(), UNREPORTED)
+
+
+def test_words_that_join_a_turn_already_running_refuse_no_tool() -> None:
+    assert heard(RUNNING, ASKED, BEFORE) == ()
+
+
+def test_words_that_join_a_turn_whose_tools_are_refused_are_told_again_with_the_first() -> None:
+    assert heard(QUIET, ASKED, Asked(words=("More.",)), BEFORE)[-1] == Refuse(
+        words=("Note.", "Hello.", "More."), told=True
+    )
+
+
+def test_a_turn_that_ends_before_the_assistant_speaks_leaves_no_refusal_behind() -> None:
+    assert after(QUIET, ASKED, ANSWERED) == QUIET
+
+
+def test_a_turn_reminded_before_the_assistant_speaks_still_refuses_its_tools() -> None:
+    assert heard(QUIET, ASKED, Said(text="Done."), ANSWERED, BEFORE) == (TurnStarted(), UNSAID, REFUSED)
+
+
+UNANNOUNCED: Final = replace(RUNNING, unannounced=True, words=("Note.", "Hello."))
+TOLD_AGAIN: Final = (ASKED, BEFORE, ANSWERED, BEFORE)
+
+
+def test_the_cancelled_prompt_answered_leaves_the_refusal_told_and_the_turn_running() -> None:
+    assert after(QUIET, ASKED, BEFORE, ANSWERED) == replace(UNANNOUNCED, refused=True)
+
+
+def test_a_turn_cancelled_twice_before_speaking_is_reminded_of_its_text_with_its_tools_still_refused() -> None:
+    assert after(QUIET, *TOLD_AGAIN, Said(text="Done."), ANSWERED) == replace(
+        UNANNOUNCED, refused=True, wrote=True, reminding=True
+    )
+
+
+def test_a_turn_cancelled_twice_before_speaking_leaves_nothing_behind() -> None:
+    assert after(QUIET, *TOLD_AGAIN, ANSWERED) == QUIET
+
+
+def test_what_the_assistant_says_lifts_the_refusal_and_keeps_the_words() -> None:
+    assert after(QUIET, ASKED, spoke("Let me look.")) == replace(UNANNOUNCED, unannounced=False, spoke=True, aloud=True)
+
+
+def test_a_tool_that_speaks_lifts_the_refusal_and_keeps_the_rest() -> None:
+    assert after(QUIET, ASKED, SPEAKING) == replace(UNANNOUNCED, unannounced=False)
+
+
+def test_words_that_join_a_turn_already_running_only_count_one_more_prompt() -> None:
+    assert after(RUNNING, ASKED) == replace(QUIET, running=2)

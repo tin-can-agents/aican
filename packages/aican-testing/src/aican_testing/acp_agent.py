@@ -163,7 +163,11 @@ def _permitted(wire: Wire, step: Mapping[str, object]) -> bool:
     tool_call = {"toolCallId": f"tool-{wire.asked + 1}", **cast("Message", step["ask"])}
     response = wire.ask(
         "session/request_permission",
-        {"sessionId": SESSION_ID, "toolCall": tool_call, "options": step.get("options", list(OPTIONS))},
+        {
+            "sessionId": step.get("session", SESSION_ID),
+            "toolCall": tool_call,
+            "options": step.get("options", list(OPTIONS)),
+        },
     )
     return _allowed(response)
 
@@ -276,9 +280,16 @@ class Agent:
         else:
             _subagent_ends(self.wire, subagent)
 
+    def _branched(self, when: Mapping[str, object], message: Message) -> None:
+        chosen = when["then"] if _echo(message).startswith(cast("str", when["starts"])) else when["otherwise"]
+        for each in cast("Sequence[Mapping[str, object]]", chosen):
+            _ = self._step(each, message)
+
     def _step(self, step: Mapping[str, object], message: Message) -> int | None:
         if "crash" in step:
             return cast("int", step["crash"])
+        if "when" in step:
+            self._branched(cast("Mapping[str, object]", step["when"]), message)
         self._spoken(step, message)
         if "servers" in step:
             self._say(", ".join(self.servers))
@@ -300,6 +311,8 @@ class Agent:
         return None
 
     def _remembered(self, step: Mapping[str, object]) -> None:
+        if "pause" in step:
+            time.sleep(cast("float", step["pause"]))
         if "subagent" in step:
             self._run_subagent(cast("Mapping[str, str]", step["subagent"]))
         if "recall" in step:

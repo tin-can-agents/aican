@@ -8,6 +8,7 @@ if TYPE_CHECKING:
 SERVER_PREFIX: Final = "tool-"
 OWN_SERVER: Final = "voice"
 OWN_AFTER_A_STOP: Final = frozenset({"reply"})
+OWN_SPEAKING: Final = frozenset({"reply", "end_session"})
 SERVER: Final = "{server}"
 NAME_PART: Final = re.compile(r"[a-z0-9]+")
 

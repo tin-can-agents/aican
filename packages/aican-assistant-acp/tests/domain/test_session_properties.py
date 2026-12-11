@@ -5,6 +5,7 @@ from aican_assistant.ports import AgentMessageChunk, ToolCall, ToolCallCompleted
 from aican_assistant_acp.domain.session import (
     QUIET,
     Answered,
+    Asked,
     Billed,
     Called,
     ChildChanged,
@@ -13,10 +14,12 @@ from aican_assistant_acp.domain.session import (
     Heard,
     Outcome,
     Prompted,
+    Refuse,
     Remind,
     Said,
     Session,
     Spoke,
+    UsedTool,
     session_meta,
     step,
 )
@@ -155,3 +158,31 @@ def test_each_background_work_reported_without_a_word_is_reminded_once(spoken_of
     ]
     _, told = played([event for report in reports for event in report])
     assert count(told, Remind) == spoken_of.count(False)
+
+
+USES: Final = st.lists(st.builds(UsedTool, speaking=st.booleans()))
+ASKED: Final = Asked(words=("Hello.",))
+
+
+def refusals(told: tuple[Outcome, ...]) -> list[Refuse]:
+    return [update for update in told if isinstance(update, Refuse)]
+
+
+@given(uses=USES)
+def test_no_tool_is_refused_once_the_assistant_has_spoken(uses: list[UsedTool]) -> None:
+    _, told = played([ASKED, spoken("Let me look."), *uses])
+    assert refusals(told) == []
+
+
+@given(uses=USES, answers=st.integers(min_value=0, max_value=3))
+def test_the_words_are_told_again_at_most_once_a_turn(uses: list[UsedTool], answers: int) -> None:
+    _, told = played([ASKED, *uses, *[ANSWERED] * answers, *uses])
+    assert sum(refusal.told for refusal in refusals(told)) <= 1
+
+
+@given(uses=USES)
+def test_a_turn_whose_tools_were_refused_ends_once_each_of_its_prompts_is_answered(uses: list[UsedTool]) -> None:
+    session, told = played([ASKED, *uses])
+    prompts = 1 + sum(refusal.told for refusal in refusals(told))
+    ended, _ = played_from(session, [ANSWERED] * prompts)
+    assert ended == QUIET

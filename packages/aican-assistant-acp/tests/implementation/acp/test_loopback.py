@@ -37,8 +37,12 @@ async def ignored(_chunk: AgentMessageChunk) -> None:
     await anyio.lowlevel.checkpoint()
 
 
+def announced() -> bool:
+    return False
+
+
 def server_of() -> VoiceServer:
-    return voice_server(Voice(bridge=bridge_of(Session()), spoke=ignored, meta={}), "voice")
+    return voice_server(Voice(bridge=bridge_of(Session()), spoke=ignored, meta={}, unannounced=announced), "voice")
 
 
 @dataclass(slots=True, kw_only=True)
@@ -204,6 +208,9 @@ from aican_testing.assistant_conformance import Session, bridge_of
 async def ignored(_chunk):
     await anyio.lowlevel.checkpoint()
 
+def announced():
+    return False
+
 def reached(url):
     split = urlsplit(url)
     connection = http.client.HTTPConnection(split.hostname, split.port, timeout=10)
@@ -220,7 +227,7 @@ async def ending(scope, *, task_status):
             return
 
 async def main():
-    server = voice_server(Voice(bridge=bridge_of(Session()), spoke=ignored, meta={}), "voice")
+    server = voice_server(Voice(bridge=bridge_of(Session()), spoke=ignored, meta={}, unannounced=announced), "voice")
     async with anyio.create_task_group() as tasks:
         await tasks.start(ending, tasks.cancel_scope)
         async with served_over_http(server) as endpoint:
