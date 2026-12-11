@@ -96,7 +96,7 @@ def ready_again(events: list[Event]) -> list[str]:
 
 
 def shared(first: object, second: object) -> list[str]:
-    return ["two openings at once gave the same port"] if first is second else []
+    return ["two openings at once gave the same port"] if first is second and first is not None else []
 
 
 def running() -> frozenset[int]:
