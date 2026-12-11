@@ -52,6 +52,15 @@ def test_a_negative_limit_on_the_foreground_is_refused() -> None:
         _ = AcpSettings.model_validate({"command": "agent", "foreground_limit": -1.0})
 
 
+def test_the_agent_inherits_the_runtime_directory_and_the_display_of_the_bridge_by_default() -> None:
+    assert AcpSettings.model_validate({"command": "agent"}).inherited == ("XDG_RUNTIME_DIR", "DISPLAY")
+
+
+def test_the_variables_the_agent_inherits_are_read_from_the_settings_file() -> None:
+    settings = AcpSettings.model_validate({"command": "agent", "inherited": ["GPG_TTY"]})
+    assert settings.inherited == ("GPG_TTY",)
+
+
 def test_the_agent_session_gets_no_settings_of_its_own_by_default() -> None:
     assert AcpSettings.model_validate({"command": "agent"}).settings == {}
 

@@ -32,7 +32,19 @@ class AcpSettings(BaseModel):
         default_factory=dict,
         description=(
             "Variables added to the agent's environment, such as one that pins its protocol; the agent otherwise "
-            "gets only `HOME`, `LOGNAME`, `PATH`, `SHELL`, `TERM` and `USER` from the bridge."
+            "gets only `HOME`, `LOGNAME`, `PATH`, `SHELL`, `TERM` and `USER` from the bridge, and those named in "
+            "`inherited`; a variable set here wins over one of the same name passed from the bridge."
+        ),
+    )
+    inherited: tuple[str, ...] = Field(
+        default=("XDG_RUNTIME_DIR", "DISPLAY"),
+        strict=False,
+        description=(
+            "The variables of the bridge's own environment passed on to the agent, by name, such as "
+            "`XDG_RUNTIME_DIR` for the programs that reach the user's session and `DISPLAY` for those that open a "
+            "window, a passphrase prompt among them; a name absent from the bridge's environment is skipped. "
+            "`SSH_AUTH_SOCK` lets the agent use your SSH keys, to push or sign for instance, so it is never passed "
+            "unless you add it here, and the bridge must then be started with it set. A change needs a restart."
         ),
     )
     directory: Path = Field(

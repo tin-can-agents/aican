@@ -1,4 +1,5 @@
 import logging
+import os
 from contextlib import AsyncExitStack
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -39,6 +40,7 @@ from aican_kernel.events import Failed, Ready
 from aican_kernel.problems import Category, Problem
 
 from aican_assistant_acp.domain.action import OTHER, Hidden, shown_action
+from aican_assistant_acp.domain.environment import environment_of
 from aican_assistant_acp.domain.permission import (
     Accepted,
     Option,
@@ -578,7 +580,7 @@ async def served(launch: Launch, stop: Stop, context: Context, bridge: ports.Bri
                 cast("Client", cast("object", client)),
                 agent.command,
                 *agent.args,
-                env=agent.environment,
+                env=environment_of(agent.inherited, os.environ, agent.environment),
                 cwd=agent.directory,
                 transport_kwargs={"stderr": None},
                 use_unstable_protocol=True,

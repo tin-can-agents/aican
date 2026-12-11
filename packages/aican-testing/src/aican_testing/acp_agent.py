@@ -1,5 +1,6 @@
 import http.client
 import json
+import os
 import sys
 import time
 from collections import deque
@@ -241,6 +242,8 @@ class Agent:
             _write(self.wire, cast("str", step["write"]))
         if "count" in step:
             self._counted(cast("Mapping[str, str]", step["count"]), message)
+        if "environment" in step:
+            self._say(json.dumps({name: os.environ.get(name) for name in cast("Sequence[str]", step["environment"])}))
 
     def _voiced(self, step: Mapping[str, object]) -> None:
         if "goodbye" in step:

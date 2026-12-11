@@ -76,6 +76,13 @@ environment = { CLAUDE_AGENT_ACP_PROTOCOL = "v1" }
 tool_meta = { "anthropic/alwaysLoad" = true }
 ```
 
+The agent does not inherit the bridge's environment: it gets `HOME`, `LOGNAME`, `PATH`, `SHELL`, `TERM` and `USER`, the variables named in `inherited`, `XDG_RUNTIME_DIR` and `DISPLAY` by default, taken from the bridge's own environment when it has them, and those of `environment`, which win over an inherited one of the same name. The log names no value. `SSH_AUTH_SOCK` is left out on purpose, since it lets the agent use your SSH keys, to push or to sign, with no question asked; to give it, name it, and start the bridge where an SSH agent runs, such as a terminal of your desktop session, since a variable the bridge does not have is not passed. A change takes effect at the next start of the bridge:
+
+```toml
+[assistant.acp]
+inherited = ["XDG_RUNTIME_DIR", "DISPLAY", "SSH_AUTH_SOCK"]
+```
+
 The settings of the agent's Claude Code session go in `[assistant.acp.settings]`, under the names of Claude Code's `settings.json`, whatever they are: the bridge sends the table as it is when it opens, reloads or resumes the session, and `claude-agent-acp` applies it over your own Claude Code settings for that session only. For instance, to compact the conversation sooner:
 
 ```toml

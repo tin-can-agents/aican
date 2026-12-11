@@ -130,6 +130,16 @@ async def test_a_prompt_reaches_the_agent_with_its_meta(tmp_path: Path) -> None:
     assert session.spoken == ['Hello. {"interrupted": "true"}']
 
 
+async def test_only_the_variables_named_pass_from_the_bridge_s_environment_to_the_agent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("AICAN_PASSED_ON", "here")
+    monkeypatch.setenv("AICAN_KEPT_BACK", "secret")
+    script: dict[str, object] = {"turn": [{"environment": ["AICAN_PASSED_ON", "AICAN_KEPT_BACK"]}]}
+    session = await held({**section_of(script, tmp_path), "inherited": ["AICAN_PASSED_ON"]}, prompted)
+    assert session.spoken == ['{"AICAN_PASSED_ON": "here", "AICAN_KEPT_BACK": null}']
+
+
 async def test_what_the_bridge_tells_reaches_the_agent_as_a_prompt(tmp_path: Path) -> None:
     session = await held(section_of({"turn": [{"echo": True}]}, tmp_path), told)
     assert session.spoken == ["News. {}"]

@@ -244,6 +244,12 @@ def test_the_fake_agent_says_no_meta_of_a_client_that_declares_none() -> None:
     assert spoken(sent) == "null"
 
 
+def test_the_fake_agent_says_the_variables_of_its_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AICAN_FAKE_AGENT_SEES", "here")
+    _, sent = played({"turn": [{"environment": ["AICAN_FAKE_AGENT_SEES", "AICAN_FAKE_AGENT_NEVER_GETS"]}]}, PROMPT)
+    assert spoken(sent) == '{"AICAN_FAKE_AGENT_SEES": "here", "AICAN_FAKE_AGENT_NEVER_GETS": null}'
+
+
 def test_the_fake_agent_says_whether_it_was_cancelled() -> None:
     _, sent = played({"turn": [{"cancelled": True}]}, PROMPT, CANCEL, PROMPT)
     assert spoken(sent) == "runningcancelled"
