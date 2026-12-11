@@ -61,7 +61,7 @@ from aican.entrypoints.tools import (
     stale_sheet_warning,
     stale_sheets,
 )
-from aican.entrypoints.transport import carry, with_pauses
+from aican.entrypoints.transport import Told, carry, with_pauses
 from aican.entrypoints.understanding import Scoring, opened_scores
 from aican.features.control.abilities.recognize_orders.domain.direct_orders import (
     Command,
@@ -91,6 +91,7 @@ from aican.features.conversation.abilities.hold_conversation.implementation.hold
 from aican.features.conversation.domain.turn_taking import (
     Asked,
     ClipStopAsked,
+    ConversationEnded,
     Event,
     OrderDone,
     Ordering,
@@ -558,6 +559,7 @@ class _AudioOut:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class _Pipeline:
     transport: Transport
+    called: Callable[[], None]
     audio_in: Processing
     before_the_agent: _BeforeTheAgent
     agent: AssistantSide
@@ -918,21 +920,35 @@ async def _relay_updates(side: AssistantSide, events: ObjectSendStream[Event]) -
                     await events.send(event)
 
 
-async def _greet(tunable: _Tunable, greeting: str) -> None:
-    watch = tunable.kit.sides.voice_watch
+async def _started(tunable: _Tunable) -> None:
+    kit, running = tunable.kit, tunable.running
+    greeting = secrets.choice(kit.language.greetings)
+    kit.pipeline.before_the_agent.acknowledging.current.said(greeting)
+    watch = kit.sides.voice_watch
     if not await watch.settled():
         logger.info("the speech server is loading: what is heard is dropped until it is ready")
         await tunable.events.send(VoiceLoading())
     await watch.until_ready()
-    tunable.running.voice_ready = True
-    tunable.kit.pipeline.after_the_agent.voices.ready = True
+    running.voice_ready = True
     logger.info("the speech server is ready: what is heard is taken from now on")
-    await tunable.events.send(VoiceReady(sentences=sentences_of(tunable.kit.language.voice_ready)))
+    await tunable.events.send(VoiceReady(sentences=sentences_of(kit.language.voice_ready)))
     await tunable.events.send(Asked(sentences=sentences_of(greeting), ending=False))
-    await tunable.kit.pipeline.after_the_agent.revoicing.taken()
+    voices = kit.pipeline.after_the_agent.voices
+    if not voices.ready:
+        voices.ready = True
+        _ = tunable.tasks.start_soon(kit.pipeline.after_the_agent.revoicing.taken)
 
 
-type Retune = Callable[[Settings], Awaitable[Settings]]
+async def _ended(tunable: _Tunable) -> None:
+    tunable.running.voice_ready = False
+    await tunable.events.send(ConversationEnded())
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Conversing:
+    retune: Callable[[Settings], Awaitable[Settings]]
+    started: Callable[[], Awaitable[None]]
+    ended: Callable[[], Awaitable[None]]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -1226,6 +1242,7 @@ def _told_pauses(events: MemoryObjectSendStream[Event]) -> Pauses:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Wiring:
     transport: Transport
+    called: Callable[[], None]
     bus: Bus
     clips: AudioSource
 
@@ -1433,14 +1450,12 @@ def _run(tunable: _Tunable, flows: _Flows, settings: Settings) -> None:
         language=language,
         voices=pipeline.after_the_agent.voices,
     )
-    _ = tasks.start_soon(
-        carry,
-        pipeline.transport,
-        audio_out.player,
-        _heard_through(pipeline, sides.recording, flows.frames_in.send),
-        _stalls_told(sides.telemetry),
-        settings.transport.listened,
+    told = Told(
+        frames=_heard_through(pipeline, sides.recording, flows.frames_in.send),
+        stalled=_stalls_told(sides.telemetry),
+        called=pipeline.called,
     )
+    _ = tasks.start_soon(carry, pipeline.transport, audio_out.player, told, settings.transport.listened)
     _ = tasks.start_soon(pipeline.audio_in.follow)
     _ = tasks.start_soon(
         listen,
@@ -1477,7 +1492,7 @@ async def converse(
     side: AssistantSide,
     wiring: Wiring,
     *,
-    task_status: TaskStatus[Retune] = anyio.TASK_STATUS_IGNORED,
+    task_status: TaskStatus[Conversing] = anyio.TASK_STATUS_IGNORED,
 ) -> None:
     bus = wiring.bus
     running = _Running(
@@ -1500,6 +1515,7 @@ async def converse(
         superseded = Retirements()
         pipeline = _Pipeline(
             transport=wiring.transport,
+            called=wiring.called,
             audio_in=entered.input_processing,
             before_the_agent=_before_the_agent(language, entered),
             agent=side,
@@ -1516,8 +1532,6 @@ async def converse(
         )
         kit = _Kit(pipeline=pipeline, sides=sides, language=language)
         readies = await adapters.enter_async_context(bus.subscribed(Ready))
-        greeting = secrets.choice(language.greetings)
-        pipeline.before_the_agent.acknowledging.current.said(greeting)
         tasks = await adapters.enter_async_context(anyio.create_task_group())
         tunable = _Tunable(
             kit=kit,
@@ -1534,5 +1548,10 @@ async def converse(
         _ = tasks.start_soon(follow_hushes, flows.hushes_out, entered.orders, channel_aliases(settings.tools))
         _ = tasks.start_soon(_rebuilt_into_the_mouth, readies, tunable)
         await _open_listeners(sides.local, settings, bus)
-        _ = tasks.start_soon(_greet, tunable, greeting)
-        task_status.started(partial(_retune, tunable))
+        task_status.started(
+            Conversing(
+                retune=partial(_retune, tunable),
+                started=partial(_started, tunable),
+                ended=partial(_ended, tunable),
+            )
+        )

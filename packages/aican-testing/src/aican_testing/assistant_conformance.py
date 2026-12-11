@@ -309,6 +309,11 @@ async def _until_closed(session: Session, assistant: Assistant) -> None:
     await assistant.close()
 
 
+async def _until_left(session: Session, assistant: Assistant) -> None:
+    await assistant.prompt(Prompt(text="Hello.", interrupted=False, failure=None))
+    await session.ended.wait()
+
+
 async def _until_completed(session: Session, assistant: Assistant) -> None:
     await assistant.prompt(Prompt(text="Hello.", interrupted=False, failure=None))
     await session.ended.wait()
@@ -447,8 +452,8 @@ def unremembered(session: Session) -> list[str]:
     return [*unsaid(session, [REMEMBERED]), *unnoticed(session, 0), *told_from_the_history(session)]
 
 
-async def restarted(adapter: AssistantAdapter, section: Section) -> Session:
-    _ = await held(adapter, section)
+async def restarted(adapter: AssistantAdapter, section: Section, *, talk: Talk = _until_left) -> Session:
+    _ = await held(adapter, section, talk=talk)
     return await held(adapter, section)
 
 
@@ -511,6 +516,13 @@ class AssistantSessionConformance:
     ) -> None:
         scenario = Remembering(history=HISTORY, remembered=REMEMBERED, fresh=FRESH, resumes=True)
         nothing_wrong(unremembered(await restarted(assistant_adapter, assistant_scripted(scenario))))
+
+    async def test_a_session_closed_by_a_goodbye_is_not_reloaded_by_the_next_one(
+        self, assistant_adapter: AssistantAdapter, assistant_scripted: Scripted
+    ) -> None:
+        scenario = Remembering(history=HISTORY, remembered=REMEMBERED, fresh=FRESH, resumes=True)
+        session = await restarted(assistant_adapter, assistant_scripted(scenario), talk=_until_closed)
+        nothing_wrong([*unsaid(session, [FRESH]), *unnoticed(session, 1)])
 
     async def test_a_session_the_assistant_cannot_reload_starts_anew_and_is_told(
         self, assistant_adapter: AssistantAdapter, assistant_scripted: Scripted

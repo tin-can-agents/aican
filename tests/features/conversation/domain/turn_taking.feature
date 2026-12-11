@@ -2086,6 +2086,69 @@ Feature: Turn taking
       When the assistant's voice for "See you tomorrow." is ready
       Then the bridge leaves when that voice ends
 
+  Rule: Once the conversation ended, nothing is taken until the next one starts
+    After a goodbye the bridge stays up and waits for a new call, which launches a new assistant.
+    Until then there is nobody to hear the speaker, and nothing of the conversation that ended is left:
+    neither words, replies nor agents at work.
+
+    Scenario: Words said after the conversation ended are dropped
+      Given the assistant is silent
+      And the conversation ended
+      When the speaker says "Are you still there?"
+      Then the bridge drops "Are you still there?"
+
+    Scenario: Words said before the conversation ended never reach the next assistant
+      Given the assistant is silent
+      And the speaker said "Wait, one more thing."
+      And the conversation ended
+      When the speaker stays silent
+      Then nothing happens
+
+    Scenario: Words said once the next conversation starts reach its assistant
+      Given the assistant is silent
+      And the conversation ended
+      And the next conversation started
+      And the speaker said "Where are we?"
+      When the speaker stays silent
+      Then the assistant hears "Where are we?"
+
+    Scenario: The next conversation starts without saying that the voice is ready
+      Given the assistant is silent
+      And the conversation ended
+      When the voice becomes ready
+      Then nothing happens
+
+    Scenario: The hold music stops when the conversation ends
+      Given the hold music plays
+      When the conversation ends
+      Then the hold music stops
+
+    Scenario: The startup music stops when the conversation ends
+      Given the voice is loading
+      When the conversation ends
+      Then the startup music stops
+
+    Scenario: A reply being voiced when the conversation ends is abandoned
+      Given the assistant is silent
+      And the assistant replied "It is pushed."
+      When the conversation ends
+      Then the synthesis under way is abandoned
+
+    Scenario: A clip set aside when the conversation ends stops
+      Given the assistant is playing the recording "song.ogg" for 10 s
+      And the speaker started talking
+      When the conversation ends
+      Then the clip stops
+
+    Scenario: A voice of the conversation that ended is not heard in the next one
+      Given the assistant is silent
+      And the assistant replied "It is pushed."
+      And the conversation ended
+      And the next conversation started
+      And the assistant replied "Good morning."
+      When the voice of an older sentence arrives
+      Then nothing happens
+
   Rule: The assistant's voice plays as it arrives
     The speech server streams the voice of a sentence in pieces. The first piece plays at once,
     and the next sentence is synthesized once the whole voice of this one has arrived, so only one

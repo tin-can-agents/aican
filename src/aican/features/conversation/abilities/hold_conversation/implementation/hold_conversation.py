@@ -517,7 +517,7 @@ def _clip(
 async def _local(mouth: Mouth, command: CutOff | RefuseTools | Tell | Dropped) -> None:
     match command:
         case Dropped(text=text):
-            logger.info("dropped while the voice is not ready: %r", text)
+            logger.info("dropped while the bridge takes nothing it hears: %r", text)
         case CutOff():
             _cut_off(mouth)
         case RefuseTools():

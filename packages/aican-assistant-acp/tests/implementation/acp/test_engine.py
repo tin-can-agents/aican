@@ -71,6 +71,11 @@ async def prompted(session: Session, assistant: Assistant) -> None:
     await assistant.close()
 
 
+async def left(session: Session, assistant: Assistant) -> None:
+    await assistant.prompt(HELLO)
+    await session.ended.wait()
+
+
 async def told(session: Session, assistant: Assistant) -> None:
     await assistant.tell("News.")
     await session.ended.wait()
@@ -448,8 +453,13 @@ def test_a_request_whose_input_is_no_table_has_no_command() -> None:
 
 
 async def test_the_session_opened_is_saved_for_the_next_start(tmp_path: Path) -> None:
-    _ = await held(section_of({"turn": []}, tmp_path), prompted)
+    _ = await held(section_of({"turn": []}, tmp_path), left)
     assert (tmp_path / "session").read_text(encoding="utf-8") == f"{SESSION_ID}\n"
+
+
+async def test_the_session_closed_by_a_goodbye_is_not_kept_for_the_next_start(tmp_path: Path) -> None:
+    _ = await held(section_of({"turn": []}, tmp_path), prompted)
+    assert not (tmp_path / "session").exists()
 
 
 async def test_a_saved_session_of_an_agent_that_reloads_none_starts_anew_and_is_told(tmp_path: Path) -> None:

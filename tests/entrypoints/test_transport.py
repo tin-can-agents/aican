@@ -23,7 +23,7 @@ from aican_transport.received import (
 from aican_transport_mumble.adapter import MumbleTransportAdapter
 
 from aican.configuration.settings import TransportSettings
-from aican.entrypoints.transport import carry, opened_transport, with_pauses
+from aican.entrypoints.transport import Told, carry, opened_transport, with_pauses
 
 pytestmark = pytest.mark.anyio
 
@@ -64,6 +64,10 @@ def outgoing_audio(size: int, _due: float, /) -> bytes:
 class Delivered:
     frames: list[Frame] = field(default_factory=list[Frame])
     stalls: list[float] = field(default_factory=list[float])
+    calls: list[None] = field(default_factory=list[None])
+
+    def called(self) -> None:
+        self.calls.append(None)
 
     async def frame(self, frame: Frame) -> None:
         self.frames.append(frame)
@@ -72,16 +76,20 @@ class Delivered:
 MARC_ONLY = frozenset({MARC.id})
 
 
+def told_to(delivery: Delivered) -> Told:
+    return Told(frames=delivery.frame, stalled=delivery.stalls.append, called=delivery.called)
+
+
 async def delivered(*received: Received, listened: frozenset[str] = MARC_ONLY) -> Delivered:
     delivery = Delivered()
     transport: Transport = FakeTransport(received=received)
-    await carry(transport, outgoing_audio, delivery.frame, delivery.stalls.append, listened)
+    await carry(transport, outgoing_audio, told_to(delivery), listened)
     return delivery
 
 
 async def test_the_transport_sends_what_the_outgoing_audio_gives() -> None:
     transport = FakeTransport(received=())
-    await carry(transport, outgoing_audio, Delivered().frame, Delivered().stalls.append, MARC_ONLY)
+    await carry(transport, outgoing_audio, told_to(Delivered()), MARC_ONLY)
     assert transport.sent == [outgoing_audio(len(TEN_MS), 5.0)]
 
 
@@ -127,10 +135,16 @@ async def test_a_stall_is_not_a_frame() -> None:
     assert (await delivered(Stalled(waited=0.5))).frames == []
 
 
-async def test_people_coming_and_going_and_speaking_pass_nothing_on() -> None:
-    assert (
-        await delivered(SpeakerJoined(speaker=MARC), SpeakerLeft(speaker=MARC), Speaking(speaker=MARC)) == Delivered()
-    )
+async def test_people_leaving_and_speaking_pass_nothing_on() -> None:
+    assert await delivered(SpeakerLeft(speaker=MARC), Speaking(speaker=MARC)) == Delivered()
+
+
+async def test_the_arrival_of_the_speaker_is_a_call() -> None:
+    assert (await delivered(SpeakerJoined(speaker=MARC))).calls == [None]
+
+
+async def test_the_arrival_of_another_is_not_a_call() -> None:
+    assert (await delivered(SpeakerJoined(speaker=STRANGER))).calls == []
 
 
 async def test_an_overrun_is_logged_with_the_samples_dropped(caplog: pytest.LogCaptureFixture) -> None:
