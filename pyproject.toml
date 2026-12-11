@@ -103,6 +103,7 @@ dev = [
     "aican-tool-launch-gio",
     "aican-tool-server-mcp",
     "aican-transcriber-faster-whisper",
+    "aican-transport-livekit",
     "aican-transport-mumble",
     "aican-transport-pipewire",
     "aican-turn-detector-silence",
@@ -207,6 +208,7 @@ aican-tool-call-dbus = { workspace = true }
 aican-transcriber = { workspace = true }
 aican-transcriber-faster-whisper = { workspace = true }
 aican-transport = { workspace = true }
+aican-transport-livekit = { workspace = true }
 aican-transport-mumble = { workspace = true }
 aican-transport-pipewire = { workspace = true }
 aican-turn-detector = { workspace = true }
@@ -327,6 +329,7 @@ extraPaths = [
     "packages/aican-tool-call-dbus/src",
     "packages/aican-transcriber-faster-whisper/src",
     "packages/aican-transcriber/src",
+    "packages/aican-transport-livekit/src",
     "packages/aican-transport-mumble/src",
     "packages/aican-transport-pipewire/src",
     "packages/aican-transport/src",
@@ -399,6 +402,7 @@ source = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -485,6 +489,7 @@ root_packages = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -524,6 +529,7 @@ forbidden_modules = [
     "aican_tool_sound_pipewire",
     "aican_tool_watch_dbus",
     "aican_transcriber_faster_whisper",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector_silence",
@@ -587,6 +593,7 @@ forbidden_modules = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -658,6 +665,7 @@ forbidden_modules = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -728,6 +736,7 @@ forbidden_modules = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -795,6 +804,7 @@ forbidden_modules = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -849,6 +859,7 @@ forbidden_modules = [
     "aican_tool_sound_pipewire",
     "aican_tool_watch_dbus",
     "aican_transcriber_faster_whisper",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector_silence",
@@ -912,6 +923,7 @@ forbidden_modules = [
     "aican_tool_watch_dbus",
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -982,6 +994,7 @@ forbidden_modules = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -1052,6 +1065,7 @@ forbidden_modules = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -1122,6 +1136,7 @@ forbidden_modules = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -1189,6 +1204,7 @@ forbidden_modules = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -1255,6 +1271,72 @@ forbidden_modules = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
+    "aican_transport_mumble",
+    "aican_transport_pipewire",
+    "aican_turn_detector",
+    "aican_turn_detector_silence",
+    "aican_turn_detector_smart_turn",
+    "aican_voice_detector",
+    "aican_voice_detector_silero",
+    "aican_encoder",
+    "aican_encoder_onnx",
+    "aican_tool_call",
+    "aican_tool_call_dbus",
+    "aican_tool_description",
+    "aican_tool_description_argcomplete",
+    "aican_tool_description_cobra",
+    "aican_tool_description_dbus",
+    "aican_tool_description_mcp",
+    "aican_tool_launch",
+    "aican_tool_launch_gio",
+    "aican_tool_launch_setsid",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
+]
+
+[[tool.importlinter.contracts]]
+name = "The LiveKit transport imports only the kernel and the transport contract"
+type = "forbidden"
+source_modules = ["aican_transport_livekit"]
+forbidden_modules = [
+    "aican",
+    "aican_acknowledgement",
+    "aican_acknowledgement_claude_code",
+    "aican_acknowledgement_router",
+    "aican_assistant",
+    "aican_assistant_acp",
+    "aican_audio_source",
+    "aican_audio_source_file",
+    "aican_audio_source_folder",
+    "aican_audio_source_none",
+    "aican_audio_source_stream",
+    "aican_audio_source_subsonic",
+    "aican_error_reporter",
+    "aican_error_reporter_sentry",
+    "aican_grammar",
+    "aican_grammar_hassil",
+    "aican_input_processor",
+    "aican_input_processor_livekit",
+    "aican_input_processor_none",
+    "aican_local_control",
+    "aican_local_control_dbus",
+    "aican_local_control_none",
+    "aican_recording",
+    "aican_recording_files",
+    "aican_recording_none",
+    "aican_speech",
+    "aican_speech_openai",
+    "aican_telemetry_sink",
+    "aican_telemetry_sink_opentelemetry",
+    "aican_testing",
+    "aican_tool_sound",
+    "aican_tool_sound_none",
+    "aican_tool_sound_pipewire",
+    "aican_tool_watch",
+    "aican_tool_watch_dbus",
+    "aican_transcriber",
+    "aican_transcriber_faster_whisper",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -1276,6 +1358,8 @@ forbidden_modules = [
     "aican_tool_description_cobra",
     "aican_tool_description_dbus",
     "aican_tool_description_mcp",
+    "aican_effect",
+    "aican_effect_ffmpeg",
 ]
 
 [[tool.importlinter.contracts]]
@@ -1322,6 +1406,7 @@ forbidden_modules = [
     "aican_tool_watch_dbus",
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
+    "aican_transport_livekit",
     "aican_transport_pipewire",
     "aican_turn_detector",
     "aican_turn_detector_silence",
@@ -1388,6 +1473,7 @@ forbidden_modules = [
     "aican_tool_watch_dbus",
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_turn_detector",
     "aican_turn_detector_silence",
@@ -1453,6 +1539,7 @@ forbidden_modules = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -1519,6 +1606,7 @@ forbidden_modules = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -1585,6 +1673,7 @@ forbidden_modules = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -1651,6 +1740,7 @@ forbidden_modules = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -1717,6 +1807,7 @@ forbidden_modules = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -1783,6 +1874,7 @@ forbidden_modules = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -1853,6 +1945,7 @@ forbidden_modules = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -1923,6 +2016,7 @@ forbidden_modules = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector_silence",
@@ -1992,6 +2086,7 @@ forbidden_modules = [
     "aican_tool_watch_dbus",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -2061,6 +2156,7 @@ forbidden_modules = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -2127,6 +2223,7 @@ forbidden_modules = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector_silence",
@@ -2193,6 +2290,7 @@ forbidden_modules = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector_smart_turn",
@@ -2257,6 +2355,7 @@ forbidden_modules = [
     "aican_tool_watch",
     "aican_tool_watch_dbus",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -2326,6 +2425,7 @@ forbidden_modules = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -2396,6 +2496,7 @@ forbidden_modules = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -2466,6 +2567,7 @@ forbidden_modules = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -2533,6 +2635,7 @@ forbidden_modules = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -2599,6 +2702,7 @@ forbidden_modules = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -2665,6 +2769,7 @@ forbidden_modules = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -2731,6 +2836,7 @@ forbidden_modules = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -2800,6 +2906,7 @@ forbidden_modules = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -2867,6 +2974,7 @@ forbidden_modules = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -2933,6 +3041,7 @@ forbidden_modules = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -3002,6 +3111,7 @@ forbidden_modules = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -3094,6 +3204,7 @@ forbidden_modules = [
     "aican_tool_description_cobra",
     "aican_tool_description_dbus",
     "aican_tool_description_mcp",
+    "aican_transport_livekit",
 ]
 
 [[tool.importlinter.contracts]]
@@ -3160,6 +3271,7 @@ forbidden_modules = [
     "aican_tool_description_cobra",
     "aican_tool_description_dbus",
     "aican_tool_description_mcp",
+    "aican_transport_livekit",
 ]
 
 [[tool.importlinter.contracts]]
@@ -3205,6 +3317,7 @@ forbidden_modules = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -3271,6 +3384,7 @@ forbidden_modules = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -3340,6 +3454,7 @@ forbidden_modules = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -3410,6 +3525,7 @@ forbidden_modules = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -3480,6 +3596,7 @@ forbidden_modules = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -3551,6 +3668,7 @@ forbidden_modules = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -3618,6 +3736,7 @@ forbidden_modules = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -3684,6 +3803,7 @@ forbidden_modules = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -3750,6 +3870,7 @@ forbidden_modules = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -3816,6 +3937,7 @@ forbidden_modules = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -3889,6 +4011,7 @@ forbidden_modules = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -3977,6 +4100,7 @@ forbidden_modules = [
     "aican_tool_description_cobra",
     "aican_tool_description_dbus",
     "aican_tool_description_mcp",
+    "aican_transport_livekit",
 ]
 
 [[tool.importlinter.contracts]]
@@ -4043,6 +4167,7 @@ forbidden_modules = [
     "aican_tool_description_cobra",
     "aican_tool_description_dbus",
     "aican_tool_description_mcp",
+    "aican_transport_livekit",
 ]
 
 [[tool.importlinter.contracts]]
@@ -4095,6 +4220,7 @@ forbidden_modules = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -4162,6 +4288,7 @@ forbidden_modules = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -4249,6 +4376,7 @@ forbidden_modules = [
     "aican_tool_description_cobra",
     "aican_tool_description_dbus",
     "aican_tool_description_mcp",
+    "aican_transport_livekit",
 ]
 
 [[tool.importlinter.contracts]]
@@ -4315,6 +4443,7 @@ forbidden_modules = [
     "aican_tool_description_cobra",
     "aican_tool_description_dbus",
     "aican_tool_description_mcp",
+    "aican_transport_livekit",
 ]
 
 [[tool.importlinter.contracts]]
@@ -4381,6 +4510,7 @@ forbidden_modules = [
     "aican_tool_description_cobra",
     "aican_tool_description_dbus",
     "aican_tool_description_mcp",
+    "aican_transport_livekit",
 ]
 
 [[tool.importlinter.contracts]]
@@ -4452,6 +4582,7 @@ forbidden_modules = [
     "aican_voice_detector_silero",
     "aican_effect",
     "aican_effect_ffmpeg",
+    "aican_transport_livekit",
 ]
 
 [[tool.importlinter.contracts]]
@@ -4522,6 +4653,7 @@ forbidden_modules = [
     "aican_voice_detector_silero",
     "aican_effect",
     "aican_effect_ffmpeg",
+    "aican_transport_livekit",
 ]
 
 [[tool.importlinter.contracts]]
@@ -4588,6 +4720,7 @@ forbidden_modules = [
     "aican_voice_detector_silero",
     "aican_effect",
     "aican_effect_ffmpeg",
+    "aican_transport_livekit",
 ]
 
 [[tool.importlinter.contracts]]
@@ -4654,6 +4787,7 @@ forbidden_modules = [
     "aican_voice_detector_silero",
     "aican_effect",
     "aican_effect_ffmpeg",
+    "aican_transport_livekit",
 ]
 
 [[tool.importlinter.contracts]]
@@ -4720,6 +4854,7 @@ forbidden_modules = [
     "aican_voice_detector_silero",
     "aican_effect",
     "aican_effect_ffmpeg",
+    "aican_transport_livekit",
 ]
 
 [[tool.importlinter.contracts]]
@@ -4786,6 +4921,7 @@ forbidden_modules = [
     "aican_voice_detector_silero",
     "aican_effect",
     "aican_effect_ffmpeg",
+    "aican_transport_livekit",
 ]
 
 [[tool.importlinter.contracts]]
@@ -4835,6 +4971,7 @@ forbidden_modules = [
     "aican_transcriber",
     "aican_transcriber_faster_whisper",
     "aican_transport",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector",
@@ -4903,6 +5040,7 @@ containers = [
     "aican_tool_sound_pipewire",
     "aican_tool_watch_dbus",
     "aican_transcriber_faster_whisper",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector_silence",
@@ -4945,6 +5083,7 @@ modules = [
     "aican_tool_sound_pipewire.implementation.*",
     "aican_tool_watch_dbus.implementation.*",
     "aican_transcriber_faster_whisper.implementation.*",
+    "aican_transport_livekit.implementation.*",
     "aican_transport_mumble.implementation.*",
     "aican_transport_pipewire.implementation.*",
     "aican_turn_detector_silence.implementation.*",
@@ -4979,6 +5118,7 @@ source_modules = [
     "aican_tool_sound_pipewire.domain",
     "aican_tool_watch_dbus.domain",
     "aican_transcriber_faster_whisper.domain",
+    "aican_transport_livekit.domain",
     "aican_transport_mumble.domain",
     "aican_transport_pipewire.domain",
     "aican_turn_detector_smart_turn.domain",
@@ -5204,11 +5344,12 @@ allowed_importers = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "Only the LiveKit adapter imports LiveKit"
+name = "Only the engines of the LiveKit adapters import LiveKit"
 type = "protected"
 protected_modules = ["livekit"]
 allowed_importers = [
     "aican_input_processor_livekit.implementation.livekit.engine",
+    "aican_transport_livekit.implementation.rtc.engine",
 ]
 
 [[tool.importlinter.contracts]]
@@ -5277,6 +5418,7 @@ allowed_importers = [
     "aican_tool_watch",
     "aican_tool_watch_dbus",
     "aican_transcriber_faster_whisper",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector_smart_turn",
@@ -5312,6 +5454,7 @@ allowed_importers = [
     "aican_tool_launch_setsid",
     "aican_tool_sound_pipewire",
     "aican_transcriber_faster_whisper",
+    "aican_transport_livekit",
     "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector_smart_turn",
@@ -5393,11 +5536,12 @@ allowed_importers = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "Only the HTTP technique of the OpenAI speech and the connection of the Mumble transport import stamina"
+name = "Only the HTTP technique of the OpenAI speech and the connections of the Mumble and LiveKit transports import stamina"
 type = "protected"
 protected_modules = ["stamina"]
 allowed_importers = [
     "aican_speech_openai.implementation.http.speech",
+    "aican_transport_livekit.implementation.rtc.transport",
     "aican_transport_mumble.implementation.mumble.connection",
 ]
 
