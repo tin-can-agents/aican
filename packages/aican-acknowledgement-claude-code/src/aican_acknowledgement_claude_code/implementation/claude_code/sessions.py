@@ -8,6 +8,14 @@ from typing import TYPE_CHECKING, Final, cast
 import anyio
 from anyio.streams.buffered import BufferedByteReceiveStream
 
+from aican_acknowledgement_claude_code.domain.session import (
+    ClaudeCodeSetup,
+    claude_code_argv,
+    message,
+    paid_by_subscription,
+    phrase_of,
+)
+
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Mapping
 
@@ -16,73 +24,11 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-KEPT_ENVIRONMENT: Final = (
-    "HOME",
-    "PATH",
-    "USER",
-    "LOGNAME",
-    "LANG",
-    "LC_ALL",
-    "XDG_CONFIG_HOME",
-    "XDG_RUNTIME_DIR",
-    "CLAUDE_CONFIG_DIR",
-)
-SETTINGS: Final = json.dumps({"disableAllHooks": True, "alwaysThinkingEnabled": False})
-SUBSCRIPTION: Final = "none"
 LONGEST_LINE: Final = 4 * 1024 * 1024
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ClaudeCodeSetup:
-    executable: str
-    model: str
-    effort: str
-    prompt: str
-    warm_up: str
-    turns: int
-    timeout: float
-    warm_up_timeout: float
-    retry: float
-    grace: float
-
-
-def environment_of(environ: Mapping[str, str]) -> dict[str, str]:
-    return {key: environ[key] for key in KEPT_ENVIRONMENT if key in environ}
-
-
-def claude_code_argv(setup: ClaudeCodeSetup) -> list[str]:
-    return [
-        setup.executable,
-        "--print",
-        "--model",
-        setup.model,
-        "--effort",
-        setup.effort,
-        "--system-prompt",
-        setup.prompt,
-        "--tools",
-        "",
-        "--setting-sources",
-        "project",
-        "--settings",
-        SETTINGS,
-        "--strict-mcp-config",
-        "--disable-slash-commands",
-        "--no-session-persistence",
-        "--input-format",
-        "stream-json",
-        "--output-format",
-        "stream-json",
-        "--verbose",
-    ]
 
 
 class _BrokenSessionError(Exception):
     pass
-
-
-def _message(words: str) -> bytes:
-    return (json.dumps({"type": "user", "message": {"role": "user", "content": words}}) + "\n").encode()
 
 
 @dataclass(slots=True, kw_only=True)
@@ -103,9 +49,10 @@ class Session:
         return cast("dict[str, object]", event) if isinstance(event, dict) else {}
 
     def _check_init(self, event: dict[str, object]) -> None:
-        source = event.get("apiKeySource")
-        if source != SUBSCRIPTION:
-            logger.warning("Claude Code is refused: it would be paid by %s, not by the subscription", source)
+        if not paid_by_subscription(event):
+            logger.warning(
+                "Claude Code is refused: it would be paid by %s, not by the subscription", event.get("apiKeySource")
+            )
             raise _BrokenSessionError
         self.subscribed = True
 
@@ -114,11 +61,10 @@ class Session:
             logger.warning("Claude Code answered before telling how it is paid")
             raise _BrokenSessionError
         self.turns += 1
-        result = event.get("result")
-        if event.get("is_error") is not False or not isinstance(result, str):
-            logger.warning("Claude Code gave no phrase: %s", result)
-            return None
-        return result
+        phrase = phrase_of(event)
+        if phrase is None:
+            logger.warning("Claude Code gave no phrase: %s", event.get("result"))
+        return phrase
 
     async def _result(self) -> str | None:
         while True:
@@ -134,7 +80,7 @@ class Session:
     async def ask(self, words: str) -> str | None:
         try:
             with anyio.fail_after(self.timeout):
-                await self.stdin.send(_message(words))
+                await self.stdin.send(message(words))
                 return await self._result()
         except TimeoutError:
             logger.warning("Claude Code took more than %.1f s to phrase %r", self.timeout, words)

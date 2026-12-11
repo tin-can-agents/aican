@@ -8,13 +8,10 @@ from typing import Final, cast
 
 import anyio
 import pytest
-from aican_acknowledgement_claude_code.sessions import (
-    SETTINGS,
+from aican_acknowledgement_claude_code.domain.session import ClaudeCodeSetup
+from aican_acknowledgement_claude_code.implementation.claude_code.sessions import (
     ClaudeCode,
-    ClaudeCodeSetup,
     claude_code,
-    claude_code_argv,
-    environment_of,
     warmed_session,
 )
 
@@ -123,42 +120,6 @@ async def phrasing_by(setup: ClaudeCodeSetup) -> AsyncGenerator[ClaudeCode]:
 async def asked(setup: ClaudeCodeSetup, *words: str) -> list[str | None]:
     async with phrasing_by(setup) as phrasing:
         return [await phrasing(each) for each in words]
-
-
-def test_claude_code_runs_without_tools_hooks_slash_commands_nor_saved_sessions() -> None:
-    assert claude_code_argv(SETUP) == [
-        "claude",
-        "--print",
-        "--model",
-        "haiku",
-        "--effort",
-        "low",
-        "--system-prompt",
-        "Acknowledge.",
-        "--tools",
-        "",
-        "--setting-sources",
-        "project",
-        "--settings",
-        SETTINGS,
-        "--strict-mcp-config",
-        "--disable-slash-commands",
-        "--no-session-persistence",
-        "--input-format",
-        "stream-json",
-        "--output-format",
-        "stream-json",
-        "--verbose",
-    ]
-
-
-def test_the_settings_turn_off_every_hook_and_thinking() -> None:
-    assert json.loads(SETTINGS) == {"disableAllHooks": True, "alwaysThinkingEnabled": False}
-
-
-def test_claude_code_gets_no_key_nor_token_from_the_environment() -> None:
-    environ = {"HOME": "/home/me", "PATH": "/bin", "ANTHROPIC_API_KEY": "secret", "ANTHROPIC_AUTH_TOKEN": "secret"}
-    assert environment_of(environ) == {"HOME": "/home/me", "PATH": "/bin"}
 
 
 async def test_a_phrase_is_what_claude_code_answers(tmp_path: Path) -> None:

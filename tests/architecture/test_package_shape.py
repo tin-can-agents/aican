@@ -23,11 +23,7 @@ from tests.integration.test_adapter_loading import ENGINES
 ROOT: Final = Path(__file__).parents[2]
 ADAPTERS: Final = adapter_members()
 MEMBERS: Final = all_members()
-UNMIGRATED: Final = frozenset(
-    {
-        "aican-acknowledgement-claude-code",
-    }
-)
+UNMIGRATED: Final[frozenset[str]] = frozenset()
 IMPORT_EXCEPTIONS: Final = frozenset(
     (importer, imported) for importer, imported in cast("list[list[str]]", architecture("imports")["exceptions"])
 )
