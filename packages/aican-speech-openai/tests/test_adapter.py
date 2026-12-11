@@ -58,6 +58,12 @@ class Server:
         return httpx.AsyncClient(transport=httpx.MockTransport(self._answered), base_url=url, timeout=bounded)
 
 
+def down() -> Server:
+    server = Server()
+    server.begins()
+    return server
+
+
 @pytest.fixture
 def without_a_wait() -> Iterator[None]:
     with stamina.set_testing(True, attempts=10_000):
@@ -226,7 +232,7 @@ def test_asking_to_launch_a_server_elsewhere_is_a_problem() -> None:
 
 async def test_a_local_server_is_started_on_opening_and_released_on_leaving() -> None:
     local = Recorded()
-    async with OpenAISpeechAdapter(local=local).opened(LOCAL_AND_UNANSWERED, context(Told())):
+    async with OpenAISpeechAdapter(local=local, connect=down().client).opened(LOCAL_AND_UNANSWERED, context(Told())):
         with anyio.fail_after(5.0):
             await local.started.wait()
     assert (local.asked[0], local.asked[-1]) == ("start", "release")
@@ -234,7 +240,9 @@ async def test_a_local_server_is_started_on_opening_and_released_on_leaving() ->
 
 async def test_a_server_that_cannot_start_is_said_on_the_bus() -> None:
     told = UntilFailed()
-    async with OpenAISpeechAdapter(local=Recorded("not installed")).opened(LOCAL_AND_UNANSWERED, context(told)):
+    async with OpenAISpeechAdapter(local=Recorded("not installed"), connect=down().client).opened(
+        LOCAL_AND_UNANSWERED, context(told)
+    ):
         with anyio.fail_after(5.0):
             await told.failed.wait()
     failures = [event.problem for event in told.events if isinstance(event, Failed)]
@@ -251,7 +259,7 @@ async def test_a_server_that_already_answers_is_not_started(monkeypatch: pytest.
     monkeypatch.setattr("aican_speech_openai.adapter.health_answers", answers)
     local = Recorded()
     section = {**LOCAL_AND_UNANSWERED, "health": "/health"}
-    async with OpenAISpeechAdapter(local=local).opened(section, context(Told())):
+    async with OpenAISpeechAdapter(local=local, connect=down().client).opened(section, context(Told())):
         await probed.wait()
     assert local.asked == ["release"]
 
@@ -264,7 +272,7 @@ class Failing(Recorded):
 
 async def test_a_server_whose_unit_fails_is_said_on_the_bus_in_the_place_of_its_start() -> None:
     told = UntilFailed()
-    async with OpenAISpeechAdapter(local=Failing()).opened(LOCAL_AND_UNANSWERED, context(told)):
+    async with OpenAISpeechAdapter(local=Failing(), connect=down().client).opened(LOCAL_AND_UNANSWERED, context(told)):
         with anyio.fail_after(5.0):
             await told.failed.wait()
     failures = [event.problem for event in told.events if isinstance(event, Failed)]
@@ -284,7 +292,7 @@ async def test_a_server_whose_unit_failed_is_still_asked_for_its_health(monkeypa
     monkeypatch.setattr("aican_speech_openai.adapter.health_answers", silent)
     monkeypatch.setattr("aican_speech_openai.implementation.http.speech.health_answers", silent)
     section = {**LOCAL_AND_UNANSWERED, "health": "/health"}
-    async with OpenAISpeechAdapter(local=Failing()).opened(section, context(told)):
+    async with OpenAISpeechAdapter(local=Failing(), connect=down().client).opened(section, context(told)):
         with anyio.fail_after(5.0):
             await asked_again.wait()
     assert told.failed.is_set()
