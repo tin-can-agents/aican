@@ -67,6 +67,33 @@ def test_a_goodbye_of_enough_words_takes_the_end_route(settings_of: SettingsOf) 
     assert route_finder(understanding_of(settings_of(understanding={"end_least_words": 1})))("end") == "end"
 
 
+def test_the_ending_route_asks_the_confidence_of_the_settings_and_the_others_none(settings_of: SettingsOf) -> None:
+    routes = routes_of(settings_of(understanding={"end_least_confidence": -0.6}), ENGLISH)
+    assert {route.name: route.least_confidence for route in routes} == {
+        route.name: -0.6 if route.ends else None for route in ENGLISH.acknowledgements
+    }
+
+
+SURE_GOODBYES = {"end_least_words": 1, "end_least_confidence": -0.8}
+
+
+def heard_with(confidence: float, settings: Settings) -> Understanding:
+    understanding = understanding_of(settings)
+    _ = understanding.heard("end", confidence)
+    return understanding
+
+
+def test_a_goodbye_heard_with_too_little_confidence_is_interpreted_as_words_of_no_route(
+    settings_of: SettingsOf,
+) -> None:
+    understood = interpreting(heard_with(-1.03, settings_of(understanding=SURE_GOODBYES)))("end")
+    assert (understood.route, understood.fallback is not None) == (None, True)
+
+
+def test_a_goodbye_heard_with_enough_confidence_takes_the_end_route(settings_of: SettingsOf) -> None:
+    assert route_finder(heard_with(-0.5, settings_of(understanding=SURE_GOODBYES)))("end") == "end"
+
+
 def test_words_of_no_route_have_none(settings_of: SettingsOf) -> None:
     assert route_finder(understanding_of(settings_of()))("gibberish") is None
 

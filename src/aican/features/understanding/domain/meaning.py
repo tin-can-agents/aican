@@ -12,6 +12,7 @@ class Route:
     name: str
     threshold: float
     least_words: int
+    least_confidence: float | None
     stops: bool
     answers: bool
 
@@ -30,6 +31,14 @@ class TooFewWords:
     route: str
     words: int
     least: int
+    meaning: Meaning
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class TooUnsure:
+    route: str
+    confidence: float
+    least: float
     meaning: Meaning
 
 
@@ -57,16 +66,23 @@ def words_in(text: str) -> int:
     return sum(1 for word in text.split() if any(character.isalnum() for character in word))
 
 
-def certain(meaning: Meaning, routes: Sequence[Route], text: str) -> Meaning | TooFewWords:
+def _demoted(meaning: Meaning) -> Meaning:
+    return replace(meaning, route=None, stops=False, answers=False)
+
+
+def _sure(meaning: Meaning, route: Route, confidence: float | None) -> Meaning | TooUnsure:
+    if route.least_confidence is None or confidence is None or confidence >= route.least_confidence:
+        return meaning
+    return TooUnsure(route=route.name, confidence=confidence, least=route.least_confidence, meaning=_demoted(meaning))
+
+
+def certain(
+    meaning: Meaning, routes: Sequence[Route], text: str, confidence: float | None
+) -> Meaning | TooFewWords | TooUnsure:
     if meaning.route is None:
         return meaning
     route = routes[meaning.route]
     words = words_in(text)
-    if words >= route.least_words:
-        return meaning
-    return TooFewWords(
-        route=route.name,
-        words=words,
-        least=route.least_words,
-        meaning=replace(meaning, route=None, stops=False, answers=False),
-    )
+    if words < route.least_words:
+        return TooFewWords(route=route.name, words=words, least=route.least_words, meaning=_demoted(meaning))
+    return _sure(meaning, route, confidence)

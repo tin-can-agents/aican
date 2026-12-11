@@ -33,6 +33,7 @@ def routes_of(settings: Settings, language: LanguagePack) -> tuple[Route, ...]:
             name=route.name,
             threshold=settings.understanding.threshold if route.threshold is None else route.threshold,
             least_words=settings.understanding.end_least_words if route.ends else 0,
+            least_confidence=settings.understanding.end_least_confidence if route.ends else None,
             stops=route.stops,
             answers=route.answers,
         )

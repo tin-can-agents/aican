@@ -5,21 +5,25 @@ from aican.features.understanding.domain.meaning import (
     Meaning,
     Route,
     TooFewWords,
+    TooUnsure,
     certain,
     meaning_of,
     words_in,
 )
 
 ROUTES = (
-    Route(name="stop", threshold=0.75, least_words=0, stops=True, answers=False),
-    Route(name="yes", threshold=0.5, least_words=0, stops=False, answers=False),
-    Route(name="question", threshold=0.5, least_words=0, stops=False, answers=False),
+    Route(name="stop", threshold=0.75, least_words=0, least_confidence=None, stops=True, answers=False),
+    Route(name="yes", threshold=0.5, least_words=0, least_confidence=None, stops=False, answers=False),
+    Route(name="question", threshold=0.5, least_words=0, least_confidence=None, stops=False, answers=False),
 )
 ANSWERED_ROUTES = (
-    Route(name="yes", threshold=0.5, least_words=0, stops=False, answers=False),
-    Route(name="presence", threshold=0.5, least_words=0, answers=True, stops=False),
+    Route(name="yes", threshold=0.5, least_words=0, least_confidence=None, stops=False, answers=False),
+    Route(name="presence", threshold=0.5, least_words=0, least_confidence=None, answers=True, stops=False),
 )
-MANY_ROUTES = (*ROUTES, Route(name="thanks", threshold=0.5, least_words=0, stops=False, answers=False))
+MANY_ROUTES = (
+    *ROUTES,
+    Route(name="thanks", threshold=0.5, least_words=0, least_confidence=None, stops=False, answers=False),
+)
 
 
 def test_the_closest_route_above_its_threshold_is_chosen() -> None:
@@ -78,8 +82,8 @@ def test_scores_that_do_not_match_the_routes_are_refused() -> None:
 
 
 END_ROUTES = (
-    Route(name="yes", threshold=0.5, least_words=0, stops=False, answers=False),
-    Route(name="end", threshold=0.78, least_words=2, stops=False, answers=False),
+    Route(name="yes", threshold=0.5, least_words=0, least_confidence=None, stops=False, answers=False),
+    Route(name="end", threshold=0.78, least_words=2, least_confidence=-0.8, stops=False, answers=False),
 )
 END = Meaning(route=1, score=0.88, stops=False, answers=False, ranking=(("end", 0.88), ("yes", 0.1)))
 NOTHING = Meaning(route=None, score=0.4, stops=False, answers=False, ranking=(("end", 0.4), ("yes", 0.1)))
@@ -90,11 +94,11 @@ def test_a_word_is_a_run_between_spaces_that_holds_a_letter_or_a_digit() -> None
 
 
 def test_a_route_reached_with_enough_words_is_kept() -> None:
-    assert certain(END, END_ROUTES, "Au revoir.") == END
+    assert certain(END, END_ROUTES, "Au revoir.", -0.5) == END
 
 
 def test_a_route_reached_with_fewer_words_than_it_asks_is_demoted() -> None:
-    assert certain(END, END_ROUTES, "Bye.") == TooFewWords(
+    assert certain(END, END_ROUTES, "Bye.", -0.5) == TooFewWords(
         route="end",
         words=1,
         least=2,
@@ -104,7 +108,7 @@ def test_a_route_reached_with_fewer_words_than_it_asks_is_demoted() -> None:
 
 def test_a_demoted_route_neither_stops_nor_answers() -> None:
     stopping = Meaning(route=1, score=0.9, stops=True, answers=True, ranking=(("end", 0.9),))
-    assert certain(stopping, END_ROUTES, "Bye.") == TooFewWords(
+    assert certain(stopping, END_ROUTES, "Bye.", -0.5) == TooFewWords(
         route="end",
         words=1,
         least=2,
@@ -113,4 +117,30 @@ def test_a_demoted_route_neither_stops_nor_answers() -> None:
 
 
 def test_words_of_no_route_stay_of_no_route() -> None:
-    assert certain(NOTHING, END_ROUTES, "Bye.") == NOTHING
+    assert certain(NOTHING, END_ROUTES, "Bye.", -2.0) == NOTHING
+
+
+def test_a_route_reached_with_a_confidence_below_the_one_it_asks_is_demoted() -> None:
+    assert certain(END, END_ROUTES, "Au revoir.", -1.03) == TooUnsure(
+        route="end",
+        confidence=-1.03,
+        least=-0.8,
+        meaning=Meaning(route=None, score=0.88, stops=False, answers=False, ranking=(("end", 0.88), ("yes", 0.1))),
+    )
+
+
+def test_a_route_reached_with_the_very_confidence_it_asks_is_kept() -> None:
+    assert certain(END, END_ROUTES, "Au revoir.", -0.8) == END
+
+
+def test_a_route_reached_without_a_confidence_to_weigh_is_kept() -> None:
+    assert certain(END, END_ROUTES, "Au revoir.", None) == END
+
+
+def test_a_route_that_asks_no_confidence_keeps_any() -> None:
+    yes = Meaning(route=0, score=0.9, stops=False, answers=False, ranking=(("yes", 0.9),))
+    assert certain(yes, END_ROUTES, "Oui.", -5.0) == yes
+
+
+def test_too_few_words_are_told_before_too_little_confidence() -> None:
+    assert isinstance(certain(END, END_ROUTES, "Bye.", -1.03), TooFewWords)

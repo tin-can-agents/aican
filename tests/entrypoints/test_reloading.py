@@ -95,6 +95,16 @@ async def test_a_reload_gives_the_end_route_its_new_least_words(wire: Wire, sett
         assert least_words_of(wired)["end"] == 4
 
 
+def least_confidences_of(wired: Wired) -> dict[str, float | None]:
+    return {route.name: route.least_confidence for route in wired.pipeline.before_the_agent.understanding.routes}
+
+
+async def test_a_reload_gives_the_end_route_its_new_least_confidence(wire: Wire, settings_of: SettingsOf) -> None:
+    async with wire() as wired:
+        _ = await reloaded(wired, settings_of(understanding={"end_least_confidence": -0.5}))
+        assert least_confidences_of(wired)["end"] == -0.5
+
+
 async def test_the_clips_that_changed_are_told_ready(wire: Wire, settings_of: SettingsOf) -> None:
     loaded = settings_of(clips={"source": {"adapter": "none"}})
     async with wire(clips={"source": {"adapter": "before"}}) as wired:
