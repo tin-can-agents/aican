@@ -123,6 +123,10 @@ def test_two_openings_that_give_the_same_port_are_found() -> None:
     assert shared(port, port) == ["two openings at once gave the same port"]
 
 
+def test_two_openings_that_give_no_port_are_not_found_wanting() -> None:
+    assert shared(None, None) == []
+
+
 def test_two_openings_that_give_two_ports_are_not_found_wanting() -> None:
     assert shared(object(), object()) == []
 

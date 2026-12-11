@@ -1,7 +1,7 @@
 # ADR-066 — An adapter package has one shape, checked on every package
 
-**Date**: 2026-12-08, revised 2026-12-10
-**Status**: accepted; amended on 2026-12-10 (#354): a domain no longer imports the audio functions of `aican-audio`
+**Date**: 2026-12-08, revised 2026-12-11
+**Status**: accepted; amended on 2026-12-10 (#354): a domain no longer imports the audio functions of `aican-audio`; amended on 2026-12-11 (#399): outside `adapter.py`, a class may declare the port it satisfies by inheriting from its protocol, and two absent ports share nothing
 
 ## Context
 
@@ -14,6 +14,7 @@ On 2026-12-07 the maintainer decided that every rule of the bridge holds for the
 **The shape of an adapter's module.** It holds `adapter.py` and `settings.py`, and may hold `domain/`, `implementation/`, `commands/` and `resources/`, nothing else; a folder with nothing in it is removed, so a package with no decision of its own has no `domain/`.
 
 - `adapter.py` is the only composition root. It validates the section, builds each technique and plugs them into one another, and decides nothing: a rule found there goes to the domain. Every adapter class is a frozen dataclass that does not inherit from its port's protocol.
+- Outside `adapter.py`, a class may inherit from the protocol of its port, only to declare that it satisfies it. Composition is preferred over inheritance everywhere: no class inherits code from another.
 - `settings.py` never imports the implementation. Each level receives its own part of the configuration: a technique gets values, never the settings model.
 - `domain/` holds Python only, no folder, and follows [ADR-043](ADR-043-the-domain-is-pure-and-tools-hold-it.md): its ast-grep rules and Ruff's `banned-api` cover `packages/*/src/*/domain/**` and the tests in `packages/*/tests/domain/**`, and it has its property tests.
 - `implementation/` holds one folder per technique, each holding Python only, with simple file names: `http`, `ffmpeg`, `disk`, `process`, `bus` for the speech adapter. A technique never imports another: when one needs another, it declares a protocol and `adapter.py` plugs them together, as the HTTP technique of the speech adapter declares `Effect`, `PostProcessing`, `Voice`, `Clips` and `Readiness`.
@@ -24,7 +25,7 @@ On 2026-12-07 the maintainer decided that every rule of the bridge holds for the
 
 **Who says a brick starts and stops.** The core alone publishes `Starting` and `Stopped`, around the opening of each brick, without knowing anything of the implementation; an adapter publishes only `Ready` and `Failed`, and an ast-grep rule refuses `Starting(` and `Stopped(` in every package but the kernel and `aican-testing`. The speech synthesis says itself when its voice answers, so the core opens it with a variant that publishes `Starting` and `Stopped` and leaves `Ready` to the adapter.
 
-**A conformance common to every adapter.** `AdapterConformance`, in `aican_testing.conformance`, is run by every adapter beside the suite of its port: it publishes neither `Starting` nor `Stopped`; it says `Ready` only once per return from a failure; two openings at once share nothing; leaving ends within the drain delay of the bridge, 30 seconds by default ([ADR-047](ADR-047-a-reload-rebuilds-the-voice-the-music-and-the-files-between-turns.md)), and leaves no task behind.
+**A conformance common to every adapter.** `AdapterConformance`, in `aican_testing.conformance`, is run by every adapter beside the suite of its port: it publishes neither `Starting` nor `Stopped`; it says `Ready` only once per return from a failure; two openings at once share nothing, two absent ports, `None` and `None`, being nothing to share; leaving ends within the drain delay of the bridge, 30 seconds by default ([ADR-047](ADR-047-a-reload-rebuilds-the-voice-the-music-and-the-files-between-turns.md)), and leaves no task behind.
 
 **Tests mirror the source**, subfolders included: `tests/domain/`, `tests/implementation/<technique>/`, `tests/commands/`. A test imports only what its unit may import, plus pytest, Hypothesis and `aican-testing`.
 
