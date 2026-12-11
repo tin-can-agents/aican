@@ -15,6 +15,7 @@ from aican_recording.discovery import recording_adapter, recording_names
 from aican_speech.discovery import speech_adapter, speech_names
 from aican_telemetry_sink.discovery import telemetry_sink_adapter, telemetry_sink_names
 from aican_tool_call.discovery import tool_call_adapter, tool_call_names
+from aican_tool_description.discovery import tool_description_adapter, tool_description_names
 from aican_tool_launch.discovery import tool_launch_adapter, tool_launch_names
 from aican_tool_server.discovery import tool_server_adapter, tool_server_names
 from aican_tool_sound.discovery import tool_sound_adapter, tool_sound_names
@@ -26,6 +27,7 @@ from aican_voice_detector.discovery import voice_detector_adapter, voice_detecto
 from pydantic import BaseModel, ConfigDict, ValidationError, create_model
 from pydantic_settings import EnvSettingsSource
 
+from aican.configuration.declarations import described_by, problems_of_keys
 from aican.configuration.settings import (
     APP_NAME,
     REMOVED_ROOT_KEYS,
@@ -33,6 +35,7 @@ from aican.configuration.settings import (
     AssistantSettings,
     ChannelsSettings,
     ClipsSourceSettings,
+    CommandSheetsSettings,
     EffectsSettings,
     EndOfTurnSettings,
     GrammarSettings,
@@ -49,6 +52,7 @@ from aican.configuration.settings import (
     ToolCallsSettings,
     ToolLaunchSettings,
     ToolServerSettings,
+    ToolSettings,
     ToolSoundSettings,
     ToolWatchSettings,
     TransportSettings,
@@ -260,6 +264,15 @@ ADAPTED: dict[str, tuple[Adapted, ...]] = {
             name="tool_calls", model=ToolCallsSettings, find=tool_call_adapter, port="tool_call", names=tool_call_names
         ),
     ),
+    "command_sheets": (
+        Adapted(
+            name="command_sheets",
+            model=CommandSheetsSettings,
+            find=tool_description_adapter,
+            port="tool_description",
+            names=tool_description_names,
+        ),
+    ),
     "tool_launch": (
         Adapted(
             name="tool_launch",
@@ -421,6 +434,20 @@ def _own_problems(values: Mapping[str, object]) -> dict[str, tuple[Problem, ...]
     return {each.name: each.problems(values) for each in OWNED}
 
 
+def _named(index: int, problem: Problem) -> Problem:
+    return replace(problem, detail=".".join(part for part in ("tools", str(index), problem.detail) if part))
+
+
+def _tool_problems(values: Mapping[str, object]) -> tuple[Problem, ...]:
+    adapters = described_by(())
+    tables = cast("list[dict[str, object]]", values.get("tools", []))
+    return tuple(
+        _named(index, problem)
+        for index, table in enumerate(tables)
+        for problem in problems_of_keys(ToolSettings.model_validate(table).read_by_sources(), adapters)
+    )
+
+
 def problems_of(values: Mapping[str, object]) -> dict[str, tuple[Problem, ...]]:
     owned = {each.name for each in OWNED}
     unknown = tuple(
@@ -433,6 +460,7 @@ def problems_of(values: Mapping[str, object]) -> dict[str, tuple[Problem, ...]]:
         for name, adapted in ADAPTED.items()
         if not found[name]
     }
+    found |= {"tools": found["tools"] or _tool_problems(values)}
     return {name: problems for name, problems in {ROOT: unknown, **found}.items() if problems}
 
 
@@ -495,7 +523,30 @@ def _untitled(value: JsonValue) -> JsonValue:
             return value
 
 
+def _with_the_keys_of_the_sources(schema: dict[str, JsonValue]) -> dict[str, JsonValue]:
+    definitions = cast("dict[str, dict[str, JsonValue]]", schema["$defs"])
+    tool = definitions["ToolSettings"]
+    read = [cast("dict[str, JsonValue]", dict(each.tool_schema)) for each in described_by(()).values()]
+    properties = [cast("dict[str, JsonValue]", each["properties"]) for each in (tool, *read)]
+    defined = [cast("dict[str, JsonValue]", each.get("$defs", {})) for each in read]
+    whole: dict[str, JsonValue] = {
+        **tool,
+        "additionalProperties": False,
+        "properties": {name: field for each in properties for name, field in each.items()},
+    }
+    return {
+        **schema,
+        "$defs": {
+            **definitions,
+            **{name: definition for each in defined for name, definition in each.items()},
+            "ToolSettings": whole,
+        },
+    }
+
+
 def _documented(owned: Owned) -> dict[str, JsonValue]:
+    if owned.name == "tools":
+        return _with_the_keys_of_the_sources(owned.schema)
     schema = owned.schema
     for adapted in ADAPTED.get(owned.name, ()):
         schema = adapted.documented(schema)

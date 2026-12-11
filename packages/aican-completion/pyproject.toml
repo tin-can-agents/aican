@@ -1,0 +1,24 @@
+[project]
+name = "aican-completion"
+version = "0.1.0"
+description = "What reads the commands of a program from its own completion, shared by the packages of Aican"
+license = "MIT"
+license-files = ["LICENSE"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3.14",
+    "Typing :: Typed",
+]
+requires-python = ">=3.14"
+dependencies = [
+    "anyio>=4.15.1",
+]
+
+[project.urls]
+Repository = "https://github.com/tin-can-agents/aican"
+Issues = "https://github.com/tin-can-agents/aican/issues"
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14"]
+build-backend = "uv_build"

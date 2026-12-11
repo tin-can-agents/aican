@@ -13,7 +13,7 @@ from aican_tool_server.discovery import tool_server_adapter
 from aican.configuration.sections import load_settings
 from aican.configuration.settings import default_config_file
 from aican.entrypoints.adapters import adapter_of, context_of, section_of
-from aican.entrypoints.lifecycle import Draining, published, switched
+from aican.entrypoints.lifecycle import Draining, published, switched, unheard
 from aican.entrypoints.orders import TOOL_CALLS, Calling, opened_tool_calls, tool_calls_of
 from aican.entrypoints.tool_launch import opened_launchers, runnable_with
 from aican.entrypoints.tool_sound import entry_of, sound_output
@@ -27,7 +27,6 @@ if TYPE_CHECKING:
     from contextlib import AbstractAsyncContextManager
 
     from aican_kernel.discovery import Unfit, Unknown
-    from aican_kernel.events import Event
 
     from aican.configuration.settings import Settings, ToolServerSettings
     from aican.features.control.domain.sheet import Command
@@ -36,10 +35,6 @@ if TYPE_CHECKING:
     type Find = Callable[[str], ports.ToolServerAdapter | Unknown | Unfit]
 
 TOOL_SERVER: Final = "tool_server"
-
-
-async def _unheard(_event: Event, /) -> None:
-    return None
 
 
 def _presented(command: Command) -> ports.Command:
@@ -92,10 +87,10 @@ async def catalogue_for(settings: Settings, tool: Tool) -> AsyncGenerator[ToolCa
     commands = accepted_commands(settings.command_sheets, tool, runnable)
     async with (
         switched(
-            opened_tool_calls(settings.tool_calls, _unheard),
+            opened_tool_calls(settings.tool_calls, unheard),
             Draining(port=TOOL_CALLS, after=settings.drain_after),
         ) as calls,
-        opened_launchers(settings.tool_launch, environment, _unheard) as launchers,
+        opened_launchers(settings.tool_launch, environment, unheard) as launchers,
     ):
         calling = Calling(calls)
         runners = Runners(
@@ -112,7 +107,7 @@ async def catalogue_for(settings: Settings, tool: Tool) -> AsyncGenerator[ToolCa
 
 def opened_tool_server(settings: ToolServerSettings, find: Find) -> AbstractAsyncContextManager[ports.ToolServer]:
     adapter = adapter_of(find, settings, "tool server")
-    return published(TOOL_SERVER, adapter.opened(section_of(settings), context_of(TOOL_SERVER, _unheard)), _unheard)
+    return published(TOOL_SERVER, adapter.opened(section_of(settings), context_of(TOOL_SERVER, unheard)), unheard)
 
 
 class ServeToolOptions(Namespace):
@@ -124,7 +119,7 @@ class ServeToolOptions(Namespace):
 
 def serve_tool_options(arguments: list[str] | None) -> ServeToolOptions:
     parser = ArgumentParser(
-        description="Serve over MCP on stdio the commands of an accepted tool that the bridge runs itself."
+        description="Serve the assistant the commands of an accepted tool that the bridge runs itself."
     )
     _ = parser.add_argument("--config", type=Path, help="the TOML settings file")
     _ = parser.add_argument("--alias", required=True, help="the declared tool whose accepted commands are served")
@@ -137,8 +132,8 @@ async def _serve(arguments: list[str] | None, find: Find) -> None:
     tool = declared_tool(settings, options.alias)
     if tool is None:
         sys.exit(f"not declared in [[tools]]: {options.alias}")
-    if tool.dbus is None:
-        sys.exit(f"{tool.alias} has no dbus name: aican-serve-tool serves only an application on D-Bus")
+    if not tool.served:
+        sys.exit(f"{tool.alias} is not served by the bridge: nothing it declares says how its commands are run")
     async with (
         catalogue_for(settings, tool) as catalogue,
         opened_tool_server(settings.tool_server, find) as server,

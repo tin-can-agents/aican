@@ -163,6 +163,13 @@ Provisional: the future mixing console (#253) may move where the music is played
 - **Reload.** A change of either section builds the new adapter beside the running one, which stays when the new one cannot start.
 - **Conformance.** `EncoderConformance` and `ToolCallConformance`.
 
+### Tool description (#379)
+
+- **Contract.** `aican-tool-description` is the contract, group `aican.tool_descriptions`, with `aican-tool-description-mcp`, `-dbus`, `-cobra` and `-argcomplete`. An adapter lists the commands of a tool, or says why it lists none, and says what a tool publishes that its fingerprint covers, programs and documents. Without being opened, it says which keys of a `[[tools]]` table it reads, checks them, words how the tool is declared for the question in the terminal, and tells whether the tool has a server of its own or is served by the bridge.
+- **Settings.** `[command_sheets]` keeps `directory` and `sources`, the adapters tried in order; each has its own table. The keys of `[[tools]]` a source reads belong to it: the core keeps `alias`, `command`, `auto` and `channel`, hands each installed source its own keys, and refuses a key none reads. The schema of the settings gathers them all.
+- **Shared code.** What the two sources that read a program's completion share, finding the program, running it out of reach of the user's environment and walking its subcommands, is the shared package `aican-completion`.
+- **Conformance.** `ToolDescriptionConformance`: an adapter takes no key it does not read, and neither presents, reaches nor publishes a tool it does not read.
+
 ### Tool launch (#379)
 
 - **Contract.** `aican-tool-launch` is the contract, group `aican.tool_launches`, with `aican-tool-launch-gio`, for a desktop entry, registered as `gio`, and `aican-tool-launch-setsid`, for a declared program, as `setsid`. An adapter says which actions it launches, takes or refuses the targets given, and starts the application with them and the environment the core gives. The rule on targets, an absolute path or an absolute URI with its scheme, is a pure function of the contract.

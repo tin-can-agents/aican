@@ -34,6 +34,8 @@ from aican_telemetry_sink.settings import DEFAULT_ADAPTER as TELEMETRY_DEFAULT_A
 from aican_telemetry_sink.settings import SCHEMA as TELEMETRY_SCHEMA
 from aican_tool_call.settings import DEFAULT_ADAPTER as TOOL_CALL_DEFAULT_ADAPTER
 from aican_tool_call.settings import SCHEMA as TOOL_CALL_SCHEMA
+from aican_tool_description.settings import DEFAULT_SOURCES as TOOL_DESCRIPTION_DEFAULT_SOURCES
+from aican_tool_description.settings import SCHEMA as TOOL_DESCRIPTION_SCHEMA
 from aican_tool_launch.settings import DEFAULT_ADAPTERS as TOOL_LAUNCH_DEFAULT_ADAPTERS
 from aican_tool_launch.settings import SCHEMA as TOOL_LAUNCH_SCHEMA
 from aican_tool_server.settings import DEFAULT_ADAPTER as TOOL_SERVER_DEFAULT_ADAPTER
@@ -804,33 +806,12 @@ class MasterSettings(Section):
 
 
 type Alias = Annotated[str, Field(pattern=r"^\w[\w -]*$", max_length=64)]
-type BusName = Annotated[str, Field(pattern=r"^[A-Za-z_][\w-]*(\.[A-Za-z_][\w-]*)+$", max_length=255)]
-type ObjectPath = Annotated[str, Field(pattern=r"^/([A-Za-z0-9_]+(/[A-Za-z0-9_]+)*)?$", max_length=255)]
-type DescriptionLink = Annotated[str, Field(pattern=r"^(https://[^\s]+|/.+|~.*)$")]
-type SheetSource = Literal["mcp", "dbus", "cobra", "argcomplete"]
 ToolChannel = Literal["programs", "alarm", "notification"]
 
 
-def _a_desktop_file_id(desktop: str) -> str:
-    if desktop.endswith(".desktop"):
-        message = f"desktop names the entry without its suffix: {desktop.removesuffix('.desktop')!r}"
-        raise ValueError(message)
-    return desktop
-
-
-type DesktopId = Annotated[
-    str, Field(pattern=r"^[A-Za-z0-9_][A-Za-z0-9_.-]*$", max_length=255), AfterValidator(_a_desktop_file_id)
-]
-
-DEFAULT_SHEET_SOURCES: tuple[SheetSource, ...] = ("mcp", "dbus", "cobra", "argcomplete")
-
-
-class McpServerSettings(Section):
-    command: str = Field(description="The program of the tool's MCP server, run on stdio.")
-    args: tuple[str, ...] = Field(default=(), description="Its arguments.")
-
-
 class ToolSettings(Section):
+    model_config: ClassVar[ConfigDict] = ConfigDict(extra="allow", frozen=True)
+
     alias: Alias = Field(
         description=(
             "The name you say: letters, digits, underscores, spaces and hyphens, starting with no space "
@@ -838,47 +819,12 @@ class ToolSettings(Section):
         )
     )
     command: str | None = Field(default=None, description="The tool's program, found on the `PATH`.")
-    mcp: McpServerSettings | None = Field(
-        default=None, description="The tool's MCP server on stdio, as in an MCP client's configuration."
-    )
-    dbus: BusName | None = Field(
-        default=None, description="The tool's well-known name on the session bus, such as `org.mpris.MediaPlayer2.vlc`."
-    )
-    dbus_path: ObjectPath | None = Field(
-        default=None,
-        description=(
-            "The object the linked descriptions describe, such as `/org/mpris/MediaPlayer2`: a description file "
-            "names its interfaces, not the path they live at. Required with `dbus_description`."
-        ),
-    )
-    dbus_description: tuple[DescriptionLink, ...] = Field(
-        default=(),
-        description=(
-            "D-Bus introspection files describing the application, https links or local paths; when given, the "
-            "running application is never introspected, and a commit pinned in a link freezes it."
-        ),
-    )
-    desktop: DesktopId | None = Field(
-        default=None,
-        description=(
-            "The id of the application's desktop entry, such as `vlc`, without `.desktop`: its launch joins the "
-            "command sheet."
-        ),
-    )
-    launch: tuple[Annotated[str, Field(min_length=1)], ...] = Field(
-        default=(),
-        description=(
-            'The program and arguments that launch the application, such as `["cvlc", "--control", "dbus"]`, '
-            "instead of its desktop entry: run without a shell, followed by the paths or addresses given, and told "
-            "the output of its channel in `PULSE_SINK`."
-        ),
-    )
     auto: dict[Annotated[str, Field(min_length=1)], bool] = Field(
         default_factory=dict,
         description=(
             "Whether the bridge runs an accepted command by itself when you say it, `true`, or leaves it to the "
             "assistant as your words, `false`, keyed by its name in the command sheet, such as "
-            '`"org.mpris.MediaPlayer2.Quit" = true`; a command left out keeps the default of the standard the '
+            '`"org.example.Player.Quit" = true`; a command left out keeps the default of the standard the '
             "tool follows, and a command that reads a value goes through the assistant even set to `true`."
         ),
     )
@@ -891,40 +837,13 @@ class ToolSettings(Section):
         ),
     )
 
+    def read_by_sources(self) -> dict[str, object]:
+        return dict(self.model_extra or {})
+
     @model_validator(mode="after")
     def _a_tool_is_reached_some_way(self) -> Self:
-        if self.command is None and self.mcp is None and self.dbus is None:
-            message = f"tool {self.alias!r} needs a command, an mcp server or a dbus name"
-            raise ValueError(message)
-        return self
-
-    @model_validator(mode="after")
-    def _a_description_describes_one_object_of_a_name(self) -> Self:
-        if self.dbus_description and self.dbus is None:
-            message = f"tool {self.alias!r} links a dbus_description without a dbus name"
-            raise ValueError(message)
-        if self.dbus_description and self.dbus_path is None:
-            message = f"tool {self.alias!r} links a dbus_description without its dbus_path"
-            raise ValueError(message)
-        if self.dbus_path is not None and not self.dbus_description:
-            message = f"tool {self.alias!r} gives a dbus_path without a dbus_description"
-            raise ValueError(message)
-        return self
-
-    @model_validator(mode="after")
-    def _a_desktop_entry_launches_a_d_bus_application(self) -> Self:
-        if self.desktop is not None and self.dbus is None:
-            message = f"tool {self.alias!r} names a desktop entry without a dbus name"
-            raise ValueError(message)
-        return self
-
-    @model_validator(mode="after")
-    def _a_launch_command_launches_a_d_bus_application_one_way(self) -> Self:
-        if self.launch and self.dbus is None:
-            message = f"tool {self.alias!r} declares a launch command without a dbus name"
-            raise ValueError(message)
-        if self.launch and self.desktop is not None:
-            message = f"tool {self.alias!r} is launched either by its desktop entry or by its launch command, not both"
+        if self.command is None and not self.read_by_sources():
+            message = f"tool {self.alias!r} needs a command, or a key that says how it is reached"
             raise ValueError(message)
         return self
 
@@ -940,26 +859,9 @@ def _each_alias_names_one_tool(tools: tuple[ToolSettings, ...]) -> tuple[ToolSet
 type Tools = Annotated[tuple[ToolSettings, ...], AfterValidator(_each_alias_names_one_tool)]
 
 
-class McpSheetSettings(Section):
-    timeout: PositiveFloat = Field(default=10.0, description="Seconds the MCP server has to start and list its tools.")
-
-
-class DbusSheetSettings(Section):
-    timeout: PositiveFloat = Field(
-        default=5.0, description="Seconds the application on the bus has to describe itself."
-    )
-    largest: PositiveInt = Field(default=64, description="The most objects read from its tree.")
-
-
-class CompletionSheetSettings(Section):
-    timeout: PositiveFloat = Field(default=5.0, description="Seconds each completion request may take.")
-    depth: Annotated[int, Field(ge=1, le=3)] = Field(
-        default=2, description="How many levels of subcommands are asked for."
-    )
-    largest: PositiveInt = Field(default=500, description="The most commands kept.")
-
-
-class CommandSheetsSettings(Section):
+class CommandSheetsSettings(TabledSection):
+    any_installed: ClassVar[bool] = True
+    listing: ClassVar[str] = "sources"
     directory: Annotated[Path, AfterValidator(Path.expanduser)] = Field(
         default=user_data_path(APP_NAME) / "sheets",
         description=(
@@ -968,40 +870,9 @@ class CommandSheetsSettings(Section):
         ),
         json_schema_extra={"default": "~/.local/share/aican/sheets"},
     )
-    sources: tuple[SheetSource, ...] = Field(
-        default=DEFAULT_SHEET_SOURCES,
-        description=(
-            "The sources tried for each tool, in this order, each at most once; the first that lists a "
-            "command makes the sheet, and the next ones are not tried."
-        ),
+    sources: Adapters = Field(
+        default=TOOL_DESCRIPTION_DEFAULT_SOURCES, description=_shared(TOOL_DESCRIPTION_SCHEMA, "sources")
     )
-    mcp: McpSheetSettings = Field(
-        default=McpSheetSettings(),
-        description="How a tool's MCP server is asked for its sheet.",
-        json_schema_extra=_without_default,
-    )
-    dbus: DbusSheetSettings = Field(
-        default=DbusSheetSettings(),
-        description="How a tool's D-Bus introspection is read.",
-        json_schema_extra=_without_default,
-    )
-    cobra: CompletionSheetSettings = Field(
-        default=CompletionSheetSettings(),
-        description="How a cobra program's completion is asked.",
-        json_schema_extra=_without_default,
-    )
-    argcomplete: CompletionSheetSettings = Field(
-        default=CompletionSheetSettings(),
-        description="How an argcomplete program's completion is asked.",
-        json_schema_extra=_without_default,
-    )
-
-    @model_validator(mode="after")
-    def _each_source_is_tried_once(self) -> Self:
-        if len(set(self.sources)) != len(self.sources):
-            message = "command_sheets.sources lists a source twice"
-            raise ValueError(message)
-        return self
 
 
 class Settings(BaseSettings):
@@ -1208,7 +1079,7 @@ class Settings(BaseSettings):
         default=(),
         description=(
             "Your tools, each a `[[tools]]` table with its `alias` and at least one way to reach it: "
-            "`command`, `mcp` or `dbus`."
+            "`command`, or the keys a source of the command sheets reads."
         ),
     )
     command_sheets: CommandSheetsSettings = Field(

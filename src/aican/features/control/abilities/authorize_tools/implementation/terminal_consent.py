@@ -1,4 +1,3 @@
-import shlex
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
@@ -12,34 +11,14 @@ ANSWERS: Final[dict[str, Decision]] = {"y": "accepted", "yes": "accepted", "n": 
 
 
 def _ways(tool: Tool) -> str:
-    ways = [
-        *([f"the command {tool.command}"] if tool.command is not None else []),
-        *([f"the MCP server {shlex.join((tool.mcp.command, *tool.mcp.args))}"] if tool.mcp is not None else []),
-        *([f"the D-Bus name {tool.dbus}"] if tool.dbus is not None else []),
-        *([f"described by {' and '.join(tool.dbus_description)}"] if tool.dbus_description else []),
-        *([f"launched from the desktop entry {tool.desktop}"] if tool.desktop is not None else []),
-        *(
-            [f"launched by the command {shlex.join(tool.launch)} followed by the paths or addresses it is given"]
-            if tool.launch
-            else []
-        ),
-    ]
-    return ", ".join(ways)
+    own = () if tool.command is None else (f"the command {tool.command}",)
+    return ", ".join((*own, *tool.ways))
 
 
 def _accepting(tool: Tool) -> str:
-    if tool.command is None and tool.mcp is None and tool.dbus_description:
-        sources = "these descriptions" if tool.desktop is None else "these descriptions and this entry"
-        return (
-            f"Accepting it lets the assistant and the bridge use it, and draws up its command sheet from {sources}, "
-            "without starting it nor asking it anything."
-        )
-    if tool.command is None and tool.mcp is None:
-        return (
-            "Accepting it lets the assistant and the bridge use it, and draws up its command sheet from its D-Bus "
-            "introspection, without starting it."
-        )
-    return "Accepting it lets the assistant and the bridge run it, and draws up its command sheet by running it."
+    if tool.command is not None or tool.drawing is None:
+        return "Accepting it lets the assistant and the bridge run it, and draws up its command sheet by running it."
+    return f"Accepting it lets the assistant and the bridge use it, and draws up its command sheet {tool.drawing}."
 
 
 def _question(question: Question) -> str:

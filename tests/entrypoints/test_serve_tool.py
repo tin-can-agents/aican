@@ -152,10 +152,10 @@ def test_a_tool_that_is_not_declared_is_refused(tmp_path: Path, monkeypatch: pyt
         main([*configured(tmp_path, monkeypatch), "--alias", "ghost"])
 
 
-def test_a_tool_without_a_dbus_name_is_not_served(tmp_path: Path) -> None:
+def test_a_tool_the_bridge_does_not_serve_is_refused(tmp_path: Path) -> None:
     config = tmp_path / "config.toml"
     _ = config.write_text(f'{TRANSPORT}\n[[tools]]\nalias = "grep"\ncommand = "grep"\n', encoding="utf-8")
-    with pytest.raises(SystemExit, match="grep has no dbus name"):
+    with pytest.raises(SystemExit, match="grep is not served by the bridge"):
         main(["--config", str(config), "--alias", "grep"])
 
 

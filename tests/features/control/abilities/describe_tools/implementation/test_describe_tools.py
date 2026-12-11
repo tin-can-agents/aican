@@ -4,7 +4,6 @@ import pytest
 
 from aican.features.control.abilities.describe_tools.domain.ports import CommandSource
 from aican.features.control.abilities.describe_tools.implementation.describe_tools import attempts_for, tried
-from aican.features.control.domain.action import Argv, document_of
 from aican.features.control.domain.sheet import (
     NO_HINTS,
     NO_INPUT,
@@ -17,11 +16,16 @@ from aican.features.control.domain.tool import Tool
 
 pytestmark = pytest.mark.anyio
 
-GH = Tool(alias="gh", command="gh", mcp=None, dbus=None, dbus_path=None, dbus_description=(), desktop=None, launch=())
+
+def tool(alias: str, command: str | None, declared: dict[str, object]) -> Tool:
+    return Tool(alias=alias, command=command, declared=declared, ways=(), drawing=None, server=None, served=False)
+
+
+GH = tool("gh", "gh", {})
 PR = Command(
     name="pr",
     title="pr",
-    action=document_of(Argv(argv=("/usr/bin/gh", "pr"))),
+    action={"kind": "argv", "argv": ["/usr/bin/gh", "pr"]},
     description="",
     input_schema=NO_INPUT,
     hints=NO_HINTS,
@@ -43,13 +47,13 @@ def sources(*attempts: Attempt) -> tuple[CommandSource, ...]:
 
 
 async def test_each_source_is_tried_in_order_until_one_lists_commands() -> None:
-    attempts = await attempts_for(GH, sources(failed("mcp", "no MCP server declared"), listed("cobra", (PR,))))
-    assert attempts == (failed("mcp", "no MCP server declared"), listed("cobra", (PR,)))
+    attempts = await attempts_for(GH, sources(failed("mcp", "no MCP server declared"), listed("cobra", (PR,), "")))
+    assert attempts == (failed("mcp", "no MCP server declared"), listed("cobra", (PR,), ""))
 
 
 async def test_the_sources_after_the_one_that_describes_the_tool_are_never_asked() -> None:
-    later = Source(listed("argcomplete", (PR,)))
-    _ = await attempts_for(GH, (Source(listed("cobra", (PR,))), later))
+    later = Source(listed("argcomplete", (PR,), ""))
+    _ = await attempts_for(GH, (Source(listed("cobra", (PR,), "")), later))
     assert later.asked == []
 
 
@@ -59,7 +63,7 @@ async def test_every_source_is_tried_when_none_lists_a_command() -> None:
 
 
 def test_what_was_tried_says_the_outcome_of_each_source() -> None:
-    assert tried((failed("mcp", "no MCP server declared"), listed("cobra", (PR,)))) == (
+    assert tried((failed("mcp", "no MCP server declared"), listed("cobra", (PR,), ""))) == (
         "mcp: no MCP server declared; cobra: 1 command"
     )
 

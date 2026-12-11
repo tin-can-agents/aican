@@ -10,18 +10,14 @@ from aican.features.control.abilities.authorize_tools.domain.authorization impor
     stored_declaration,
     waiting,
 )
-from aican.features.control.domain.tool import McpServer, Tool
+from aican.features.control.domain.tool import Tool
 
-CHRONO = Tool(
-    alias="chrono",
-    mcp=McpServer(command="chrono", args=("serve",)),
-    command=None,
-    dbus=None,
-    dbus_path=None,
-    dbus_description=(),
-    desktop=None,
-    launch=(),
-)
+
+def tool(alias: str, command: str | None, declared: dict[str, object]) -> Tool:
+    return Tool(alias=alias, command=command, declared=declared, ways=(), drawing=None, server=None, served=False)
+
+
+CHRONO = tool("chrono", None, {"mcp": {"command": "chrono", "args": ["serve"]}})
 
 
 def test_the_parameters_of_a_command_do_not_depend_on_the_order_of_their_keys() -> None:
@@ -39,15 +35,8 @@ def test_a_declaration_is_kept_as_json_with_the_keys_it_sets() -> None:
 
 
 def test_a_declaration_keeps_its_descriptions_and_its_desktop_entry() -> None:
-    vlc = Tool(
-        alias="VLC",
-        dbus="org.mpris.vlc",
-        dbus_path="/",
-        dbus_description=("/spec.xml",),
-        desktop="vlc",
-        command=None,
-        mcp=None,
-        launch=(),
+    vlc = tool(
+        "VLC", None, {"dbus": "org.mpris.vlc", "dbus_path": "/", "desktop": "vlc", "dbus_description": ["/spec.xml"]}
     )
     assert declaration_of(vlc) == (
         '{"alias": "VLC", "dbus": "org.mpris.vlc", "dbus_description": ["/spec.xml"], "dbus_path": "/", '
@@ -56,16 +45,7 @@ def test_a_declaration_keeps_its_descriptions_and_its_desktop_entry() -> None:
 
 
 def test_a_declaration_keeps_its_launch_command() -> None:
-    vlc = Tool(
-        alias="VLC",
-        dbus="org.mpris.vlc",
-        dbus_path=None,
-        dbus_description=(),
-        desktop=None,
-        command=None,
-        mcp=None,
-        launch=("cvlc", "--control", "dbus"),
-    )
+    vlc = tool("VLC", None, {"dbus": "org.mpris.vlc", "launch": ["cvlc", "--control", "dbus"]})
     assert declaration_of(vlc) == '{"alias": "VLC", "dbus": "org.mpris.vlc", "launch": ["cvlc", "--control", "dbus"]}'
 
 
@@ -96,16 +76,7 @@ def test_an_acceptance_attests_the_program_and_the_commands_accepted() -> None:
 def test_a_refused_tool_declared_another_way_stays_refused() -> None:
     assert (
         step_for(
-            Tool(
-                alias="chrono",
-                command="chrono",
-                mcp=None,
-                dbus=None,
-                dbus_path=None,
-                dbus_description=(),
-                desktop=None,
-                launch=(),
-            ),
+            tool("chrono", "chrono", {}),
             refusal(CHRONO),
             None,
         )

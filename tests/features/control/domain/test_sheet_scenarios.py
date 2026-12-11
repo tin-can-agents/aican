@@ -37,7 +37,7 @@ def attempts() -> list[Attempt]:
 
 @given(parsers.parse('the source "{source}" lists the commands "{names}"'))
 def _lists(attempts: list[Attempt], source: str, names: str) -> None:
-    attempts.append(listed(source, (_command(name) for name in _names(names))))
+    attempts.append(listed(source, (_command(name) for name in _names(names)), ""))
 
 
 @given(parsers.parse('the source "{source}" answers "{reason}"'))

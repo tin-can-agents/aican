@@ -10,7 +10,7 @@ if TYPE_CHECKING:
         Question,
         Signature,
     )
-    from aican.features.control.domain.documents import DesktopFile, Unreadable
+    from aican.features.control.domain.documents import Publications, Unreadable
     from aican.features.control.domain.tool import Tool
 
 
@@ -40,6 +40,5 @@ class Programs(Protocol):
     async def fingerprint(self, tool: Tool, /) -> Fingerprint | Unreadable: ...
 
 
-class Documents(Protocol):
-    async def description(self, link: str, /) -> bytes | Unreadable: ...
-    def desktop_file(self, desktop: str, /) -> DesktopFile | None: ...
+class Publisher(Protocol):
+    async def publications(self, tool: Tool, /) -> Publications | Unreadable: ...

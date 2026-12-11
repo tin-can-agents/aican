@@ -21,6 +21,10 @@ logger = logging.getLogger(__name__)
 LAST_WORD: Final = 1.0
 
 
+async def unheard(_event: Event, /) -> None:
+    return None
+
+
 def _failed(brick: str, error: Exception, *, entered: bool) -> Failed:
     category, verb = (
         (Category.STOPPED_WHILE_RUNNING, "stopped while running")

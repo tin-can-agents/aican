@@ -13,17 +13,19 @@ from aican.entrypoints.tools import (
 from aican.features.control.abilities.authorize_tools.domain.authorization import acceptance, refusal
 from aican.features.control.abilities.authorize_tools.implementation.ledger_file import LedgerFile
 from aican.features.control.domain.sheet import NO_HINTS, NO_INPUT, Command, Sheet
-from aican.features.control.domain.tool import McpServer, Tool
+from aican.features.control.domain.tool import Server, Tool
 from aican.features.control.implementation.sheet_document import StaleSheet, sheet_document
 
 SCRIPTS: Final = Path("/venv/bin")
 CONFIG: Final = Path("/home/me/.config/aican/config.toml")
 
 
+def tool(alias: str, command: str | None, server: Server | None = None, *, served: bool = False) -> Tool:
+    return Tool(alias=alias, command=command, declared={}, ways=(), drawing=None, server=server, served=served)
+
+
 def command_line_tool(alias: str) -> Tool:
-    return Tool(
-        alias=alias, command="gh", mcp=None, dbus=None, dbus_path=None, dbus_description=(), desktop=None, launch=()
-    )
+    return tool(alias, "gh")
 
 
 READABLE: Final = sheet_document(
@@ -103,53 +105,20 @@ def test_without_a_tool_that_waits_there_is_no_notice(tmp_path: Path) -> None:
     assert notice_of(tmp_path) == ""
 
 
-def test_a_tool_with_its_own_mcp_server_is_reached_through_it() -> None:
-    chrono = Tool(
-        alias="chrono",
-        mcp=McpServer(command="stopwatchctl", args=("mcp",)),
-        command=None,
-        dbus=None,
-        dbus_path=None,
-        dbus_description=(),
-        desktop=None,
-        launch=(),
-    )
-    assert own_tool_servers((chrono,), scripts=SCRIPTS, config=CONFIG) == {"chrono": ("stopwatchctl", ("mcp",))}
+def servers(*accepted: Tool) -> dict[str, tuple[str, tuple[str, ...]]]:
+    return own_tool_servers(accepted, scripts=SCRIPTS, config=CONFIG)
+
+
+def test_a_tool_with_its_own_server_is_reached_through_it() -> None:
+    chrono = tool("chrono", None, Server(command="stopwatchctl", args=("mcp",)), served=True)
+    assert servers(chrono) == {"chrono": ("stopwatchctl", ("mcp",))}
 
 
 def test_a_tool_with_only_a_command_has_no_server() -> None:
-    assert (
-        own_tool_servers(
-            (
-                Tool(
-                    alias="gh",
-                    command="gh",
-                    mcp=None,
-                    dbus=None,
-                    dbus_path=None,
-                    dbus_description=(),
-                    desktop=None,
-                    launch=(),
-                ),
-            ),
-            scripts=SCRIPTS,
-            config=CONFIG,
-        )
-        == {}
-    )
+    assert servers(command_line_tool("gh")) == {}
 
 
-def test_an_application_on_d_bus_is_reached_through_the_service_of_the_bridges_own_environment() -> None:
-    vlc = Tool(
-        alias="VLC",
-        dbus="org.mpris.MediaPlayer2.vlc",
-        command=None,
-        mcp=None,
-        dbus_path=None,
-        dbus_description=(),
-        desktop=None,
-        launch=(),
-    )
-    assert own_tool_servers((vlc,), scripts=SCRIPTS, config=CONFIG) == {
+def test_a_tool_the_bridge_serves_is_reached_through_the_service_of_the_bridges_own_environment() -> None:
+    assert servers(tool("VLC", None, served=True)) == {
         "VLC": ("/venv/bin/aican-serve-tool", ("--config", str(CONFIG), "--alias", "VLC"))
     }

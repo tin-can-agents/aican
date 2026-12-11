@@ -1,7 +1,7 @@
 import json
 from importlib.resources import files
 from pathlib import Path
-from typing import Final, cast
+from typing import cast
 
 import pytest
 from aican_testing.conformance import DRAIN_AFTER
@@ -15,11 +15,9 @@ from aican.configuration.settings import (
     LANGUAGES,
     AcknowledgementSettings,
     CommandSheetsSettings,
-    CompletionSheetSettings,
     DuckingSettings,
     InputProcessingSettings,
     LocalControlSettings,
-    McpServerSettings,
     RecordingSettings,
     Settings,
     ToolSettings,
@@ -934,16 +932,15 @@ def test_no_tool_is_declared_by_default(config_file: Path) -> None:
 
 
 def test_each_tool_is_declared_with_its_alias_and_how_to_reach_it(tmp_path: Path) -> None:
-    assert load_settings(with_tools(tmp_path, VLC_AND_CHRONO)).tools == (
-        ToolSettings(alias="VLC", dbus="org.mpris.MediaPlayer2.vlc"),
-        ToolSettings(
-            alias="chrono", command="stopwatchctl", mcp=McpServerSettings(command="stopwatchctl", args=("mcp",))
-        ),
-    )
+    tools = load_settings(with_tools(tmp_path, VLC_AND_CHRONO)).tools
+    assert [(tool.alias, tool.command, tool.read_by_sources()) for tool in tools] == [
+        ("VLC", None, {"dbus": "org.mpris.MediaPlayer2.vlc"}),
+        ("chrono", "stopwatchctl", {"mcp": {"command": "stopwatchctl", "args": ["mcp"]}}),
+    ]
 
 
 def test_a_tool_with_no_way_to_reach_it_is_refused() -> None:
-    with pytest.raises(ValidationError, match="tool 'VLC' needs a command, an mcp server or a dbus name"):
+    with pytest.raises(ValidationError, match="tool 'VLC' needs a command, or a key that says how it is reached"):
         _ = ToolSettings(alias="VLC")
 
 
@@ -963,87 +960,31 @@ def test_an_alias_longer_than_64_characters_is_refused() -> None:
         _ = ToolSettings(alias="a" * 65, command="vlc")
 
 
-@pytest.mark.parametrize("name", ["vlc", "org..vlc", ".org.vlc", "org.vlc.", "org.2vlc"])
-def test_a_d_bus_name_that_is_not_a_well_known_name_is_refused(name: str) -> None:
-    with pytest.raises(ValidationError, match="dbus"):
-        _ = ToolSettings(alias="VLC", dbus=name)
+def problems_of_settings(tmp_path: Path, settings: str) -> str:
+    with pytest.raises(SystemExit) as refused:
+        _ = load_settings(with_tools(tmp_path, settings))
+    return str(refused.value)
 
 
-MPRIS: Final = "https://gitlab.freedesktop.org/mpris/mpris-spec/-/raw/84d2ccffdf/spec/org.mpris.MediaPlayer2.xml"
-DESCRIBED_VLC = f"""
-[[tools]]
-alias = "VLC"
-dbus = "org.mpris.MediaPlayer2.vlc"
-dbus_path = "/org/mpris/MediaPlayer2"
-dbus_description = ["{MPRIS}", "~/mpris/org.mpris.MediaPlayer2.Player.xml"]
-desktop = "vlc"
-"""
+def test_a_tool_its_source_refuses_stops_the_start_naming_the_tool_and_its_key(tmp_path: Path) -> None:
+    wrong = '[[tools]]\nalias = "gh"\ncommand = "gh"\n[[tools]]\nalias = "VLC"\ndbus = "vlc"\n'
+    assert "tools.1.dbus: " in problems_of_settings(tmp_path, wrong)
 
 
-def test_a_d_bus_tool_may_link_its_descriptions_and_name_its_desktop_entry(tmp_path: Path) -> None:
-    assert load_settings(with_tools(tmp_path, DESCRIBED_VLC)).tools == (
-        ToolSettings(
-            alias="VLC",
-            dbus="org.mpris.MediaPlayer2.vlc",
-            dbus_path="/org/mpris/MediaPlayer2",
-            dbus_description=(MPRIS, "~/mpris/org.mpris.MediaPlayer2.Player.xml"),
-            desktop="vlc",
-        ),
+def test_a_tool_its_source_refuses_as_a_whole_stops_the_start_naming_the_tool(tmp_path: Path) -> None:
+    wrong = '[[tools]]\nalias = "VLC"\ncommand = "vlc"\ndesktop = "vlc"\n'
+    assert "tools.0: Value error, a desktop entry is named without a dbus name" in problems_of_settings(tmp_path, wrong)
+
+
+def test_a_key_of_a_tool_no_source_reads_stops_the_start(tmp_path: Path) -> None:
+    wrong = '[[tools]]\nalias = "VLC"\ncommand = "vlc"\nsoap = "vlc"\n'
+    assert "tools.0.soap: no installed source of the command sheets reads this key" in problems_of_settings(
+        tmp_path, wrong
     )
 
 
-@pytest.mark.parametrize("link", ["http://example.org/spec.xml", "spec.xml", "ftp://example.org/spec.xml", ""])
-def test_a_description_neither_secure_nor_absolute_is_refused(link: str) -> None:
-    with pytest.raises(ValidationError, match="dbus_description"):
-        _ = ToolSettings(alias="VLC", dbus="org.mpris.MediaPlayer2.vlc", dbus_path="/", dbus_description=(link,))
-
-
-def test_a_description_without_the_path_of_its_object_is_refused() -> None:
-    with pytest.raises(ValidationError, match="tool 'VLC' links a dbus_description without its dbus_path"):
-        _ = ToolSettings(alias="VLC", dbus="org.mpris.MediaPlayer2.vlc", dbus_description=(MPRIS,))
-
-
-def test_a_description_without_a_d_bus_name_is_refused() -> None:
-    with pytest.raises(ValidationError, match="tool 'VLC' links a dbus_description without a dbus name"):
-        _ = ToolSettings(alias="VLC", command="vlc", dbus_path="/", dbus_description=(MPRIS,))
-
-
-def test_an_object_path_without_a_description_is_refused() -> None:
-    with pytest.raises(ValidationError, match="tool 'VLC' gives a dbus_path without a dbus_description"):
-        _ = ToolSettings(alias="VLC", dbus="org.mpris.MediaPlayer2.vlc", dbus_path="/org/mpris/MediaPlayer2")
-
-
-@pytest.mark.parametrize("path", ["org/mpris", "/org/", "/org//mpris", "/org/mpris.MediaPlayer2", ""])
-def test_an_object_path_d_bus_refuses_is_refused(path: str) -> None:
-    with pytest.raises(ValidationError, match="dbus_path"):
-        _ = ToolSettings(alias="VLC", dbus="org.mpris.MediaPlayer2.vlc", dbus_path=path, dbus_description=(MPRIS,))
-
-
-def test_a_desktop_entry_without_a_d_bus_name_is_refused() -> None:
-    with pytest.raises(ValidationError, match="tool 'VLC' names a desktop entry without a dbus name"):
-        _ = ToolSettings(alias="VLC", command="vlc", desktop="vlc")
-
-
-@pytest.mark.parametrize("desktop", ["", "../vlc", "apps/vlc", ".vlc", "vlc.desktop"])
-def test_a_desktop_entry_that_is_not_a_desktop_file_id_is_refused(desktop: str) -> None:
-    with pytest.raises(ValidationError, match="desktop"):
-        _ = ToolSettings(alias="VLC", dbus="org.mpris.MediaPlayer2.vlc", desktop=desktop)
-
-
-LAUNCHED_VLC = """
-[[tools]]
-alias = "VLC"
-dbus = "org.mpris.MediaPlayer2.vlc"
-launch = ["cvlc", "--control", "dbus"]
-"""
-
-
-def test_a_d_bus_tool_may_declare_the_command_it_is_launched_with(tmp_path: Path) -> None:
-    assert load_settings(with_tools(tmp_path, LAUNCHED_VLC)).tools[0].launch == ("cvlc", "--control", "dbus")
-
-
 def test_a_tool_plays_on_the_programs_channel_by_default() -> None:
-    assert ToolSettings(alias="VLC", dbus="org.mpris.MediaPlayer2.vlc").channel == "programs"
+    assert ToolSettings(alias="VLC", command="vlc").channel == "programs"
 
 
 @pytest.mark.parametrize("channel", ["programs", "alarm", "notification"])
@@ -1062,32 +1003,13 @@ def test_the_channels_a_tool_may_be_declared_on_are_the_entries_of_the_tool_soun
     assert channel["enum"] == [entry.value for entry in Entry]
 
 
-def test_a_tool_has_no_launch_command_by_default() -> None:
-    assert ToolSettings(alias="VLC", dbus="org.mpris.MediaPlayer2.vlc").launch == ()
-
-
 def test_a_tool_sets_no_command_to_auto_by_default() -> None:
-    assert ToolSettings(alias="VLC", dbus="org.mpris.MediaPlayer2.vlc").auto == {}
+    assert ToolSettings(alias="VLC", command="vlc").auto == {}
 
 
 def test_a_tool_reads_whether_each_command_is_auto() -> None:
     auto = {"org.mpris.MediaPlayer2.Quit": True, "org.mpris.MediaPlayer2.Player.Stop": False}
-    assert ToolSettings(alias="VLC", dbus="org.mpris.MediaPlayer2.vlc", auto=auto).auto == auto
-
-
-def test_a_launch_command_without_a_d_bus_name_is_refused() -> None:
-    with pytest.raises(ValidationError, match="tool 'VLC' declares a launch command without a dbus name"):
-        _ = ToolSettings(alias="VLC", command="vlc", launch=("cvlc",))
-
-
-def test_a_launch_command_beside_a_desktop_entry_is_refused() -> None:
-    with pytest.raises(ValidationError, match="tool 'VLC' is launched either by its desktop entry or by its launch"):
-        _ = ToolSettings(alias="VLC", dbus="org.mpris.MediaPlayer2.vlc", desktop="vlc", launch=("cvlc",))
-
-
-def test_a_launch_command_with_an_empty_program_is_refused() -> None:
-    with pytest.raises(ValidationError, match="launch"):
-        _ = ToolSettings(alias="VLC", dbus="org.mpris.MediaPlayer2.vlc", launch=("", "--control", "dbus"))
+    assert ToolSettings(alias="VLC", command="vlc", auto=auto).auto == auto
 
 
 def test_two_tools_with_the_same_alias_whatever_its_case_are_refused(tmp_path: Path) -> None:
@@ -1105,19 +1027,26 @@ def test_the_sources_of_a_sheet_are_tried_in_their_default_order() -> None:
 
 
 def test_a_source_listed_twice_is_refused() -> None:
-    with pytest.raises(ValidationError, match="lists a source twice"):
+    with pytest.raises(ValidationError, match="an adapter is listed twice"):
         _ = CommandSheetsSettings(sources=("cobra", "cobra"))
 
 
-def test_an_unknown_source_is_refused() -> None:
-    with pytest.raises(ValidationError, match="sources"):
-        _ = CommandSheetsSettings.model_validate({"sources": ["help"]})
+def test_an_unknown_source_stops_the_start(tmp_path: Path) -> None:
+    wrong = '[command_sheets]\nsources = ["help"]\n'
+    assert "no adapter named help is installed" in problems_of_settings(tmp_path, wrong)
 
 
-@pytest.mark.parametrize("depth", [0, 4])
-def test_a_completion_depth_outside_one_to_three_is_refused(depth: int) -> None:
-    with pytest.raises(ValidationError, match="depth"):
-        _ = CompletionSheetSettings(depth=depth)
+def test_a_source_checks_its_own_table(tmp_path: Path) -> None:
+    assert "cobra.depth: " in problems_of_settings(tmp_path, "[command_sheets.cobra]\ndepth = 4\n")
+
+
+def test_the_keys_the_sources_read_are_in_the_schema_of_a_tool(schema: dict[str, JsonValue]) -> None:
+    tool = cast("dict[str, dict[str, dict[str, object]]]", schema["$defs"])["ToolSettings"]
+    assert {"alias", "command", "mcp", "dbus", "launch"} <= tool["properties"].keys()
+
+
+def test_a_key_no_source_reads_is_refused_by_the_schema_of_a_tool(schema: dict[str, JsonValue]) -> None:
+    assert cast("dict[str, dict[str, object]]", schema["$defs"])["ToolSettings"]["additionalProperties"] is False
 
 
 def test_the_example_declares_tools_that_load() -> None:
