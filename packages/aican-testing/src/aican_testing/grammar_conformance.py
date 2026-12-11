@@ -20,11 +20,21 @@ VOCABULARY: Final = Vocabulary(
 EXPECTED: Final = Intent(name="stop", tool="Player", channel=None, slots=())
 ON_A_CHANNEL: Final = Intent(name="stop", tool=None, channel="alarm", slots=())
 OF_NO_DOMAIN: Final = Intent(name="speak_louder", tool=None, channel=None, slots=())
+SPELLED_OUT: Final = ("stop Player", "stop the alarm", "stop alarm", "speak louder")
 
 
 async def heard(adapter: GrammarAdapter, section: Section, text: str) -> Intent | None:
     async with adapter.opened(section, context(BRICK)) as grammar:
         return grammar.built(VOCABULARY)(text)
+
+
+async def spelled_out(adapter: GrammarAdapter, section: Section) -> tuple[str, ...]:
+    async with adapter.opened(section, context(BRICK)) as grammar:
+        return grammar.built(VOCABULARY).sentences
+
+
+def missing(sentences: tuple[str, ...]) -> list[str]:
+    return [f"{sentence} is not among the sentences" for sentence in SPELLED_OUT if sentence not in sentences]
 
 
 def unlike(found: Intent | None, expected: Intent | None) -> list[str]:
@@ -68,3 +78,8 @@ class GrammarConformance:
         self, grammar_adapter: GrammarAdapter, grammar_section: Section
     ) -> None:
         nothing_wrong(unlike(await heard(grammar_adapter, grammar_section, "speak louder"), OF_NO_DOMAIN))
+
+    async def test_the_sentences_of_the_vocabulary_are_spelled_out(
+        self, grammar_adapter: GrammarAdapter, grammar_section: Section
+    ) -> None:
+        nothing_wrong(missing(await spelled_out(grammar_adapter, grammar_section)))

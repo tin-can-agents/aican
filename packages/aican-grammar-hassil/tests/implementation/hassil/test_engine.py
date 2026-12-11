@@ -123,3 +123,29 @@ def test_a_language_home_assistant_does_not_know_keeps_the_own_sentences() -> No
 @pytest.mark.parametrize("language", PACKS)
 def test_every_language_of_the_packs_is_heard_without_a_missing_list(language: str) -> None:
     assert heard(language, "Player Player Player") is None
+
+
+def sentences_of(language: str) -> tuple[str, ...]:
+    return hassil_grammar(
+        Vocabulary(language=language, sentences=OWN, domains=DOMAINS, names=NAMED, channels=CHANNELS)
+    ).sentences
+
+
+def test_the_own_sentences_are_spelled_out_with_every_word_of_their_lists_and_the_tools_in_a_domain() -> None:
+    assert sentences_of("en") == (
+        "stop Player",
+        "stop the music",
+        "stop the alarm",
+        "stop the alarm clock",
+        "stop music",
+        "stop alarm",
+        "stop alarm clock",
+        "quit Player",
+        "hush the music",
+        "hush the alarm",
+        "hush the alarm clock",
+        "hush music",
+        "hush alarm",
+        "hush alarm clock",
+        "speak louder",
+    )

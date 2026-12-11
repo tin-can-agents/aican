@@ -179,6 +179,10 @@ class WatchAdapter(Described, ToolWatchAdapter):
 
 
 class Heard:
+    @property
+    def sentences(self) -> tuple[str, ...]:
+        return ("pause Player",)
+
     def __call__(self, text: str, /) -> HeardIntent | None:
         return (
             HeardIntent(channel=None, name="HassMediaPause", tool="Player", slots=())
@@ -336,6 +340,18 @@ async def test_orders_are_heard_once_a_grammar_is_in_place() -> None:
         Intent(channel=None, name="HassMediaPause", tool="Player", slots=()),
         None,
     ]
+
+
+async def spelled_out() -> tuple[tuple[str, ...], tuple[str, ...]]:
+    async with switched(no_grammar(), DRAINING) as switch:
+        recognize = Recognizing(switch=switch)
+        before = recognize.sentences
+        _ = await switched_to(switch, lambda: recognizing(FakeGrammarAdapter(), {}, vocabulary(), Published()), "off")
+        return before, recognize.sentences
+
+
+async def test_the_sentences_of_the_orders_are_those_of_the_grammar_in_place() -> None:
+    assert await spelled_out() == ((), ("pause Player",))
 
 
 async def test_the_local_control_the_settings_name_is_opened_with_its_lifecycle_told() -> None:

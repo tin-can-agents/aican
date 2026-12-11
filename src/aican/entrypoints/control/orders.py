@@ -163,17 +163,25 @@ def recognizing(
     return published(GRAMMAR, _built(adapter, section, vocabulary, publish), publish)
 
 
-def _unrecognized(_text: str, /) -> None:
-    return None
+@dataclass(frozen=True, slots=True)
+class _Unrecognized:
+    sentences: tuple[str, ...] = ()
+
+    def __call__(self, _text: str, /) -> None:
+        return None
 
 
 def no_grammar() -> AbstractAsyncContextManager[Recognizer]:
-    return nullcontext(_unrecognized)
+    return nullcontext(_Unrecognized())
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Recognizing:
     switch: Switched[Recognizer]
+
+    @property
+    def sentences(self) -> tuple[str, ...]:
+        return self.switch.current.sentences
 
     def __call__(self, text: str, /) -> Intent | None:
         heard = self.switch.current(text)

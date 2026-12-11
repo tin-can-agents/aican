@@ -7,6 +7,8 @@ if TYPE_CHECKING:
 
 
 class Recognizer(Protocol):
+    @property
+    def sentences(self) -> tuple[str, ...]: ...
     def __call__(self, text: str, /) -> Intent | None: ...
 
 
