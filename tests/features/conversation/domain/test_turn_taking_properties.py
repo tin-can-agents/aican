@@ -236,7 +236,25 @@ def wait_tickets(commands: tuple[Command, ...]) -> list[int]:
 
 
 def test_the_flags_of_the_conversation_are_its_boolean_fields() -> None:
-    assert len(FLAGS) == 20
+    assert len(FLAGS) == 21
+
+
+def resumes_run(start: Conversation, events: list[Event]) -> int:
+    def advance(history: tuple[Conversation, int], event: Event) -> tuple[Conversation, int]:
+        state, commands = step(history[0], event)
+        resumed = isinstance(event, Transcribed) and event.ordered is Ordering.RESUME
+        return state, history[1] + sum(1 for command in commands if resumed and isinstance(command, RunOrder))
+
+    return reduce(advance, events, (start, 0))[1]
+
+
+def goodbyes(events: list[Event]) -> int:
+    return sum(1 for event in events if isinstance(event, ConversationEnded))
+
+
+@given(st.lists(EVENTS, max_size=50))
+def test_an_order_to_resume_runs_at_most_once_per_goodbye(events: list[Event]) -> None:
+    assert resumes_run(LOADING, events) <= goodbyes(events)
 
 
 def test_a_clip_set_aside_has_one_flag() -> None:

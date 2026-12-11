@@ -609,6 +609,16 @@ def the_speaker_gives_an_unnamed_order_that_sounds_like_a_stop(turn: Turn, words
     return the_speaker_gave_an_unnamed_order_that_sounds_like_a_stop(turn, words)
 
 
+@given(parsers.parse('the speaker asked to resume with "{words}"'), target_fixture="turn")
+def the_speaker_asked_to_resume(turn: Turn, words: str) -> Turn:
+    return after(turn, order(words, stops=False, ordering=Ordering.RESUME))
+
+
+@when(parsers.parse('the speaker asks to resume with "{words}"'), target_fixture="turn")
+def the_speaker_asks_to_resume(turn: Turn, words: str) -> Turn:
+    return the_speaker_asked_to_resume(turn, words)
+
+
 @when(parsers.parse('the order "{words}" fails because "{reason}"'), target_fixture="turn")
 def the_order_fails(turn: Turn, words: str, reason: str) -> Turn:
     return after(turn, OrderFailed(text=words, reason=reason, at=SILENT_AT))

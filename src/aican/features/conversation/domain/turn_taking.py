@@ -53,6 +53,7 @@ class VoiceDetected:
 class Ordering(Enum):
     NAMED = "named"
     UNNAMED = "unnamed"
+    RESUME = "resume"
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -687,6 +688,7 @@ class Conversation:
     voice_ready: bool
     loading: bool
     listening_paused: bool
+    hung_up: bool
     aside: Aside | None
 
 
@@ -747,6 +749,7 @@ def new_conversation(
         voice_ready=voice_ready,
         loading=False,
         listening_paused=False,
+        hung_up=False,
         aside=None,
     )
 
@@ -1572,6 +1575,7 @@ def _ended(state: Conversation) -> Step:
         holding=state.holding,
         held_since=state.held_since,
         rebuilt=state.rebuilt,
+        hung_up=True,
     )
     startup = (StopStartupMusic(),) if state.loading else ()
     listening = (ResumeListening(),) if state.listening_paused else ()
@@ -1677,6 +1681,8 @@ def _unready_speaker(
     state: Conversation, event: VoiceDetected | Transcribed | SoundDismissed | SpeechStarted | SpeechEnded
 ) -> Step:
     match event:
+        case Transcribed(noise=False, ordered=Ordering.RESUME, text=text) if state.hung_up:
+            return replace(state, hung_up=False), (RunOrder(text=text),)
         case Transcribed(noise=False, text=text):
             return state, (Dropped(text=text),)
         case _:

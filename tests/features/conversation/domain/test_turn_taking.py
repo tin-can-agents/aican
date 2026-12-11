@@ -870,6 +870,7 @@ def test_a_conversation_starts_silent_idle_and_with_the_rules_it_is_given() -> N
         voice_ready=True,
         loading=False,
         listening_paused=False,
+        hung_up=False,
         aside=None,
     )
 
@@ -1503,11 +1504,11 @@ CARRIED = replace(
 def test_a_conversation_that_ends_carries_over_only_what_outlives_the_call() -> None:
     going = replace(CARRIED, voice_ready=True, working=True, listening_paused=True, untold=(RAN,))
     assert step(going, ConversationEnded()) == (
-        replace(CARRIED, holding=False, rebuilt=False),
+        replace(CARRIED, holding=False, rebuilt=False, hung_up=True),
         (StopHoldMusic(), ResumeListening(), TakeRebuilt()),
     )
 
 
 def test_a_conversation_that_ends_while_listening_resumes_nothing() -> None:
     speaking = replace(CARRIED, voice_ready=True, holding=False)
-    assert step(speaking, ConversationEnded()) == (replace(CARRIED, holding=False, rebuilt=False), (TakeRebuilt(),))
+    assert step(speaking, ConversationEnded()) == (replace(CARRIED, holding=False, rebuilt=False, hung_up=True), (TakeRebuilt(),))
