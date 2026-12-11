@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING, override
 
 import pytest
 import sentry_sdk
-from aican_error_reporter_sentry.engine import started
+from aican_error_reporter_sentry.implementation.sentry.engine import started
 from sentry_sdk.envelope import Envelope
 from sentry_sdk.transport import Transport
 

@@ -3302,6 +3302,7 @@ name = "In a package of the target shape, its entry points rest on its settings,
 type = "layers"
 containers = [
     "aican_assistant_acp",
+    "aican_error_reporter_sentry",
     "aican_speech_openai",
 ]
 layers = [
@@ -3317,6 +3318,7 @@ name = "A technique of a package never imports another"
 type = "independence"
 modules = [
     "aican_assistant_acp.implementation.*",
+    "aican_error_reporter_sentry.implementation.*",
     "aican_speech_openai.implementation.*",
 ]
 
@@ -3327,6 +3329,7 @@ source_modules = [
     "aican.features.*.domain",
     "aican.features.*.abilities.*.domain",
     "aican_assistant_acp.domain",
+    "aican_error_reporter_sentry.domain",
     "aican_speech_openai.domain",
 ]
 forbidden_modules = [
@@ -3730,7 +3733,7 @@ name = "Only the engine of the Sentry error reporter imports the Sentry SDK"
 type = "protected"
 protected_modules = ["sentry_sdk"]
 allowed_importers = [
-    "aican_error_reporter_sentry.engine",
+    "aican_error_reporter_sentry.implementation.sentry.engine",
 ]
 
 [[tool.importlinter.contracts]]

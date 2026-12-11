@@ -3,7 +3,8 @@ from collections.abc import Iterator
 import pytest
 import sentry_sdk
 from aican_error_reporter_sentry.adapter import SentryErrorReporterAdapter
-from aican_testing.conformance import context
+from aican_kernel.adapter import Section
+from aican_testing.conformance import AdapterConformance, Settled, context, said_nothing
 from aican_testing.error_reporter_conformance import ErrorReporterConformance
 
 pytestmark = pytest.mark.anyio
@@ -20,10 +21,22 @@ def silenced_afterwards(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     _ = sentry_sdk.init()
 
 
-class TestSentryConforms(ErrorReporterConformance):
+class TestSentryConforms(ErrorReporterConformance, AdapterConformance):
     @pytest.fixture
     def error_reporter_adapter(self) -> SentryErrorReporterAdapter:
         return SentryErrorReporterAdapter()
+
+    @pytest.fixture
+    def adapter(self, error_reporter_adapter: SentryErrorReporterAdapter) -> SentryErrorReporterAdapter:
+        return error_reporter_adapter
+
+    @pytest.fixture
+    def section(self) -> Section:
+        return {}
+
+    @pytest.fixture
+    def settled(self) -> Settled:
+        return said_nothing
 
 
 def sending_to() -> object:
