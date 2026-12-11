@@ -306,3 +306,8 @@ def test_french_asking_whether_the_assistant_still_works_is_never_closed_by_the_
 ) -> None:
     answered = {route.name for route in language_pack("fr").acknowledgements if route.answers}
     assert route_of("fr", "Tu es encore en train de travailler ou j'attends pour rien ?") not in answered
+
+
+def test_french_pauses_and_resumes_the_listening_with_the_phrases_decided() -> None:
+    listening = language_pack("fr").listening
+    assert ("pause d'écoute" in listening.pause, "reprends l'écoute" in listening.resume) == (True, True)

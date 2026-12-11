@@ -4,9 +4,12 @@ from typing import assert_never
 from aican.features.conversation.domain.turn_taking import (
     Asked,
     Command,
+    Dropped,
     Event,
     Forward,
+    PauseAsked,
     Play,
+    ResumeAsked,
     SoundDismissed,
     SpeechEnded,
     StopPlaying,
@@ -293,6 +296,10 @@ def _on_speech(trace: Trace, at: float, item: Event | Command) -> Trace:
             return _transcribed(trace, at, noise=noise)
         case SoundDismissed():
             return replace(trace, heard_from=trace.heard_from if trace.pieces else None)
+        case PauseAsked(spoken=True) | ResumeAsked(spoken=True):
+            return _transcribed(trace, at, noise=True)
+        case Dropped():
+            return replace(trace, ending=None, heard_from=None, spoken_until=None, heard_at=None, pieces=())
         case _:
             return trace
 

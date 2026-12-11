@@ -143,7 +143,7 @@ def stop() -> None:
 @click.command(
     help=(
         "Bring the running bridge back after its agent has hung up, without leaving the call: the bridge launches a "
-        "new agent and the conversation resumes. It does nothing while an agent is on the line. The bridge is reached "
+        "new agent and the conversation resumes. While an agent is on the line, a paused listening resumes. The bridge is reached "
         "through the local control of the settings, on the session bus."
     )
 )
@@ -158,4 +158,4 @@ def resume(invocation: Invocation) -> None:
     if resumed is not None:
         message = f"the bridge cannot be asked to resume: {resumed.reason}"
         raise click.ClickException(message)
-    said(["asked the bridge to resume the conversation, if its agent had hung up"], console())
+    said(["asked the bridge to resume the conversation, if its agent had hung up or its listening was paused"], console())

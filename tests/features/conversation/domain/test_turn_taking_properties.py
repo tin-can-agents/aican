@@ -8,6 +8,7 @@ from hypothesis import strategies as st
 from aican.features.conversation.domain.end_of_turn import Combination, EndOfTurn, EndRule
 from aican.features.conversation.domain.turn_taking import (
     ANNOUNCED_FROM,
+    Acknowledge,
     AcknowledgementMissed,
     AcknowledgementReady,
     AgentsChanged,
@@ -41,6 +42,8 @@ from aican.features.conversation.domain.turn_taking import (
     OrderFailed,
     Ordering,
     OrderRan,
+    PauseAsked,
+    PauseListening,
     Play,
     PlayAcknowledgement,
     PlaybackPaused,
@@ -50,6 +53,8 @@ from aican.features.conversation.domain.turn_taking import (
     Reconfigured,
     Recording,
     RefuseTools,
+    ResumeAsked,
+    ResumeListening,
     RunOrder,
     SayNotification,
     SilenceLasted,
@@ -105,6 +110,8 @@ EVENTS: st.SearchStrategy[Event] = st.one_of(
         approving=st.booleans(),
         ordered=st.none() | st.sampled_from(Ordering),
     ),
+    st.builds(PauseAsked, spoken=st.booleans()),
+    st.builds(ResumeAsked, spoken=st.booleans(), at=MOMENTS),
     st.builds(SoundDismissed),
     st.builds(SpeechStarted, at=MOMENTS),
     st.builds(SpeechEnded, at=MOMENTS, turn_probability=st.none() | PROBABILITIES),
@@ -227,7 +234,7 @@ def wait_tickets(commands: tuple[Command, ...]) -> list[int]:
 
 
 def test_the_flags_of_the_conversation_are_its_boolean_fields() -> None:
-    assert len(FLAGS) == 18
+    assert len(FLAGS) == 19
 
 
 def test_a_clip_set_aside_has_one_flag() -> None:
@@ -516,6 +523,33 @@ def test_words_heard_and_not_yet_forwarded_are_still_being_heard(events: list[Ev
 @given(st.lists(EVENTS, max_size=50))
 def test_a_silence_is_awaited_only_after_words_heard(events: list[Event]) -> None:
     assert [state for state in states_of(events) if state.settling is not None and not state.heard] == []
+
+
+def commands_while_paused(events: list[Event]) -> list[Command]:
+    def advance(history: tuple[Conversation, list[Command]], event: Event) -> tuple[Conversation, list[Command]]:
+        state, commands = step(history[0], event)
+        paused = history[0].listening_paused and state.listening_paused
+        return state, [*history[1], *(commands if paused else ())]
+
+    return reduce(advance, events, (START, list[Command]()))[1]
+
+
+@given(st.lists(EVENTS, max_size=50))
+def test_nothing_is_forwarded_acknowledged_said_or_held_while_the_listening_is_paused(events: list[Event]) -> None:
+    unheard = Forward | Acknowledge | PlayAcknowledgement | Synthesize | SayNotification | Announce | StartHoldMusic
+    assert [command for command in commands_while_paused(events) if isinstance(command, unheard)] == []
+
+
+def switches(events: list[Event]) -> list[Command]:
+    return [
+        command for command in commands_from(START, events) if isinstance(command, PauseListening | ResumeListening)
+    ]
+
+
+@given(st.lists(EVENTS, max_size=50))
+def test_the_listening_pauses_and_resumes_by_turns(events: list[Event]) -> None:
+    told = switches(events)
+    assert told == ([PauseListening(), ResumeListening()] * len(told))[: len(told)]
 
 
 def orders_ran(events: list[Event]) -> list[RanOrder]:

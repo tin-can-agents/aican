@@ -53,6 +53,9 @@ class FakeOrders:
     def cut(self) -> None:
         self.orders.append("cut")
 
+    def pause(self) -> None:
+        self.orders.append("pause")
+
     def resume(self) -> None:
         self.orders.append("resume")
 
@@ -120,6 +123,14 @@ async def called(address: str, message: Message) -> tuple[Reply, list[str]]:
 async def test_a_cut_asked_on_the_session_bus_reaches_the_bridge(bus: str) -> None:
     _, orders = await called(bus, order("Cut"))
     assert orders == ["cut"]
+
+
+@pytest.mark.parametrize(("member", "asked"), [("Pause", "pause"), ("Resume", "resume")])
+async def test_a_switch_of_the_listening_asked_on_the_session_bus_reaches_the_bridge(
+    bus: str, member: str, asked: str
+) -> None:
+    reply, orders = await called(bus, order(member))
+    assert (reply.kind, orders) == (MessageType.METHOD_RETURN, [asked])
 
 
 async def test_a_cut_is_answered_once_done(bus: str) -> None:

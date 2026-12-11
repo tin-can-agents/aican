@@ -143,6 +143,10 @@ programs = ["music"]
 alarm = ["alarm", "alarm clock"]
 notification = ["notification", "notifications"]
 
+[listening]
+pause = ["pause listening", "listening pause"]
+resume = ["resume listening", "listening resume"]
+
 [announcements]
 none_at_work = "No tasks are running any more."
 at_work = [

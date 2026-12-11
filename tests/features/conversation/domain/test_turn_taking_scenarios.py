@@ -47,6 +47,8 @@ from aican.features.conversation.domain.turn_taking import (
     OrderFailed,
     Ordering,
     OrderRan,
+    PauseAsked,
+    PauseListening,
     Play,
     PlayAcknowledgement,
     PlaybackPaused,
@@ -56,6 +58,8 @@ from aican.features.conversation.domain.turn_taking import (
     Reconfigured,
     Recording,
     RefuseTools,
+    ResumeAsked,
+    ResumeListening,
     RunOrder,
     Said,
     SayNotification,
@@ -442,6 +446,11 @@ def an_agent_is_resumed(turn: Turn, count: str) -> Turn:
     return after(turn, AgentsChanged(at_work=int(count), at=SILENT_AT))
 
 
+@when("the speaker cuts in", target_fixture="turn")
+def the_speaker_cuts_in(turn: Turn) -> Turn:
+    return after(turn, VoiceDetected(at=SILENT_AT))
+
+
 @given("the speaker cut in", target_fixture="turn")
 def the_speaker_cut_in(turn: Turn) -> Turn:
     return after(turn, VoiceDetected(at=SILENT_AT))
@@ -663,6 +672,56 @@ def the_assistant_is_told_of_two_orders(turn: Turn, first: str, second: str) -> 
 @then("the assistant is told of no order")
 def the_assistant_is_told_of_no_order(turn: Turn) -> None:
     assert forwarded(turn).ran == ()
+
+
+@given("the speaker paused the listening", target_fixture="turn")
+def the_speaker_paused_the_listening(turn: Turn) -> Turn:
+    return after_all(turn, SpeechStarted(at=SPEAKING_AT), PauseAsked(spoken=True))
+
+
+@when("the speaker pauses the listening", target_fixture="turn")
+def the_speaker_pauses_the_listening(turn: Turn) -> Turn:
+    return the_speaker_paused_the_listening(turn)
+
+
+@when("the speaker resumes the listening", target_fixture="turn")
+def the_speaker_resumes_the_listening(turn: Turn) -> Turn:
+    return after_all(turn, SpeechStarted(at=SPEAKING_AT), ResumeAsked(spoken=True, at=SILENT_AT))
+
+
+@given("a program paused the listening", target_fixture="turn")
+def a_program_paused_the_listening(turn: Turn) -> Turn:
+    return after(turn, PauseAsked(spoken=False))
+
+
+@when("a program pauses the listening", target_fixture="turn")
+def a_program_pauses_the_listening(turn: Turn) -> Turn:
+    return a_program_paused_the_listening(turn)
+
+
+@when("a program resumes the listening", target_fixture="turn")
+def a_program_resumes_the_listening(turn: Turn) -> Turn:
+    return after(turn, ResumeAsked(spoken=False, at=SILENT_AT))
+
+
+@then("the listening pauses")
+def the_listening_pauses(turn: Turn) -> None:
+    assert (PauseListening() in turn.commands, turn.state.listening_paused) == (True, True)
+
+
+@then("the listening resumes")
+def the_listening_resumes(turn: Turn) -> None:
+    assert (ResumeListening() in turn.commands, turn.state.listening_paused) == (True, False)
+
+
+@then(parsers.parse('the bridge only runs the order "{words}"'))
+def the_bridge_only_runs_the_order(turn: Turn, words: str) -> None:
+    assert turn.commands == (RunOrder(text=words),)
+
+
+@when(parsers.parse('the speaker says the order "{words}"'), target_fixture="turn")
+def the_speaker_says_the_order(turn: Turn, words: str) -> Turn:
+    return after(turn, order(words, stops=False))
 
 
 @given("the speaker stayed silent", target_fixture="turn")

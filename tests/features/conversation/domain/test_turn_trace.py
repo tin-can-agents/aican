@@ -1,12 +1,18 @@
+from dataclasses import replace
 from functools import reduce
+
+import pytest
 
 from aican.features.conversation.domain.turn_taking import (
     Asked,
     Command,
+    Dropped,
     Event,
     Forward,
+    PauseAsked,
     Play,
     Recording,
+    ResumeAsked,
     SoundDismissed,
     SpeechEnded,
     StopPlaying,
@@ -643,3 +649,14 @@ def test_a_sentence_asked_for_starts_unheard() -> None:
     assert (
         turn_in_progress((4.0, FORWARD), (5.0, Synthesize(ticket=0, sentence="Well."))).synthesizing[0].heard is False
     )
+
+
+def test_words_dropped_are_no_part_of_the_next_turn() -> None:
+    heard = replace(NOTHING_TRACED, heard_from=1.0, heard_at=2.0, spoken_until=1.0)
+    assert observe(heard, 3.0, Dropped(text="Not for you.")) == (NOTHING_TRACED, ())
+
+
+@pytest.mark.parametrize("asked", [PauseAsked(spoken=True), ResumeAsked(spoken=True, at=2.0)])
+def test_the_words_that_switch_the_listening_are_no_part_of_the_next_turn(asked: Event) -> None:
+    ended, _ = observe(NOTHING_TRACED, 2.0, SpeechEnded(at=1.0, turn_probability=None))
+    assert observe(ended, 3.0, asked) == (NOTHING_TRACED, ())

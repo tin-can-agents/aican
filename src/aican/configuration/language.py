@@ -3,7 +3,7 @@ import tomllib
 from importlib.resources import files
 from typing import TYPE_CHECKING, Annotated, ClassVar, Final
 
-from pydantic import AfterValidator, BaseModel, ConfigDict
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 if TYPE_CHECKING:
     from aican.configuration.settings import Language
@@ -70,6 +70,19 @@ class PhrasingWording(_Strict):
     forbidden: tuple[Annotated[str, AfterValidator(_a_pattern)], ...]
 
 
+class ListeningWording(_Strict):
+    pause: Annotated[frozenset[str], Field(min_length=1)]
+    resume: Annotated[frozenset[str], Field(min_length=1)]
+
+
+def _distinct(wording: ListeningWording) -> ListeningWording:
+    both = sorted(wording.pause & wording.resume)
+    if both:
+        message = f"{', '.join(both)} both pauses and resumes the listening"
+        raise ValueError(message)
+    return wording
+
+
 class AgentAnnouncements(_Strict):
     none_at_work: str
     at_work: tuple[str, ...]
@@ -90,6 +103,7 @@ class LanguagePack(_Strict):
     neutral_acknowledgements: tuple[str, ...]
     neutral_question_acknowledgements: tuple[str, ...]
     announcements: AgentAnnouncements
+    listening: Annotated[ListeningWording, AfterValidator(_distinct)]
     local_control: LocalControlWording
     unanswered: str
     voice_lost: str

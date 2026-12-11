@@ -60,6 +60,17 @@ async def test_the_sound_played_is_recorded() -> None:
     assert (await recorded()).played == [PLAYED]
 
 
+async def test_nothing_is_recorded_while_the_recording_is_suspended() -> None:
+    tapped = Tapped()
+    taps = Taps(heard=tapped.heard.append, played=tapped.played.append)
+    async with switched(nullcontext(taps), DRAINING) as switch:
+        recording = Recorded(switch=switch)
+        recording.suspended = True
+        await recording.heard(tapped.passing)(FRAME)
+        recording.played(PLAYED)
+    assert (tapped.heard, tapped.played, tapped.passed) == ([], [], [FRAME])
+
+
 async def test_a_report_reaches_the_telemetry_in_place_in_its_own_words(wire: Wire) -> None:
     async with wire() as wired:
         wired.tunable.kit.sides.telemetry(Counted(name="interruption"))

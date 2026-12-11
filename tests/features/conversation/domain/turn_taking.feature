@@ -378,6 +378,198 @@ Feature: Turn taking
       When the speaker stays silent
       Then the assistant hears "Stop."
 
+  Rule: The speaker, or a program, pauses the listening and resumes it
+    The speaker pauses the listening with a fixed phrase, « pause d'écoute », and resumes it with another,
+    « reprends l'écoute »; a program of the user does both through local control. While it is paused, what
+    is said is lost, neither heard by the assistant nor acknowledged, but for an order that names a tool or
+    a channel. The assistant goes on working: what it has to say, the announcements and the notifications wait, and are said
+    once the listening resumes. The hold music stops.
+
+    Scenario: The speaker pauses the listening
+      Given the assistant is silent
+      When the speaker pauses the listening
+      Then the listening pauses
+
+    Scenario: The speaker resumes the listening
+      Given the assistant is silent
+      And the speaker paused the listening
+      When the speaker resumes the listening
+      Then the listening resumes
+
+    Scenario: A program pauses the listening
+      Given the assistant is silent
+      When a program pauses the listening
+      Then the listening pauses
+
+    Scenario: A program resumes the listening the speaker paused
+      Given the assistant is silent
+      And the speaker paused the listening
+      When a program resumes the listening
+      Then the listening resumes
+
+    Scenario: Pausing the listening twice does nothing more
+      Given the assistant is silent
+      And the speaker paused the listening
+      When a program pauses the listening
+      Then nothing happens
+
+    Scenario: Resuming the listening that is not paused does nothing
+      Given the assistant is silent
+      When a program resumes the listening
+      Then nothing happens
+
+    Scenario: The listening is not paused while the voice loads
+      Given the voice is loading
+      When a program pauses the listening
+      Then nothing happens
+
+    Scenario: Words said while the listening is paused are lost
+      Given the assistant is silent
+      And the speaker paused the listening
+      When the speaker says "Where are we?"
+      Then the bridge drops "Where are we?"
+
+    Scenario: A stop said alone while the listening is paused is lost
+      Given the assistant is silent
+      And the speaker paused the listening
+      When the speaker asks to stop with "Agent stop."
+      Then the bridge drops "Agent stop."
+
+    Scenario: An order said without a name while the listening is paused is lost
+      Given the assistant is silent
+      And the speaker paused the listening
+      When the speaker gives the order "Pause." without a name
+      Then the bridge drops "Pause."
+
+    Scenario: An order that names what plays runs while the listening is paused
+      Given the assistant is silent
+      And the speaker paused the listening
+      When the speaker says the order "Stop the music."
+      Then the bridge only runs the order "Stop the music."
+
+    Scenario: An order that ran while the listening is paused is not confirmed
+      Given the assistant is silent
+      And the speaker paused the listening
+      When the order "Stop the music." has run
+      Then nothing happens
+
+    Scenario: An order that fails while the listening is paused is lost
+      Given the assistant is silent
+      And the speaker paused the listening
+      When the order "Stop the music." fails because "no player"
+      Then the bridge drops "Stop the music."
+
+    Scenario: Words said before the listening is paused reach the assistant at once
+      Given the assistant is silent
+      And the speaker said "Where are we?"
+      When the speaker pauses the listening
+      Then the assistant hears "Where are we?"
+
+    Scenario: An order said before the listening is paused runs at once
+      Given the assistant is silent
+      And the speaker gave the order "VLC pause."
+      When the speaker pauses the listening
+      Then the bridge runs the order "VLC pause."
+
+    Scenario: Words said before the listening is paused are not acknowledged
+      Given the assistant is silent
+      And the speaker said "Where are we?"
+      When the speaker pauses the listening
+      Then the bridge acknowledges nothing
+
+    Scenario: An acknowledgement chosen when the listening pauses is not played
+      Given the assistant is silent
+      And the speaker said "Where are we?"
+      And the speaker stayed silent
+      And the speaker paused the listening
+      When the acknowledgement is ready
+      Then nothing happens
+
+    Scenario: A reply received while the listening is paused waits
+      Given the assistant is silent
+      And the speaker paused the listening
+      When the assistant replies "Good."
+      Then nothing happens
+
+    Scenario: A reply received while the listening is paused is said once it resumes
+      Given the assistant is silent
+      And the speaker paused the listening
+      And the assistant replied "Good."
+      When the speaker resumes the listening
+      Then the assistant starts saying "Good."
+
+    Scenario: A reply cut by the words that pause the listening is said again once it resumes
+      Given the assistant is replying "Let me look at your notes." then "I found three of them."
+      And the speaker cut in
+      And the speaker paused the listening
+      When the speaker resumes the listening
+      Then the assistant starts saying "I found three of them."
+
+    Scenario: A voice heard while the listening is paused cuts nothing
+      Given the assistant is replying "Let me look at your notes." then "I found three of them."
+      And a program paused the listening
+      When the speaker cuts in
+      Then nothing happens
+
+    Scenario: The hold music stops when the listening pauses
+      Given the hold music plays
+      When the speaker pauses the listening
+      Then the hold music stops
+
+    Scenario: The hold music does not start while the listening is paused
+      Given the assistant is silent
+      And the speaker paused the listening
+      When the assistant starts working on its own
+      Then nothing happens
+
+    Scenario: The hold music comes back once the listening resumes, when the assistant still works
+      Given the hold music plays
+      And the speaker paused the listening
+      When the speaker resumes the listening
+      Then the bridge waits for the hold music
+
+    Scenario: A count of the agents at work waits for the listening to resume
+      Given the assistant is silent
+      And the speaker paused the listening
+      And an agent started and 2 are at work
+      When the speaker resumes the listening
+      Then the bridge announces 2 at work
+
+    Scenario: The end of the last work waits for the listening to resume
+      Given the assistant is silent
+      And the speaker paused the listening
+      And an agent started and 1 is at work
+      And an agent finished and 0 are left at work
+      And the assistant is done
+      When the speaker resumes the listening
+      Then the bridge says that no work is left
+
+    Scenario: The end of the last work is not said at the resume when the assistant has answered
+      Given the assistant is silent
+      And the speaker paused the listening
+      And an agent started and 1 is at work
+      And an agent finished and 0 are left at work
+      And the assistant is done
+      And the assistant replied "The tests pass."
+      When the speaker resumes the listening
+      Then the bridge announces nothing
+
+    Scenario: The end of the last work is not said at the resume when work has started again
+      Given the assistant is silent
+      And the speaker paused the listening
+      And an agent started and 1 is at work
+      And an agent finished and 0 are left at work
+      And the assistant is done
+      And an agent was resumed and 1 is at work
+      When the speaker resumes the listening
+      Then the bridge announces nothing
+
+    Scenario: A call that ends resumes the listening for the next one
+      Given the assistant is silent
+      And the speaker paused the listening
+      When the conversation ends
+      Then the listening resumes
+
   Rule: A program of the user cuts everything the bridge plays and stops the assistant's work
     A program of the same user, such as a timer, may cut the bridge off through local control: the
     assistant's voice, what it still had to say, the synthesis under way, the clips and the hold music

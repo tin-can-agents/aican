@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING, Final
 from aican_audio.pcm import SAMPLE_BYTES
 
 from aican.features.conversation.domain.turn_taking import Event, PlaybackPaused, PlaybackResumed
-from aican.features.speaking.abilities.mix.domain.channels import Kind, Pausing, Treatment, channels
+from aican.features.speaking.abilities.mix.domain.channels import UNTREATED, Kind, Pausing, Treatment, channels
 from aican.features.speaking.abilities.mix.domain.ducking import DuckingRules
 from aican.features.speaking.abilities.mix.domain.levels import FIXED, Direction, Trim
 from aican.features.speaking.abilities.mix.domain.mixing import Mix, empty_mix
@@ -66,6 +66,7 @@ def channels_of(settings: ChannelsSettings) -> Mapping[Kind, Channel]:
     return channels(
         {
             Kind.VOICE: _voice(settings.voice),
+            Kind.SIGNAL: UNTREATED[Kind.SIGNAL],
             Kind.ALARM: _treatment(settings.alarm),
             Kind.NOTIFICATION: _treatment(settings.notification),
             Kind.CLIP: _treatment(settings.clip),

@@ -13,6 +13,7 @@ from aican.features.conversation.abilities.hold_conversation.domain.assistant im
 from aican.features.conversation.abilities.hold_conversation.domain.news import NewsWording
 from aican.features.conversation.abilities.hold_conversation.domain.ports import (
     Acknowledgement,
+    Listening,
     NotificationVoice,
     OrderConfirmation,
     Voice,
@@ -37,8 +38,10 @@ from aican.features.conversation.domain.turn_taking import (
     NotificationAsked,
     OrderDone,
     Ordering,
+    PauseAsked,
     Rebuilt,
     Recording,
+    ResumeAsked,
     SilenceLasted,
     SoundDismissed,
     SpeechEnded,
@@ -309,6 +312,20 @@ async def hanging_after_a_piece(sentence: str, hear: Hear) -> bool:
 
 
 @dataclass(frozen=True)
+class Switches:
+    asked: list[str] = field(default_factory=list[str])
+
+    def pause(self) -> None:
+        self.asked.append("pause")
+
+    def resume(self) -> None:
+        self.asked.append("resume")
+
+
+UNSWITCHED = Switches()
+
+
+@dataclass(frozen=True)
 class Voices:
     voice: Voice = voiced
     warning: VoiceLostWarning = no_warning_ready
@@ -318,6 +335,7 @@ class Voices:
     written: Written = written
     notification: NotificationVoice = notification_voiced
     confirmation: OrderConfirmation = confirmed
+    listening: Listening = UNSWITCHED
 
 
 SPOKEN = Voices()
@@ -438,6 +456,7 @@ async def talking(
         voice_failed_written=voices.written,
         startup_music=FakeMusic(played=played_in, sound=STARTUP_MUSIC, fading=STARTUP_FADE) if music else None,
         retiring=nothing_retired,
+        listening=voices.listening,
     )
     emit = say.clone()
     async with (
@@ -1224,3 +1243,12 @@ async def test_words_heard_before_the_voice_is_ready_are_dropped_without_an_ackn
         await talk.say.send(VoiceLoading())
         played = await talk.played.receive()
     assert played == STARTING_CLIP
+
+
+async def test_the_listening_is_paused_then_resumed_as_the_speaker_asks() -> None:
+    switches = Switches()
+    async with talking(voices=Voices(listening=switches)) as talk:
+        await talk.say.send(PauseAsked(spoken=False))
+        await talk.say.send(ResumeAsked(spoken=False, at=LATER))
+        await anyio.wait_all_tasks_blocked()
+    assert switches.asked == ["pause", "resume"]

@@ -14,6 +14,13 @@
         still waiting are kept.
       </tp:docstring>
     </method>
+    <method name="Pause">
+      <tp:docstring>
+        Pause the listening: until it is resumed, what is said reaches nobody but an order that names a tool or
+        a channel, and the assistant's replies and the notifications wait. Does nothing when already paused, or
+        when no call is taken yet.
+      </tp:docstring>
+    </method>
     <method name="Announce">
       <tp:docstring>
         Have the bridge say a sentence at the first pause, once nobody speaks and the assistant has nothing
@@ -33,7 +40,8 @@
     <method name="Resume">
       <tp:docstring>
         Bring the bridge back after its agent has hung up: the bridge launches a new agent and the conversation
-        resumes, as when the speaker joins the call again. Does nothing while an agent is on the line.
+        resumes, as when the speaker joins the call again. While an agent is on the line, resume the listening
+        if it is paused, and say what waited; do nothing if it is not.
       </tp:docstring>
     </method>
   </interface>

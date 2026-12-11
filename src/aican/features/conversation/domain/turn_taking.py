@@ -67,6 +67,17 @@ class Transcribed:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class PauseAsked:
+    spoken: bool
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ResumeAsked:
+    spoken: bool
+    at: float
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class SoundDismissed:
     pass
 
@@ -250,6 +261,8 @@ type Event = (
     | SynthesisFailed
     | VoiceDetected
     | Transcribed
+    | PauseAsked
+    | ResumeAsked
     | SoundDismissed
     | SpeechStarted
     | SpeechEnded
@@ -475,6 +488,16 @@ class StopStartupMusic:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class PauseListening:
+    pass
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ResumeListening:
+    pass
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class SetClipAside:
     aside: bool
 
@@ -521,6 +544,8 @@ type Command = (
     | SayVoiceFailed
     | StartStartupMusic
     | StopStartupMusic
+    | PauseListening
+    | ResumeListening
     | SetClipAside
     | StopClip
     | AwaitClipBack
@@ -643,6 +668,7 @@ class Conversation:
     held_since: float | None
     voice_ready: bool
     loading: bool
+    listening_paused: bool
     aside: Aside | None
 
 
@@ -701,6 +727,7 @@ def new_conversation(
         held_since=None,
         voice_ready=voice_ready,
         loading=False,
+        listening_paused=False,
         aside=None,
     )
 
@@ -780,7 +807,7 @@ def _quit_holding(state: Conversation) -> Step:
 
 
 def _await_hold(state: Conversation, commands: tuple[Command, ...], after: float) -> Step:
-    if not _busy(state):
+    if state.listening_paused or not _busy(state):
         return state, commands
     ticket = state.next_silence
     awaiting = replace(state, awaiting_hold=ticket, next_silence=ticket + 1)
@@ -824,7 +851,7 @@ def _is_quiet(state: Conversation) -> bool:
 
 
 def _is_free(state: Conversation) -> bool:
-    return _is_quiet(state) and state.awaiting_acknowledgement is None
+    return _is_quiet(state) and not state.listening_paused and state.awaiting_acknowledgement is None
 
 
 def _announce_agents(state: Conversation, commands: tuple[Command, ...]) -> Step:
@@ -859,7 +886,7 @@ def _announce(state: Conversation, commands: tuple[Command, ...]) -> Step:
 
 
 def _synthesize_next(state: Conversation, commands: tuple[Command, ...]) -> Step:
-    if state.hearing or state.synthesizing is not None or not state.waiting:
+    if state.hearing or state.listening_paused or state.synthesizing is not None or not state.waiting:
         return _announce(state, commands)
     synthesis = Synthesis(ticket=state.next_ticket, sentence=state.waiting[0], ends_at=None)
     started = replace(state, waiting=state.waiting[1:], synthesizing=synthesis, next_ticket=synthesis.ticket + 1)
@@ -1328,6 +1355,19 @@ def _on_playback(state: Conversation, event: PlaybackPaused | PlaybackResumed) -
             assert_never(event)
 
 
+def _on_order(state: Conversation, event: OrderFailed | OrderRan) -> Step:
+    match event:
+        case OrderFailed(text=text) if state.listening_paused:
+            return state, (Dropped(text=text),)
+        case OrderFailed():
+            return _order_failed(state, event)
+        case OrderRan(text=text, done=done, ran_at=ran_at):
+            confirmed = () if state.listening_paused else (ConfirmOrder(done=done),)
+            return replace(state, untold=(*state.untold, RanOrder(text=text, at=ran_at))), confirmed
+        case _:
+            assert_never(event)
+
+
 def _on_wait(
     state: Conversation,
     event: SilenceLasted
@@ -1345,10 +1385,8 @@ def _on_wait(
             return _hold(state, ticket)
         case AnswerLasted(ticket=ticket):
             return _unanswered(state, ticket)
-        case OrderFailed():
-            return _order_failed(state, event)
-        case OrderRan(text=text, done=done, ran_at=ran_at):
-            return replace(state, untold=(*state.untold, RanOrder(text=text, at=ran_at))), (ConfirmOrder(done=done),)
+        case OrderFailed() | OrderRan():
+            return _on_order(state, event)
         case AcknowledgementReady() | AcknowledgementMissed():
             return _on_acknowledgement(state, event)
         case _:
@@ -1494,7 +1532,8 @@ def _ended(state: Conversation) -> Step:
         rebuilt=state.rebuilt,
     )
     startup = (StopStartupMusic(),) if state.loading else ()
-    return _stop_holding(ended, (*startup, *_cancelled(state), *_aside_dropped(state)))
+    listening = (ResumeListening(),) if state.listening_paused else ()
+    return _stop_holding(ended, (*listening, *startup, *_cancelled(state), *_aside_dropped(state)))
 
 
 def _cut_off(state: Conversation, at: float) -> Step:
@@ -1556,15 +1595,25 @@ def _miss(state: Conversation, ticket: int) -> Step:
 
 def _on_program(
     state: Conversation,
-    event: CutAsked | NotificationAsked | NotificationVoiced | NotificationUnvoiced | NotificationExpired,
+    event: CutAsked
+    | PauseAsked
+    | ResumeAsked
+    | NotificationAsked
+    | NotificationVoiced
+    | NotificationUnvoiced
+    | NotificationExpired,
 ) -> Step:
     match event:
         case CutAsked(at=at):
             return _cut_off(state, at)
+        case PauseAsked() | ResumeAsked():
+            return _on_listening(state, event)
         case NotificationAsked():
             return _ask(state, event)
         case NotificationVoiced():
             return _ready(state, event)
+        case NotificationExpired() if state.listening_paused:
+            return state, ()
         case NotificationUnvoiced(ticket=ticket) | NotificationExpired(ticket=ticket):
             return _miss(state, ticket)
         case _:
@@ -1579,6 +1628,24 @@ def _unready_speaker(
             return state, (Dropped(text=text),)
         case _:
             return state, ()
+
+
+def _unheeded_speaker(
+    state: Conversation, event: VoiceDetected | Transcribed | SoundDismissed | SpeechStarted | SpeechEnded
+) -> Step:
+    match event:
+        case VoiceDetected():
+            return state, ()
+        case Transcribed(noise=False, ordered=Ordering.NAMED, text=text):
+            return _transcribed(state), (RunOrder(text=text),)
+        case Transcribed(noise=False, text=text):
+            return _transcribed(state), (Dropped(text=text),)
+        case Transcribed() | SoundDismissed():
+            return _transcribed(state), ()
+        case SpeechStarted() | SpeechEnded():
+            return _on_speaker(state, event)
+        case _:
+            assert_never(event)
 
 
 def _loading(state: Conversation) -> Step:
@@ -1622,7 +1689,58 @@ def _from_speaker(
 ) -> Step:
     if not state.voice_ready:
         return _unready_speaker(state, event)
+    if state.listening_paused:
+        return _unheeded_speaker(state, event)
     return _on_speaker(state, event)
+
+
+def _forward_heard(state: Conversation) -> Step:
+    if not state.heard:
+        return state, ()
+    text = " ".join(state.heard)
+    settled = replace(state, heard=(), settling=None, ordering=False)
+    if state.ordering:
+        return settled, (RunOrder(text=text),)
+    forward = Forward(text=text, interrupted=state.interrupted, pieces=len(state.heard), failure=None, ran=state.untold)
+    told = replace(settled, working=True, reply_heard=False, replied=False, untold=())
+    return _await_answer(told, (forward,))
+
+
+def _pause(state: Conversation, event: PauseAsked) -> Step:
+    taken = _transcribed(state) if event.spoken else state
+    if taken.listening_paused or not taken.voice_ready:
+        return taken, ()
+    told, forwarded = _forward_heard(taken)
+    stopped = () if told.paused is None else told.paused.sentences
+    paused = replace(
+        told,
+        listening_paused=True,
+        hearing=False,
+        interrupted=False,
+        paused=None,
+        waiting=(*stopped, *told.waiting),
+        awaiting_hold=None,
+        awaiting_acknowledgement=None,
+    )
+    return _stop_holding(paused, (*forwarded, PauseListening()))
+
+
+def _resume_listening(state: Conversation, event: ResumeAsked) -> Step:
+    if not state.listening_paused:
+        return _noise(state) if event.spoken else (state, ())
+    taken = _transcribed(state) if event.spoken else state
+    resumed, commands = _synthesize_next(replace(taken, listening_paused=False), (ResumeListening(),))
+    return _await_hold_after_voice(resumed, commands, event.at)
+
+
+def _on_listening(state: Conversation, event: PauseAsked | ResumeAsked) -> Step:
+    match event:
+        case PauseAsked():
+            return _pause(state, event)
+        case ResumeAsked():
+            return _resume_listening(state, event)
+        case _:
+            assert_never(event)
 
 
 def _step(state: Conversation, event: Event) -> Step:
@@ -1656,14 +1774,22 @@ def _step(state: Conversation, event: Event) -> Step:
             | ConversationEnded()
         ):
             return _on_bridge(state, event)
-        case CutAsked() | NotificationAsked() | NotificationVoiced() | NotificationUnvoiced() | NotificationExpired():
+        case (
+            CutAsked()
+            | PauseAsked()
+            | ResumeAsked()
+            | NotificationAsked()
+            | NotificationVoiced()
+            | NotificationUnvoiced()
+            | NotificationExpired()
+        ):
             return _on_program(state, event)
         case _:
             assert_never(event)
 
 
 def _ready_to_come_back(state: Conversation, aside: Aside) -> bool:
-    return not (aside.answering or state.hearing or state.utterances or unspoken(state))
+    return not (aside.answering or state.listening_paused or state.hearing or state.utterances or unspoken(state))
 
 
 def _await_clip_back(state: Conversation, commands: tuple[Command, ...]) -> Step:

@@ -9,8 +9,9 @@ INTROSPECTABLE = "org.freedesktop.DBus.Introspectable"
     ("interface", "member", "signature", "order"),
     [
         (BRIDGE, "Cut", "", Order.CUT),
-        (BRIDGE, "Announce", "ss", Order.ANNOUNCE),
+        (BRIDGE, "Pause", "", Order.PAUSE),
         (BRIDGE, "Resume", "", Order.RESUME),
+        (BRIDGE, "Announce", "ss", Order.ANNOUNCE),
         (INTROSPECTABLE, "Introspect", "", Order.DESCRIBE),
     ],
 )

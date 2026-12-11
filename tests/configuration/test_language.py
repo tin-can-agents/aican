@@ -191,8 +191,8 @@ def test_french_says_what_an_order_did() -> None:
     ) == ("Musique en pause.", "Musique relancée.", "Alarme arrêtée.")
 
 
-def test_a_confirmation_may_name_any_channel_of_the_mix() -> None:
-    assert {kind.name.lower() for kind in Kind} == MIX_CHANNELS
+def test_a_confirmation_may_name_any_channel_of_the_mix_but_the_signals() -> None:
+    assert {kind.name.lower() for kind in Kind} - {"signal"} == MIX_CHANNELS
 
 
 def test_a_confirmation_on_a_channel_that_does_not_exist_is_refused() -> None:
@@ -489,6 +489,10 @@ programs = ["music"]
 alarm = ["alarm"]
 notification = ["notification"]
 
+[listening]
+pause = ["pause listening"]
+resume = ["resume listening"]
+
 [announcements]
 none_at_work = "None at work."
 at_work = ["Two at work."]
@@ -600,3 +604,16 @@ def test_a_language_without_phrasing_leaves_the_acknowledgements_to_the_router()
 def test_a_forbidden_pattern_that_is_no_regular_expression_is_refused() -> None:
     with pytest.raises(ValidationError, match="not a regular expression"):
         _ = PhrasingWording(prompt="Acknowledge.", warm_up="Hello.", forbidden=("(unclosed",))
+
+
+def test_a_phrase_that_both_pauses_and_resumes_the_listening_is_refused() -> None:
+    both = MINIMAL_PACK.replace('resume = ["resume listening"]', 'resume = ["pause listening"]')
+    with pytest.raises(ValidationError, match="pause listening both pauses and resumes the listening"):
+        _ = parse_language_pack(both, instructions="")
+
+
+@pytest.mark.parametrize("phrases", ["pause", "resume"])
+def test_a_language_without_a_phrase_to_switch_the_listening_is_refused(phrases: str) -> None:
+    missing = MINIMAL_PACK.replace(f'{phrases} = ["{phrases} listening"]', f"{phrases} = []")
+    with pytest.raises(ValidationError, match=phrases):
+        _ = parse_language_pack(missing, instructions="")

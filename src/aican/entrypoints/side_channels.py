@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 from aican.configuration.reload import kept
 from aican.configuration.telemetry import run_attributes
-from aican.entrypoints.recording import RECORDING, opened_recording
+from aican.entrypoints.recording import RECORDING, UNRECORDED, opened_recording
 from aican.entrypoints.telemetry import opened_telemetry, told
 from aican.features.conversation.domain.turn_trace import AudioStalled
 
@@ -26,19 +26,23 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
+@dataclass(slots=True, kw_only=True)
 class Recorded:
     switch: Switched[Taps]
+    suspended: bool = False
+
+    def _taps(self) -> Taps:
+        return UNRECORDED if self.suspended else self.switch.current
 
     def heard(self, frames: Callable[[Frame], Awaitable[None]]) -> Callable[[Frame], Awaitable[None]]:
         async def tapped(frame: Frame) -> None:
-            self.switch.current.heard(frame)
+            self._taps().heard(frame)
             await frames(frame)
 
         return tapped
 
     def played(self, played: Played, /) -> None:
-        self.switch.current.played(played)
+        self._taps().played(played)
 
 
 async def rebuilt_telemetry(

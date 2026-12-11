@@ -128,6 +128,10 @@ programs = ["संगीत"]
 alarm = ["अलार्म"]
 notification = ["सूचना", "सूचनाएं"]
 
+[listening]
+pause = ["सुनना रोको", "सुनना रोक दो"]
+resume = ["सुनना फिर शुरू करो", "फिर से सुनना शुरू करो"]
+
 [announcements]
 none_at_work = "अब कोई काम नहीं चल रहा है।"
 at_work = [

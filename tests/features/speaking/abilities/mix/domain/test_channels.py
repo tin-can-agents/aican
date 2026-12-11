@@ -20,6 +20,7 @@ def priorities() -> list[Kind]:
 def test_the_channels_rank_from_the_voice_down_to_the_hold_music() -> None:
     assert priorities() == [
         Kind.VOICE,
+        Kind.SIGNAL,
         Kind.ALARM,
         Kind.NOTIFICATION,
         Kind.CLIP,
@@ -34,6 +35,10 @@ def test_every_kind_has_a_rank() -> None:
 
 def test_the_voice_and_the_clip_play_in_turn() -> None:
     assert {kind for kind, rank in RANKS.items() if rank.flow is Flow.IN_TURN} == {Kind.VOICE, Kind.CLIP}
+
+
+def test_a_signal_is_neither_above_nor_below_the_voice() -> None:
+    assert RANKS[Kind.SIGNAL].priority == RANKS[Kind.VOICE].priority
 
 
 def test_the_channels_an_outside_program_reaches_are_live() -> None:

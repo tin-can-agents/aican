@@ -136,6 +136,10 @@ programs = ["música"]
 alarm = ["alarme", "despertador"]
 notification = ["notificação", "notificações"]
 
+[listening]
+pause = ["pausa a escuta", "pausar a escuta"]
+resume = ["retoma a escuta", "retomar a escuta"]
+
 [announcements]
 none_at_work = "Não há mais tarefas em andamento."
 at_work = [

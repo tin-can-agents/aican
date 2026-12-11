@@ -18,6 +18,9 @@ class TakenOrders:
     def cut(self) -> None:
         self.bridge.cut()
 
+    def pause(self) -> None:
+        self.bridge.pause()
+
     def resume(self) -> None:
         self.bridge.resume()
 

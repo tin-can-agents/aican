@@ -9,6 +9,8 @@ from aican.entrypoints.understanding.text_stages import ordering_of
 from aican.features.conversation.domain.turn_taking import (
     Event,
     Ordering,
+    PauseAsked,
+    ResumeAsked,
     SoundDismissed,
     SpeechEnded,
     SpeechStarted,
@@ -18,6 +20,7 @@ from aican.features.conversation.domain.turn_taking import (
 from aican.features.hearing.abilities.listen.domain.heard import Heard, Speaking, TurnChecked, Utterance, VoiceStarted
 from aican.features.hearing.abilities.transcribe.domain.rescue import Begun, Dropped, Ended, Rescue, Said, Unheard
 from aican.features.hearing.domain.approval import approves
+from aican.features.hearing.domain.phrases import is_said
 from aican.features.hearing.domain.utterance import Dismissed
 from aican.features.understanding.domain.text_stages import through
 
@@ -114,6 +117,15 @@ class HearingSide:
                 assert_never(rescue)
 
     async def transcribed(self, text: str, /) -> None:
+        wording = self.language.listening
+        if is_said(text, wording.pause):
+            await self.events.send(PauseAsked(spoken=True))
+        elif is_said(text, wording.resume):
+            await self.events.send(ResumeAsked(spoken=True, at=anyio.current_time()))
+        else:
+            await self._words(text)
+
+    async def _words(self, text: str, /) -> None:
         match through(self.before.stages, text):
             case None:
                 await self._send(text, noise=True, ordered=None)
@@ -127,7 +139,7 @@ class HearingSide:
         stops = meaning is not None and meaning.stops
         answered = meaning is not None and meaning.answers
         approving = not noise and approves(text, self.language.approvals)
-        if not noise and ordered is None and self.running.voice_ready:
+        if not noise and ordered is None and self.running.takes_words:
             request = request_of(text, self.before.route_of, self.voices.engine.fingerprint)
             self.before.acknowledging.current.anticipate(request)
         await self.events.send(

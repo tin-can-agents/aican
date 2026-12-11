@@ -31,7 +31,7 @@ from aican.features.control.abilities.serve_tools.domain.one_instance import Pre
 from aican.features.control.abilities.serve_tools.domain.ports import NoOpening
 from aican.features.control.abilities.watch_tools.implementation.tool_watch import ToolWatch
 from aican.features.control.domain.ports import Done, Failed
-from aican.features.conversation.domain.turn_taking import CutAsked, NotificationAsked
+from aican.features.conversation.domain.turn_taking import CutAsked, NotificationAsked, PauseAsked, ResumeAsked
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable, Mapping
@@ -68,6 +68,9 @@ class AskedOfTheConversation:
     def cut(self) -> None:
         self.events.send_nowait(CutAsked(at=anyio.current_time()))
 
+    def pause(self) -> None:
+        self.events.send_nowait(PauseAsked(spoken=False))
+
     def notify(self, notification: Notification, /) -> None:
         self.events.send_nowait(
             NotificationAsked(
@@ -80,6 +83,7 @@ class AskedOfTheConversation:
 
     def resume(self) -> None:
         self.called()
+        self.events.send_nowait(ResumeAsked(spoken=False, at=anyio.current_time()))
 
 
 @asynccontextmanager
