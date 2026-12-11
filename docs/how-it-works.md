@@ -177,6 +177,15 @@ sequenceDiagram
         bridge->>agent: session/cancel, then permissions refused but reply's until your next words
         bridge->>agent: session/prompt, marked as an interruption
     end
+    opt you say goodbye
+        agent->>bridge: end_session tool, with a goodbye
+        bridge->>you: the goodbye
+        bridge->>agent: session/close, then stop its process
+        Note over bridge: what you say is dropped
+        you->>bridge: call again
+        bridge->>agent: launch, session/new
+        bridge->>you: the greeting
+    end
     opt you change the voice and run aican settings reload
         bridge->>voxtral: one sentence in the new voice
         alt refused, such as a model Voxtral does not serve
