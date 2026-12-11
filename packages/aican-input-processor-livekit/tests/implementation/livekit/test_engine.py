@@ -2,13 +2,15 @@ import wave
 from pathlib import Path
 
 from aican_audio.pcm import level, scaled
-from aican_input_processor_livekit.engine import (
-    LiveKitEchoCancellation,
-)
+from aican_input_processor_livekit.implementation.livekit.engine import LiveKitEchoCancellation
 
 RATE = 48000
 TWENTY_MS = 960 * 2
-SPEECH = Path(__file__).parents[3] / "tests" / "fixtures" / "speech.wav"
+SPEECH = next(
+    recording
+    for parent in Path(__file__).parents
+    if (recording := parent / "tests" / "fixtures" / "speech.wav").is_file()
+)
 
 
 def speech() -> bytes:

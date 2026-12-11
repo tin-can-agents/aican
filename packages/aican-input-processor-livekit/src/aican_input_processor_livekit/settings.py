@@ -20,3 +20,7 @@ class LiveKitSettings(BaseModel):
             "correlates what is heard with what was played with GCC-PHAT, or `none`, which keeps `reference_delay`."
         ),
     )
+
+    @property
+    def estimates_the_delay(self) -> bool:
+        return self.delay_estimator == "pyroomacoustics"
