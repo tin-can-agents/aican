@@ -224,6 +224,9 @@ class _Client:
             return McpErrorResponse(error=McpError(code=UNKNOWN_SERVER, message=message))
         return mcp_response(await self.relay(method, params))
 
+    async def auth_status_update(self, state: str, **_kwargs: object) -> None:
+        logger.debug("the agent says its sign-in is: %s", state)
+
     async def session_update(self, session_id: str, update: object, **_kwargs: object) -> None:
         if self.replaying:
             return

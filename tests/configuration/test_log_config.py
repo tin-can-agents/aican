@@ -185,3 +185,13 @@ def test_a_log_without_a_root_logs_at_the_warning_level_of_the_standard_library(
 
 def test_a_level_the_standard_library_does_not_name_logs_at_the_warning_level() -> None:
     assert level_of({"root": {"level": "LOUD"}}) == logging.WARNING
+
+
+def retried(log_file: Path) -> str:
+    apply_logging(default_logging(log_file, 30))
+    logging.getLogger("stamina").warning("stamina.retry_scheduled")
+    return log_file.read_text(encoding="utf-8") if log_file.exists() else ""
+
+
+def test_the_retries_that_wait_for_a_server_stay_out_of_the_default_log(tmp_path: Path) -> None:
+    assert retried(tmp_path / "aican.log") == ""

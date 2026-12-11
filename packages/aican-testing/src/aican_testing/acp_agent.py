@@ -278,6 +278,8 @@ class Agent:
             self._say("cancelled" if self.cancelled else "running")
         if "update" in step:
             self.wire.update(cast("Message", step["update"]))
+        if "notification" in step:
+            self.wire.send(cast("Message", step["notification"]))
         if "tool" in step:
             _tool(self.wire, cast("Mapping[str, str]", step["tool"]))
         if "ask" in step:

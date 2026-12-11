@@ -437,3 +437,9 @@ def test_the_fake_agent_calls_the_server_its_script_names() -> None:
     _, sent = played({"server": "elsewhere", "turn": [{"say": "Hello."}]}, NEW_SESSION, PROMPT)
     requests = [message["params"] for message in sent if message.get("method") == "mcp/message"]
     assert [cast("Mapping[str, object]", request)["serverId"] for request in requests] == ["elsewhere"]
+
+
+def test_a_notification_of_the_script_is_sent_as_it_is() -> None:
+    notification = {"method": "auth/status_update", "params": {"state": "authenticated"}}
+    _, sent = played({"turn": [{"notification": notification}]}, PROMPT)
+    assert {"jsonrpc": "2.0", **notification} in sent
