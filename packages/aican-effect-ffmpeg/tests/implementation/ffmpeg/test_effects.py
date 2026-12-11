@@ -160,6 +160,35 @@ def test_the_first_sound_heard_comes_out_once_it_is_whole() -> None:
     assert heard(effects(NORMAL), tone(440, 2.0)) == [b"", processed(tone(440, 2.0), NORMAL)]
 
 
+def pieces(chain: FfmpegEffects, *sounds: bytes) -> list[bytes]:
+    effect = chain.started()
+    return [*(effect.push(sound) for sound in sounds), effect.end()]
+
+
+def test_a_first_sound_longer_than_three_seconds_comes_out_from_there() -> None:
+    sound = tone(440, 3.0, 2000)
+    assert [len(piece) for piece in pieces(effects(NORMAL), sound, sound, sound[:RATE])] == [
+        len(sound),
+        len(sound),
+        RATE,
+        0,
+    ]
+
+
+def test_a_first_sound_longer_than_three_seconds_is_brought_to_the_loudness_asked() -> None:
+    sound = tone(440, 3.0, 2000)
+    assert loudness(b"".join(pieces(effects(NORMAL), sound, sound))) == pytest.approx(-23.0, abs=0.2)
+
+
+def test_a_silence_that_comes_first_is_let_through_until_there_is_a_sound_to_measure() -> None:
+    silence, sound = bytes(RATE * 2 * 3), tone(440, 3.0, 2000)
+    assert [loudness_of(piece, rate=RATE) for piece in pieces(effects(NORMAL), silence, sound)] == [
+        None,
+        pytest.approx(-23.0, abs=0.3),
+        None,
+    ]
+
+
 def test_the_next_sound_heard_comes_out_as_it_arrives() -> None:
     chain = effects(NORMAL)
     _ = heard(chain, tone(440, 2.0))

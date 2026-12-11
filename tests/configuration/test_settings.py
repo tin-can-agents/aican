@@ -289,6 +289,14 @@ def test_an_effect_the_adapter_does_not_know_stops_the_start(tmp_path: Path) -> 
         _ = load_settings(path)
 
 
+@pytest.mark.parametrize("channel", ["alarm", "notification", "clip", "programs", "hold_music"])
+def test_an_effect_any_channel_does_not_know_stops_the_start(tmp_path: Path, channel: str) -> None:
+    path = tmp_path / "config.toml"
+    _ = path.write_text(MINIMAL + f'[[channels.{channel}.effects.ffmpeg.chain]]\neffect = "echo"\n', encoding="utf-8")
+    with pytest.raises(SystemExit, match=rf"{channel}\.effects\.ffmpeg\.chain\.0"):
+        _ = load_settings(path)
+
+
 def test_the_former_post_processing_says_what_replaced_it(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
     _ = path.write_text(MINIMAL + "[post_processing]\nspeed = 1.2\n", encoding="utf-8")

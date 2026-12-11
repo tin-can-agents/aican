@@ -377,7 +377,7 @@ class EffectsSettings(AdaptedSection):
 
 
 class ChannelSettings(Section):
-    reloadable: ClassVar[frozenset[str]] = frozenset({"gain", "during_pause"})
+    reloadable: ClassVar[frozenset[str]] = frozenset({"gain", "during_pause", "effects"})
     gain: NonNegativeFloat = Field(
         description=(
             "The linear gain applied to everything on the channel, after its own loudness and before the mix: 1 "
@@ -389,6 +389,16 @@ class ChannelSettings(Section):
             "What the channel does while listening is paused: `passes` plays on, `waits` stops where it is and "
             "plays on from there once listening resumes, `goes_on_unheard` moves on without being heard."
         ),
+    )
+    effects: EffectsSettings = Field(
+        default=EffectsSettings(),
+        description=(
+            "The effects everything on the channel goes through before the mix, none by default. Those of the voice "
+            "are applied live to the replies, and once to the acknowledgements and announcements kept, which a "
+            "change voices again; by default, its loudness is normalized, and a list given here takes the place of "
+            "the default one."
+        ),
+        json_schema_extra=_without_default,
     )
 
 
@@ -409,13 +419,6 @@ class VoiceChannelSettings(ChannelSettings):
         description=(
             "The most decibels below the gain set here, as a negative number, that spoken orders may lower the "
             "voice to; an order past it is refused and the voice stays."
-        ),
-    )
-    effects: EffectsSettings = Field(
-        description=(
-            "The effects the assistant's voice goes through, live for the replies and once for the "
-            "acknowledgements and announcements kept, which a change voices again. By default, its loudness is "
-            "normalized; a list of effects given here takes the place of the default one."
         ),
     )
 

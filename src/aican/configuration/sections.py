@@ -30,6 +30,7 @@ from aican.configuration.settings import (
     AcknowledgementSettings,
     AdaptedSection,
     AssistantSettings,
+    ChannelsSettings,
     ClipsSourceSettings,
     EffectsSettings,
     EndOfTurnSettings,
@@ -339,15 +340,16 @@ ADAPTED: dict[str, tuple[Adapted, ...]] = {
             within=("startup",),
         ),
     ),
-    "channels": (
+    "channels": tuple(
         Adapted(
             name="channels",
             model=EffectsSettings,
             find=effect_adapter,
             port="effect",
             names=effect_names,
-            within=("voice", "effects"),
-        ),
+            within=(channel, "effects"),
+        )
+        for channel in ChannelsSettings.model_fields
     ),
     "clips": (
         Adapted(

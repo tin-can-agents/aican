@@ -1,14 +1,17 @@
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Final, Protocol
 
 from aican_audio.filtering import filtering
 from aican_audio.loudness import Loudness, loudness, loudness_of
+from aican_audio.pcm import SAMPLE_BYTES
 
 from aican_effect_ffmpeg.domain.chain import Loudness as Target
 from aican_effect_ffmpeg.domain.chain import fingerprint_of, stages_of
 
 if TYPE_CHECKING:
     from aican_effect_ffmpeg.domain.chain import Filter, Link, Stage
+
+LONGEST_HELD: Final = 3
 
 
 class Effect(Protocol):
@@ -42,7 +45,7 @@ class Levelling:
 
     def started(self) -> Effect:
         if self.heard.integrated is None:
-            return LevelledOnceWhole(levelling=self)
+            return FirstLevelled(levelling=self, longest=LONGEST_HELD * self.rate * SAMPLE_BYTES)
         return Levelled(levelling=self, gain=self.gained(self.heard.integrated).started())
 
     def gained(self, measured: float | None) -> Filters:
@@ -66,17 +69,28 @@ class Levelled:
 
 
 @dataclass(slots=True, kw_only=True)
-class LevelledOnceWhole:
+class FirstLevelled:
     levelling: Levelling
+    longest: int
     held: bytes = b""
+    gain: Effect | None = None
 
     def push(self, pcm: bytes, /) -> bytes:
-        self.levelling.heard.hear(pcm)
+        heard = self.levelling.heard
+        heard.hear(pcm)
+        if self.gain is not None:
+            return self.gain.push(pcm)
         self.held += pcm
-        return b""
+        if len(self.held) < self.longest:
+            return b""
+        released, self.held = self.held, b""
+        if heard.integrated is None:
+            return released
+        self.gain = self.levelling.gained(heard.integrated).started()
+        return self.gain.push(released)
 
     def end(self) -> bytes:
-        return self.levelling.whole(self.held)
+        return self.levelling.whole(self.held) if self.gain is None else self.gain.end()
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
