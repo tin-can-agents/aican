@@ -7,6 +7,8 @@ from hypothesis import strategies as st
 
 from aican.features.conversation.domain.turn_taking import (
     ANNOUNCED_FROM,
+    AcknowledgementMissed,
+    AcknowledgementReady,
     AgentsChanged,
     Announce,
     AnswerLasted,
@@ -36,6 +38,7 @@ from aican.features.conversation.domain.turn_taking import (
     OrderFailed,
     Ordering,
     Play,
+    PlayAcknowledgement,
     PlaybackPaused,
     PlaybackResumed,
     Rebuilt,
@@ -115,6 +118,8 @@ EVENTS: st.SearchStrategy[Event] = st.one_of(
     st.builds(TurnOver),
     st.builds(ClipBackDue, ticket=TICKETS, at=MOMENTS),
     st.builds(ClipStopAsked, at=MOMENTS),
+    st.builds(AcknowledgementReady, ticket=TICKETS, words=st.text(), sentence=st.text(min_size=1), pcm=st.just(b"")),
+    st.builds(AcknowledgementMissed, ticket=TICKETS),
 )
 RECONFIGURATIONS = st.builds(Reconfigured, settle=MOMENTS, hold_music_delay=MOMENTS, unanswered_after=MOMENTS)
 START = new_conversation(
@@ -481,3 +486,18 @@ def test_words_heard_and_not_yet_forwarded_are_still_being_heard(events: list[Ev
 @given(st.lists(EVENTS, max_size=50))
 def test_a_silence_is_awaited_only_after_words_heard(events: list[Event]) -> None:
     assert [state for state in states_of(events) if state.settling is not None and not state.heard] == []
+
+
+def acknowledged_otherwise(events: list[Event]) -> list[Event]:
+    def advance(history: tuple[Conversation, list[Event]], event: Event) -> tuple[Conversation, list[Event]]:
+        state, commands = step(history[0], event)
+        played = any(isinstance(command, PlayAcknowledgement) for command in commands)
+        expected = isinstance(event, AcknowledgementReady) or (isinstance(event, Transcribed) and event.noise)
+        return state, [*history[1], *((event,) if played and not expected else ())]
+
+    return reduce(advance, events, (START, list[Event]()))[1]
+
+
+@given(st.lists(EVENTS, max_size=50))
+def test_an_acknowledgement_plays_only_once_ready_or_again_after_a_noise(events: list[Event]) -> None:
+    assert acknowledged_otherwise(events) == []

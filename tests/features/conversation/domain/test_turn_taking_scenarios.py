@@ -1083,9 +1083,24 @@ def the_speaker_says_over_the_acknowledgement(turn: Turn, words: str) -> Turn:
     )
 
 
+@given("the speaker's voice was detected over the acknowledgement", target_fixture="turn")
+def the_speakers_voice_was_detected_over_the_acknowledgement(turn: Turn) -> Turn:
+    return the_speakers_voice_is_detected_over_the_acknowledgement(turn)
+
+
 @when("the speaker's voice is detected over the acknowledgement", target_fixture="turn")
 def the_speakers_voice_is_detected_over_the_acknowledgement(turn: Turn) -> Turn:
     return after(turn, VoiceDetected(at=OVER_THE_ACKNOWLEDGEMENT))
+
+
+@given(parsers.parse("the speaker started talking at {at:g} s"), target_fixture="turn")
+def the_speaker_started_talking_at(turn: Turn, at: float) -> Turn:
+    return after(turn, VoiceDetected(at=at))
+
+
+@then("the acknowledgement plays again before the reply")
+def the_acknowledgement_plays_again_before_the_reply(turn: Turn) -> None:
+    assert kinds(turn.commands) == (PlayAcknowledgement, Synthesize)
 
 
 @given(
