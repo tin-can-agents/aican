@@ -1,12 +1,30 @@
+import time
+from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from functools import partial
 from pathlib import Path
 from typing import Final, assert_never
 
+import anyio
 import pytest
+from aican_assistant.ports import (
+    AcceptedTools,
+    Assistant,
+    Bridge,
+    Prompt,
+    ToolCall,
+    ToolCallCompleted,
+    ToolServer,
+)
 from aican_assistant_acp.adapter import AcpAssistantAdapter
-from aican_kernel.adapter import Section
-from aican_testing.acp_agent import launch
+from aican_kernel.adapter import Context, Section
+from aican_kernel.events import Ready
+from aican_kernel.problems import Category
+from aican_testing.acp_agent import SESSION_ID, launch
 from aican_testing.assistant_conformance import (
+    ACCEPTED,
+    WAIT,
+    WORDS,
     AskingForACommand,
     AskingForAServerTool,
     AssistantConformance,
@@ -25,10 +43,12 @@ from aican_testing.assistant_conformance import (
     SayingGoodbye,
     Scenario,
     Scripted,
+    Session,
     StoppingTheClip,
     Writing,
+    bridge_of,
 )
-from aican_testing.conformance import context
+from aican_testing.conformance import AdapterConformance, Settled, context, said_nothing
 
 CRASH: Final = 3
 QUICK: Final = 1000
@@ -134,7 +154,7 @@ def scripted(saved: Path, scenario: Scenario) -> Section:
     return section_of(script_of(scenario), saved)
 
 
-class TestAcpConforms(AssistantConformance, AssistantSessionConformance):
+class TestAcpConforms(AssistantConformance, AssistantSessionConformance, AdapterConformance):
     @pytest.fixture
     def assistant_adapter(self) -> AcpAssistantAdapter:
         return AcpAssistantAdapter()
@@ -146,6 +166,18 @@ class TestAcpConforms(AssistantConformance, AssistantSessionConformance):
     @pytest.fixture
     def assistant_scripted(self, tmp_path: Path) -> Scripted:
         return partial(scripted, tmp_path)
+
+    @pytest.fixture
+    def adapter(self, assistant_adapter: AcpAssistantAdapter) -> AcpAssistantAdapter:
+        return assistant_adapter
+
+    @pytest.fixture
+    def section(self, assistant_section: Section) -> Section:
+        return assistant_section
+
+    @pytest.fixture
+    def settled(self) -> Settled:
+        return said_nothing
 
 
 pytestmark = pytest.mark.anyio
@@ -166,3 +198,363 @@ def test_the_adapter_runs_everywhere() -> None:
 async def test_the_traces_name_the_agent_launched() -> None:
     async with AcpAssistantAdapter().opened({"command": "agent"}, context("assistant")) as peer:
         assert peer.attributes == {"aican.assistant.command": "agent"}
+
+
+HELLO: Final = Prompt(text="Hello.", notes=())
+
+
+type Talk = Callable[[Session, Assistant], Awaitable[None]]
+
+
+async def prompted(session: Session, assistant: Assistant) -> None:
+    await assistant.prompt(HELLO)
+    await session.ended.wait()
+    await assistant.close()
+
+
+async def left(session: Session, assistant: Assistant) -> None:
+    await assistant.prompt(HELLO)
+    await session.ended.wait()
+
+
+async def told(session: Session, assistant: Assistant) -> None:
+    await assistant.tell("News.")
+    await session.ended.wait()
+    await assistant.close()
+
+
+async def stopped_then_prompted(session: Session, assistant: Assistant, stop: Callable[[], None]) -> None:
+    stop()
+    await anyio.lowlevel.checkpoint()
+    await prompted(session, assistant)
+
+
+async def nothing(_session: Session, _assistant: Assistant) -> None:
+    await anyio.lowlevel.checkpoint()
+
+
+def same(bridge: Bridge) -> Bridge:
+    return bridge
+
+
+def voiceless(bridge: Bridge) -> Bridge:
+    return replace(bridge, voice_ready=never)
+
+
+def never_voiced(bridge: Bridge) -> Bridge:
+    return replace(bridge, until_voice_ready=never_ready)
+
+
+async def held(
+    section: Section,
+    talk: Talk,
+    *,
+    accepted: AcceptedTools = ACCEPTED,
+    stopping: bool = False,
+    bridged: Callable[[Bridge], Bridge] = same,
+) -> Session:
+    session = Session()
+    context = Context(brick="assistant", clock=time.monotonic, publish=session.publish)
+    async with AcpAssistantAdapter().opened(section, context) as peer:
+
+        async def converse(assistant: Assistant) -> None:
+            if stopping:
+                await stopped_then_prompted(session, assistant, peer.tool_refusal.hoist)
+            else:
+                await talk(session, assistant)
+
+        with anyio.fail_after(WAIT):
+            await peer.serve(bridged(replace(bridge_of(session), accepted=accepted)), converse)
+    return session
+
+
+async def test_an_agent_left_without_a_goodbye_is_quit_and_its_session_kept(tmp_path: Path) -> None:
+    section = section_of({"turn": [{"say": "Hi."}]}, tmp_path)
+
+    async def cut(session: Session, assistant: Assistant) -> None:
+        await left(session, assistant)
+        scope.cancel()
+
+    with anyio.CancelScope() as scope:
+        _ = await held(section, cut)
+    assert (scope.cancelled_caught, (tmp_path / "session").exists()) == (True, True)
+
+
+async def test_the_accepted_servers_are_declared_to_the_agent_under_their_own_names(tmp_path: Path) -> None:
+    session = await held(section_of({"turn": [{"servers": True}]}, tmp_path), prompted)
+    assert session.spoken == ["voice, tool-notes"]
+
+
+async def test_what_the_agent_says_is_told_with_the_folder_of_its_session(tmp_path: Path) -> None:
+    section = {**section_of({"turn": [{"write": "Done."}]}, tmp_path), "directory": str(tmp_path)}
+    session = await held(section, prompted)
+    assert {output.directory for output in session.outputs} == {str(tmp_path)}
+
+
+async def test_a_prompt_reaches_the_agent_without_meta(tmp_path: Path) -> None:
+    session = await held(section_of({"turn": [{"echo": True}]}, tmp_path), prompted)
+    assert session.spoken == ["Hello. {}"]
+
+
+async def test_only_the_variables_named_pass_from_the_bridge_s_environment_to_the_agent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("AICAN_PASSED_ON", "here")
+    monkeypatch.setenv("AICAN_KEPT_BACK", "secret")
+    script: dict[str, object] = {"turn": [{"environment": ["AICAN_PASSED_ON", "AICAN_KEPT_BACK"]}]}
+    session = await held({**section_of(script, tmp_path), "inherited": ["AICAN_PASSED_ON"]}, prompted)
+    assert session.spoken == ['{"AICAN_PASSED_ON": "here", "AICAN_KEPT_BACK": null}']
+
+
+async def test_what_the_bridge_tells_reaches_the_agent_as_a_prompt(tmp_path: Path) -> None:
+    session = await held(section_of({"turn": [{"echo": True}]}, tmp_path), told)
+    assert session.spoken == ["News. {}"]
+
+
+async def test_a_stop_cancels_the_work_of_the_agent(tmp_path: Path) -> None:
+    session = await held(section_of({"turn": [{"cancelled": True}]}, tmp_path), prompted, stopping=True)
+    assert session.spoken == ["cancelled"]
+
+
+async def test_the_agent_is_ready_once_its_session_is_open(tmp_path: Path) -> None:
+    session = await held(section_of({"turn": []}, tmp_path), prompted)
+    assert session.events == [Ready(brick="assistant")]
+
+
+async def test_a_prompt_the_agent_refuses_ends_its_turn(tmp_path: Path) -> None:
+    session = await held(section_of({"refuses": True}, tmp_path), prompted)
+    assert session.spoken == []
+
+
+async def test_an_agent_that_cannot_close_its_session_is_ended_all_the_same(tmp_path: Path) -> None:
+    session = await held(section_of({"closes": False, "turn": []}, tmp_path), prompted)
+    assert session.failures == []
+
+
+async def test_a_conversation_that_ends_ends_the_agent(tmp_path: Path) -> None:
+    session = await held(section_of({"turn": []}, tmp_path), nothing)
+    assert session.failures == []
+
+
+async def test_an_agent_that_ends_once_its_session_is_closed_has_not_failed(tmp_path: Path) -> None:
+    session = await held(section_of({"closes": "exit", "turn": []}, tmp_path), prompted)
+    assert session.failures == []
+
+
+async def test_a_thought_of_the_agent_is_not_said_aloud(tmp_path: Path) -> None:
+    thought = {"sessionUpdate": "agent_thought_chunk", "content": {"type": "text", "text": "hmm"}}
+    session = await held(section_of({"turn": [{"update": thought}, {"say": "Done."}]}, tmp_path), prompted)
+    assert session.spoken == ["Done."]
+
+
+async def test_a_call_to_a_server_the_bridge_does_not_serve_is_not_said(tmp_path: Path) -> None:
+    session = await held(section_of({"server": "elsewhere", "turn": [{"say": "Hi."}]}, tmp_path), prompted)
+    assert session.spoken == []
+
+
+async def test_an_agent_that_takes_mcp_servers_neither_over_acp_nor_over_http_could_not_start(tmp_path: Path) -> None:
+    session = await held(section_of({"mcp": "none"}, tmp_path), prompted)
+    assert session.failures == [Category.COULD_NOT_START]
+
+
+async def test_an_agent_that_takes_mcp_servers_over_http_only_reaches_the_bridges_server_over_http(
+    tmp_path: Path,
+) -> None:
+    turn: list[object] = [{"servers": True}, {"instructions": True}, {"say": "Hello."}]
+    session = await held(section_of({"mcp": "http", "turn": turn}, tmp_path), prompted)
+    assert session.spoken == ["voice, tool-notes", WORDS.instructions, "Hello."]
+
+
+async def test_a_reply_while_the_voice_does_not_answer_is_not_said(tmp_path: Path) -> None:
+    session = await held(section_of({"turn": [{"say": "Hi."}]}, tmp_path), prompted, bridged=voiceless)
+    assert session.spoken == []
+
+
+async def test_a_refused_tool_whose_request_offers_no_way_to_reject_is_cancelled(tmp_path: Path) -> None:
+    asked = {"title": "`rm notes`", "kind": "execute", "rawInput": {"command": "rm notes"}}
+    allowing = [{"optionId": "allow", "name": "Allow", "kind": "allow_once"}]
+    step = {"ask": asked, "options": allowing, "granted": "ran", "refused": "not run"}
+    session = await held(section_of({"turn": [step]}, tmp_path), prompted)
+    assert session.spoken == ["rm is refused", "not run"]
+
+
+async def test_an_agent_of_another_protocol_could_not_start(tmp_path: Path) -> None:
+    session = await held(section_of({"protocol": 2}, tmp_path), prompted)
+    assert session.failures == [Category.COULD_NOT_START]
+
+
+async def test_an_agent_that_cannot_be_launched_could_not_start() -> None:
+    session = await held({"command": "/nonexistent/agent"}, prompted)
+    assert session.failures == [Category.COULD_NOT_START]
+
+
+@pytest.mark.parametrize("names", [("…",), ("my notes", "My-Notes")])
+async def test_accepted_tools_that_cannot_each_have_their_server_could_not_start(
+    names: tuple[str, ...], tmp_path: Path
+) -> None:
+    servers = tuple(ToolServer(name=name, command="serve", args=()) for name in names)
+    session = await held(
+        section_of({}, tmp_path), prompted, accepted=AcceptedTools(servers=servers, commands=(), secrets=())
+    )
+    assert session.failures == [Category.COULD_NOT_START]
+
+
+BACKGROUND_CALL: Final = {
+    "sessionUpdate": "tool_call_update",
+    "toolCallId": "b1",
+    "title": "`sleep 60`",
+    "status": "completed",
+    "rawInput": {"command": "sleep 60", "description": "Wait", "run_in_background": True},
+    "_meta": {"claudeCode": {"toolName": "Bash"}},
+}
+
+
+async def noted(session: Session, assistant: Assistant) -> None:
+    await assistant.prompt(Prompt(text="Hello.", notes=("The music was paused.",)))
+    await session.ended.wait()
+    await assistant.close()
+
+
+async def test_the_notes_of_the_bridge_reach_the_agent_before_the_words(tmp_path: Path) -> None:
+    session = await held(section_of({"turn": [{"echo": True}]}, tmp_path), noted)
+    assert session.spoken == ["The music was paused. Hello. {}"]
+
+
+def billed(origin: object) -> dict[str, object]:
+    return {
+        "sessionUpdate": "usage_update",
+        "used": 1,
+        "size": 2,
+        "cost": {"amount": 0.1, "currency": "USD"},
+        "_meta": {"_claude/origin": origin},
+    }
+
+
+def reporting() -> dict[str, object]:
+    return {
+        "turn": [
+            {"update": billed({"kind": "task-notification"})},
+            {"count": {"question": WORDS.unreported, "text": ""}},
+        ]
+    }
+
+
+async def test_a_background_work_that_ends_without_a_word_reminds_the_agent_of_its_result(tmp_path: Path) -> None:
+    session = await held(section_of(reporting(), tmp_path), prompted)
+    assert session.spoken == ["1"]
+
+
+async def test_a_background_work_that_ends_after_a_stop_reminds_the_agent_of_nothing(tmp_path: Path) -> None:
+    session = await held(section_of(reporting(), tmp_path), prompted, stopping=True)
+    assert session.spoken == []
+
+
+def counted_work(session: Session) -> list[object]:
+    return [update for update in session.updates if isinstance(update, ToolCall | ToolCallCompleted)]
+
+
+async def test_a_command_the_agent_leaves_in_the_background_is_at_work_until_its_session_closes(
+    tmp_path: Path,
+) -> None:
+    launched: list[object] = [{"update": {**BACKGROUND_CALL, "status": "pending"}}, {"update": BACKGROUND_CALL}]
+    session = await held(section_of({"turn": launched}, tmp_path), prompted)
+    assert counted_work(session) == [
+        ToolCall(tool_call_id="b1", title=WORDS.command_action),
+        ToolCallCompleted(tool_call_id="b1", content=""),
+    ]
+
+
+async def test_the_agent_is_asked_for_the_end_of_the_terminals_of_its_commands(tmp_path: Path) -> None:
+    session = await held(section_of({"turn": [{"client_meta": True}]}, tmp_path), prompted)
+    assert session.spoken == ['{"terminal_output": true}']
+
+
+async def test_the_session_opened_is_saved_for_the_next_start(tmp_path: Path) -> None:
+    _ = await held(section_of({"turn": []}, tmp_path), left)
+    assert (tmp_path / "session").read_text(encoding="utf-8") == f"{SESSION_ID}\n"
+
+
+async def test_the_session_closed_by_a_goodbye_is_not_kept_for_the_next_start(tmp_path: Path) -> None:
+    _ = await held(section_of({"turn": []}, tmp_path), prompted)
+    assert not (tmp_path / "session").exists()
+
+
+async def test_a_saved_session_of_an_agent_that_reloads_none_starts_anew_and_is_told(tmp_path: Path) -> None:
+    _ = (tmp_path / "session").write_text(SESSION_ID, encoding="utf-8")
+    session = await held(section_of({"turn": []}, tmp_path), prompted)
+    assert session.notices == 1
+
+
+async def never_ready() -> None:
+    await anyio.sleep_forever()
+
+
+async def never() -> bool:
+    await anyio.lowlevel.checkpoint()
+    return False
+
+
+async def test_a_new_session_is_not_told_before_the_voice_is_ready(tmp_path: Path) -> None:
+    _ = (tmp_path / "session").write_text(SESSION_ID, encoding="utf-8")
+    session = await held(section_of({"turn": [{"say": "Hi."}]}, tmp_path), prompted, bridged=never_voiced)
+    assert (session.spoken, session.notices) == (["Hi."], 0)
+
+
+def asking_to_run(raw_input: dict[str, object]) -> dict[str, object]:
+    asked = {"title": "`ls`", "kind": "execute", "rawInput": raw_input}
+    return {"turn": [{"ask": asked, "granted": "ran", "refused": "not run"}, {"echo": True}]}
+
+
+async def test_a_foreground_command_of_the_main_agent_without_a_timeout_is_refused_and_handed_out(
+    tmp_path: Path,
+) -> None:
+    session = await held(section_of(asking_to_run({"command": "ls"}), tmp_path), prompted)
+    assert session.spoken == [
+        "not run",
+        "Hello. {}",
+        "not run",
+        "Hand it out within 3 s. {}",
+    ]
+
+
+async def test_a_foreground_command_of_the_main_agent_within_the_limit_runs(tmp_path: Path) -> None:
+    session = await held(section_of(asking_to_run({"command": "ls", "timeout": 2000}), tmp_path), prompted)
+    assert session.spoken == ["ran", "Hello. {}"]
+
+
+async def test_the_sign_in_status_the_agent_tells_is_no_error(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    notification = {"method": "auth/status_update", "params": {"state": "authenticated"}}
+    _ = await held(section_of({"turn": [{"notification": notification}, {"echo": True}]}, tmp_path), prompted)
+    assert [record.getMessage() for record in caplog.records if record.name == "acp.connection"] == []
+
+
+SETTINGS: Final = {"autoCompactEnabled": True, "autoCompactWindow": 200000}
+
+
+META: Final = '{"claudeCode": {"options": {"settings": {"autoCompactEnabled": true, "autoCompactWindow": 200000}}}}'
+
+
+def with_settings(script: dict[str, object], saved: Path) -> Section:
+    return {**section_of(script, saved), "settings": SETTINGS}
+
+
+async def test_a_new_session_carries_the_settings_of_the_session(tmp_path: Path) -> None:
+    session = await held(with_settings({"turn": [{"meta": True}]}, tmp_path), prompted)
+    assert session.spoken == [META]
+
+
+async def test_a_loaded_session_carries_the_settings_of_the_session(tmp_path: Path) -> None:
+    _ = (tmp_path / "session").write_text(SESSION_ID, encoding="utf-8")
+    session = await held(with_settings({"loads": True, "turn": [{"meta": True}]}, tmp_path), prompted)
+    assert session.spoken == [META]
+
+
+async def test_a_resumed_session_carries_the_settings_of_the_session(tmp_path: Path) -> None:
+    _ = (tmp_path / "session").write_text(SESSION_ID, encoding="utf-8")
+    session = await held(with_settings({"resumes": True, "turn": [{"meta": True}]}, tmp_path), prompted)
+    assert session.spoken == [META]
+
+
+async def test_a_session_without_settings_carries_no_meta(tmp_path: Path) -> None:
+    session = await held(section_of({"turn": [{"meta": True}]}, tmp_path), prompted)
+    assert session.spoken == ["null"]
