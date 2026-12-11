@@ -14,8 +14,6 @@ from aican_kernel.launches import Launch
 
 from aican.configuration.sections import Refused, chosen_adapters, report
 from aican.configuration.settings import read_config, unit_file
-from aican.entrypoints.control.orders import resumed_bridge
-from aican.entrypoints.control.tools import loaded
 from aican.libraries.console.console import console, said
 from aican.libraries.user_unit.user_unit import installed, literal, quoted, stopped, uninstalled
 
@@ -138,24 +136,3 @@ def uninstall() -> None:
 def stop() -> None:
     _done(partial(stopped, unit_file(UNIT)))
     said(["stopped: the bridge starts again with the machine"], console())
-
-
-@click.command(
-    help=(
-        "Bring the running bridge back after its agent has hung up, without leaving the call: the bridge launches a "
-        "new agent and the conversation resumes. While an agent is on the line, a paused listening resumes. The "
-        "bridge is reached through the local control of the settings, on the session bus."
-    )
-)
-@click.pass_obj
-def resume(invocation: Invocation) -> None:
-    settings = loaded(invocation.config)
-    try:
-        resumed = anyio.run(resumed_bridge, settings.local_control)
-    except OSError as error:
-        message = f"the session bus cannot be reached: {error}"
-        raise click.ClickException(message) from error
-    if resumed is not None:
-        message = f"the bridge cannot be asked to resume: {resumed.reason}"
-        raise click.ClickException(message)
-    said(["asked the bridge to resume the conversation, hung up or paused"], console())

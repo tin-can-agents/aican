@@ -138,37 +138,28 @@ async def test_a_cut_is_answered_once_done(bus: str) -> None:
     assert reply.kind is MessageType.METHOD_RETURN
 
 
-async def test_a_resume_asked_on_the_session_bus_reaches_the_bridge(bus: str) -> None:
-    _, orders = await called(bus, order("Resume"))
-    assert orders == ["resume"]
-
-
-async def test_a_resume_is_answered_once_done(bus: str) -> None:
-    reply, _ = await called(bus, order("Resume"))
-    assert reply.kind is MessageType.METHOD_RETURN
-
-
 async def test_a_resume_is_logged_with_its_caller(bus: str, caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level("INFO")
     _ = await called(bus, order("Resume"))
-    assert "local control: the conversation resumed, as :1." in caplog.text
+    assert "local control: the listening resumed, as :1." in caplog.text
 
 
-async def resumed_by_another(address: str) -> tuple[Unreached | None, list[str]]:
+async def switched_by_another(address: str) -> tuple[list[Unreached | None], list[str]]:
     orders = FakeOrders()
     async with serving(address, orders), opened_control(address, context(Published())) as other:
-        resumed = await other.resume_bridge()
-    return resumed, orders.orders
+        switched = [await other.pause_listening(), await other.resume_listening()]
+    return switched, orders.orders
 
 
-async def test_a_resume_asked_from_another_program_reaches_the_running_bridge(bus: str) -> None:
-    assert await resumed_by_another(bus) == (None, ["resume"])
+async def test_a_switch_of_the_listening_asked_from_another_program_reaches_the_running_bridge(bus: str) -> None:
+    assert await switched_by_another(bus) == ([None, None], ["pause", "resume"])
 
 
-async def test_without_a_bridge_on_the_session_bus_a_resume_says_so(bus: str) -> None:
+async def test_without_a_bridge_on_the_session_bus_a_switch_of_the_listening_says_so(bus: str) -> None:
     async with opened_control(bus, context(Published())) as control:
-        resumed = await control.resume_bridge()
-    assert resumed == Unreached(reason=f"no bridge answers as {NAME}: org.freedesktop.DBus.Error.ServiceUnknown")
+        switched = [await control.pause_listening(), await control.resume_listening()]
+    unreached = Unreached(reason=f"no bridge answers as {NAME}: org.freedesktop.DBus.Error.ServiceUnknown")
+    assert switched == [unreached, unreached]
 
 
 async def test_an_announcement_reaches_the_bridge_with_its_kind(bus: str) -> None:

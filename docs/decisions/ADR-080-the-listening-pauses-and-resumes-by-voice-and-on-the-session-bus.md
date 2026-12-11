@@ -19,6 +19,7 @@ The maintainer decided on #122 and #314, from 2026-11-30 to 2026-12-06: a fixed 
 - **Words said before the pause leave at once**, without an acknowledgement: they were meant for the assistant, and the silence they wait for would never be heard.
 - **What is said during the pause is written nowhere.** The log, which kept the transcripts as it always does, no longer does, decided by the maintainer on 2026-12-11: the steps that log words, the transcription, the recognition of the orders and the meaning of the words, ask first whether the words may be written, and an order says only why it failed. The traces, the events and the history take only words handed to the assistant, so none of a pause. An order that ran is logged, and told to the assistant later, as its speaker meant it.
 - **The pause ends with the call**, and cannot start before the voice is ready.
+- **The listening has its own commands.** `aican listening pause` and `aican listening resume` do from the command line what the phrases do by voice, through the local control ([ADR-046](ADR-046-the-users-programs-drive-the-bridge-on-the-session-bus-and-the-bridge-sets-the-priority-of-what-is-heard.md)); no order that resumes the listening brings a call back, nor the other way round. The maintainer decided so on 2026-12-11.
 
 ## Consequences
 

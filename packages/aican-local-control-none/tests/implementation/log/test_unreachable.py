@@ -1,8 +1,12 @@
+from typing import Final
+
 import anyio
 import pytest
 from aican_local_control.ports import Unreached
 from aican_local_control_none.implementation.log.unreachable import Unreachable
 from aican_testing.local_control_conformance import Unasked
+
+NO_BRIDGE: Final = Unreached(reason="the local control of the settings is none: no bridge takes an order from here")
 
 
 @pytest.mark.anyio
@@ -14,7 +18,10 @@ async def test_it_says_that_no_order_is_taken(caplog: pytest.LogCaptureFixture) 
 
 
 @pytest.mark.anyio
-async def test_a_resume_says_that_no_bridge_takes_orders() -> None:
-    assert await Unreachable().resume_bridge() == Unreached(
-        reason="the local control of the settings is none: no bridge takes an order from here"
-    )
+async def test_a_pause_of_the_listening_says_that_no_bridge_takes_orders() -> None:
+    assert await Unreachable().pause_listening() == NO_BRIDGE
+
+
+@pytest.mark.anyio
+async def test_a_resume_of_the_listening_says_that_no_bridge_takes_orders() -> None:
+    assert await Unreachable().resume_listening() == NO_BRIDGE

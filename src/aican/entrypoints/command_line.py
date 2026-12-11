@@ -7,12 +7,13 @@ from aican_kernel.commands import Command
 from aican_kernel.discovery import registered_commands
 
 from aican.configuration.settings import default_config_file
+from aican.entrypoints.commands import listening as listenings
 from aican.entrypoints.commands import session as sessions
 from aican.entrypoints.commands.adapter_commands import adapter_groups
 from aican.entrypoints.commands.authorize import allow, deny, listed, refresh
 from aican.entrypoints.commands.history import clear
 from aican.entrypoints.commands.reload import reload
-from aican.entrypoints.commands.service import install, resume, run, stop, uninstall
+from aican.entrypoints.commands.service import install, run, stop, uninstall
 from aican.libraries.console.invocation import Invocation, Terminal
 
 
@@ -42,12 +43,7 @@ def settings() -> None:
     pass
 
 
-@aican.group(
-    help=(
-        "Run the bridge, which joins the call and launches the agent, install it as a service, or bring it back "
-        "after its agent has hung up."
-    )
-)
+@aican.group(help="Run the bridge, which joins the call and launches the agent, or install it as a service.")
 def service() -> None:
     pass
 
@@ -65,10 +61,16 @@ def session() -> None:
     pass
 
 
+@aican.group(help="Pause and resume what the running bridge hears, during a voice session.")
+def listening() -> None:
+    pass
+
+
+listening.add_command(listenings.pause)
+listening.add_command(listenings.resume)
 session.add_command(sessions.start)
 session.add_command(sessions.stop)
 service.add_command(install)
-service.add_command(resume)
 service.add_command(run)
 service.add_command(stop)
 service.add_command(uninstall)

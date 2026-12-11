@@ -99,7 +99,7 @@ def orders(intent: Intent | None, bus: Calls | None = None) -> DirectOrders:
         players=nothing_runs,
         channels={},
         levels=Levels(moves=True),
-        conversation=Conversation(),
+        resuming=Conversation().resume,
         written=always_written,
     )
 
@@ -157,7 +157,7 @@ def test_an_order_to_resume_heard_is_logged(caplog: pytest.LogCaptureFixture) ->
 
 def test_resuming_resumes_the_conversation() -> None:
     conversation = Conversation()
-    replace(orders(None), conversation=conversation).resume()
+    replace(orders(None), resuming=conversation.resume).resume()
     assert conversation.resumed == 1
 
 
@@ -241,7 +241,7 @@ def unnamed_orders(players: Players, bus: Calls) -> DirectOrders:
         players=players,
         channels={},
         levels=Levels(moves=True),
-        conversation=Conversation(),
+        resuming=Conversation().resume,
         written=always_written,
     )
 
@@ -425,7 +425,7 @@ def channel_orders(players: Players, bus: Calls) -> DirectOrders:
         players=players,
         channels=CHANNELS,
         levels=Levels(moves=True),
-        conversation=Conversation(),
+        resuming=Conversation().resume,
         written=always_written,
     )
 
@@ -477,7 +477,7 @@ def level_orders(levels: Levels, bus: Calls) -> DirectOrders:
         players=nothing_runs,
         channels={},
         levels=levels,
-        conversation=Conversation(),
+        resuming=Conversation().resume,
         written=always_written,
     )
 
