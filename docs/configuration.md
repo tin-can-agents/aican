@@ -383,7 +383,7 @@ systemd-run --user --on-active=10min busctl --user call io.github.tin_can_agents
 
 | Method | Does | Fails with |
 |---|---|---|
-| `Cut()` | stops Claude's voice, what it still had to say, the synthesis under way, the clips and the hold music; cancels the agent's turn and refuses every permission it asks, but that of `reply` and those of the tools of the servers you accepted, until your next words; tells Claude what was cut. The notifications still waiting and the sound of your tools are kept | — |
+| `Cut()` | stops Claude's voice, what it still had to say, the synthesis under way, the clips, the hold music and the music you asked to listen to; cancels the agent's turn and refuses every permission it asks, but that of `reply` and those of the tools of the servers you accepted, until your next words; tells Claude what was cut. The notifications still waiting and the sound of your tools are kept | — |
 | `Pause()` | pauses the listening: what is said reaches nobody, but an order that names a tool or a channel, and the replies and the notifications wait; does nothing until a call is taken | — |
 | `Announce(s sentence, s kind)` | has the bridge say the sentence at the first pause, without cutting anything, and tells Claude the kind once it is said or never was | `.Error.UnknownKind`, a kind `local_control.notifications` does not name; `.Error.NothingToSay`, a sentence of spaces only; `.Error.TooLong`, over 300 characters once its spaces are joined |
 | `Resume()` | after a goodbye, while the bridge waits for a new call, has it launch a new agent and greet you, as when you call again; while an agent is on the line, resumes a paused listening and says what waited. `aican service resume` calls it | — |

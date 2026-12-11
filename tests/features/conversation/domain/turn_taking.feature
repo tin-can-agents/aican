@@ -150,7 +150,8 @@ Feature: Turn taking
 
   Rule: A stop cuts the assistant's voice, however short
     A single word such as « stop » holds too little voice to cut the assistant off, so the words,
-    once understood as a stop, cut the voice themselves and drop the rest of the reply.
+    once understood as a stop, cut the voice themselves and drop the rest of the reply. A stop also ends
+    the music the speaker asked for, whether the assistant talks or not.
 
     Scenario: A stop said over the assistant's voice stops it
       Given the assistant is replying "Let me look at your notes." then "I found three of them."
@@ -186,6 +187,26 @@ Feature: Turn taking
       And the speaker cut the assistant off
       When the speaker asks to stop with "Stop."
       Then the assistant's voice is not stopped
+
+    Scenario: A stop stops the music the speaker asked for
+      Given the assistant is silent
+      When the speaker asks to stop with "Stop."
+      Then the music the speaker asked for stops
+
+    Scenario: A stop said over the assistant's voice stops the music the speaker asked for too
+      Given the assistant is replying "Let me look at your notes." then "I found three of them."
+      When the speaker asks to stop with "Stop."
+      Then the music the speaker asked for stops
+
+    Scenario: An order to a tool that sounds like a stop leaves the music the speaker asked for
+      Given the assistant is silent
+      When the speaker gives the order "Stop VLC.", which sounds like a stop
+      Then the music the speaker asked for goes on
+
+    Scenario: Words that ask no stop leave the music the speaker asked for
+      Given the assistant is silent
+      When the speaker says "Where are we?"
+      Then the music the speaker asked for goes on
 
     Scenario: A stop while the assistant is silent reaches the assistant plainly
       Given the assistant is silent
@@ -435,6 +456,12 @@ Feature: Turn taking
       When the speaker asks to stop with "Agent stop."
       Then the bridge drops what was said
 
+    Scenario: A stop said alone while the listening is paused leaves the music the speaker asked for
+      Given the assistant is silent
+      And the speaker paused the listening
+      When the speaker asks to stop with "Agent stop."
+      Then the music the speaker asked for goes on
+
     Scenario: An order said without a name while the listening is paused is lost
       Given the assistant is silent
       And the speaker paused the listening
@@ -611,8 +638,8 @@ Feature: Turn taking
 
   Rule: A program of the user cuts everything the bridge plays and stops the assistant's work
     A program of the same user, such as a timer, may cut the bridge off through local control: the
-    assistant's voice, what it still had to say, the synthesis under way, the clips and the hold music
-    stop at once, and nothing of it comes back. The assistant's tools are refused until the speaker's next
+    assistant's voice, what it still had to say, the synthesis under way, the clips, the hold music and
+    the music the speaker asked for stop at once, and nothing of it comes back. The assistant's tools are refused until the speaker's next
     words, as after a spoken stop, and the assistant is told, in a fixed sentence, what was cut.
 
     Scenario: A cut stops what the bridge plays
@@ -630,6 +657,11 @@ Feature: Turn taking
       And the assistant replied "I found three of them."
       When a program cuts the bridge off
       Then the synthesis under way is abandoned
+
+    Scenario: A cut stops the music the speaker asked for
+      Given the assistant is silent
+      When a program cuts the bridge off
+      Then the music the speaker asked for stops
 
     Scenario: A cut stops the hold music
       Given the hold music plays

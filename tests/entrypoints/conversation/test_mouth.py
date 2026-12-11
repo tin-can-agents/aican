@@ -54,3 +54,8 @@ async def test_a_rebuilt_mouth_keeps_what_no_reload_rebuilds(wire: Wire) -> None
 
 def test_the_time_an_order_ran_is_told_with_its_zone() -> None:
     assert now().tzinfo is not None
+
+
+async def test_the_music_the_mouth_stops_is_the_one_listened_to(wire: Wire) -> None:
+    async with wire() as wired:
+        assert wired.tunable.base.requested_music is wired.pipeline.audio_out.music.background
