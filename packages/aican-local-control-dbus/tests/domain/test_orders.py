@@ -10,6 +10,7 @@ INTROSPECTABLE = "org.freedesktop.DBus.Introspectable"
     [
         (BRIDGE, "Cut", "", Order.CUT),
         (BRIDGE, "Announce", "ss", Order.ANNOUNCE),
+        (BRIDGE, "Resume", "", Order.RESUME),
         (INTROSPECTABLE, "Introspect", "", Order.DESCRIBE),
     ],
 )
@@ -18,7 +19,7 @@ def test_a_call_of_the_bridge_is_an_order(interface: str, member: str, signature
 
 
 @pytest.mark.parametrize(
-    ("member", "signature"), [("Cut", "s"), ("Announce", "s"), ("Reload", ""), ("", ""), (None, "")]
+    ("member", "signature"), [("Cut", "s"), ("Announce", "s"), ("Resume", "s"), ("Reload", ""), ("", ""), (None, "")]
 )
 def test_another_call_of_its_interface_is_unknown(member: str | None, signature: str) -> None:
     assert order_of(BRIDGE, member, signature) is Order.UNKNOWN

@@ -53,6 +53,9 @@ class FakeOrders:
     def cut(self) -> None:
         self.orders.append("cut")
 
+    def resume(self) -> None:
+        self.orders.append("resume")
+
     def notify(self, sentence: str, kind: str, /) -> Refusal | None:
         if kind != "timer":
             return Refusal(name="UnknownKind", reason=f"unknown kind {kind!r}")
@@ -122,6 +125,22 @@ async def test_a_cut_asked_on_the_session_bus_reaches_the_bridge(bus: str) -> No
 async def test_a_cut_is_answered_once_done(bus: str) -> None:
     reply, _ = await called(bus, order("Cut"))
     assert reply.kind is MessageType.METHOD_RETURN
+
+
+async def test_a_resume_asked_on_the_session_bus_reaches_the_bridge(bus: str) -> None:
+    _, orders = await called(bus, order("Resume"))
+    assert orders == ["resume"]
+
+
+async def test_a_resume_is_answered_once_done(bus: str) -> None:
+    reply, _ = await called(bus, order("Resume"))
+    assert reply.kind is MessageType.METHOD_RETURN
+
+
+async def test_a_resume_is_logged_with_its_caller(bus: str, caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO")
+    _ = await called(bus, order("Resume"))
+    assert "local control: the conversation resumed, as :1." in caplog.text
 
 
 async def test_an_announcement_reaches_the_bridge_with_its_kind(bus: str) -> None:

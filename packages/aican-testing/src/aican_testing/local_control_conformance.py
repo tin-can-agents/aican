@@ -24,6 +24,9 @@ class Unasked:
         self.asked.append(f"a notification nobody asked for: {sentence}")
         return None
 
+    def resume(self) -> None:
+        self.asked.append("a resume nobody asked for")
+
 
 def unfilled(adapter: object) -> list[str]:
     return [] if isinstance(adapter, LocalControlAdapter) else ["the adapter does not fill the port"]

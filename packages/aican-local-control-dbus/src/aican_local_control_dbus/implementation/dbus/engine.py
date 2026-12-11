@@ -39,6 +39,7 @@ def interface() -> Interface:
         methods=[
             Method("Cut"),
             Method("Announce", in_args=[Arg("s", ArgDirection.IN, "sentence"), Arg("s", ArgDirection.IN, "kind")]),
+            Method("Resume"),
         ],
     )
 
@@ -61,6 +62,12 @@ def _cut(orders: Orders, message: Message) -> Message:
     return Message.new_method_return(message)
 
 
+def _resume(orders: Orders, message: Message) -> Message:
+    orders.resume()
+    logger.info("local control: the conversation resumed, as %s asked", message.sender)
+    return Message.new_method_return(message)
+
+
 def _announce(orders: Orders, message: Message) -> Message:
     sentence, kind = cast("list[str]", message.body)
     refused = orders.notify(sentence, kind)
@@ -77,6 +84,8 @@ def _answer(orders: Orders, message: Message) -> Message | None:
             return _cut(orders, message)
         case Order.ANNOUNCE:
             return _announce(orders, message)
+        case Order.RESUME:
+            return _resume(orders, message)
         case Order.DESCRIBE:
             return Message.new_method_return(message, "s", [description()])
         case Order.UNKNOWN:
