@@ -427,19 +427,19 @@ Feature: Turn taking
       Given the assistant is silent
       And the speaker paused the listening
       When the speaker says "Where are we?"
-      Then the bridge drops "Where are we?"
+      Then the bridge drops what was said
 
     Scenario: A stop said alone while the listening is paused is lost
       Given the assistant is silent
       And the speaker paused the listening
       When the speaker asks to stop with "Agent stop."
-      Then the bridge drops "Agent stop."
+      Then the bridge drops what was said
 
     Scenario: An order said without a name while the listening is paused is lost
       Given the assistant is silent
       And the speaker paused the listening
       When the speaker gives the order "Pause." without a name
-      Then the bridge drops "Pause."
+      Then the bridge drops what was said
 
     Scenario: An order that names what plays runs while the listening is paused
       Given the assistant is silent
@@ -457,7 +457,7 @@ Feature: Turn taking
       Given the assistant is silent
       And the speaker paused the listening
       When the order "Stop the music." fails because "no player"
-      Then the bridge drops "Stop the music."
+      Then the bridge drops what was said
 
     Scenario: Words said before the listening is paused reach the assistant at once
       Given the assistant is silent
@@ -2585,7 +2585,7 @@ Feature: Turn taking
       Given the assistant is silent
       And the conversation ended
       When the speaker says "Are you still there?"
-      Then the bridge drops "Are you still there?"
+      Then the bridge drops what was said
 
     Scenario: Words said before the conversation ended never reach the next assistant
       Given the assistant is silent
@@ -2656,7 +2656,7 @@ Feature: Turn taking
       And the conversation ended
       And the speaker asked to resume with "Let's resume."
       When the speaker asks to resume with "Let's resume."
-      Then the bridge drops "Let's resume."
+      Then the bridge drops what was said
 
     Scenario: An order to resume is taken again after the next goodbye
       Given the assistant is silent
@@ -2670,7 +2670,7 @@ Feature: Turn taking
     Scenario: An order to resume while the voice loads is dropped
       Given the voice is loading
       When the speaker asks to resume with "Let's resume."
-      Then the bridge drops "Let's resume."
+      Then the bridge drops what was said
 
     Scenario: An order to resume while the assistant is on the line reaches it as words
       Given the assistant is silent
@@ -2927,7 +2927,7 @@ Feature: Turn taking
     Scenario: Words said while the voice loads are dropped
       Given the voice is loading
       When the speaker says "Where are we?"
-      Then the bridge drops "Where are we?"
+      Then the bridge drops what was said
 
     Scenario: Words said while the voice loads never reach the assistant
       Given the voice is loading
@@ -2937,7 +2937,7 @@ Feature: Turn taking
     Scenario: An order said while the voice loads is not run
       Given the voice is loading
       When the speaker gives the order "pause the music" without a name
-      Then the bridge drops "pause the music"
+      Then the bridge drops what was said
 
     Scenario: A noise while the voice loads is not dropped as words
       Given the voice is loading
@@ -3010,7 +3010,7 @@ Feature: Turn taking
     Scenario: Words said while the voice cannot start are dropped
       Given the voice could not start
       When the speaker says "Where are we?"
-      Then the bridge drops "Where are we?"
+      Then the bridge drops what was said
 
     Scenario: A voice that starts at last after failing is not announced as ready
       Given the voice could not start

@@ -109,7 +109,7 @@ class HearingSide:
             case Ended(at=at):
                 await self.events.send(SpeechEnded(at=at, turn_probability=None))
             case Said(text=text):
-                logger.info("kept a dismissed sound, since it asks to stop: %r", text)
+                logger.info("kept a dismissed sound, since it asks to stop")
                 await self.transcribed(text)
             case Dropped(voice=voice, duration=lasted):
                 logger.info("dismissed a sound of %.2f s holding %.2f s of voice", lasted, voice)

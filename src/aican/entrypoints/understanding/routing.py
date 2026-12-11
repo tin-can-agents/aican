@@ -49,14 +49,14 @@ def _scores_opened(settings: Settings, language: LanguagePack, bus: Bus) -> Abst
 
 
 async def entered_understanding(
-    adapters: AsyncExitStack, settings: Settings, language: LanguagePack, bus: Bus
+    adapters: AsyncExitStack, settings: Settings, language: LanguagePack, bus: Bus, written: Callable[[], bool]
 ) -> tuple[Switched[Scores], Understanding]:
     scores = await adapters.enter_async_context(
         switched(_scores_opened(settings, language, bus), draining_of(settings, "understanding"))
     )
     examples = _examples(language)
     logger.info("%d routes understood from %d examples", len(examples), sum(len(each) for each in examples))
-    return scores, Understanding(scores=Scoring(switch=scores), routes=routes_of(settings, language))
+    return scores, Understanding(scores=Scoring(switch=scores), routes=routes_of(settings, language), written=written)
 
 
 def interpreting(understanding: Understanding) -> Interpreter:

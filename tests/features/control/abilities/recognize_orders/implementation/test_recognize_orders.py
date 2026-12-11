@@ -87,6 +87,10 @@ def nothing_runs() -> tuple[Running, ...]:
     return ()
 
 
+def always_written() -> bool:
+    return True
+
+
 def orders(intent: Intent | None, bus: Calls | None = None) -> DirectOrders:
     return DirectOrders(
         grammar=grammar_of(intent),
@@ -96,6 +100,7 @@ def orders(intent: Intent | None, bus: Calls | None = None) -> DirectOrders:
         channels={},
         levels=Levels(moves=True),
         conversation=Conversation(),
+        written=always_written,
     )
 
 
@@ -178,6 +183,19 @@ def test_a_recognised_order_is_logged(caplog: pytest.LogCaptureFixture) -> None:
     assert caplog.messages == [f"direct order: 'Player pause' is {PLAYER}.Pause of Player"]
 
 
+def never_written() -> bool:
+    return False
+
+
+@pytest.mark.parametrize("intent", [None, RESUMING, Intent(channel=None, name="HassMediaPause", tool=None, slots=())])
+def test_an_order_said_while_nothing_is_written_is_not_logged(
+    caplog: pytest.LogCaptureFixture, intent: Intent | None
+) -> None:
+    caplog.set_level("INFO")
+    _ = replace(orders(intent), written=never_written).recognize("Player pause")
+    assert caplog.messages == []
+
+
 def test_an_order_that_cannot_run_is_logged(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level("INFO")
     _ = recognize("next on the player", Intent(channel=None, name="HassMediaNext", tool="Player", slots=()))
@@ -224,6 +242,7 @@ def unnamed_orders(players: Players, bus: Calls) -> DirectOrders:
         channels={},
         levels=Levels(moves=True),
         conversation=Conversation(),
+        written=always_written,
     )
 
 
@@ -407,6 +426,7 @@ def channel_orders(players: Players, bus: Calls) -> DirectOrders:
         channels=CHANNELS,
         levels=Levels(moves=True),
         conversation=Conversation(),
+        written=always_written,
     )
 
 
@@ -458,6 +478,7 @@ def level_orders(levels: Levels, bus: Calls) -> DirectOrders:
         channels={},
         levels=levels,
         conversation=Conversation(),
+        written=always_written,
     )
 
 

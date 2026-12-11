@@ -1638,9 +1638,9 @@ def the_voice_of_an_older_sentence_arrives(turn: Turn) -> Turn:
     return after(turn, Voiced(ticket=FIRST_TICKET, pcm=b"", duration=1.0, at=SILENT_AT))
 
 
-@then(parsers.parse('the bridge drops "{words}"'))
-def the_bridge_drops(turn: Turn, words: str) -> None:
-    assert turn.commands == (Dropped(text=words),)
+@then("the bridge drops what was said")
+def the_bridge_drops_what_was_said(turn: Turn) -> None:
+    assert turn.commands == (Dropped(),)
 
 
 @then("the bridge says that the voice is starting")

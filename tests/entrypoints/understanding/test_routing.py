@@ -27,15 +27,19 @@ SCORES = Understood(ROUTES)
 FAKE = {"adapter": "fake"}
 
 
+def always_written() -> bool:
+    return True
+
+
 def understanding_of(settings: Settings) -> Understanding:
-    return Understanding(scores=SCORES, routes=routes_of(settings, ENGLISH))
+    return Understanding(scores=SCORES, routes=routes_of(settings, ENGLISH), written=always_written)
 
 
 async def test_the_encoder_of_the_settings_understands_the_examples_of_the_language(settings_of: SettingsOf) -> None:
     example = ENGLISH.acknowledgements[0].examples[0]
     async with AsyncExitStack() as adapters:
         _, understanding = await entered_understanding(
-            adapters, settings_of(understanding=FAKE), ENGLISH, Bus(buffer=8)
+            adapters, settings_of(understanding=FAKE), ENGLISH, Bus(buffer=8), always_written
         )
         assert route_finder(understanding)(example) == ROUTES[0]
 

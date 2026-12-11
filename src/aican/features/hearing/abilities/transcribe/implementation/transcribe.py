@@ -6,7 +6,7 @@ from aican.features.hearing.abilities.transcribe.domain.rescue import rescued
 from aican.features.hearing.domain.utterance import Dismissed
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterable
+    from collections.abc import AsyncIterable, Callable
 
     from aican.features.hearing.abilities.transcribe.domain.ports import (
         Report,
@@ -24,6 +24,7 @@ class Transcription:
     recognizer: SpeechRecognizer
     rate: int
     language: str
+    written: Callable[[], bool]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -36,9 +37,16 @@ async def _recognized(transcription: Transcription, pcm: bytes) -> Transcript:
     return await transcription.recognizer.recognize(pcm, rate=transcription.rate, language=transcription.language)
 
 
+def _log(transcription: Transcription, transcript: Transcript, where: str) -> None:
+    if transcription.written():
+        logger.info("heard %r%s, scores: %s", transcript.text, where, transcript.scores)
+    else:
+        logger.info("heard words%s, kept out of the log while the listening is paused", where)
+
+
 async def _rescue(transcription: Transcription, sound: Dismissed, rescuing: Rescuing) -> None:
     transcript = await _recognized(transcription, sound.pcm)
-    logger.info("heard %r in a dismissed sound, scores: %s", transcript.text, transcript.scores)
+    _log(transcription, transcript, " in a dismissed sound")
     for each in rescued(sound, transcript.text, stops=rescuing.stops(transcript.text)):
         await rescuing.tell(each)
 
@@ -55,7 +63,7 @@ async def transcribe_utterances(
                 await _rescue(transcription, each, rescuing)
             case bytes():
                 transcript = await _recognized(transcription, each)
-                logger.info("heard %r, scores: %s", transcript.text, transcript.scores)
+                _log(transcription, transcript, "")
                 await report(transcript.text)
             case _:
                 assert_never(each)

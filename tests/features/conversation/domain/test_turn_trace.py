@@ -654,7 +654,7 @@ def test_a_sentence_asked_for_starts_unheard() -> None:
 def test_words_dropped_are_no_part_of_the_next_turn() -> None:
     span = Span(name="transcription", start=1.0, end=2.0, attributes=())
     heard = replace(NOTHING_TRACED, ending=span, heard_from=1.0, heard_at=2.0, spoken_until=1.0, pieces=(span,))
-    assert observe(heard, 3.0, Dropped(text="Not for you.")) == (NOTHING_TRACED, ())
+    assert observe(heard, 3.0, Dropped()) == (NOTHING_TRACED, ())
 
 
 @pytest.mark.parametrize("asked", [PauseAsked(spoken=True), ResumeAsked(spoken=True, at=2.0)])

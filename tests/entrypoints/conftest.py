@@ -340,10 +340,12 @@ async def _local(adapters: AsyncExitStack, events: MemoryObjectSendStream[Event]
 
 
 def _before(
-    settings: Settings, local: Local, hearing: HearingPorts, scores: Switched[Scores], said: Switched[Acknowledgement]
+    running: Running, local: Local, hearing: HearingPorts, scores: Switched[Scores], said: Switched[Acknowledgement]
 ) -> BeforeTheAgent:
-    orders = direct_orders_of(local, settings, Levels(player=None))
-    understanding = Understanding(scores=Scoring(switch=scores), routes=routes_of(settings, language()))
+    orders = direct_orders_of(local, running.settings, Levels(player=None), running.writes_words)
+    understanding = Understanding(
+        scores=Scoring(switch=scores), routes=routes_of(running.settings, language()), written=running.writes_words
+    )
     return BeforeTheAgent(
         ports=hearing,
         stages=text_stages(language(), orders),
@@ -433,14 +435,24 @@ async def _wired(settings: Settings, engine: Synthesis) -> AsyncGenerator[Wired]
             attributes={"aican.assistant": "agent"},
             worked=_unworked,
         )
+        hearing = await _hearing(adapters)
+        running = Running(
+            settings=settings,
+            told=RunTold(
+                hearing=hearing.attributes(),
+                speech=engine.attributes,
+                assistant=side.attributes,
+            ),
+            unanswered_after=side.unanswered_after,
+        )
         pipeline = Pipeline(
             transport=NoTransport(),
             exchange=Exchange(),
             audio_in=Processing(await _entered(adapters, None), settings.input_processing, RATE),
             before_the_agent=_before(
-                settings,
+                running,
                 local,
-                await _hearing(adapters),
+                hearing,
                 scores,
                 await _entered(adapters, acknowledging),
             ),
@@ -465,15 +477,6 @@ async def _wired(settings: Settings, engine: Synthesis) -> AsyncGenerator[Wired]
                 voice_watch=Watch(),
             ),
             language=language_spoken,
-        )
-        running = Running(
-            settings=settings,
-            told=RunTold(
-                hearing=pipeline.before_the_agent.ports.attributes(),
-                speech=engine.attributes,
-                assistant=side.attributes,
-            ),
-            unanswered_after=side.unanswered_after,
         )
         tasks = await adapters.enter_async_context(anyio.create_task_group())
         tunable = Tunable(

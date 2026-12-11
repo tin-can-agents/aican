@@ -29,6 +29,10 @@ def louder(_text: str, /) -> Intent | None:
     return Intent(name="speak_louder", tool=None, channel="voice", slots=())
 
 
+def unheard(_text: str, /) -> Intent | None:
+    return None
+
+
 def resuming(_text: str, /) -> Intent | None:
     return Intent(name="resume", tool=None, channel=None, slots=())
 
@@ -189,6 +193,19 @@ async def test_no_acknowledgement_is_prepared_while_the_listening_is_paused(wire
         wired.tunable.running.listening_paused = True
         await wired.heard.transcribed("question")
         assert wired.acknowledging.anticipated == []
+
+
+@pytest.mark.parametrize("text", ["stop", "question", "speak louder", "Thanks for watching."])
+async def test_nothing_said_while_the_listening_is_paused_is_logged(
+    wire: Wire, caplog: pytest.LogCaptureFixture, text: str
+) -> None:
+    async with wire() as wired:
+        wired.tunable.running.listening_paused = True
+        wired.pipeline.before_the_agent.orders.grammar = louder if text == "speak louder" else unheard
+        with caplog.at_level(logging.DEBUG):
+            await wired.heard.told(Said(text=text))
+            _ = wired.heard.stops(text)
+    assert [message for message in caplog.messages if repr(text) in message] == []
 
 
 async def test_an_order_to_resume_is_transcribed_as_such(wire: Wire) -> None:

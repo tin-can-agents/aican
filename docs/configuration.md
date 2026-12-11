@@ -364,7 +364,7 @@ Words the stop route also takes stay a stop, even when Home Assistant reads them
 
 Say « pause d'écoute » to have the bridge stop listening for a while, and « reprends l'écoute » to have it listen again, alone in their sentence; two tones confirm each, down for the pause and up for the resume. The phrases of each language are in `[listening]` of its TOML file in [`languages/`](../src/aican/configuration/languages). [A program](#local-control) does the same with `Pause()` and `Resume()`.
 
-Meanwhile nothing you say reaches Claude nor is acknowledged or recorded, but an order that names one of your tools or a channel, such as « pause la musique », still runs. Claude goes on working, and what it has to say waits for the resume with the notifications; the hold music stops, and each channel does what its `during_pause` says. The transcripts still go to the bridge's log ([ADR-080](decisions/ADR-080-the-listening-pauses-and-resumes-by-voice-and-on-the-session-bus.md)).
+Meanwhile nothing you say reaches Claude nor is acknowledged or recorded, but an order that names one of your tools or a channel, such as « pause la musique », still runs. Claude goes on working, and what it has to say waits for the resume with the notifications; the hold music stops, and each channel does what its `during_pause` says. What you say meanwhile is written nowhere: neither in the bridge's log, nor in its traces and events, nor in the history; only the words of an order that ran go to the log ([ADR-080](decisions/ADR-080-the-listening-pauses-and-resumes-by-voice-and-on-the-session-bus.md)).
 
 ## Local control
 

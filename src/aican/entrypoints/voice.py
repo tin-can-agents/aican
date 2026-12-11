@@ -190,10 +190,10 @@ async def _entered(
         switched(opened_speech(settings, language, bus.publish), draining_of(settings, SPEECH_SYNTHESIS))
     )
     running.said_to_start = await said_to_start(settings, language, voice.current, wiring.exchange)
-    scores, understanding = await entered_understanding(adapters, settings, language, bus)
+    scores, understanding = await entered_understanding(adapters, settings, language, bus, running.writes_words)
     local = await entered_local(adapters, bridge, running, language, bus)
     levels = Levels(player=None)
-    orders = direct_orders_of(local, settings, levels)
+    orders = direct_orders_of(local, settings, levels, running.writes_words)
     recording = Recorded(
         switch=await adapters.enter_async_context(
             switched(opened_recording(settings.recording, bus.publish), draining_of(settings, "recording"))
@@ -308,7 +308,12 @@ def _run(tunable: Tunable, flows: _Flows, settings: Settings, spoke: Callable[[]
     )
     _ = tasks.start_soon(
         transcribe_utterances,
-        Transcription(recognizer=Recognizing(switch=before.ports.recognizer), rate=RATE, language=language.code),
+        Transcription(
+            recognizer=Recognizing(switch=before.ports.recognizer),
+            rate=RATE,
+            language=language.code,
+            written=tunable.running.writes_words,
+        ),
         flows.utterances_out,
         hearing.transcribed,
         Rescuing(stops=hearing.stops, tell=hearing.told),
