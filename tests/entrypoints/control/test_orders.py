@@ -28,16 +28,15 @@ from aican.entrypoints.control.orders import (
     no_grammar,
     opened_grammar,
     opened_local_control,
-    opened_tool_calls,
     opened_tool_watch,
     recognizing,
     standards_of,
     switched_to,
-    tool_calls_of,
     vocabulary_of,
     watched,
     watched_tools,
 )
+from aican.entrypoints.control.tool_calls import Carrying, tool_calls_of
 from aican.entrypoints.lifecycle import Draining, switched
 from aican.features.control.abilities.recognize_orders.domain.direct_orders import Intent
 from aican.features.control.abilities.recognize_orders.domain.repertoire import Command, Repertoire, ToolCommands
@@ -83,12 +82,13 @@ TOOLS = (
         ),
         auto={},
         undo={},
+        orders={},
     ),
 )
 
 
-BARE = (ToolCommands(alias="Notes", commands=(), auto={}, undo={}),)
-STANDARDS = standards_of(tool_calls_of(ToolCallsSettings()))
+BARE = (ToolCommands(alias="Notes", commands=(), auto={}, undo={}, orders={}),)
+STANDARDS = standards_of(tool_calls_of(ToolCallsSettings()).values())
 
 
 def repertoire(*tools: ToolCommands) -> Repertoire:
@@ -402,7 +402,7 @@ class Calls:
         return self.opening
 
 
-async def carried_by[T](calls: ports.ToolCalls, asked: Callable[[Calling], Awaitable[T]]) -> T:
+async def carried_by[T](calls: Carrying, asked: Callable[[Calling], Awaitable[T]]) -> T:
     async with switched(nullcontext(calls), DRAINING) as switch:
         return await asked(Calling(switch))
 
@@ -440,14 +440,14 @@ async def replaced_during(asked: Callable[[Calling], Awaitable[object]]) -> list
     outcomes: list[object] = []
     hurried = Draining(port="tool_calls", after=0.01)
     hanging = Hanging(ports.Done(value=None))
-    async with switched(nullcontext[ports.ToolCalls](hanging), hurried) as switch, anyio.create_task_group() as tasks:
+    async with switched(nullcontext[Carrying](hanging), hurried) as switch, anyio.create_task_group() as tasks:
 
         async def called() -> None:
             outcomes.append(await asked(Calling(switch)))
 
         _ = tasks.start_soon(called)
         await hanging.reached.wait()
-        await switch.switch(nullcontext[ports.ToolCalls](Calls(ports.Done(value=None))))
+        await switch.switch(nullcontext[Carrying](Calls(ports.Done(value=None))))
     return outcomes
 
 
@@ -510,11 +510,6 @@ async def test_targets_no_command_opens_are_told_so() -> None:
 
 async def unheard(_event: Event, /) -> None:
     return None
-
-
-async def test_the_adapter_the_settings_name_is_opened() -> None:
-    async with opened_tool_calls(ToolCallsSettings(), unheard) as calls:
-        assert isinstance(calls, ports.ToolCalls)
 
 
 def test_the_standards_of_the_adapter_become_those_of_the_core() -> None:

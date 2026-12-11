@@ -7,7 +7,7 @@ from typing import Final
 import anyio
 import pytest
 from aican_tool_description.commands import NO_HINTS, Command, Hints, Listed, Listing, Unlisted
-from aican_tool_description.tools import Publications, Tool
+from aican_tool_description.tools import Publications, Server, Tool
 from aican_tool_description_mcp.implementation.stdio.client import (
     Lister,
     StdioDescription,
@@ -42,6 +42,7 @@ server.run()
 """
 NOISY: Final = 'import sys\nprint("starting", file=sys.stderr)\n'
 EMPTY_OBJECT: Final = {"type": "object"}
+SERVER: Final = Server(command="chrono", args=("serve",))
 
 
 def chrono(command: str, args: tuple[str, ...]) -> Tool:
@@ -63,15 +64,16 @@ def server(directory: Path, body: str) -> Tool:
 
 
 async def test_an_mcp_server_lists_its_tools_as_commands(tmp_path: Path) -> None:
+    run = {"command": sys.executable, "args": [str(tmp_path / "server.py")]}
     attempt = await StdioDescription(timeout=PATIENCE, errlog=sys.stderr).commands(server(tmp_path, STOPWATCH))
     assert tuple((command.name, command.title, command.hints, command.action) for command in commands_of(attempt)) == (
         (
             "start",
             "Start the stopwatch",
             Hints(destructive=False, idempotent=True, read_only=None, open_world=None),
-            {"kind": "mcp-tool", "name": "start"},
+            {"kind": "mcp-tool", "name": "start", **run},
         ),
-        ("lap", "lap", NO_HINTS, {"kind": "mcp-tool", "name": "lap"}),
+        ("lap", "lap", NO_HINTS, {"kind": "mcp-tool", "name": "lap", **run}),
     )
 
 
@@ -119,15 +121,15 @@ def test_a_tool_takes_its_title_from_its_annotations_when_it_has_no_title_of_its
     tool = mcp_types.Tool(
         name="stop", input_schema=EMPTY_OBJECT, annotations=mcp_types.ToolAnnotations(title="Stop it")
     )
-    assert command_of(tool).title == "Stop it"
+    assert command_of(tool, SERVER).title == "Stop it"
 
 
 def test_a_tool_without_hints_has_none() -> None:
-    assert command_of(mcp_types.Tool(name="stop", input_schema=EMPTY_OBJECT)) == Command(
+    assert command_of(mcp_types.Tool(name="stop", input_schema=EMPTY_OBJECT), SERVER) == Command(
         name="stop",
         title="stop",
         parameters=EMPTY_OBJECT,
-        action={"kind": "mcp-tool", "name": "stop"},
+        action={"kind": "mcp-tool", "name": "stop", "command": "chrono", "args": ["serve"]},
         description="",
         hints=NO_HINTS,
     )
@@ -138,7 +140,7 @@ def test_every_hint_of_a_tool_is_kept() -> None:
         read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=False
     )
     tool = mcp_types.Tool(name="status", input_schema=EMPTY_OBJECT, annotations=annotations)
-    assert command_of(tool).hints == Hints(read_only=True, destructive=False, idempotent=True, open_world=False)
+    assert command_of(tool, SERVER).hints == Hints(read_only=True, destructive=False, idempotent=True, open_world=False)
 
 
 def tool(name: str) -> mcp_types.Tool:

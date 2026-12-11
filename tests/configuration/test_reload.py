@@ -658,7 +658,7 @@ def test_another_encoder_model_is_taken_at_the_reload() -> None:
 
 
 def test_another_adapter_of_the_tool_calls_is_taken_at_the_reload() -> None:
-    reload = changed("", '[tool_calls]\nadapter = "other"')
+    reload = changed("", '[tool_calls]\nadapters = ["dbus"]')
     assert reload.restart == ()
 
 

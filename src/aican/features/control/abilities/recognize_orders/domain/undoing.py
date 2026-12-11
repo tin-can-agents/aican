@@ -4,13 +4,14 @@ from typing import TYPE_CHECKING, assert_never
 from aican.features.control.abilities.recognize_orders.domain.repertoire import (
     called,
     command_named,
+    command_running,
     is_direct,
+    standard_order,
     takes,
 )
 from aican.features.control.abilities.recognize_orders.domain.standards import (
     RestoredFrom,
     UndoneBy,
-    running,
 )
 
 if TYPE_CHECKING:
@@ -34,8 +35,7 @@ class Restoring:
 type Undo = Inverse | Restoring
 
 
-def _inverse(tool: ToolCommands, name: str, standards: Standards) -> Inverse | None:
-    command = command_named(tool, name)
+def _inverse(tool: ToolCommands, command: Command | None, standards: Standards) -> Inverse | None:
     if command is None or takes(command) or not is_direct(tool, command, standards):
         return None
     return Inverse(call=called(command, {}))
@@ -43,24 +43,24 @@ def _inverse(tool: ToolCommands, name: str, standards: Standards) -> Inverse | N
 
 def _restoring(tool: ToolCommands, command: Command, name: str, parameter: str) -> Restoring | None:
     reading = command_named(tool, name)
-    if reading is None or takes(reading):
+    if reading is None or takes(reading) or takes(command) != (parameter,):
         return None
     return Restoring(reading=called(reading, {}), writing=called(command, {}), parameter=parameter)
 
 
 def _declared(tool: ToolCommands, command: Command, standards: Standards) -> Inverse | None:
     name = tool.undo.get(command.name)
-    return None if name is None or takes(command) else _inverse(tool, name, standards)
+    return None if name is None or takes(command) else _inverse(tool, command_named(tool, name), standards)
 
 
 def undo_of(tool: ToolCommands, command: Command, standards: Standards) -> Undo | None:
-    order = running(standards, command.name)
+    order = standard_order(tool, command, standards)
     undoing = None if order is None else order.undoing
     match undoing:
         case None:
             return _declared(tool, command, standards)
         case UndoneBy(command=name):
-            return _inverse(tool, name, standards)
+            return _inverse(tool, command_running(tool, name), standards)
         case RestoredFrom(command=name, parameter=parameter):
             return _restoring(tool, command, name, parameter)
         case _:

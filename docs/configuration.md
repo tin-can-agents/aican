@@ -261,13 +261,13 @@ dbus_description = [
 
 ## Direct orders
 
-An order to one of your running tools, such as « pause VLC », runs on the session bus without a turn of Claude's ([ADR-054](decisions/ADR-054-the-bridge-runs-an-order-that-names-a-tool-from-its-accepted-sheet-recognised-with-hassil.md)). The bridge recognises:
+An order to one of your tools, such as « pause VLC », runs without a turn of Claude's ([ADR-054](decisions/ADR-054-the-bridge-runs-an-order-that-names-a-tool-from-its-accepted-sheet-recognised-with-hassil.md)). The bridge recognises:
 
-- the alias then the title of an auto D-Bus method that takes no argument, such as « VLC stop » or « VLC play pause », in any case and punctuation;
+- the alias then the title of an auto command that takes no argument, such as « VLC stop » or « VLC play pause », in any case and punctuation: a D-Bus method, a tool of an MCP server or the command line of a program;
 - the sentences of [Home Assistant's intents](https://github.com/OHF-Voice/intents) that name a tool, matched with [hassil](https://github.com/OHF-Voice/hassil), for the intents of the standard tables: pause, resume, next, previous and volume on an MPRIS player;
 - the language pack's `[orders]` sentences, `stop` for the MPRIS `Stop` and `quit` for its `Quit`, and those that name a channel for a pause, a resume or a stop, which win over Home Assistant's.
 
-The sentences are matched by the grammar named in `[grammar]`, `aican-grammar-hassil` by default, and the running tools are followed by the watch named in `[tool_watch]`, `aican-tool-watch-dbus` by default. Neither starts without a tool it serves. The orders themselves are carried to your tools by the adapter named in `[tool_calls]`, `aican-tool-call-dbus` by default, and your words are compared with the routes by the encoder named in `[understanding]`, `aican-encoder-onnx` by default; both are installed like the other adapters.
+The sentences are matched by the grammar named in `[grammar]`, `aican-grammar-hassil` by default, and the running tools are followed by the watch named in `[tool_watch]`, `aican-tool-watch-dbus` by default. Neither starts without a tool it serves. The orders themselves are carried to your tools by the adapters listed in `[tool_calls]`: `aican-tool-call-dbus` on the session bus, `aican-tool-call-mcp` to an MCP server, `aican-tool-call-argv` to a program. One that runs none of your accepted commands starts nothing. Besides, and your words are compared with the routes by the encoder named in `[understanding]`, `aican-encoder-onnx` by default; both are installed like the other adapters.
 
 Only auto commands run this way, and only among the accepted commands of accepted tools, as with `aican-serve-tool`. The standard a tool follows says which of its commands are auto by default: for an MPRIS media player, `Play`, `Pause`, `PlayPause`, `Stop`, `Next`, `Previous` and the volume, with nothing to configure. Any other command, `Quit` and any method said by its title included, is not run by the bridge: the words reach Claude as you said them, and Claude decides. A tool's `auto` table in `[[tools]]` changes that, command by command, each named as in its command sheet: `true`, the bridge runs it by itself; `false`, it goes to Claude as your words. A command left out of the table keeps its default, and a command has a single value, so it cannot be both:
 
@@ -281,7 +281,28 @@ dbus = "org.mpris.MediaPlayer2.vlc"
 "org.mpris.MediaPlayer2.Player.Stop" = false
 ```
 
-A command that reads a value, a method that returns one, is never run by the bridge, even set to `true`: what it reads is for Claude to tell. A default set to `false` is no longer run by the bridge at all, not even to pause a tool while its channel is quiet. Once you stay silent, the bridge runs the order and says what it did, in the sentence of the language pack's `[confirmations]` for that type of order and the channel it aimed at: « Musique en pause. », « Musique relancée. », « Alarme arrêtée. » in French, « En pause. » for a pause of a tool named, and the general sentence, « C'est fait. », for a command called by its title that follows no standard. An order it cannot run, because the tool has no such accepted command or is not running, or because the call fails, reaches Claude as your words, with the reason in `order_failed`, in the `_meta` of the prompt, so that Claude does it another way. Naming the tool wins over the stop route: « stop VLC » stops the player and leaves Claude's voice alone.
+A command that reads a value, a method that returns one, is never run by the bridge, even set to `true`: what it reads is for Claude to tell. A default set to `false` is no longer run by the bridge at all, not even to pause a tool while its channel is quiet.
+
+A program or an MCP server follows no standard, so the bridge runs none of its commands by itself until `auto` says so:
+
+```toml
+[[tools]]
+alias = "chrono"
+mcp = { command = "stopwatchctl", args = ["mcp"] }
+
+[tools.auto]
+start_lap = true
+
+[tools.orders]
+"org.mpris.MediaPlayer2.Player.Pause" = "stop"
+"org.mpris.MediaPlayer2.Player.Volume.Set" = { command = "set_volume", scale = 1.0 }
+```
+
+« Chrono start lap » then calls the tool `start_lap`. The server is started for the order, from the program and arguments you accepted, and stopped after it: it must not count on remembering anything between two orders, and its start, measured in seconds for some, is part of the wait. The tool is called only if the server still offers it with the parameters you accepted. A program is run without a shell, with the exact words of its sheet and nothing that you said, its input closed, in the bridge's own folder and environment; it has failed when it ends with another code than 0, or has not ended within `tool_calls.argv.timeout`, which kills it and what it started, so a program that keeps running in the foreground is not one to run this way. A tool that its MCP server says only reads goes to Claude, even set to `true`; a program says nothing of the kind, so leave to Claude those whose answer you want to hear.
+
+The `orders` table makes such a tool take the orders of a standard, such as a pause, by the name of the standard's command: « mets chrono en pause » then calls `stop`, once `stop` is in `auto` too, and it is undone as the standard says, by the command declared for a play. `scale` is what the percentage heard is multiplied by, 0.01 for MPRIS. Without the table, these tools take an order only by their name and the title of the command. They are not watched, so an order without a name, which looks for what plays, never reaches them.
+
+Once you stay silent, the bridge runs the order and says what it did, in the sentence of the language pack's `[confirmations]` for that type of order and the channel it aimed at: « Musique en pause. », « Musique relancée. », « Alarme arrêtée. » in French, « En pause. » for a pause of a tool named, and the general sentence, « C'est fait. », for a command called by its title that follows no standard. An order it cannot run, because the tool has no such accepted command or is not running, or because the call fails, reaches Claude as your words, with the reason in `order_failed`, in the `_meta` of the prompt, so that Claude does it another way. Naming the tool wins over the stop route: « stop VLC » stops the player and leaves Claude's voice alone.
 
 An order can be undone when its standard says how: for an MPRIS media player, a play undoes a pause and the other way round, previous undoes next and the other way round, and the volume goes back to the one read before. For a command that the standard does not say how to undo, or that follows none, the tool's `undo` table names the command that undoes it, both as in its command sheet:
 

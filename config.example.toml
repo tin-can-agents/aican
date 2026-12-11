@@ -133,7 +133,7 @@ gain = 0.3
 during_pause = "goes_on_unheard"
 
 [tool_calls]
-adapter = "dbus"
+adapters = ["dbus", "mcp", "argv"]
 
 [local_control]
 adapter = "dbus"

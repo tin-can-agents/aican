@@ -8,7 +8,6 @@ from aican_grammar.discovery import grammar_adapter
 from aican_grammar.vocabulary import Named, Vocabulary
 from aican_local_control.discovery import local_control_adapter
 from aican_tool_call import ports, standards
-from aican_tool_call.discovery import tool_call_adapter
 from aican_tool_watch.discovery import tool_watch_adapter
 from aican_tool_watch.tools import Tool as WatchedTool
 
@@ -31,7 +30,7 @@ from aican.features.control.domain.ports import Done, Failed
 from aican.features.conversation.domain.turn_taking import CutAsked, NotificationAsked, PauseAsked, ResumeAsked
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Callable, Mapping
+    from collections.abc import AsyncGenerator, Callable, Iterable, Mapping
     from contextlib import AbstractAsyncContextManager
 
     from aican_grammar.ports import GrammarAdapter, Recognizer
@@ -41,7 +40,8 @@ if TYPE_CHECKING:
     from aican_tool_watch.ports import ToolWatchAdapter
     from anyio.streams.memory import MemoryObjectSendStream
 
-    from aican.configuration.settings import AdaptedSection, ToolCallsSettings, ToolWatchSettings
+    from aican.configuration.settings import AdaptedSection, ToolWatchSettings
+    from aican.entrypoints.control.tool_calls import Carrying
     from aican.entrypoints.lifecycle import Switched
     from aican.features.control.abilities.recognize_orders.domain.repertoire import Repertoire, ToolCommands
     from aican.features.control.abilities.recognize_orders.domain.standards import Standards, Undoing
@@ -215,18 +215,6 @@ def opened_grammar(
     return recognizing(adapter_of(grammar_adapter, settings, "grammar"), section_of(settings), vocabulary, publish)
 
 
-TOOL_CALLS: Final = "tool_calls"
-
-
-def tool_calls_of(settings: ToolCallsSettings) -> ports.ToolCallAdapter:
-    return adapter_of(tool_call_adapter, settings, "tool calls")
-
-
-def opened_tool_calls(settings: ToolCallsSettings, publish: Publish) -> AbstractAsyncContextManager[ports.ToolCalls]:
-    opening = tool_calls_of(settings).opened(section_of(settings), context_of(TOOL_CALLS, publish))
-    return published(TOOL_CALLS, opening, publish)
-
-
 def _undoing(prefix: str, undoing: standards.Undoing | None) -> Undoing | None:
     match undoing:
         case None:
@@ -251,11 +239,12 @@ def _order(prefix: str, order: standards.StandardOrder) -> StandardOrder:
     )
 
 
-def standards_of(adapter: ports.ToolCallAdapter) -> Standards:
+def standards_of(adapters: Iterable[ports.ToolCallAdapter]) -> Standards:
     return tuple(
         Standard(
             prefix=each.prefix, domain=each.domain, orders=tuple(_order(each.prefix, order) for order in each.orders)
         )
+        for adapter in adapters
         for each in adapter.standards
     )
 
@@ -276,7 +265,7 @@ def _outcome(outcome: ports.Outcome) -> Outcome:
 
 @dataclass(frozen=True, slots=True)
 class Calling:
-    calls: Switched[ports.ToolCalls]
+    calls: Switched[Carrying]
 
     async def call(self, call: Call, /) -> Outcome:
         carried = ports.Call(

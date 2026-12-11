@@ -6,7 +6,7 @@ import pytest
 from aican_kernel.adapter import Context, Schema, Section
 from aican_kernel.problems import Problem
 from aican_testing.tool_call_conformance import ToolCallConformance, claimed, unfilled, unnamed, unrefused
-from aican_tool_call.ports import Action, Call, Done, Failed, NoOpening, Outcome, Presence, ToolCalls
+from aican_tool_call.ports import Action, Call, Done, Failed, Outcome, ToolCalls
 from aican_tool_call.standards import Aim, Standard, StandardOrder
 
 STANDARD = Standard(
@@ -19,15 +19,6 @@ STANDARD = Standard(
 class Nobody:
     async def call(self, call: Call, /) -> Outcome:
         return Failed(reason=f"nobody runs {call.action}")
-
-    async def presence(self, _actions: tuple[Action, ...], /) -> Presence | Failed:
-        return Failed(reason="nobody is there")
-
-    async def taken(self, name: str, /) -> Outcome:
-        return Failed(reason=name)
-
-    async def open_targets(self, _actions: tuple[Action, ...], _targets: tuple[str, ...], /) -> Outcome | NoOpening:
-        return NoOpening()
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

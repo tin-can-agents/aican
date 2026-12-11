@@ -100,3 +100,39 @@ Feature: Orders the bridge runs by itself
       And the configuration declares that org.example.Media.Player.Pause undoes org.example.Media.Raise of the radio
       When the speaker says "raise"
       Then the words go to the assistant
+
+  Rule: A tool of no standard runs only what the configuration sets to auto
+
+    Scenario Outline: A command of a program or of an MCP server goes to the assistant by default
+      Given the radio is <kind>
+      When the speaker says "radio wake up"
+      Then the words go to the assistant
+
+      Examples:
+        | kind                       |
+        | a program                  |
+        | a tool of an MCP server    |
+
+    Scenario Outline: A command of a program or of an MCP server runs by itself once set to auto
+      Given the radio is <kind>
+      And the configuration sets wake_up of the radio to auto
+      When the speaker says "radio wake up"
+      Then the bridge runs wake_up of the radio
+
+      Examples:
+        | kind                       |
+        | a program                  |
+        | a tool of an MCP server    |
+
+    Scenario: A pause reaches no tool of no standard
+      Given the radio is a tool of an MCP server
+      And the configuration sets wake_up of the radio to auto
+      When the speaker says "pause"
+      Then the words go to the assistant
+
+    Scenario: A pause reaches the command the configuration declares for it
+      Given the radio is a tool of an MCP server
+      And the configuration sets wake_up of the radio to auto
+      And the configuration declares wake_up of the radio as org.example.Media.Player.Pause
+      When the speaker says "pause the radio"
+      Then the bridge runs wake_up of the radio

@@ -17,7 +17,6 @@ from aican.features.control.abilities.recognize_orders.domain.standards import (
     domains_of,
     running,
     standard_domains,
-    standard_intent,
 )
 from aican.features.control.abilities.recognize_orders.domain.undoing import Inverse, Restoring, Undo
 from aican.features.control.domain.calls import Call
@@ -101,7 +100,7 @@ def volume_read() -> Command:
 
 def player(alias: str, *members: str) -> ToolCommands:
     return ToolCommands(
-        alias=alias, commands=tuple(command(f"{PLAYER}.{member}") for member in members), auto={}, undo={}
+        alias=alias, commands=tuple(command(f"{PLAYER}.{member}") for member in members), auto={}, undo={}, orders={}
     )
 
 
@@ -125,7 +124,14 @@ UNDONE: Final[Mapping[str, Undo]] = {
 
 
 def order(alias: str, of: Command) -> Order:
-    return Order(alias=alias, command=of.name, call=call(of), undo=UNDONE.get(of.name))
+    followed = running(STANDARDS, of.name)
+    return Order(
+        alias=alias,
+        command=of.name,
+        intent=None if followed is None else followed.intent,
+        call=call(of),
+        undo=UNDONE.get(of.name),
+    )
 
 
 def test_an_intent_asks_for_the_command_of_its_standard() -> None:
@@ -142,18 +148,6 @@ def test_a_command_of_a_standard_runs_its_order() -> None:
 
 def test_a_command_outside_every_standard_runs_no_order() -> None:
     assert running(STANDARDS, "org.example.Clock.Ring") is None
-
-
-def test_a_command_of_a_standard_is_the_order_of_its_intent() -> None:
-    assert standard_intent(STANDARDS, f"{PLAYER}.Pause") == "HassMediaPause"
-
-
-def test_a_command_of_a_standard_without_an_intent_is_of_no_known_order() -> None:
-    assert standard_intent(STANDARDS, f"{PLAYER}.PlayPause") is None
-
-
-def test_a_command_outside_every_standard_is_of_no_known_order() -> None:
-    assert standard_intent(STANDARDS, "org.example.Clock.Ring") is None
 
 
 def test_an_intent_aims_as_its_standard_says() -> None:

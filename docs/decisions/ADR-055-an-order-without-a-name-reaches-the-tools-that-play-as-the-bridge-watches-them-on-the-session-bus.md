@@ -34,6 +34,7 @@ Home Assistant's sentences without a name, such as « pause » or « mets la mus
 - Words of the stop route never pause a player, in any language.
 - The bridge reads `PlaybackStatus` on its own, without it being an accepted command: it is only read.
 - A player that does not publish `PlaybackStatus` honestly is missed.
+- An order without a name never reaches a program or an MCP server, which nothing watches, even when its `orders` table declares it (#311).
 - The bridge does not yet stop a second instance from being launched: a second `launch` of a tool with a declared command makes a new instance, which the watch sees under its instance name.
 - Not yet done: a language may lack some of Home Assistant's sentences.
 

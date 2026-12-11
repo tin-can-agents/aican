@@ -10,18 +10,22 @@ from aican.entrypoints.control.orders import (
     no_grammar,
     opened_grammar,
     opened_local_control,
-    opened_tool_calls,
     opened_tool_watch,
     standards_of,
     switched_to,
-    tool_calls_of,
     vocabulary_of,
     watched_tools,
 )
+from aican.entrypoints.control.tool_calls import opened_tool_calls, tool_calls_of
 from aican.entrypoints.control.tool_launch import runnable_with
 from aican.entrypoints.control.tools import accepted_commands, declared_tools
 from aican.entrypoints.lifecycle import Switched, draining_of, switched
-from aican.features.control.abilities.recognize_orders.domain.repertoire import Command, Repertoire, ToolCommands
+from aican.features.control.abilities.recognize_orders.domain.repertoire import (
+    Command,
+    Declared,
+    Repertoire,
+    ToolCommands,
+)
 from aican.features.control.abilities.take_orders.domain.orders import Terms
 from aican.features.control.abilities.take_orders.implementation.take_orders import TakenOrders
 
@@ -31,13 +35,15 @@ if TYPE_CHECKING:
 
     from aican_grammar.ports import Recognizer
     from aican_kernel.bus import Bus
-    from aican_tool_call.ports import ToolCalls
+    from aican_tool_call.ports import ToolCallAdapter
 
     from aican.configuration.language import LanguagePack
-    from aican.configuration.settings import AdaptedSection, Settings
+    from aican.configuration.settings import AdaptedSection, Settings, ToolSettings
+    from aican.entrypoints.control.tool_calls import Carrying
     from aican.entrypoints.running import Running
     from aican.features.control.abilities.take_orders.domain.ports import Bridge
     from aican.features.control.abilities.watch_tools.implementation.tool_watch import ToolWatch
+    from aican.features.control.domain.sheet import Command as SheetCommand
 
 
 logger = logging.getLogger(__name__)
@@ -49,13 +55,22 @@ class Local:
     control: Switched[None]
     watch: Switched[ToolWatch | None]
     grammar: Switched[Recognizer]
-    calls: Switched[ToolCalls]
+    calls: Switched[Carrying]
     orders: TakenOrders
 
 
+def _orderable(command: SheetCommand, adapters: tuple[ToolCallAdapter, ...]) -> bool:
+    runner = next((each for each in adapters if each.runs(command.action)), None)
+    return runner is not None and not runner.answers(command.action) and command.hints.read_only is not True
+
+
+def _declared_orders(tool: ToolSettings) -> dict[str, Declared]:
+    return {name: Declared(command=order.command, scale=order.scale) for name, order in tool.orders.items()}
+
+
 def _repertoire(settings: Settings) -> Repertoire:
-    adapter = tool_calls_of(settings.tool_calls)
-    runnable = runnable_with(adapter, settings.tool_launch)
+    adapters = tuple(tool_calls_of(settings.tool_calls).values())
+    runnable = runnable_with(adapters, settings.tool_launch)
     tools = tuple(
         ToolCommands(
             alias=tool.alias,
@@ -65,16 +80,17 @@ def _repertoire(settings: Settings) -> Repertoire:
                     title=each.title,
                     action=each.action,
                     parameters=each.input_schema,
-                    orderable=adapter.runs(each.action) and not adapter.answers(each.action),
+                    orderable=_orderable(each, adapters),
                 )
                 for each in accepted_commands(settings.command_sheets, tool, runnable)
             ),
             auto=declared.auto,
             undo=declared.undo,
+            orders=_declared_orders(declared),
         )
         for declared, tool in zip(settings.tools, declared_tools(settings), strict=True)
     )
-    return Repertoire(tools=tools, standards=standards_of(adapter))
+    return Repertoire(tools=tools, standards=standards_of(adapters))
 
 
 def retuned_repertoire(repertoire: Repertoire, settings: Settings) -> Repertoire:
@@ -85,8 +101,9 @@ def retuned_repertoire(repertoire: Repertoire, settings: Settings) -> Repertoire
     return replace(repertoire, tools=tools)
 
 
-def _tool_calls_opened(settings: Settings, bus: Bus) -> AbstractAsyncContextManager[ToolCalls]:
-    return opened_tool_calls(settings.tool_calls, bus.publish)
+def _tool_calls_opened(settings: Settings, repertoire: Repertoire, bus: Bus) -> AbstractAsyncContextManager[Carrying]:
+    actions = tuple(command.action for tool in repertoire.tools for command in tool.commands)
+    return opened_tool_calls(settings.tool_calls, actions, bus.publish)
 
 
 async def entered_local(
@@ -106,15 +123,16 @@ async def entered_local(
             for kind, expires_after in control.notifications.items()
         }
 
+    repertoire = _repertoire(running.settings)
     local = Local(
-        repertoire=_repertoire(running.settings),
+        repertoire=repertoire,
         control=await adapters.enter_async_context(
             switched(nullcontext(None), draining_of(running.settings, "local_control"))
         ),
         watch=await adapters.enter_async_context(switched(_unwatched(), draining_of(running.settings, "tool_watch"))),
         grammar=await adapters.enter_async_context(switched(no_grammar(), draining_of(running.settings, "grammar"))),
         calls=await adapters.enter_async_context(
-            switched(_tool_calls_opened(running.settings, bus), draining_of(running.settings, "tool_calls"))
+            switched(_tool_calls_opened(running.settings, repertoire, bus), draining_of(running.settings, "tool_calls"))
         ),
         orders=TakenOrders(bridge=bridge, terms=terms),
     )
@@ -172,8 +190,8 @@ async def rebuilt_local(
         taken = kept(taken, running, "tool_watch")
     if _chosen(running.grammar) != _chosen(taken.grammar) and not await _open_grammar(local, taken, language, bus):
         taken = kept(taken, running, "grammar")
-    if _chosen(running.tool_calls) != _chosen(taken.tool_calls) and not await switched_to(
-        local.calls, partial(_tool_calls_opened, taken, bus), "the tool calls are kept"
+    if running.tool_calls != taken.tool_calls and not await switched_to(
+        local.calls, partial(_tool_calls_opened, taken, local.repertoire, bus), "the tool calls are kept"
     ):
         taken = kept(taken, running, "tool_calls")
     return taken

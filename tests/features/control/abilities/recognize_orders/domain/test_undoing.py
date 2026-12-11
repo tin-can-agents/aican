@@ -26,7 +26,7 @@ ON: Final = command(f"{LIGHT}.On")
 OFF: Final = command(f"{LIGHT}.Off")
 DIM: Final = command(f"{LIGHT}.Dim", ONE_VALUE)
 LAMP: Final = ToolCommands(
-    alias="Lamp", commands=(ON, OFF, DIM), auto={ON.name: True, OFF.name: True, DIM.name: True}, undo={}
+    alias="Lamp", commands=(ON, OFF, DIM), auto={ON.name: True, OFF.name: True, DIM.name: True}, undo={}, orders={}
 )
 INSTANCE: Final = "org.example.Light.instance2"
 

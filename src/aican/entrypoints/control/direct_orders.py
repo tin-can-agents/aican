@@ -14,7 +14,6 @@ from aican.features.control.abilities.recognize_orders.domain.direct_orders impo
     Unnamed,
     Unrunnable,
 )
-from aican.features.control.abilities.recognize_orders.domain.standards import standard_intent
 from aican.features.control.abilities.recognize_orders.implementation.recognize_orders import DirectOrders
 from aican.features.control.domain.ports import Done, Failed
 from aican.features.conversation.domain.turn_taking import OrderDone
@@ -88,9 +87,7 @@ class RunningOrders:
         outcome = await self.direct.run_named(order)
         match outcome:
             case Done():
-                return OrderDone(
-                    order=standard_intent(self.direct.repertoire.standards, order.command), channel=None, at_limit=False
-                )
+                return OrderDone(order=order.intent, channel=None, at_limit=False)
             case Failed(reason=reason):
                 return reason
             case _:

@@ -12,7 +12,7 @@ from aican.features.control.abilities.recognize_orders.domain.direct_orders impo
     Unnamed,
     recognized,
 )
-from aican.features.control.abilities.recognize_orders.domain.repertoire import Repertoire, ToolCommands
+from aican.features.control.abilities.recognize_orders.domain.repertoire import Declared, Repertoire, ToolCommands
 from aican.features.control.abilities.recognize_orders.domain.undoing import Inverse, Restoring, Undo
 from tests.features.control.abilities.recognize_orders.domain.test_standards import (
     PLAYER,
@@ -54,7 +54,7 @@ INTENTS: Final = {
 
 @pytest.fixture
 def radio() -> ToolCommands:
-    return ToolCommands(alias="radio", commands=COMMANDS, auto={}, undo={})
+    return ToolCommands(alias="radio", commands=COMMANDS, auto={}, undo={}, orders={})
 
 
 @given(parsers.parse("the configuration sets {command} of the radio to auto"), target_fixture="radio")
@@ -113,3 +113,20 @@ def restored_from(recognition: Recognition, reading: str) -> None:
 @then("nothing undoes the order")
 def not_undone(recognition: Recognition) -> None:
     assert (isinstance(recognition, Order), undo_of(recognition)) == (True, None)
+
+
+ACTIONS: Final[dict[str, dict[str, object]]] = {
+    "a program": {"kind": "argv", "argv": ["/usr/bin/radio", "wake-up"]},
+    "a tool of an MCP server": {"kind": "mcp-tool", "name": "wake_up", "command": "radio", "args": []},
+}
+
+
+@given(parsers.re(r"the radio is (?P<kind>a program|a tool of an MCP server)"), target_fixture="radio")
+def of_no_standard(radio: ToolCommands, kind: str) -> ToolCommands:
+    woken = replace(command("wake_up"), title="wake_up", action=ACTIONS[kind])
+    return replace(radio, commands=(woken,))
+
+
+@given(parsers.parse("the configuration declares {command} of the radio as {standard}"), target_fixture="radio")
+def declares_as(radio: ToolCommands, command: str, standard: str) -> ToolCommands:
+    return replace(radio, orders={standard: Declared(command=command, scale=None)})

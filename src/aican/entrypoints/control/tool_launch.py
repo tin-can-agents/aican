@@ -11,7 +11,7 @@ from aican.features.control.abilities.serve_tools.domain.ports import Refused
 from aican.features.control.domain.ports import Done, Failed
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Callable, Mapping
+    from collections.abc import AsyncGenerator, Callable, Iterable, Mapping
 
     from aican_kernel.adapter import Publish
     from aican_tool_call.ports import ToolCallAdapter
@@ -27,8 +27,8 @@ def launch_adapters(settings: ToolLaunchSettings) -> dict[str, ports.ToolLaunchA
     return {name: adapter_named(tool_launch_adapter, name, "tool launch") for name in settings.adapters}
 
 
-def runnable_with(calls: ToolCallAdapter, settings: ToolLaunchSettings) -> Callable[[Action], bool]:
-    runners = (calls, *launch_adapters(settings).values())
+def runnable_with(calls: Iterable[ToolCallAdapter], settings: ToolLaunchSettings) -> Callable[[Action], bool]:
+    runners = (*calls, *launch_adapters(settings).values())
 
     def runnable(action: Action) -> bool:
         return any(runner.runs(action) for runner in runners)

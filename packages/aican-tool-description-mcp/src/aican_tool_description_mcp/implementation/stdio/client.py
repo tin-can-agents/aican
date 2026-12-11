@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     from typing import TextIO
 
     from aican_tool_description.commands import Listing
-    from aican_tool_description.tools import Tool
+    from aican_tool_description.tools import Server, Tool
     from mcp import types
 
 SOURCE: Final = "mcp"
@@ -42,14 +42,14 @@ def _title(tool: types.Tool) -> str:
     return tool.title or annotated or tool.name
 
 
-def command_of(tool: types.Tool) -> Command:
+def command_of(tool: types.Tool, server: Server) -> Command:
     return Command(
         name=tool.name,
         title=_title(tool),
         description=tool.description or "",
         parameters=tool.input_schema,
         hints=_hints(tool.annotations),
-        action={"kind": KIND, "name": tool.name},
+        action={"kind": KIND, "name": tool.name, "command": server.command, "args": list(server.args)},
     )
 
 
@@ -115,7 +115,7 @@ class StdioDescription(ToolDescription):
         tools = await self._listed(server.command, server.args)
         if isinstance(tools, str):
             return Unlisted(source=SOURCE, reason=tools)
-        return Listed(source=SOURCE, commands=tuple(map(command_of, tools)), note="")
+        return Listed(source=SOURCE, commands=tuple(command_of(tool, server) for tool in tools), note="")
 
     @override
     async def publications(self, tool: Tool, /) -> Publications:

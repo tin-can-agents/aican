@@ -1,7 +1,7 @@
 from collections.abc import Mapping
 from typing import cast
 
-from aican_tool_call.settings import DEFAULT_ADAPTER, SCHEMA
+from aican_tool_call.settings import DEFAULT_ADAPTERS, SCHEMA
 
 
 def properties() -> Mapping[str, Mapping[str, object]]:
@@ -13,8 +13,8 @@ def test_every_shared_key_has_a_description() -> None:
 
 
 def test_the_shared_keys_are_fixed_by_the_contract() -> None:
-    assert sorted(properties()) == ["adapter"]
+    assert sorted(properties()) == ["adapters"]
 
 
-def test_the_adapter_has_its_default() -> None:
-    assert (properties()["adapter"]["default"], DEFAULT_ADAPTER) == ("dbus", "dbus")
+def test_every_adapter_is_listed_by_default() -> None:
+    assert (properties()["adapters"]["default"], DEFAULT_ADAPTERS) == (["dbus", "mcp", "argv"], ("dbus", "mcp", "argv"))

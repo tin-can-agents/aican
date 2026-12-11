@@ -146,7 +146,9 @@ packages/
   aican-encoder/               the contract of the encoder port: its protocols, the key of [understanding], and the discovery of its adapters
   aican-encoder-onnx/          MiniLM on ONNX Runtime, downloaded from Hugging Face, registered as `onnx`
   aican-tool-call/             the contract of the tool calls port: its protocols, the key of [tool_calls], and the discovery of its adapters
+  aican-tool-call-argv/        runs the fixed command line of a program, without a shell, registered as `argv`
   aican-tool-call-dbus/        carries the direct orders and the served commands on the session bus (dbus-fast), and declares the orders of MPRIS, registered as `dbus`
+  aican-tool-call-mcp/         calls the tools of an MCP server on stdio (MCP SDK), registered as `mcp`
   aican-tool-description/      the contract of the tool description port: its protocols, what a source lists and says of a tool, the keys of [command_sheets], and the discovery of its adapters
   aican-tool-description-mcp/  the tools of an MCP server on stdio (MCP SDK), registered as `mcp`
   aican-tool-description-dbus/ what an application publishes on D-Bus, its linked descriptions (httpx) or its introspection (dbus-fast), and its launch, registered as `dbus`

@@ -1,11 +1,12 @@
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Final
 
 from aican.features.control.abilities.recognize_orders.domain.repertoire import (
     called,
-    command_named,
+    command_running,
     is_direct,
+    standard_order,
     takes,
 )
 from aican.features.control.abilities.recognize_orders.domain.standards import Aim, asked_by, domains_of
@@ -13,11 +14,11 @@ from aican.features.control.abilities.recognize_orders.domain.undoing import und
 
 if TYPE_CHECKING:
     from aican.features.control.abilities.recognize_orders.domain.repertoire import Command, Repertoire, ToolCommands
-    from aican.features.control.abilities.recognize_orders.domain.standards import Found, StandardOrder
+    from aican.features.control.abilities.recognize_orders.domain.standards import Found, Level
     from aican.features.control.abilities.recognize_orders.domain.undoing import Undo
     from aican.features.control.domain.calls import Call
 
-NOT_WORDS: Final = re.compile(r"[^\w]+")
+NOT_WORDS: Final = re.compile(r"[\W_]+")
 WORD_START: Final = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
 
 
@@ -53,6 +54,7 @@ class Intent:
 class Order:
     alias: str
     command: str
+    intent: str | None
     call: Call
     undo: Undo | None
 
@@ -119,12 +121,25 @@ def _by_title(text: str, repertoire: Repertoire) -> Order | None:
 
 
 def _ordered(tool: ToolCommands, command: Command, call: Call, repertoire: Repertoire) -> Order:
-    undo = undo_of(tool, command, repertoire.standards)
-    return Order(alias=tool.alias, command=command.name, call=call, undo=undo)
+    order = standard_order(tool, command, repertoire.standards)
+    return Order(
+        alias=tool.alias,
+        command=command.name,
+        intent=None if order is None else order.intent,
+        call=call,
+        undo=undo_of(tool, command, repertoire.standards),
+    )
 
 
-def _call(command: Command, order: StandardOrder, intent: Intent) -> Call | str:
-    level = order.level
+def _level(tool: ToolCommands, command: Command, found: Found) -> Level | None:
+    level, declared = found.order.level, tool.orders.get(found.command)
+    if level is None or declared is None:
+        return level
+    parameter = next(iter(takes(command)), level.parameter)
+    return replace(level, parameter=parameter, scale=level.scale if declared.scale is None else declared.scale)
+
+
+def _call(command: Command, level: Level | None, intent: Intent) -> Call | str:
     if takes(command) != (() if level is None else (level.parameter,)):
         return f"{intent.tool} does not run {intent.name} as the standard says"
     if level is None:
@@ -145,17 +160,17 @@ def named_order(intent: Intent, alias: str, repertoire: Repertoire) -> Order | U
         return unrunnable(f"no tool is named {alias}")
     if found is None:
         return unrunnable(f"no standard order is {intent.name}")
-    command = command_named(tool, found.command)
+    command = command_running(tool, found.command)
     if command is None:
         return unrunnable(f"{tool.alias} has no accepted command {found.command}")
     if not is_direct(tool, command, repertoire.standards):
         return unrunnable(f"{tool.alias} does not run {command.name} directly")
-    call = _call(command, found.order, intent)
+    call = _call(command, _level(tool, command, found), intent)
     return unrunnable(call) if isinstance(call, str) else _ordered(tool, command, call, repertoire)
 
 
 def _followed_by(tool: ToolCommands, found: Found | None) -> Command | None:
-    return None if found is None else command_named(tool, found.command)
+    return None if found is None else command_running(tool, found.command)
 
 
 def _named(intent: Intent, alias: str, repertoire: Repertoire) -> Order | Unrunnable | NotAnOrder:
@@ -204,7 +219,7 @@ def names_of(repertoire: Repertoire) -> tuple[Named, ...]:
     return tuple(
         Named(
             alias=tool.alias,
-            domains=domains_of(repertoire.standards, tuple(command.name for command in tool.commands)),
+            domains=domains_of(repertoire.standards, (*tool.orders, *(command.name for command in tool.commands))),
         )
         for tool in repertoire.tools
     )
