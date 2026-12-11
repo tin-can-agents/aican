@@ -1,4 +1,5 @@
 from dataclasses import replace
+from datetime import datetime
 from functools import partial
 from typing import TYPE_CHECKING
 
@@ -28,6 +29,7 @@ def _news(language: LanguagePack) -> NewsWording:
         cut_while_silent=wording.cut_while_silent,
         notification_said=wording.notification_said,
         notification_missed=wording.notification_missed,
+        order_ran=language.order_ran,
     )
 
 
@@ -49,6 +51,10 @@ def mouth_of(base: Mouth, pipeline: Pipeline) -> Mouth:
         notification_voice=partial(voice_of, engine),
         retiring=retiring,
     )
+
+
+def now() -> datetime:
+    return datetime.now().astimezone()
 
 
 def base_mouth(settings: Settings, kit: Kit) -> Mouth:
@@ -74,6 +80,7 @@ def base_mouth(settings: Settings, kit: Kit) -> Mouth:
         ),
         rate=RATE,
         clock=anyio.current_time,
+        now=now,
         sleep=anyio.sleep,
         acknowledgement=Acknowledged(switch=before.acknowledging, route_of=before.route_of, voice=engine.fingerprint),
         understood=interpreting(before.understanding),

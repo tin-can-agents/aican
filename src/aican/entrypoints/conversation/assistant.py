@@ -150,6 +150,7 @@ class Spoken:
                 text=prompt.text,
                 interrupted=prompt.interrupted,
                 failure=prompt.failure,
+                notes=prompt.notes,
             )
         )
 

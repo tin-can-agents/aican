@@ -1,8 +1,11 @@
 from dataclasses import dataclass, replace
 from enum import Enum
-from typing import Final, assert_never
+from typing import TYPE_CHECKING, Final, assert_never
 
 from aican.features.conversation.domain.end_of_turn import EndOfTurn, silence_before_the_end
+
+if TYPE_CHECKING:
+    from datetime import datetime
 
 ANNOUNCED_FROM: Final = 2
 
@@ -216,6 +219,7 @@ class OrderRan:
     text: str
     done: OrderDone
     at: float
+    ran_at: datetime
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -295,11 +299,18 @@ class StopPlaying:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class RanOrder:
+    text: str
+    at: datetime
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Forward:
     text: str
     interrupted: bool
     pieces: int
     failure: str | None
+    ran: tuple[RanOrder, ...]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -614,6 +625,7 @@ class Conversation:
     next_notification: int
     rebuilt: bool
     ordering: bool
+    untold: tuple[RanOrder, ...]
     held_since: float | None
     voice_ready: bool
     loading: bool
@@ -670,6 +682,7 @@ def new_conversation(
         next_notification=0,
         rebuilt=False,
         ordering=False,
+        untold=(),
         held_since=None,
         voice_ready=voice_ready,
         loading=False,
@@ -1101,8 +1114,8 @@ def _run_order(state: Conversation) -> Step:
 
 
 def _order_failed(state: Conversation, event: OrderFailed) -> Step:
-    forward = Forward(text=event.text, interrupted=False, pieces=1, failure=event.reason)
-    told = _synthesize_next(replace(state, working=True), (forward,))
+    forward = Forward(text=event.text, interrupted=False, pieces=1, failure=event.reason, ran=state.untold)
+    told = _synthesize_next(replace(state, working=True, untold=()), (forward,))
     return _await_answer(*_await_hold_after_voice(*told, event.at))
 
 
@@ -1120,7 +1133,13 @@ def _forward(state: Conversation, ticket: int, at: float) -> Step:
     acknowledging = not state.acknowledged and not is_talking(state, at)
     answered = acknowledging and state.answered and not state.interrupted and len(state.heard) == 1
     text = " ".join(state.heard)
-    forward = Forward(text=text, interrupted=state.interrupted, pieces=len(state.heard), failure=None)
+    forward = Forward(
+        text=text,
+        interrupted=state.interrupted,
+        pieces=len(state.heard),
+        failure=None,
+        ran=() if answered else state.untold,
+    )
     forwarded = replace(
         state,
         heard=(),
@@ -1132,6 +1151,7 @@ def _forward(state: Conversation, ticket: int, at: float) -> Step:
         working=state.working or not answered,
         closing=answered and not state.working,
         replied=False,
+        untold=state.untold if answered else (),
     )
     asked, commands = _acknowledge(forwarded, (forward,), words=text) if acknowledging else (forwarded, (forward,))
     answering = _answering(asked, answering=not answered)
@@ -1312,8 +1332,8 @@ def _on_wait(
             return _unanswered(state, ticket)
         case OrderFailed():
             return _order_failed(state, event)
-        case OrderRan(done=done):
-            return state, (ConfirmOrder(done=done),)
+        case OrderRan(text=text, done=done, ran_at=ran_at):
+            return replace(state, untold=(*state.untold, RanOrder(text=text, at=ran_at))), (ConfirmOrder(done=done),)
         case AcknowledgementReady() | AcknowledgementMissed():
             return _on_acknowledgement(state, event)
         case _:

@@ -4,7 +4,7 @@ import pytest
 from aican_transport.audio import RATE
 
 from aican.configuration.language import language_pack
-from aican.entrypoints.conversation.mouth import mouth_of
+from aican.entrypoints.conversation.mouth import mouth_of, now
 from aican.entrypoints.hearing.hearing import end_of_turn_of
 from aican.features.conversation.abilities.hold_conversation.domain.assistant import Prompt
 from aican.features.speaking.domain.text import sentences_of
@@ -30,7 +30,7 @@ async def test_the_mouth_starts_with_what_the_settings_and_the_language_say(wire
 
 async def test_the_mouth_asks_the_agent_through_what_follows_its_stops(wire: Wire) -> None:
     async with wire() as wired:
-        await wired.tunable.base.assistant.prompt(Prompt(text="stop", interrupted=False, failure=None))
+        await wired.tunable.base.assistant.prompt(Prompt(text="stop", interrupted=False, failure=None, notes=()))
         assert (wired.agent.asked, wired.flag.up) == (["stop"], True)
 
 
@@ -50,3 +50,7 @@ async def test_a_rebuilt_mouth_keeps_what_no_reload_rebuilds(wire: Wire) -> None
         base = wired.tunable.base
         rebuilt = mouth_of(base, wired.pipeline)
         assert (rebuilt.assistant, rebuilt.speaker, rebuilt.news) == (base.assistant, base.speaker, base.news)
+
+
+def test_the_time_an_order_ran_is_told_with_its_zone() -> None:
+    assert now().tzinfo is not None

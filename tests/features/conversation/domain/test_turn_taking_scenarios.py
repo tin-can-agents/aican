@@ -1,4 +1,5 @@
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from functools import reduce
 
 from pytest_bdd import given, parsers, scenarios, then, when
@@ -50,6 +51,7 @@ from aican.features.conversation.domain.turn_taking import (
     PlayAcknowledgement,
     PlaybackPaused,
     PlaybackResumed,
+    RanOrder,
     Rebuilt,
     Reconfigured,
     Recording,
@@ -116,6 +118,7 @@ UNANSWERED = "The assistant waits for a confirmation on its screen."
 FIRST_TICKET = 0
 OVER_THE_ACKNOWLEDGEMENT = SILENT_AT + 1.0
 CUT_AT = 2.0
+RAN_AT = datetime(2026, 12, 11, 9, 30, tzinfo=UTC)
 NOTICE = b"notice"
 EXPIRY = 60.0
 READY_TO_START = "Ready to start."
@@ -571,25 +574,39 @@ def the_order_fails(turn: Turn, words: str, reason: str) -> Turn:
     return after(turn, OrderFailed(text=words, reason=reason, at=SILENT_AT))
 
 
+@given(parsers.parse('the order "{words}" failed because "{reason}"'), target_fixture="turn")
+def the_order_failed(turn: Turn, words: str, reason: str) -> Turn:
+    return the_order_fails(turn, words, reason)
+
+
 DONE_ORDERS = {"pause": "HassMediaPause"}
 
 
 @when(parsers.parse('the order "{words}" has run'), target_fixture="turn")
 def the_order_has_run(turn: Turn, words: str) -> Turn:
     return after(
-        turn, OrderRan(text=words, done=OrderDone(order="HassMediaPause", channel=None, at_limit=False), at=SILENT_AT)
+        turn,
+        OrderRan(
+            text=words,
+            done=OrderDone(order="HassMediaPause", channel=None, at_limit=False),
+            at=SILENT_AT,
+            ran_at=RAN_AT,
+        ),
     )
 
 
 @when(parsers.parse('the order "{words}" has run as a {order} of the {channel}'), target_fixture="turn")
 def the_order_has_run_on_a_channel(turn: Turn, words: str, order: str, channel: str) -> Turn:
     done = OrderDone(order=DONE_ORDERS[order], channel=channel, at_limit=False)
-    return after(turn, OrderRan(text=words, done=done, at=SILENT_AT))
+    return after(turn, OrderRan(text=words, done=done, at=SILENT_AT, ran_at=RAN_AT))
 
 
 @when(parsers.parse('the order "{words}" has run as an order of no known type'), target_fixture="turn")
 def the_order_has_run_untyped(turn: Turn, words: str) -> Turn:
-    return after(turn, OrderRan(text=words, done=OrderDone(order=None, channel=None, at_limit=False), at=SILENT_AT))
+    return after(
+        turn,
+        OrderRan(text=words, done=OrderDone(order=None, channel=None, at_limit=False), at=SILENT_AT, ran_at=RAN_AT),
+    )
 
 
 @then(parsers.parse("the bridge confirms a {order} of the {channel}"))
@@ -619,6 +636,26 @@ def the_bridge_runs_the_order(turn: Turn, words: str) -> None:
 @then(parsers.parse('the assistant hears "{words}" with the failure "{reason}"'))
 def claude_hears_with_the_failure(turn: Turn, words: str, reason: str) -> None:
     assert (forwarded(turn).text, forwarded(turn).failure) == (words, reason)
+
+
+@given(parsers.parse('the order "{words}" ran'), target_fixture="turn")
+def the_order_ran(turn: Turn, words: str) -> Turn:
+    return the_order_has_run(turn, words)
+
+
+@then(parsers.parse('the assistant is told that the order "{words}" ran, and when'))
+def the_assistant_is_told_of_the_order(turn: Turn, words: str) -> None:
+    assert forwarded(turn).ran == (RanOrder(text=words, at=RAN_AT),)
+
+
+@then(parsers.parse('the assistant is told that the orders "{first}" and "{second}" ran, and when'))
+def the_assistant_is_told_of_two_orders(turn: Turn, first: str, second: str) -> None:
+    assert forwarded(turn).ran == (RanOrder(text=first, at=RAN_AT), RanOrder(text=second, at=RAN_AT))
+
+
+@then("the assistant is told of no order")
+def the_assistant_is_told_of_no_order(turn: Turn) -> None:
+    assert forwarded(turn).ran == ()
 
 
 @given("the speaker stayed silent", target_fixture="turn")

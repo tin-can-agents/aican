@@ -193,13 +193,14 @@ Feature: Turn taking
       When the speaker stays silent
       Then the assistant hears "Stop."
 
-  Rule: An order to one of the user's tools is run by the bridge, and reaches the assistant only when it fails
+  Rule: An order to one of the user's tools is run by the bridge, and wakes the assistant only when it fails
     A sentence the bridge recognises as an order to one of the user's tools, such as « VLC pause », runs
     once the turn settles: the assistant takes no turn, and once the order has run the bridge confirms what
     it did, such as a pause of the music, with a short sentence of its own. Naming the tool wins over the stop route, so « stop VLC » stops the
     player and leaves the assistant's voice alone. An order that cannot run, or fails, reaches the
     assistant as the speaker's words, with what failed, so that the assistant can do it another way, and
-    the bridge confirms nothing.
+    the bridge confirms nothing. The assistant is told of an order that ran with the speaker's next words:
+    when it ran, and that the bridge already did it. It has nothing to answer.
 
     Scenario: An order said alone runs once the turn settles
       Given the assistant is silent
@@ -239,6 +240,67 @@ Feature: Turn taking
       And the speaker stayed silent
       When the order "VLC pause." has run
       Then the assistant hears nothing yet
+
+    Scenario: An order that ran is told to the assistant with the speaker's next words
+      Given the assistant is silent
+      And the order "VLC pause." ran
+      And the speaker said "Where are we?"
+      When the speaker stays silent
+      Then the assistant is told that the order "VLC pause." ran, and when
+
+    Scenario: The speaker's next words reach the assistant as they were said after an order that ran
+      Given the assistant is silent
+      And the order "VLC pause." ran
+      And the speaker said "Where are we?"
+      When the speaker stays silent
+      Then the assistant hears "Where are we?"
+
+    Scenario: Two orders that ran are told in the order they ran
+      Given the assistant is silent
+      And the order "VLC pause." ran
+      And the order "VLC next." ran
+      And the speaker said "Where are we?"
+      When the speaker stays silent
+      Then the assistant is told that the orders "VLC pause." and "VLC next." ran, and when
+
+    Scenario: An order that ran is told once
+      Given the assistant is silent
+      And the order "VLC pause." ran
+      And the speaker said "Where are we?"
+      And the speaker stayed silent
+      And the speaker said "And the logs too."
+      When the speaker stays silent
+      Then the assistant is told of no order
+
+    Scenario: An order that ran is told with the next one that fails
+      Given the assistant is silent
+      And the order "VLC pause." ran
+      When the order "VLC next." fails because "VLC is not running"
+      Then the assistant is told that the order "VLC pause." ran, and when
+
+    Scenario: An order that ran, told with one that failed, is not told again
+      Given the assistant is silent
+      And the order "VLC pause." ran
+      And the order "VLC next." failed because "VLC is not running"
+      And the speaker said "Where are we?"
+      When the speaker stays silent
+      Then the assistant is told of no order
+
+    Scenario: An order that ran is not told with words the acknowledgement answers, whose turn may be cancelled
+      Given the assistant is silent
+      And the order "VLC pause." ran
+      And the speaker said "Can you hear me?", which its acknowledgement answers
+      When the speaker stays silent
+      Then the assistant is told of no order
+
+    Scenario: An order that ran is told with the words that follow those the acknowledgement answers
+      Given the assistant is silent
+      And the order "VLC pause." ran
+      And the speaker said "Can you hear me?", which its acknowledgement answers
+      And the speaker stayed silent
+      And the speaker said "Where are we?"
+      When the speaker stays silent
+      Then the assistant is told that the order "VLC pause." ran, and when
 
     Scenario: An order that is still running is not confirmed yet
       Given the assistant is silent
