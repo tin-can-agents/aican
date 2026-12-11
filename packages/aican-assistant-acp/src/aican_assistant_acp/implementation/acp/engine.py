@@ -241,7 +241,7 @@ class _Client:
         request = request_of(tool_call, options, main=session_id == self.root)
         decided = answer(request, self.accepted, stopped=self.stop.stopped)
         if decided.blocking:
-            logger.info("a command the agent would run in the foreground was refused: %s", request.command)
+            logger.info("a command the agent would run in the foreground was refused")
             await self.heard(Blocked())
         if decided.refused is not None:
             logger.info("tool refused to the agent: %s", decided.refused)
