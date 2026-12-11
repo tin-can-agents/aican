@@ -2,16 +2,17 @@ from contextlib import aclosing
 
 import pytest
 from aican_kernel.adapter import Section
+from aican_testing.conformance import AdapterConformance, Settled, said_nothing
 from aican_testing.tool_sound_conformance import ToolSoundConformance, context
 from aican_tool_sound.entries import Entry
-from aican_tool_sound_none.adapter import NoToolSoundAdapter, Sounds
+from aican_tool_sound_none.adapter import NoToolSoundAdapter
 
 pytestmark = pytest.mark.anyio
 
 NOTHING: Section = {}
 
 
-class TestNoToolSoundConforms(ToolSoundConformance):
+class TestNoToolSoundConforms(ToolSoundConformance, AdapterConformance):
     @pytest.fixture
     def tool_sound_adapter(self) -> NoToolSoundAdapter:
         return NoToolSoundAdapter()
@@ -19,6 +20,18 @@ class TestNoToolSoundConforms(ToolSoundConformance):
     @pytest.fixture
     def tool_sound_section(self) -> Section:
         return NOTHING
+
+    @pytest.fixture
+    def adapter(self, tool_sound_adapter: NoToolSoundAdapter) -> NoToolSoundAdapter:
+        return tool_sound_adapter
+
+    @pytest.fixture
+    def settled(self) -> Settled:
+        return said_nothing
+
+    @pytest.fixture
+    def section(self, tool_sound_section: Section) -> Section:
+        return tool_sound_section
 
 
 @pytest.mark.parametrize("entry", Entry)
@@ -39,8 +52,3 @@ def test_it_is_available_everywhere() -> None:
 def test_a_setting_given_to_it_is_a_problem() -> None:
     problems = NoToolSoundAdapter().problems({"sink": "aican"})
     assert [problem.detail for problem in problems] == ["sink"]
-
-
-async def test_the_sounds_it_is_given_are_heard_in_order() -> None:
-    sounds = Sounds(chunks=(b"\x01\x00", b"\x02\x00"))
-    assert [chunk async for chunk in sounds.heard(Entry.ALARM)] == [b"\x01\x00", b"\x02\x00"]
