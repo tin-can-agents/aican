@@ -1,7 +1,7 @@
 [project]
 name = "aican"
 version = "0.1.0"
-description = "Talk to a Claude Code session by voice over Mumble"
+description = "Talk to a coding agent by voice"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE*"]
@@ -57,10 +57,6 @@ Repository = "https://github.com/tin-can-agents/aican"
 Issues = "https://github.com/tin-can-agents/aican/issues"
 
 [project.optional-dependencies]
-cuda = [
-    "nvidia-cublas-cu12",
-    "nvidia-cudnn-cu12",
-]
 otel = [
     "opentelemetry-distro>=0.66b2",
     "opentelemetry-exporter-otlp>=1.45.2",
@@ -924,8 +920,6 @@ known_first_party = ["aican"]
 
 [tool.deptry.per_rule_ignores]
 DEP002 = [
-    "nvidia-cublas-cu12",
-    "nvidia-cudnn-cu12",
     "opentelemetry-distro",
     "opentelemetry-exporter-otlp",
     "opentelemetry-exporter-prometheus",
@@ -954,7 +948,7 @@ output = "docs/architecture.svg"
 source_paths = ["src/aican"]
 only_mutate = ["src/aican/features/*/domain/*", "src/aican/features/*/abilities/*/domain/*"]
 pytest_add_cli_args = ["--no-cov", "--ignore=tests/architecture"]
-also_copy = ["config.example.toml", "conftest.py", "interfaces"]
+also_copy = ["config.example.toml", "conftest.py"]
 do_not_mutate_patterns = ["assert_never\\(", "case _:"]
 
 [tool.typos.default]
@@ -974,10 +968,3 @@ check-file = false
 [tool.pip-licenses]
 from = "mixed"
 allow-only = "0BSD;3-Clause BSD License;Apache 2.0 License;Apache Software License;Apache-2.0;Apache-2.0 AND BSD-2-Clause;Apache-2.0 AND CNRI-Python;Apache-2.0 OR BSD-2-Clause;Apache-2.0 OR BSD-3-Clause;BSD License;BSD-2-Clause;BSD-3-Clause;BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0;ISC;ISC License (ISCL);MIT;MIT License;MIT-0;PSF-2.0"
-ignore-packages = [
-    "agent-client-protocol:1.1.0",
-    "certifi:2026.11.20",
-    "pyroomacoustics:0.10.1",
-    "soxr:1.1.0",
-    "tqdm:4.70.1",
-]

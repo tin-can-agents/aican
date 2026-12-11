@@ -117,11 +117,11 @@ repos:
         language: system
         files: ^(pyproject\.toml|uv\.lock)$
         pass_filenames: false
-      - id: uv-lock-voxtral
-        name: Voxtral's uv lock is up to date
-        entry: uv lock --check --project packages/aican-speech-openai/src/aican_speech_openai/resources
+      - id: resource-locks
+        name: the uv locks shipped by the packages are up to date
+        entry: scripts/resource-locks.sh
         language: system
-        files: ^packages/aican-speech-openai/src/aican_speech_openai/resources/(pyproject\.toml|uv\.lock)$
+        files: ^packages/[^/]+/src/[^/]+/resources/(pyproject\.toml|uv\.lock)$
         pass_filenames: false
       - id: typos
         name: spelling

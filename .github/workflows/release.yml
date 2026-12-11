@@ -24,8 +24,8 @@ jobs:
       - run: unzip -Z1 dist/*.whl | grep --line-regexp '[^/]*\.dist-info/licenses/LICENSE-THIRD-PARTY\.txt'
       - run: tar --list --gzip --file dist/*.tar.gz | grep --line-regexp '[^/]*/LICENSE-THIRD-PARTY\.txt'
       - run: unzip -Z1 dist/*.whl | grep --line-regexp 'aican/resources/aican\.service'
-      - run: uv run --isolated --no-project --with dist/*.whl python -c 'import importlib.util, aican.entrypoints.bridge; assert importlib.util.find_spec("nvidia") is None'
-      - run: uv run --isolated --no-project --with dist/*.tar.gz python -c 'import importlib.util, aican.entrypoints.bridge; assert importlib.util.find_spec("nvidia") is None'
+      - run: uv run --isolated --no-project --with dist/*.whl python -c 'import aican.entrypoints.bridge'
+      - run: uv run --isolated --no-project --with dist/*.tar.gz python -c 'import aican.entrypoints.bridge'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist

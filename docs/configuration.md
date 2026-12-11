@@ -283,7 +283,7 @@ Words the stop route also takes stay a stop, even when Home Assistant reads them
 
 ## Local control
 
-Any program of yours drives the running bridge through D-Bus on your session bus ([ADR-046](decisions/ADR-046-the-users-programs-drive-the-bridge-on-the-session-bus-and-the-bridge-sets-the-priority-of-what-is-heard.md)): the bridge owns the name `io.github.tin_can_agents.Aican` and answers at `/io/github/tin_can_agents/Aican`, interface `io.github.tin_can_agents.Aican`, described in [`interfaces/io.github.tin_can_agents.Aican.xml`](../interfaces/io.github.tin_can_agents.Aican.xml). Any D-Bus tool calls it, such as `busctl` from systemd or `gdbus` from GLib:
+Any program of yours drives the running bridge through D-Bus on your session bus ([ADR-046](decisions/ADR-046-the-users-programs-drive-the-bridge-on-the-session-bus-and-the-bridge-sets-the-priority-of-what-is-heard.md)): the bridge owns the name `io.github.tin_can_agents.Aican` and answers at `/io/github/tin_can_agents/Aican`, interface `io.github.tin_can_agents.Aican`, described in [`io.github.tin_can_agents.Aican.xml`](../packages/aican-local-control-dbus/src/aican_local_control_dbus/resources/io.github.tin_can_agents.Aican.xml). Any D-Bus tool calls it, such as `busctl` from systemd or `gdbus` from GLib:
 
 ```bash
 busctl --user call io.github.tin_can_agents.Aican /io/github/tin_can_agents/Aican \
@@ -330,7 +330,7 @@ uninterruptible = ["warning"]
 alias = "bridge"
 dbus = "io.github.tin_can_agents.Aican"
 dbus_path = "/io/github/tin_can_agents/Aican"
-dbus_description = ["https://raw.githubusercontent.com/tin-can-agents/aican/<commit>/interfaces/io.github.tin_can_agents.Aican.xml"]
+dbus_description = ["https://raw.githubusercontent.com/tin-can-agents/aican/<commit>/packages/aican-local-control-dbus/src/aican_local_control_dbus/resources/io.github.tin_can_agents.Aican.xml"]
 ```
 
 ## Migrate from the settings by tool
@@ -550,10 +550,10 @@ Nothing leaves the machine by default. With the `otel` extra installed and an OT
 - **the [events](#events)** of each utterance forwarded and each acknowledgement played, as OTLP logs, so `OTEL_LOGS_EXPORTER=none` drops them too;
 - **the log**, alongside the handlers of `[logging]` or the default log, which keep writing.
 
-The bridge exports only when `OTEL_EXPORTER_OTLP_ENDPOINT`, or `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` or `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT`, is set, or when `OTEL_TRACES_EXPORTER`, `OTEL_METRICS_EXPORTER` or `OTEL_LOGS_EXPORTER` names an exporter other than `none` ([ADR-013](decisions/ADR-013-telemetry-behind-a-port-and-the-otel-extra.md)); it then writes no file. The SDK, the exporters and the log handler come from [zero-code instrumentation](https://opentelemetry.io/docs/zero-code/python/): with an endpoint among the [tools' variables](#one-tool-per-signal), start the bridge with the `otel` extra and under `opentelemetry-instrument`, naming the service:
+The bridge exports only when `OTEL_EXPORTER_OTLP_ENDPOINT`, or `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` or `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT`, is set, or when `OTEL_TRACES_EXPORTER`, `OTEL_METRICS_EXPORTER` or `OTEL_LOGS_EXPORTER` names an exporter other than `none` ([ADR-013](decisions/ADR-013-telemetry-behind-a-port-and-the-otel-extra.md)); it then writes no file. The SDK, the exporters and the log handler come from [zero-code instrumentation](https://opentelemetry.io/docs/zero-code/python/): with an endpoint among the [tools' variables](#one-tool-per-signal), start the bridge with the `otel` extra and under `opentelemetry-instrument`, naming the service; `scripts/as-launched.sh` sets the variables the installed packages declare for their launch, which `aican service run` otherwise sets:
 
 ```bash
-ORT_DISABLE_TELEMETRY=1 OTEL_SERVICE_NAME=aican ~/path/to/aican/scripts/with-cuda.sh uv run --project ~/path/to/aican --extra cuda --extra otel opentelemetry-instrument aican-bridge
+OTEL_SERVICE_NAME=aican ~/path/to/aican/scripts/as-launched.sh uv run --project ~/path/to/aican --all-packages --extra cuda --extra otel opentelemetry-instrument aican-bridge
 ```
 
 For Prometheus to scrape the metrics without a collector, choose its exporter and turn off the signals with nowhere to go, since `opentelemetry-instrument` otherwise sends them over OTLP to `localhost:4317`; `OTEL_EXPORTER_PROMETHEUS_HOST` and `OTEL_EXPORTER_PROMETHEUS_PORT` move the endpoint:

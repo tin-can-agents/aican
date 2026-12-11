@@ -7,7 +7,7 @@
 
 The bridge launches the agent itself, over ACP ([ADR-029](ADR-029-the-assistant-is-reached-through-a-port-shaped-like-acp.md)): nothing starts an agent before it any more, and a voice session has no agent's terminal to type in or to look at. The maintainer accepted that change of usage on 2026-12-07 (#392) and wants the bridge to be a service, which starts with the machine and launches the agent.
 
-Starting the bridge took a wrapper per adapter, which the person had to know: `scripts/with-cuda.sh`, for the CUDA libraries of Whisper ([ADR-004](ADR-004-cuda-libraries-from-pip.md)), and `pw-jack`, for the PipeWire transport. Both must be in place before the process starts: the dynamic linker reads `LD_LIBRARY_PATH` once, so neither can be done by the adapter that needs it. A service has nobody to type them, and the core knows neither PipeWire nor CUDA.
+Starting the bridge took a wrapper per adapter, which the person had to know: a script, for the CUDA libraries of Whisper ([ADR-004](ADR-004-cuda-libraries-from-pip.md)), and `pw-jack`, for the PipeWire transport. Both must be in place before the process starts: the dynamic linker reads `LD_LIBRARY_PATH` once, so neither can be done by the adapter that needs it. A service has nobody to type them, and the core knows neither PipeWire nor CUDA.
 
 ## Decision
 
@@ -22,7 +22,7 @@ Starting the bridge took a wrapper per adapter, which the person had to know: `s
 
 ## Consequences
 
-- Neither `pw-jack` nor `scripts/with-cuda.sh` is typed to start the bridge any more. The script stays for what starts the bridge another way, such as `opentelemetry-instrument`.
+- Neither `pw-jack` nor a script for CUDA is typed to start the bridge any more. What starts the bridge another way, such as `opentelemetry-instrument`, goes through `scripts/as-launched.sh`, which sets the variables the installed packages declare and names none of them.
 - A reload that chooses an adapter launched another way takes effect only at the next start of the bridge.
 - The service starts with the machine and holds its engines in memory from then on, until #414 lets it sleep.
 - The unit holds paths: moving the installation, the folder of the agent or the settings file takes `aican service install` again, and so does a new `PATH`.

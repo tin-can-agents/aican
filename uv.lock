@@ -133,10 +133,6 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
-cuda = [
-    { name = "nvidia-cublas-cu12" },
-    { name = "nvidia-cudnn-cu12" },
-]
 otel = [
     { name = "opentelemetry-distro" },
     { name = "opentelemetry-exporter-otlp" },
@@ -249,8 +245,6 @@ requires-dist = [
     { name = "aican-voice-detector", editable = "packages/aican-voice-detector" },
     { name = "anyio", specifier = ">=4.15.1" },
     { name = "click", specifier = ">=8.5.1" },
-    { name = "nvidia-cublas-cu12", marker = "extra == 'cuda'" },
-    { name = "nvidia-cudnn-cu12", marker = "extra == 'cuda'" },
     { name = "opentelemetry-distro", marker = "extra == 'otel'", specifier = ">=0.66b2" },
     { name = "opentelemetry-exporter-otlp", marker = "extra == 'otel'", specifier = ">=1.45.2" },
     { name = "opentelemetry-exporter-prometheus", marker = "extra == 'otel'", specifier = ">=0.66b2" },
@@ -261,7 +255,7 @@ requires-dist = [
     { name = "pydantic-settings", specifier = ">=2.16.2" },
     { name = "rich", specifier = ">=15.0.0" },
 ]
-provides-extras = ["cuda", "otel"]
+provides-extras = ["otel"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -1349,6 +1343,12 @@ dependencies = [
     { name = "pydantic" },
 ]
 
+[package.optional-dependencies]
+cuda = [
+    { name = "nvidia-cublas-cu12" },
+    { name = "nvidia-cudnn-cu12" },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "aican-audio", editable = "packages/aican-audio" },
@@ -1356,8 +1356,11 @@ requires-dist = [
     { name = "aican-transcriber", editable = "packages/aican-transcriber" },
     { name = "anyio", specifier = ">=4.15.1" },
     { name = "faster-whisper", specifier = ">=1.2.1" },
+    { name = "nvidia-cublas-cu12", marker = "extra == 'cuda'" },
+    { name = "nvidia-cudnn-cu12", marker = "extra == 'cuda'" },
     { name = "pydantic", specifier = ">=2.14.2" },
 ]
+provides-extras = ["cuda"]
 
 [[package]]
 name = "aican-transport"

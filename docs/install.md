@@ -13,7 +13,7 @@
 ## Install
 
 ```bash
-uv sync --extra cuda
+uv sync --all-packages --extra cuda
 ```
 
 The Mumble transport and the speech synthesis are packages of their own, `aican-transport-mumble` and `aican-speech-openai`, which the bridge finds by their names through their entry points ([ADR-063](decisions/ADR-063-each-port-has-a-contract-package-and-adapters-are-packages-found-through-their-entry-points.md)). `uv sync` installs them with the development group; without a clone, install them beside the bridge. So are the acknowledgements, `aican-acknowledgement-router` and `aican-acknowledgement-claude-code`. So is the assistant, `aican-assistant-acp`. The WebRTC echo canceller that [cancels the echo](configuration.md#cancel-the-echo) is one too, `aican-input-processor-livekit`, which brings LiveKit's SDK, about 30 MB, and pyroomacoustics with SciPy, about 40 MB. The audio sources of the hold music and of `play` are packages too, `aican-audio-source-file`, `-folder`, `-playlist`, `-stream`, `-subsonic` and `-none`, and so are their players, `aican-player-builtin` and `aican-player-mpris`, installed the same way: without the one a section names, the bridge refuses the file and lists the adapters installed.
@@ -34,6 +34,6 @@ packages/aican-speech-openai/src/aican_speech_openai/resources/voxtral.sh instal
 
 Voxtral then starts without the network: from the environment the lock describes, with uv offline, and from the model's folder in the Hugging Face cache, with `HF_HUB_OFFLINE=1` ([ADR-062](decisions/ADR-062-voxtral-starts-offline-from-a-locked-environment-and-its-unit-fails-when-it-dies.md)). Run `install` again after an update of Aican that changes the lock, and once after the update that moved the environment to the data folder: until then, Voxtral does not start and its log names the missing package.
 
-The `cuda` extra brings cuBLAS and cuDNN for CUDA 12, about a gigabyte, which `aican service run` points Whisper at, as [Run](run.md) starts the bridge ([ADR-004](decisions/ADR-004-cuda-libraries-from-pip.md)). Without it, `uv sync` installs no NVIDIA package: Whisper then runs on the CPU, or on the GPU with the CUDA libraries of the system.
+The `cuda` extra of `aican-transcriber-faster-whisper` brings cuBLAS and cuDNN for CUDA 12, about a gigabyte, which `aican service run` points Whisper at, as [Run](run.md) starts the bridge ([ADR-004](decisions/ADR-004-cuda-libraries-from-pip.md)). Without it, `uv sync` installs no NVIDIA package: Whisper then runs on the CPU, or on the GPU with the CUDA libraries of the system.
 
 The telemetry, the recording and the error reports are packages too, which `uv sync` installs with the development group: `aican-telemetry-sink-opentelemetry`, with OpenTelemetry's SDK and its file exporter, to [keep traces and metrics on the machine](configuration.md#read-the-traces-and-metrics); `aican-recording-files` and `aican-recording-none`; and `aican-error-reporter-sentry`, with Sentry's SDK, to [report errors](configuration.md#report-errors-to-sentry). `uv sync --extra otel` adds zero-code instrumentation and the OTLP and Prometheus exporters, to [export traces, metrics and the log](configuration.md#export-traces-metrics-and-the-log) to a collector instead, when [its variables are set](configuration.md#one-tool-per-signal).

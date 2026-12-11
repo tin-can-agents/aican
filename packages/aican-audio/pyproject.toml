@@ -23,3 +23,6 @@ Issues = "https://github.com/tin-can-agents/aican/issues"
 [build-system]
 requires = ["uv_build>=0.13.7,<0.14"]
 build-backend = "uv_build"
+
+[tool.pip-licenses]
+ignore-packages = ["soxr:1.1.0"]

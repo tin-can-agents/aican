@@ -2,7 +2,6 @@ import os
 from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import partial
-from pathlib import Path
 from typing import cast
 
 import anyio
@@ -16,7 +15,7 @@ from aican_kernel.launches import Launch
 from aican_kernel.problems import Category
 from aican_testing.conformance import AdapterConformance, Settled, context, said_nothing
 from aican_testing.launch_conformance import LaunchConformance
-from aican_testing.samples import silence
+from aican_testing.samples import silence, speech
 from aican_testing.transcriber_conformance import TranscriberConformance
 from aican_transcriber_faster_whisper.adapter import LAUNCH, FasterWhisperRecognizerAdapter
 from aican_transcriber_faster_whisper.implementation.cuda.libraries import cuda_variables
@@ -24,9 +23,12 @@ from aican_transcriber_faster_whisper.implementation.whisper.engine import load_
 
 pytestmark = pytest.mark.anyio
 
-FIXTURES = next(folder for parent in Path(__file__).parents if (folder := parent / "tests" / "fixtures").is_dir())
-TINY_REVISION = (FIXTURES / "whisper_tiny.revision").read_text(encoding="utf-8").strip()
-TINY: Section = {"model": "tiny", "revision": TINY_REVISION, "device": "cpu", "compute_type": "int8"}
+TINY: Section = {
+    "model": "tiny",
+    "revision": "d90ca5fe260221311c53c58e660288d3deb8d356",
+    "device": "cpu",
+    "compute_type": "int8",
+}
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -139,3 +141,10 @@ async def test_the_model_of_the_section_is_the_one_that_transcribes() -> None:
     async with adapter_of_a_fake().opened(section, context("speech_recognition")) as recognizer:
         transcript = await recognizer.recognize(silence(1.0), rate=48000, language="en")
     assert transcript.text == "tiny v1 cpu int8 heard 16000 samples"
+
+
+@pytest.mark.integration
+async def test_the_real_model_hears_words_in_a_recording_of_speech() -> None:
+    async with FasterWhisperRecognizerAdapter().opened(TINY, context("speech_recognition")) as recognizer:
+        transcript = await recognizer.recognize(speech(), rate=48000, language="en")
+    assert transcript.text

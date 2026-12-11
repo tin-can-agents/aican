@@ -1,9 +1,7 @@
 import os
-import wave
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import partial
-from pathlib import Path
 from typing import cast
 
 import numpy as np
@@ -16,6 +14,7 @@ from aican_kernel.launches import Launch
 from aican_kernel.problems import Category
 from aican_testing.conformance import AdapterConformance, Settled, context, said_nothing
 from aican_testing.launch_conformance import LaunchConformance
+from aican_testing.samples import speech
 from aican_testing.voice_detector_conformance import VoiceDetectorConformance
 from aican_voice_detector_silero.adapter import LAUNCH, SileroVoiceDetectorAdapter
 from aican_voice_detector_silero.implementation.onnx.engine import Runtime, SileroDetector, opened_detector, start
@@ -26,7 +25,6 @@ pytestmark = pytest.mark.anyio
 RATE = 48000
 PACKET_BYTES = 960 * 2
 THRESHOLD = 0.5
-FIXTURES = next(folder for parent in Path(__file__).parents if (folder := parent / "tests" / "fixtures").is_dir())
 
 
 def retrieved(url: str, /, *, known_hash: str, progressbar: bool) -> str:
@@ -132,11 +130,6 @@ async def test_the_model_is_downloaded_from_its_address_and_must_match_its_hash(
     section = {"url": "https://example.org/silero.onnx", "hash": "sha256:00"}
     async with adapter_of_a_fake().opened(section, context("voice_activity")) as detector:
         assert cast("SileroDetector", detector).session == FakeSession("https://example.org/silero.onnx sha256:00")
-
-
-def speech() -> bytes:
-    with wave.open(str(FIXTURES / "speech.wav"), "rb") as recording:
-        return recording.readframes(recording.getnframes())
 
 
 def packets(pcm: bytes) -> list[bytes]:

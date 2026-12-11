@@ -1,3 +1,4 @@
+import ast
 import tomllib
 from dataclasses import dataclass
 from enum import Enum
@@ -475,3 +476,31 @@ def test_the_workspace_installs_no_speech_server() -> None:
     assert "vllm" in _locked_packages(
         PACKAGES / "aican-speech-openai" / "src" / "aican_speech_openai" / "resources" / "uv.lock"
     )
+
+
+def _imported(path: Path) -> frozenset[str]:
+    nodes = list(ast.walk(ast.parse(path.read_text(encoding="utf-8"), filename=str(path))))
+    plain = (alias.name for node in nodes if isinstance(node, ast.Import) for alias in node.names)
+    named = (node.module for node in nodes if isinstance(node, ast.ImportFrom) and node.module is not None)
+    return frozenset(module.split(".", maxsplit=1)[0] for module in (*plain, *named))
+
+
+def _tests_of_the_core() -> list[Path]:
+    return sorted((ROOT / "tests").rglob("*.py"))
+
+
+def _adapters_imported_by_the_core_tests() -> list[str]:
+    adapters = frozenset(adapter.module for adapter, _ in adapter_members())
+    return [
+        f"{path.relative_to(ROOT)}: {module}"
+        for path in _tests_of_the_core()
+        for module in sorted(_imported(path) & adapters)
+    ]
+
+
+def test_the_rules_find_what_the_tests_of_the_core_import() -> None:
+    assert "aican_testing" in frozenset(module for path in _tests_of_the_core() for module in _imported(path))
+
+
+def test_no_test_of_the_core_imports_an_adapter() -> None:
+    assert _adapters_imported_by_the_core_tests() == []

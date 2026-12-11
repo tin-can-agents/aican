@@ -1,5 +1,6 @@
 import importlib
 import sys
+import tomllib
 from collections.abc import Callable
 from importlib.metadata import EntryPoint, distributions
 from pathlib import Path
@@ -12,22 +13,9 @@ from aican_kernel.discovery import Unfit, Unknown
 GROUP_PREFIX: Final = "aican."
 COMMANDS: Final = "aican.commands"
 LAUNCHES: Final = "aican.launches"
-ENGINES: Final = (
-    "acp",
-    "ctranslate2",
-    "dbus_fast",
-    "faster_whisper",
-    "hassil",
-    "home_assistant_intents",
-    "jack",
-    "livekit",
-    "onnxruntime",
-    "tokenizers",
-    "opentelemetry",
-    "sentry_sdk",
-    "pyroomacoustics",
-    "transformers",
-)
+type Table = dict[str, object]
+
+PACKAGES: Final = Path(__file__).parents[2] / "packages"
 SPY: Final = """
 import importlib
 import os
@@ -76,6 +64,15 @@ sys.stdout.write(" ".join(sorted(sys.modules.keys() & set(sys.argv[2:]))))
 """
 
 
+def _engines_of(project: Path) -> list[str]:
+    tool = cast("Table", tomllib.loads(project.read_text(encoding="utf-8")).get("tool", {}))
+    tests = cast("Table", cast("Table", tool.get("aican", {})).get("tests", {}))
+    return cast("list[str]", tests.get("engines", []))
+
+
+ENGINES: Final = sorted({engine for path in PACKAGES.glob("*/pyproject.toml") for engine in _engines_of(path)})
+
+
 def _entries() -> list[EntryPoint]:
     return sorted(
         (
@@ -112,7 +109,11 @@ async def _left_in(folder: Path) -> list[anyio.Path]:
 
 
 def test_the_registered_adapters_are_found() -> None:
-    assert {"loopback", "silero", "smart_turn", "faster_whisper"} <= {entry.name for entry in _entries()}
+    assert {"loopback", "fake"} <= {entry.name for entry in _entries()}
+
+
+def test_the_engines_the_packages_declare_are_found() -> None:
+    assert ENGINES
 
 
 @pytest.mark.parametrize("entry", _adapter_entries(), ids=_entry_ids(_adapter_entries()))

@@ -16,7 +16,9 @@
     "renovate.json",
     "scripts/package-environments.sh",
     "scripts/public-surface.sh",
+    "scripts/resource-locks.sh",
     "scripts/system-packages.sh",
+    "scripts/unchecked-extras.sh",
     "sgconfig.yml",
     "tests/architecture"
   ],
@@ -27,7 +29,6 @@
     "THIRD-PARTY-MODELS.txt",
     "config.example.toml",
     "conftest.py",
-    "interfaces",
     "packages",
     "scripts",
     "src",

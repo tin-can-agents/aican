@@ -76,7 +76,7 @@ The first command runs the commit checks over every file, the second the tests a
 ### 1. Add the CUDA libraries
 
 ```bash
-uv sync --extra cuda
+uv sync --all-packages --extra cuda
 ```
 
 They let Whisper run on the GPU, about a gigabyte.
@@ -110,7 +110,7 @@ Accept your tools in the terminal, then, from the folder you want the agent to w
 
 ```bash
 uv run --project ~/path/to/aican aican tools allow
-uv run --project ~/path/to/aican --extra cuda aican service run
+uv run --project ~/path/to/aican --all-packages --extra cuda aican service run
 ```
 
 `aican service install` instead of `run` makes it a service that starts with the machine, as [Run](docs/run.md) tells.

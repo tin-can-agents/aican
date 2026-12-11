@@ -48,6 +48,7 @@ requires = ["uv_build>=0.13.7,<0.14"]
 build-backend = "uv_build"
 
 [tool.aican.tests]
+engines = ["jack"]
 system-packages = ["libspa-0.2-modules", "pipewire-bin", "pipewire-jack"]
 prepare = [
   "sudo cp /usr/share/doc/pipewire/examples/ld.so.conf.d/pipewire-jack-*.conf /etc/ld.so.conf.d/",

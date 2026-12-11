@@ -1,19 +1,13 @@
-import wave
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import numpy as np
 import numpy.typing as npt
+from aican_testing.samples import speech
 from aican_turn_detector_smart_turn.implementation.onnx.engine import completion, features
 
 RATE = 48000
-FIXTURES = next(folder for parent in Path(__file__).parents if (folder := parent / "tests" / "fixtures").is_dir())
-REFERENCE_FEATURES = FIXTURES / "speech_smart_turn_features.npy"
-
-
-def speech() -> bytes:
-    with wave.open(str(FIXTURES / "speech.wav"), "rb") as recording:
-        return recording.readframes(recording.getnframes())
+REFERENCE_FEATURES = Path(__file__).parents[2] / "fixtures" / "speech_smart_turn_features.npy"
 
 
 def reference_features() -> np.ndarray:

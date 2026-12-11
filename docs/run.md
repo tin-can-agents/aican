@@ -9,7 +9,7 @@ uv run --project ~/path/to/aican aican tools allow
 Then, from the folder you want the agent to work in, install the bridge as a service, a systemd user unit that starts with the machine, without waiting for you to log in:
 
 ```bash
-uv run --project ~/path/to/aican --extra cuda aican service install
+uv run --project ~/path/to/aican --all-packages --extra cuda aican service install
 systemctl --user start aican
 ```
 
@@ -18,7 +18,7 @@ From then on there is nothing to launch: the bridge joins the call and launches 
 To run the bridge in a terminal instead, until Ctrl+C:
 
 ```bash
-uv run --project ~/path/to/aican --extra cuda aican service run
+uv run --project ~/path/to/aican --all-packages --extra cuda aican service run
 ```
 
 Each package declares how the bridge must be launched for its adapter, such as under `pw-jack` for the PipeWire transport or with the CUDA libraries for Whisper, and `aican service run` applies the declarations of the adapters your settings choose ([ADR-074](decisions/ADR-074-the-bridge-is-a-service-launched-as-the-packages-of-its-adapters-declare.md)): there is nothing to set.

@@ -1,9 +1,7 @@
 import os
-import wave
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
-from pathlib import Path
 from typing import cast
 
 import numpy as np
@@ -15,6 +13,7 @@ from aican_kernel.launches import Launch
 from aican_kernel.problems import Category
 from aican_testing.conformance import AdapterConformance, Settled, context, said_nothing
 from aican_testing.launch_conformance import LaunchConformance
+from aican_testing.samples import speech
 from aican_testing.turn_detector_conformance import TurnDetectorConformance
 from aican_turn_detector_smart_turn.adapter import LAUNCH, SmartTurnDetectorAdapter
 from aican_turn_detector_smart_turn.implementation.onnx.engine import Runtime, SmartTurnDetector, opened_detector
@@ -22,7 +21,6 @@ from aican_turn_detector_smart_turn.implementation.onnx.engine import Runtime, S
 pytestmark = pytest.mark.anyio
 
 RATE = 48000
-FIXTURES = next(folder for parent in Path(__file__).parents if (folder := parent / "tests" / "fixtures").is_dir())
 
 
 def downloaded(repo_id: str, filename: str, /, *, revision: str) -> str:
@@ -140,11 +138,6 @@ async def test_the_model_is_downloaded_at_the_revision_of_the_section() -> None:
 async def test_the_probability_is_the_one_of_the_model() -> None:
     async with adapter_of_a_fake().opened({}, context("end_of_turn")) as detector:
         assert detector.probability(bytes(RATE), RATE) == 0.75
-
-
-def speech() -> bytes:
-    with wave.open(str(FIXTURES / "speech.wav"), "rb") as recording:
-        return recording.readframes(recording.getnframes())
 
 
 @pytest.mark.integration
