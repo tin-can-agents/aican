@@ -1852,6 +1852,86 @@ Feature: Turn taking
       When the announcement plays for 2.0 s
       Then nothing happens
 
+  Rule: An acknowledgement cut by the voice comes back after a noise, as the reply it holds back does
+    The speaker's voice cuts a reply waiting behind an acknowledgement, and the acknowledgement with it.
+    A noise, which is no utterance, brings the reply back, and the acknowledgement first, played again
+    from its start; words drop both. The voice alone never cuts an acknowledgement with no reply behind
+    it, so a noise leaves it playing.
+
+    Scenario: A noise after the voice cut an acknowledgement plays it again
+      Given the assistant is silent
+      And the speaker said "Where are we?"
+      And the speaker stayed silent
+      And the acknowledgement was ready
+      And the acknowledgement played for 2.0 s
+      And the assistant replied "I found three of them."
+      And the assistant's voice for "I found three of them." was ready
+      And the speaker's voice was detected over the acknowledgement
+      When the speaker only makes a noise
+      Then the bridge plays the acknowledgement
+
+    Scenario: The reply held behind an acknowledgement played again follows it
+      Given the assistant is silent
+      And the speaker said "Where are we?"
+      And the speaker stayed silent
+      And the acknowledgement was ready
+      And the acknowledgement played for 2.0 s
+      And the assistant replied "I found three of them."
+      And the assistant's voice for "I found three of them." was ready
+      And the speaker's voice was detected over the acknowledgement
+      When the speaker only makes a noise
+      Then the acknowledgement plays again before the reply
+
+    Scenario: A noise over an acknowledgement with no reply behind it leaves it playing
+      Given the assistant is silent
+      And the speaker said "Where are we?"
+      And the speaker stayed silent
+      And the acknowledgement was ready
+      And the acknowledgement played for 2.0 s
+      And the speaker's voice was detected over the acknowledgement
+      When the speaker only makes a noise
+      Then nothing happens
+
+    Scenario: A noise after words that cut an acknowledgement does not play it again
+      Given the assistant is silent
+      And the speaker said "Where are we?"
+      And the speaker stayed silent
+      And the acknowledgement was ready
+      And the acknowledgement played for 2.0 s
+      And the assistant replied "I found three of them."
+      And the assistant's voice for "I found three of them." was ready
+      And the speaker's voice was detected over the acknowledgement
+      And the speaker said "No." over the acknowledgement
+      And the speaker stayed silent
+      When the speaker only makes a noise
+      Then the bridge plays no acknowledgement
+
+    Scenario: A noise after the voice cut the reply that followed an acknowledgement does not play it again
+      Given the assistant is silent
+      And the speaker said "Where are we?"
+      And the speaker stayed silent
+      And the acknowledgement was ready
+      And the acknowledgement played for 2.0 s
+      And the assistant replied "I found three of them."
+      And the assistant's voice for "I found three of them." was ready
+      And the speaker started talking at 7.5 s
+      When the speaker only makes a noise
+      Then the bridge plays no acknowledgement
+
+    Scenario: A noise after the voice cut the reply to words said over an acknowledgement does not play it again
+      Given the assistant is silent
+      And the speaker said "Where are we?"
+      And the speaker stayed silent
+      And the acknowledgement was ready
+      And the acknowledgement played for 2.0 s
+      And the speaker said "No." over the acknowledgement
+      And the speaker stayed silent
+      And the assistant replied "I found three of them."
+      And the assistant's voice for "I found three of them." was ready
+      And the speaker started talking at 6.5 s
+      When the speaker only makes a noise
+      Then the bridge plays no acknowledgement
+
   Rule: A goodbye ends the session once the speaker has heard it
 
     Scenario: The goodbye ends the session when its voice ends

@@ -530,6 +530,18 @@ class Streaming:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class Acknowledgement:
+    played: PlayAcknowledgement
+    ends_at: float | None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Paused:
+    sentences: tuple[Said, ...]
+    acknowledgement: PlayAcknowledgement | None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Aside:
     since: float
     playing: tuple[Scheduled, ...]
@@ -544,7 +556,7 @@ class Conversation:
     waiting: tuple[Said, ...]
     synthesizing: Synthesis | None
     playing: tuple[Scheduled, ...]
-    paused: tuple[Said, ...] | None
+    paused: Paused | None
     interrupted: bool
     hearing: bool
     next_ticket: int
@@ -557,6 +569,7 @@ class Conversation:
     acknowledged: bool
     awaiting_acknowledgement: int | None
     next_acknowledgement: int
+    acknowledgement: Acknowledgement | None
     closing: bool
     replied: bool
     discarding: bool
@@ -610,6 +623,7 @@ def new_conversation(
         acknowledged=False,
         awaiting_acknowledgement=None,
         next_acknowledgement=0,
+        acknowledgement=None,
         closing=False,
         replied=False,
         discarding=False,
@@ -901,6 +915,21 @@ def _set_aside(state: Conversation, at: float) -> Step:
     return set_aside, (*(_cancelled(state) if restarted else ()), SetClipAside(aside=True))
 
 
+def _sounding_acknowledgement(state: Conversation, at: float) -> PlayAcknowledgement | None:
+    acknowledgement = state.acknowledgement
+    if acknowledgement is None:
+        return None
+    ends_at = acknowledgement.ends_at
+    if ends_at is not None and not at < ends_at <= state.interjected_until:
+        return None
+    return acknowledgement.played
+
+
+def _paused(state: Conversation, stopped: tuple[Said, ...], at: float) -> Paused:
+    earlier = () if state.paused is None else state.paused.sentences
+    return Paused(sentences=(*earlier, *stopped), acknowledgement=_sounding_acknowledgement(state, at))
+
+
 def _interrupt(state: Conversation, at: float) -> Step:
     if state.aside is None and _clip_sounds(state, at):
         return _set_aside(state, at)
@@ -918,18 +947,26 @@ def _interrupt(state: Conversation, at: float) -> Step:
         awaiting_hold=None,
         interjected_until=at,
     )
-    return replace(silenced, paused=(*(state.paused or ()), *stopped)), (
+    return replace(silenced, paused=_paused(state, stopped, at)), (
         *_cancelled(state),
         StopPlaying(heard_at=at),
     )
 
 
+def _replay(state: Conversation, acknowledgement: PlayAcknowledgement | None) -> Step:
+    if acknowledgement is None:
+        return state, ()
+    replayed = replace(state, acknowledgement=Acknowledgement(played=acknowledgement, ends_at=None))
+    return replayed, (acknowledgement,)
+
+
 def _resume(state: Conversation) -> Step:
     heard = replace(state, hearing=False)
-    if heard.paused is None:
+    paused = heard.paused
+    if paused is None:
         return _synthesize_next(heard, commands=())
-    resumed = replace(heard, waiting=(*heard.paused, *heard.waiting), paused=None, interrupted=False)
-    return _synthesize_next(resumed, commands=())
+    resumed = replace(heard, waiting=(*paused.sentences, *heard.waiting), paused=None, interrupted=False)
+    return _synthesize_next(*_replay(resumed, paused.acknowledgement))
 
 
 def _settle(state: Conversation, commands: tuple[Command, ...]) -> Step:
@@ -1071,9 +1108,10 @@ def _acknowledgement_ready(state: Conversation, event: AcknowledgementReady) -> 
     if state.reply_heard:
         return _announce(waited, commands=())
     played = PlayAcknowledgement(sentence=event.sentence, words=event.words, pcm=event.pcm)
+    sounding = replace(waited, acknowledgement=Acknowledgement(played=played, ends_at=None))
     if state.closing and not state.replied:
-        return _announce(replace(waited, acknowledged=False, discarding=True), (played, CancelTurn()))
-    return _announce(waited, (played,))
+        return _announce(replace(sounding, acknowledged=False, discarding=True), (played, CancelTurn()))
+    return _announce(sounding, (played,))
 
 
 def _acknowledgement_missed(state: Conversation, event: AcknowledgementMissed) -> Step:
@@ -1267,8 +1305,15 @@ def _on_agents(state: Conversation, event: AgentsChanged) -> Step:
     return _announce(replace(counted, announcing=Announce(at_work=event.at_work)), commands)
 
 
+def _ending(acknowledgement: Acknowledgement | None, until: float) -> Acknowledgement | None:
+    if acknowledgement is None or acknowledgement.ends_at is not None:
+        return acknowledgement
+    return replace(acknowledgement, ends_at=until)
+
+
 def _interject(state: Conversation, event: Interjected) -> Step:
-    interjected = replace(state, interjected_until=_heard_until(state, event.at) + event.duration)
+    until = _heard_until(state, event.at) + event.duration
+    interjected = replace(state, interjected_until=until, acknowledgement=_ending(state.acknowledgement, until))
     if state.awaiting_hold is None:
         return interjected, ()
     return _await_hold(interjected, (), after=interjected.interjected_until - event.at)

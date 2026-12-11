@@ -803,6 +803,7 @@ def test_a_conversation_starts_silent_idle_and_with_the_rules_it_is_given() -> N
         acknowledged=False,
         awaiting_acknowledgement=None,
         next_acknowledgement=0,
+        acknowledgement=None,
         closing=False,
         replied=False,
         discarding=False,
