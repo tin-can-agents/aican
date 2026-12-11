@@ -44,6 +44,10 @@ def test_a_declaration_keeps_its_descriptions_and_its_desktop_entry() -> None:
     )
 
 
+def test_a_declaration_keeps_its_command() -> None:
+    assert declaration_of(tool("gh", "gh", {})) == '{"alias": "gh", "command": "gh"}'
+
+
 def test_a_declaration_keeps_its_launch_command() -> None:
     vlc = tool("VLC", None, {"dbus": "org.mpris.vlc", "launch": ["cvlc", "--control", "dbus"]})
     assert declaration_of(vlc) == '{"alias": "VLC", "dbus": "org.mpris.vlc", "launch": ["cvlc", "--control", "dbus"]}'

@@ -119,6 +119,11 @@ def test_an_order_of_no_intent_needs_a_name() -> None:
     assert aim_of(STANDARDS, None) is Aim.NAMED
 
 
+def test_an_order_of_no_intent_needs_a_name_whatever_a_standard_without_one_aims_at() -> None:
+    standard = replace(STANDARDS[0], orders=(replace(NEXT, intent=None),))
+    assert aim_of((standard,), None) is Aim.NAMED
+
+
 def test_a_tool_is_in_the_domain_of_the_standards_its_commands_follow() -> None:
     assert domains_of(STANDARDS, (f"{PLAYER}.Seek", f"{ROOT}.Raise")) == ("media_player",)
 
