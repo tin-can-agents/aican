@@ -1,6 +1,6 @@
 # ADR-026 — The CI runs each check in its own parallel job
 
-**Date**: 2026-11-16
+**Date**: 2026-11-16, revised 2026-12-11
 **Status**: accepted
 
 ## Context
@@ -19,12 +19,12 @@ The `main` ruleset requires the status checks `checks` and `secrets` by name. Gi
 - The shared steps are written once, as YAML anchors in `checks.yml`, which GitHub Actions supports since September 2025.
 - A last job keeps the name `checks`, runs `if: always()` after the others, and fails unless each of them succeeded, with [`re-actors/alls-green`](https://github.com/re-actors/alls-green). The ruleset keeps requiring `checks` and `secrets`, unchanged.
 - The `tests` job runs pytest across four pytest-xdist workers, `pytest -n 4`: one per vCPU of the runner, written as a number so that the run does not depend on what the machine reports. Coverage is combined from the workers by pytest-cov, and the 100 % branch threshold holds as before.
-- Mutation testing stays a weekly workflow of its own.
+- Mutation testing stays a weekly workflow of its own, and the tests of a real engine are another.
 
 ## Consequences
 
 - A run lasts about as long as its longest job, the tests, rather than the sum of every check.
-- On the first run of `Checks` across four workers, on 2026-12-09, pytest took 96.6 s for 5473 tests, with 100 % branch coverage, and the `tests` job 139 s, against 127 to 263 s and 154 to 293 s in series the day before. The setup of each worker, which loads the models of its session fixtures, keeps the gain below four times.
+- On the first run of `Checks` across four workers, on 2026-12-09, pytest took 96.6 s for 5473 tests, with 100 % branch coverage, and the `tests` job 139 s, against 127 to 263 s and 154 to 293 s in series the day before. The setup of each worker, which then loaded the models of its session fixtures, kept the gain below four times.
 - The repository stays public, so the number of workers stays the four vCPU of its runner.
 - Each failing check shows as its own red job, and the others still report.
 - The runners spend more minutes in total, one setup per job; the repository is public, so they cost nothing.

@@ -147,22 +147,6 @@ jobs:
       - *setup-uv
       - run: scripts/system-packages.sh --install .
       - *sync
-      - id: models
-        run: |
-          revisions=$(uv run --frozen python -c '
-          from aican_encoder_onnx.settings import OnnxSettings
-          from aican_turn_detector_smart_turn.settings import SmartTurnSettings
-          from aican_voice_detector_silero.settings import SileroSettings
-          print(OnnxSettings().revision, SmartTurnSettings().revision, SileroSettings().hash.removeprefix("sha256:"), sep="-")
-          ')-$(< tests/fixtures/whisper_tiny.revision)
-          [[ $revisions =~ ^[0-9a-f]{40}-[0-9a-f]{40}-[0-9a-f]{64}-[0-9a-f]{40}$ ]]
-          echo "revisions=$revisions" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cache/huggingface/hub
-            ~/.cache/pooch
-          key: models-${{ steps.models.outputs.revisions }}
       - run: uv run --frozen pytest -n 4 --durations=20
 
   documentation:
