@@ -1,13 +1,11 @@
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING
 
+from aican_audio.domain.loudness import integrated_of
 from aican_audio.filtering import Filtering, filtering
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
-
-INTEGRATED: Final = "lavfi.r128.I"
-GATE: Final = -70.0
 
 
 @dataclass(slots=True, kw_only=True)
@@ -16,10 +14,7 @@ class Loudness:
     integrated: float | None = None
 
     def _read(self, told: Iterable[Mapping[str, str]]) -> None:
-        measures = [each[INTEGRATED] for each in told if INTEGRATED in each]
-        if measures:
-            measured = float(measures[-1])
-            self.integrated = measured if measured > GATE else None
+        self.integrated = integrated_of(told, self.integrated)
 
     def hear(self, pcm: bytes, /) -> None:
         self._read(self.measuring.read(pcm))
