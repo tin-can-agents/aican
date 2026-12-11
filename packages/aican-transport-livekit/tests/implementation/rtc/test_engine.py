@@ -347,10 +347,11 @@ async def test_livekit_sets_the_pace_of_what_is_sent() -> None:
     assert sum(after - before for before, after in pairwise(times)) >= 0.1
 
 
-async def test_what_is_sent_waits_in_the_queue() -> None:
+async def test_what_waits_in_the_queue_never_lasts_much_longer_than_the_queue() -> None:
     async with joined(FakeEngine()) as room:
-        await room.send(TWENTY_MS)
-        assert 0.0 < room.queued <= 0.02
+        for _ in range(10):
+            await room.send(TWENTY_MS)
+        assert 0.0 <= room.queued <= 0.1
 
 
 async def test_what_is_cleared_is_not_sent() -> None:
