@@ -12,7 +12,7 @@ CREATE = Command(
     input_schema=NO_INPUT,
     hints=NO_HINTS,
 )
-SHEET = Sheet(alias="VLC", source="cobra", tried=(listed("cobra", (CREATE,)),), commands=(CREATE,))
+SHEET = Sheet(alias="VLC", source="cobra", tried=(listed("cobra", (CREATE,), ""),), commands=(CREATE,))
 
 
 def test_a_sheet_is_put_in_its_directory_under_its_alias(tmp_path: Path) -> None:

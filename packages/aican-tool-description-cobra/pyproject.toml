@@ -1,0 +1,42 @@
+[project]
+name = "aican-tool-description-cobra"
+version = "0.1.0"
+description = "An Aican tool description that reads the completion of a Go program built with cobra"
+license = "MIT"
+license-files = ["LICENSE"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3.14",
+    "Typing :: Typed",
+]
+requires-python = ">=3.14"
+dependencies = [
+    "aican-completion>=0.1,<1",
+    "aican-kernel>=0.1,<1",
+    "aican-tool-description>=0.1,<1",
+    "anyio>=4.15.1",
+    "pydantic>=2.14.2",
+]
+
+[project.entry-points."aican.tool_descriptions"]
+cobra = "aican_tool_description_cobra.adapter:CobraToolDescriptionAdapter"
+
+[project.urls]
+Repository = "https://github.com/tin-can-agents/aican"
+Issues = "https://github.com/tin-can-agents/aican/issues"
+
+[tool.uv.sources]
+aican-completion = { workspace = true }
+aican-kernel = { workspace = true }
+aican-tool-description = { workspace = true }
+
+[tool.mutmut]
+source_paths = ["src/aican_tool_description_cobra"]
+only_mutate = ["src/aican_tool_description_cobra/domain/*"]
+pytest_add_cli_args = ["--no-cov"]
+pytest_add_cli_args_test_selection = ["tests"]
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14"]
+build-backend = "uv_build"

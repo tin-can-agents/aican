@@ -26,7 +26,7 @@ The interfaces of such an application are often published as files: the MPRIS sp
 - VLC gets a sheet with no VLC running and no network access but GitLab's at start, the same on every machine for the same commit of the specification, each command described in the words of the specification.
 - An application whose interfaces publish no file keeps live introspection, and its sheet still needs it running.
 - The service runs only what the user accepted, as it was declared: a description that changes adds nothing to what the assistant may call until it is accepted again in the terminal.
-- Reading the docstrings parses the XML with ElementTree, which Ruff's S314 flags; the file is linked by the user, at most 1 MiB, and expat refuses entity expansion attacks since 2.4.1, as dbus-fast's own parsing of the same text already relied on.
+- Reading the docstrings parses the XML with ElementTree, which Ruff's S314 flags; the one ignore that allows it follows the engine of `aican-tool-description-dbus`, which reads them; the file is linked by the user, at most 1 MiB, and expat refuses entity expansion attacks since 2.4.1, as dbus-fast's own parsing of the same text already relied on.
 - `gio` from GLib becomes a runtime requirement of the launch; without it, `launch` answers why.
 - The fingerprint of a described tool needs its links read at every start; an unreachable link costs the timeout of `command_sheets.dbus.timeout` before the start goes on.
 

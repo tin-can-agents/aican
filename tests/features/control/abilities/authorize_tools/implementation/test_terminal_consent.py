@@ -1,5 +1,4 @@
 import io
-from dataclasses import replace
 from typing import override
 
 from aican.features.control.abilities.authorize_tools.domain.authorization import Question, signature
@@ -8,45 +7,20 @@ from aican.features.control.abilities.authorize_tools.implementation.terminal_co
     TerminalConsent,
     consent_of,
 )
-from aican.features.control.domain.tool import McpServer, Tool
+from aican.features.control.domain.tool import Tool
 
-CHRONO = Tool(
-    alias="chrono",
-    command="chrono",
-    mcp=McpServer(command="chrono", args=("mcp",)),
-    dbus="org.example.Chrono",
-    dbus_path=None,
-    dbus_description=(),
-    desktop=None,
-    launch=(),
-)
-FIRST = Question(tool=CHRONO, commands=())
-ON_THE_BUS = Question(
-    tool=Tool(
-        alias="vlc",
-        dbus="org.mpris.MediaPlayer2.vlc",
-        command=None,
-        mcp=None,
-        dbus_path=None,
-        dbus_description=(),
-        desktop=None,
-        launch=(),
-    ),
-    commands=(),
-)
-AGAIN = Question(
-    tool=Tool(
-        alias="chrono",
-        command="chrono",
-        mcp=None,
-        dbus=None,
-        dbus_path=None,
-        dbus_description=(),
-        desktop=None,
-        launch=(),
-    ),
-    commands=(signature("lap", {}), signature("stop", {})),
-)
+
+def declared(alias: str, command: str | None, *ways: str, drawing: str | None = None) -> Tool:
+    return Tool(alias=alias, command=command, declared={}, ways=ways, drawing=drawing, server=None, served=False)
+
+
+FIRST = Question(tool=declared("chrono", "chrono", "the MCP server chrono mcp"), commands=())
+DRAWN = "from its introspection, without starting it"
+DESCRIBED = Question(tool=declared("vlc", None, "the name vlc", "launched by vlc", drawing=DRAWN), commands=())
+SERVED = Question(tool=declared("chrono", None, "the MCP server chrono mcp"), commands=())
+BOTH = Question(tool=declared("vlc", "vlc", "the name vlc", drawing=DRAWN), commands=())
+AGAIN = Question(tool=declared("chrono", "chrono"), commands=(signature("lap", {}), signature("stop", {})))
+RUN = "Accepting it lets the assistant and the bridge run it, and draws up its command sheet by running it."
 
 
 def answered(text: str) -> tuple[TerminalConsent, io.StringIO]:
@@ -117,49 +91,35 @@ def test_a_first_question_says_how_the_tool_is_declared_and_what_accepting_does(
     consent, shown = answered("y\n")
     _ = consent.ask(FIRST)
     assert shown.getvalue() == (
-        "chrono is declared with the command chrono, the MCP server chrono mcp, the D-Bus name org.example.Chrono.\n"
+        "chrono is declared with the command chrono, the MCP server chrono mcp.\n"
         "Accepting it lets the assistant and the bridge run it, and draws up its command sheet by running it.\n"
         "Accept chrono? [y/n] "
     )
 
 
-def test_a_tool_reached_only_on_the_bus_is_described_without_being_run() -> None:
+def test_a_tool_its_source_describes_without_running_it_says_so() -> None:
     consent, shown = answered("y\n")
-    _ = consent.ask(ON_THE_BUS)
+    _ = consent.ask(DESCRIBED)
     assert shown.getvalue() == (
-        "vlc is declared with the D-Bus name org.mpris.MediaPlayer2.vlc.\n"
-        "Accepting it lets the assistant and the bridge use it, and draws up its command sheet from its D-Bus "
+        "vlc is declared with the name vlc, launched by vlc.\n"
+        "Accepting it lets the assistant and the bridge use it, and draws up its command sheet from its "
         "introspection, without starting it.\n"
         "Accept vlc? [y/n] "
     )
 
 
-DESCRIBED = Question(
-    tool=Tool(
-        alias="vlc",
-        dbus="org.mpris.MediaPlayer2.vlc",
-        dbus_path="/org/mpris/MediaPlayer2",
-        dbus_description=("https://example.org/org.mpris.MediaPlayer2.xml", "/home/me/player.xml"),
-        desktop="vlc",
-        command=None,
-        mcp=None,
-        launch=(),
-    ),
-    commands=(),
-)
-
-
-def test_a_described_tool_names_its_descriptions_and_its_desktop_entry() -> None:
+def accepting(question: Question) -> str:
     consent, shown = answered("y\n")
-    _ = consent.ask(DESCRIBED)
-    assert shown.getvalue() == (
-        "vlc is declared with the D-Bus name org.mpris.MediaPlayer2.vlc, described by "
-        "https://example.org/org.mpris.MediaPlayer2.xml and /home/me/player.xml, launched from the desktop "
-        "entry vlc.\n"
-        "Accepting it lets the assistant and the bridge use it, and draws up its command sheet from these "
-        "descriptions and this entry, without starting it nor asking it anything.\n"
-        "Accept vlc? [y/n] "
-    )
+    _ = consent.ask(question)
+    return shown.getvalue().splitlines()[1]
+
+
+def test_a_tool_its_source_runs_says_so() -> None:
+    assert accepting(SERVED) == RUN
+
+
+def test_a_tool_with_a_command_of_its_own_is_run_whatever_its_source() -> None:
+    assert accepting(BOTH) == RUN
 
 
 def test_a_new_version_lists_its_new_or_changed_commands() -> None:
@@ -169,25 +129,4 @@ def test_a_new_version_lists_its_new_or_changed_commands() -> None:
         "A new version of chrono brings new or changed commands: lap, stop.\n"
         "Refusing them refuses chrono, which then can no longer be run.\n"
         "Accept chrono with these commands? [y/n] "
-    )
-
-
-def test_a_tool_described_without_a_desktop_entry_names_only_its_descriptions() -> None:
-    consent, shown = answered("y\n")
-    _ = consent.ask(Question(tool=replace(DESCRIBED.tool, desktop=None), commands=()))
-    assert shown.getvalue().splitlines()[1] == (
-        "Accepting it lets the assistant and the bridge use it, and draws up its command sheet from these "
-        "descriptions, without starting it nor asking it anything."
-    )
-
-
-def test_a_tool_with_a_launch_command_shows_the_command_it_is_launched_with() -> None:
-    consent, shown = answered("y\n")
-    _ = consent.ask(
-        Question(tool=replace(DESCRIBED.tool, desktop=None, launch=("cvlc", "--control", "dbus")), commands=())
-    )
-    assert shown.getvalue().splitlines()[0] == (
-        "vlc is declared with the D-Bus name org.mpris.MediaPlayer2.vlc, described by "
-        "https://example.org/org.mpris.MediaPlayer2.xml and /home/me/player.xml, launched by the command "
-        "cvlc --control dbus followed by the paths or addresses it is given."
     )

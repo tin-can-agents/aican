@@ -1,8 +1,12 @@
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class McpServer:
+class Server:
     command: str
     args: tuple[str, ...]
 
@@ -11,9 +15,8 @@ class McpServer:
 class Tool:
     alias: str
     command: str | None
-    mcp: McpServer | None
-    dbus: str | None
-    dbus_path: str | None
-    dbus_description: tuple[str, ...]
-    desktop: str | None
-    launch: tuple[str, ...]
+    declared: Mapping[str, object]
+    ways: tuple[str, ...]
+    drawing: str | None
+    server: Server | None
+    served: bool

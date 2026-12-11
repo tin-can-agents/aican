@@ -1,5 +1,5 @@
 import json
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, Literal
 
 from aican.features.control.domain.documents import Unreadable
@@ -46,7 +46,7 @@ def _set_keys(declaration: Mapping[str, object]) -> dict[str, object]:
 
 
 def declaration_of(tool: Tool) -> str:
-    return canonical(_set_keys(asdict(tool)))
+    return canonical(_set_keys({"alias": tool.alias, "command": tool.command, **tool.declared}))
 
 
 def stored_declaration(declaration: Mapping[str, object]) -> str:

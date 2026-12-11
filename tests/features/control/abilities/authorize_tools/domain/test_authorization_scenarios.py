@@ -1,5 +1,5 @@
 from collections.abc import Mapping
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 
 import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
@@ -28,6 +28,10 @@ NO_INPUT: dict[str, object] = {"type": "object", "properties": {}}
 ONE_INPUT: dict[str, object] = {"type": "object", "properties": {"at": {"type": "number"}}}
 
 
+def tool(alias: str, command: str | None, declared: dict[str, object]) -> Tool:
+    return Tool(alias=alias, command=command, declared=declared, ways=(), drawing=None, server=None, served=False)
+
+
 @dataclass(slots=True)
 class Start:
     declared: list[Tool] = field(default_factory=list[Tool])
@@ -42,9 +46,7 @@ class Settled:
 
 
 def _tool(alias: str) -> Tool:
-    return Tool(
-        alias=alias, command=alias, mcp=None, dbus=None, dbus_path=None, dbus_description=(), desktop=None, launch=()
-    )
+    return tool(alias, alias, {})
 
 
 def _signatures(names: str) -> tuple[Signature, ...]:
@@ -82,16 +84,7 @@ def _accepted(start: Start, alias: str) -> None:
 @given(parsers.parse('"{alias}" was accepted as another program'))
 def _accepted_otherwise(start: Start, alias: str) -> None:
     start.choices[alias] = acceptance(
-        Tool(
-            alias=alias,
-            command="other",
-            mcp=None,
-            dbus=None,
-            dbus_path=None,
-            dbus_description=(),
-            desktop=None,
-            launch=(),
-        ),
+        tool(alias, "other", {}),
         PROGRAM,
         (),
     )
@@ -99,7 +92,7 @@ def _accepted_otherwise(start: Start, alias: str) -> None:
 
 @given(parsers.parse('"{alias}" was accepted with another launch command'))
 def _accepted_with_another_launch(start: Start, alias: str) -> None:
-    start.choices[alias] = acceptance(replace(_tool(alias), launch=(alias, "--other")), PROGRAM, ())
+    start.choices[alias] = acceptance(tool(alias, alias, {"launch": [alias, "--other"]}), PROGRAM, ())
 
 
 @given(parsers.parse('the program of "{alias}" changed'))

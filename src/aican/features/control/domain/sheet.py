@@ -67,9 +67,10 @@ def failed(source: str, reason: str) -> Attempt:
     return Attempt(source=source, outcome=reason, commands=())
 
 
-def listed(source: str, commands: Iterable[Command]) -> Attempt:
+def listed(source: str, commands: Iterable[Command], note: str) -> Attempt:
     kept = _kept(commands)
-    return Attempt(source=source, outcome=_counted(kept), commands=kept)
+    outcome = f"{_counted(kept)}, {note}" if note else _counted(kept)
+    return Attempt(source=source, outcome=outcome, commands=kept)
 
 
 def sheet_of(alias: str, attempts: Sequence[Attempt]) -> Sheet | None:

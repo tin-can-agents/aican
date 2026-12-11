@@ -3,7 +3,6 @@ from typing import cast
 
 import pytest
 
-from aican.features.control.domain.action import DbusMethod, DbusProperty, DesktopLaunch, McpTool, document_of
 from aican.features.control.domain.sheet import NO_HINTS, NO_INPUT, Command, Hints, Sheet, failed, listed
 from aican.features.control.implementation.sheet_document import (
     StaleSheet,
@@ -15,16 +14,15 @@ from aican.features.control.implementation.sheet_document import (
 PAUSE = Command(
     name="org.mpris.MediaPlayer2.Player.Pause",
     title="Pause",
-    action=document_of(
-        DbusMethod(
-            destination="org.mpris.MediaPlayer2.vlc",
-            path="/org/mpris/MediaPlayer2",
-            interface="org.mpris.MediaPlayer2.Player",
-            member="Pause",
-            signature="",
-            returns="",
-        )
-    ),
+    action={
+        "kind": "dbus-method",
+        "destination": "org.mpris.MediaPlayer2.vlc",
+        "path": "/org/mpris/MediaPlayer2",
+        "interface": "org.mpris.MediaPlayer2.Player",
+        "member": "Pause",
+        "signature": "",
+        "returns": "",
+    },
     description="",
     input_schema=NO_INPUT,
     hints=NO_HINTS,
@@ -33,16 +31,15 @@ VOLUME = Command(
     name="org.mpris.MediaPlayer2.Player.Volume.Get",
     title="Volume",
     hints=Hints(read_only=True, destructive=None, idempotent=None, open_world=None),
-    action=document_of(
-        DbusProperty(
-            destination="org.mpris.MediaPlayer2.vlc",
-            path="/org/mpris/MediaPlayer2",
-            interface="org.mpris.MediaPlayer2.Player",
-            property="Volume",
-            signature="d",
-            operation="get",
-        )
-    ),
+    action={
+        "kind": "dbus-property",
+        "destination": "org.mpris.MediaPlayer2.vlc",
+        "path": "/org/mpris/MediaPlayer2",
+        "interface": "org.mpris.MediaPlayer2.Player",
+        "property": "Volume",
+        "signature": "d",
+        "operation": "get",
+    },
     description="",
     input_schema=NO_INPUT,
 )
@@ -58,14 +55,14 @@ LAP = Command(
     name="lap",
     title="lap",
     hints=Hints(read_only=False, destructive=False, idempotent=True, open_world=False),
-    action=document_of(McpTool(name="lap")),
+    action={"kind": "mcp-tool", "name": "lap"},
     description="",
     input_schema=NO_INPUT,
 )
 LAUNCH = Command(
     name="launch",
     title="Launch VLC media player",
-    action=document_of(DesktopLaunch(entry="/usr/share/applications/vlc.desktop", targets="uris")),
+    action={"kind": "desktop-launch", "entry": "/usr/share/applications/vlc.desktop", "targets": "uris"},
     description="",
     input_schema=NO_INPUT,
     hints=NO_HINTS,
@@ -73,7 +70,7 @@ LAUNCH = Command(
 SHEET = Sheet(
     alias="VLC",
     source="dbus",
-    tried=(failed("mcp", "no MCP server declared"), listed("dbus", (PAUSE, VOLUME))),
+    tried=(failed("mcp", "no MCP server declared"), listed("dbus", (PAUSE, VOLUME), "")),
     commands=(PAUSE, VOLUME, CREATE, LAP, LAUNCH),
 )
 

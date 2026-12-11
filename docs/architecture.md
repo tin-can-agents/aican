@@ -108,7 +108,7 @@ src/aican/
     conversation/  turn taking, interruptions, turn traces and events, told to a telemetry adapter, the board of agents, the assistant port shaped like ACP
     understanding/ routes by meaning for acknowledgements and stops, through an encoder adapter, and the one shape of the text stages before the agent, which the filters of hearing and the direct orders of control take
     recording/     what the bridge hears and plays, cut into takes at silences, which a recording adapter keeps; plugged in by the entry points only, when the adapter keeps something
-    control/       your tools: accepted or refused in the terminal before the session, their command sheets, drawn up from their MCP server, the D-Bus descriptions they link or their introspection (dbus-fast), their desktop entry, or the completion of cobra and argcomplete programs, the orders your own programs give, what the bridge knows of your running tools, and the service that serves the accepted commands of an application on D-Bus through a tool server adapter, and launched through tool launch adapters, each in a package of its own
+    control/       your tools: accepted or refused in the terminal before the session, the catalogue of their commands kept in their sheets, the orders said or given by your own programs, what the bridge knows of your running tools, and the service of an accepted tool. How a tool is described, called, launched, watched and presented to the agent is left to adapters, each in a package of its own
   libraries/
     rotation/      the name a [logging] section gives the daily file of the aican-rotation package
     user_unit/     a systemd user unit, installed, stopped and removed with systemctl and loginctl
@@ -138,6 +138,10 @@ packages/
   aican-encoder-onnx/          MiniLM on ONNX Runtime, downloaded from Hugging Face, registered as `onnx`
   aican-tool-call/             the contract of the tool calls port: its protocols, the key of [tool_calls], and the discovery of its adapters
   aican-tool-call-dbus/        carries the direct orders and the served commands on the session bus (dbus-fast), and declares the orders of MPRIS, registered as `dbus`
+  aican-tool-description/      the contract of the tool description port: its protocols, what a source lists and says of a tool, the keys of [command_sheets], and the discovery of its adapters
+  aican-tool-description-mcp/  the tools of an MCP server on stdio (MCP SDK), registered as `mcp`
+  aican-tool-description-dbus/ what an application publishes on D-Bus, its linked descriptions (httpx) or its introspection (dbus-fast), and its launch, registered as `dbus`
+  aican-tool-description-cobra/, -argcomplete/  the completion of a program built with cobra or argcomplete, registered as `cobra` and `argcomplete`
   aican-tool-launch/           the contract of the tool launch port: its protocols, the rule on targets, the key of [tool_launch], and the discovery of its adapters
   aican-tool-launch-gio/       launches an application from its desktop entry (gio launch), registered as `gio`
   aican-tool-launch-setsid/    starts the program a tool declares in a session of its own (setsid), registered as `setsid`
@@ -172,6 +176,7 @@ packages/
   aican-recording-none/                the recording that keeps nothing, the default, registered as `none`
   aican-error-reporter/                the contract of the error reporting port and the discovery of its adapters
   aican-error-reporter-sentry/         the errors of the log sent to Sentry when SENTRY_DSN is set, registered as `sentry`
+  aican-completion/                    reading the commands of a program from its own completion, which the cobra and argcomplete descriptions share
   aican-rotation/                      files rotated daily into gzip copies, kept a number of days (logging's TimedRotatingFileHandler), which the core's log and the telemetry share
 ```
 

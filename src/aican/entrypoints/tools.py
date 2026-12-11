@@ -1,59 +1,40 @@
-import sys
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
 import click
 
+from aican.configuration.declarations import described_by
 from aican.configuration.sections import Refused, report, validated
 from aican.configuration.settings import read_config
+from aican.entrypoints.lifecycle import unheard
+from aican.entrypoints.tool_description import opened_sources, tool_of
 from aican.features.control.abilities.authorize_tools.domain.authorization import holds, reachable, signature, waiting
 from aican.features.control.abilities.authorize_tools.implementation.authorize_tools import Authorization
 from aican.features.control.abilities.authorize_tools.implementation.ledger_file import LedgerFile
 from aican.features.control.abilities.authorize_tools.implementation.program_files import ProgramFiles
-from aican.features.control.abilities.describe_tools.implementation.argcomplete import Argcomplete
-from aican.features.control.abilities.describe_tools.implementation.cobra import Cobra
-from aican.features.control.abilities.describe_tools.implementation.dbus_description import DbusDescription
-from aican.features.control.abilities.describe_tools.implementation.dbus_introspection import (
-    DbusIntrospection,
-)
 from aican.features.control.abilities.describe_tools.implementation.describe_tools import attempts_for, tried
-from aican.features.control.abilities.describe_tools.implementation.mcp_stdio import McpStdio
 from aican.features.control.abilities.describe_tools.implementation.sheet_directory import SheetDirectory
 from aican.features.control.domain.sheet import sheet_of
-from aican.features.control.domain.tool import McpServer, Tool
-from aican.features.control.implementation.documents import HttpsFetch, LinkedDocuments
 from aican.features.control.implementation.sheet_document import StaleSheet, served_commands, stale_sheet
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import AsyncGenerator, Callable, Sequence
     from pathlib import Path
 
     from aican.configuration.language import LanguagePack
-    from aican.configuration.settings import CommandSheetsSettings, Settings, ToolSettings
+    from aican.configuration.settings import CommandSheetsSettings, Settings
     from aican.features.control.abilities.authorize_tools.domain.authorization import Signature
     from aican.features.control.abilities.authorize_tools.domain.ports import Consent
     from aican.features.control.abilities.describe_tools.domain.ports import CommandSource
     from aican.features.control.domain.calls import Action
     from aican.features.control.domain.sheet import Attempt, Command, Sheet
+    from aican.features.control.domain.tool import Tool
 
 STATE_FILE: Final = "authorizations.state.json"
 SERVE_TOOL: Final = "aican-serve-tool"
 
 type Launch = tuple[str, tuple[str, ...]]
-
-
-def _tool(declared: ToolSettings) -> Tool:
-    mcp = declared.mcp
-    return Tool(
-        alias=declared.alias,
-        command=declared.command,
-        mcp=None if mcp is None else McpServer(command=mcp.command, args=mcp.args),
-        dbus=declared.dbus,
-        dbus_path=declared.dbus_path,
-        dbus_description=declared.dbus_description,
-        desktop=declared.desktop,
-        launch=declared.launch,
-    )
 
 
 def loaded(config: Path) -> Settings:
@@ -66,7 +47,8 @@ def loaded(config: Path) -> Settings:
 
 
 def declared_tools(settings: Settings) -> tuple[Tool, ...]:
-    return tuple(map(_tool, settings.tools))
+    adapters = described_by(settings.command_sheets.sources)
+    return tuple(tool_of(tool, adapters) for tool in settings.tools)
 
 
 def declared_tool(settings: Settings, alias: str) -> Tool | None:
@@ -129,21 +111,6 @@ def stale_sheet_warning(stale: StaleSheet) -> str:
     )
 
 
-def _sources(settings: CommandSheetsSettings, documents: LinkedDocuments) -> tuple[CommandSource, ...]:
-    live = DbusIntrospection(timeout=settings.dbus.timeout, largest=settings.dbus.largest)
-    built: dict[str, CommandSource] = {
-        "mcp": McpStdio(timeout=settings.mcp.timeout, errlog=sys.stderr),
-        "dbus": DbusDescription(documents=documents, live=live),
-        "cobra": Cobra(timeout=settings.cobra.timeout, depth=settings.cobra.depth, largest=settings.cobra.largest),
-        "argcomplete": Argcomplete(
-            timeout=settings.argcomplete.timeout,
-            depth=settings.argcomplete.depth,
-            largest=settings.argcomplete.largest,
-        ),
-    }
-    return tuple(built[name] for name in settings.sources)
-
-
 @dataclass(frozen=True, slots=True, kw_only=True)
 class DrawnSheet:
     alias: str
@@ -180,25 +147,27 @@ class SourcedSheets:
         self.shelf.remove(alias)
 
 
-def authorization(settings: CommandSheetsSettings, consent: Consent) -> Authorization:
-    documents = LinkedDocuments(fetch=HttpsFetch(timeout=settings.dbus.timeout))
-    return Authorization(
-        consent=consent,
-        sheets=SourcedSheets(sources=_sources(settings, documents), shelf=SheetDirectory(settings.directory)),
-        ledger=ledger(settings),
-        programs=ProgramFiles(documents=documents),
-    )
+@asynccontextmanager
+async def authorization(settings: CommandSheetsSettings, consent: Consent) -> AsyncGenerator[Authorization]:
+    async with opened_sources(settings, unheard) as sources:
+        tried_in_order = tuple(sources[name] for name in settings.sources)
+        yield Authorization(
+            consent=consent,
+            sheets=SourcedSheets(sources=tried_in_order, shelf=SheetDirectory(settings.directory)),
+            ledger=ledger(settings),
+            programs=ProgramFiles(publishers=tuple(sources.values())),
+        )
 
 
 def _served(tool: Tool, serve: Launch) -> Launch:
-    if tool.mcp is not None:
-        return tool.mcp.command, tool.mcp.args
+    if tool.server is not None:
+        return tool.server.command, tool.server.args
     command, args = serve
     return command, (*args, "--alias", tool.alias)
 
 
 def _servers(accepted: Sequence[Tool], serve: Launch) -> dict[str, Launch]:
-    return {tool.alias: _served(tool, serve) for tool in accepted if tool.mcp is not None or tool.dbus is not None}
+    return {tool.alias: _served(tool, serve) for tool in accepted if tool.server is not None or tool.served}
 
 
 def own_tool_servers(accepted: Sequence[Tool], *, scripts: Path, config: Path) -> dict[str, Launch]:

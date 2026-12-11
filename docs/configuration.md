@@ -177,7 +177,7 @@ uv run aican tools refresh VLC chrono
 uv run aican tools refresh --accept-new chrono
 ```
 
-No language model takes part: each source reads a description the tool itself publishes in a standard format ([ADR-036](decisions/ADR-036-command-sheets-are-drawn-up-from-machine-readable-sources-only.md)).
+No language model takes part: each source, a package of its own named in `command_sheets.sources`, such as `aican-tool-description-mcp`, reads a description the tool itself publishes in a standard format, and the keys of `[[tools]]` that declare it ([ADR-036](decisions/ADR-036-command-sheets-are-drawn-up-from-machine-readable-sources-only.md)).
 
 | Source | Reads | Runs the tool only when |
 |---|---|---|

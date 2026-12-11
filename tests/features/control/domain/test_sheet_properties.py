@@ -28,7 +28,7 @@ NAMES = st.sampled_from(["start", "stop", "pr.create", "pr create", "", "a:b", "
 COMMANDS = st.lists(st.builds(command, NAMES))
 SOURCES = st.sampled_from(["mcp", "dbus", "cobra", "argcomplete"])
 ATTEMPTS = st.lists(
-    st.one_of(st.builds(listed, SOURCES, COMMANDS), st.builds(failed, SOURCES, st.just("not recognized"))),
+    st.one_of(st.builds(listed, SOURCES, COMMANDS, st.just("")), st.builds(failed, SOURCES, st.just("not recognized"))),
     max_size=5,
 )
 
@@ -38,7 +38,7 @@ def first_listing(attempts: list[Attempt]) -> int | None:
 
 
 def names(source: str, commands: list[Command]) -> list[str]:
-    return [each.name for each in listed(source, commands).commands]
+    return [each.name for each in listed(source, commands, "").commands]
 
 
 @given(SOURCES, COMMANDS)

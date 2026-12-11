@@ -8,8 +8,7 @@ from aican_kernel.discovery import registered_commands
 
 from aican.configuration.settings import default_config_file
 from aican.entrypoints.adapter_commands import adapter_groups
-from aican.entrypoints.authorize import allow, deny, listed
-from aican.entrypoints.refresh import refresh
+from aican.entrypoints.authorize import allow, deny, listed, refresh
 from aican.entrypoints.reload import reload
 from aican.entrypoints.service import install, run, stop, uninstall
 from aican.libraries.console.invocation import Invocation, Terminal

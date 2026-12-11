@@ -35,10 +35,14 @@ server = MCPServer("stopwatch")
 @server.tool()
 def start() -> str:
     return "started"
-
-
-server.run()
 """
+LAP: Final = """
+
+@server.tool()
+def lap() -> str:
+    return "lap"
+"""
+RUN: Final = "\n\nserver.run()\n"
 NOWHERE: Final = "aican-no-such-program"
 
 
@@ -51,10 +55,10 @@ def configured(home: Path, tools: str) -> list[str]:
     return ["--config", str(config)]
 
 
-def stopwatch(home: Path) -> str:
+def stopwatch(home: Path, extra: str = "") -> str:
     server = home / "server.py"
     ran = home / "ran"
-    _ = server.write_text(STOPWATCH, encoding="utf-8")
+    _ = server.write_text(STOPWATCH + extra + RUN, encoding="utf-8")
     return f'[[tools]]\nalias = "chrono"\nmcp = {{ command = "{sys.executable}", args = ["{server}", "{ran}"] }}\n'
 
 
@@ -157,3 +161,74 @@ def test_wrong_settings_are_refused_with_their_report(tmp_path: Path) -> None:
     _ = config.write_text("[voice_activity]\nbarge_in = 'soon'\n", encoding="utf-8")
     with pytest.raises(click.ClickException, match="are refused"):
         ran(["--config", str(config), "tools", "list"], io.StringIO(""))
+
+
+def run(arguments: list[str]) -> None:
+    aican.main(arguments, obj=Terminal(incoming=io.StringIO(""), outgoing=io.StringIO()), standalone_mode=False)
+
+
+def with_a_new_command(home: Path) -> list[str]:
+    config = configured(home, stopwatch(home))
+    run([*config, "tools", "allow", "chrono"])
+    _ = configured(home, stopwatch(home, LAP))
+    return config
+
+
+def refreshed(arguments: list[str], capfd: pytest.CaptureFixture[str]) -> str:
+    _ = capfd.readouterr()
+    run(arguments)
+    return capfd.readouterr().out
+
+
+def test_the_sheet_of_an_accepted_tool_is_drawn_up_again(tmp_path: Path, capfd: pytest.CaptureFixture[str]) -> None:
+    config = configured(tmp_path, stopwatch(tmp_path))
+    run([*config, "tools", "allow", "chrono"])
+    assert refreshed([*config, "tools", "refresh"], capfd) == (
+        f"chrono: unchanged, still accepted, its sheet is in {tmp_path / 'sheets' / 'chrono.json'} (mcp: 1 command)\n"
+    )
+
+
+def test_without_a_terminal_nor_an_option_a_new_command_is_not_allowed(
+    tmp_path: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    config = with_a_new_command(tmp_path)
+    assert refreshed([*config, "tools", "refresh"], capfd) == (
+        "chrono: no answer, so out of reach until it is accepted\n"
+    )
+
+
+def test_new_commands_are_accepted_beforehand_by_an_option(tmp_path: Path, capfd: pytest.CaptureFixture[str]) -> None:
+    config = with_a_new_command(tmp_path)
+    assert refreshed([*config, "tools", "refresh", "--accept-new"], capfd).startswith(
+        "chrono: accepted with its new commands"
+    )
+
+
+def test_new_commands_are_refused_beforehand_by_an_option(tmp_path: Path, capfd: pytest.CaptureFixture[str]) -> None:
+    config = with_a_new_command(tmp_path)
+    assert refreshed([*config, "tools", "refresh", "--refuse-new"], capfd) == (
+        "chrono: refused, its sheet and its access are removed\n"
+    )
+
+
+def test_new_commands_cannot_be_both_accepted_and_refused(tmp_path: Path) -> None:
+    with pytest.raises(click.UsageError, match="cannot be given together"):
+        run([*configured(tmp_path, absent("first")), "tools", "refresh", "--accept-new", "--refuse-new"])
+
+
+def test_a_tool_not_accepted_is_never_run(tmp_path: Path, capfd: pytest.CaptureFixture[str]) -> None:
+    config = configured(tmp_path, stopwatch(tmp_path))
+    assert (refreshed([*config, "tools", "refresh"], capfd), (tmp_path / "ran").exists()) == (
+        "chrono: not accepted, so never run\n",
+        False,
+    )
+
+
+def test_only_the_tools_named_have_their_sheet_drawn_up(tmp_path: Path, capfd: pytest.CaptureFixture[str]) -> None:
+    config = configured(tmp_path, absent("first") + absent("second"))
+    assert refreshed([*config, "tools", "refresh", "second"], capfd) == "second: not accepted, so never run\n"
+
+
+def test_a_tool_that_is_not_declared_cannot_be_drawn_up_again(tmp_path: Path) -> None:
+    with pytest.raises(click.UsageError, match=r"not declared in \[\[tools\]\]: ghost"):
+        run([*configured(tmp_path, absent("first")), "tools", "refresh", "ghost"])

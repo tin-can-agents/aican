@@ -13,6 +13,7 @@ The maintainer decided on 2026-12-07 that MCP leaves the core: the core holds a 
 
 - **One port per role, one adapter per way of filling it.** Describing a tool, serving its commands to the assistant, launching it and watching what it plays are four roles, each a port with its contract package `aican-<port>` and one package per adapter, `aican-<port>-<adapter>`, of the shape of [ADR-066](ADR-066-an-adapter-package-has-one-shape-checked-on-every-package.md). The tool calls and the tool watch keep their ports. A standard that fills several roles, as D-Bus does, has an adapter in each.
 - **The catalogue belongs to the core, in no standard's format.** A command has a name, a title, a description, its parameters as a JSON Schema, its hints and the action that runs it. The sheet kept on the disk is that catalogue, in the core's own document.
+- **A source describes and declares.** `aican-tool-description` lists the commands of a tool from what it publishes. The keys of a `[[tools]]` table that say how a source reaches the tool belong to that source, which validates and documents them, as it does its own section of `[command_sheets]`: the core knows of a tool its alias, its program, the words its sources present it with and what they say of reaching it. The stored choice of an accepted tool holds the same declaration as before, so nothing is asked again.
 - **The tool server port presents the catalogue to the assistant.** `aican-tool-server` hands an adapter one tool's catalogue, its name, its instructions and its commands, and a function that calls a command by its name. `aican-tool-server-mcp` presents it over MCP on stdio. Each call goes through the core, which refuses a command that was not accepted, checks its arguments and hands it to what runs it, so no adapter decides what may run.
 - **The action of a command is the adapters' own.** A sheet keeps it as the source wrote it, and the core hands it, with the arguments, to the adapter that says it runs it, without reading it: no domain of the core knows what a method, a destination or a property is.
 - **A standard is declared by the adapter that calls its tools.** `aican-tool-call` names, in values of its own, the orders a standard runs: the intent that asks for each, the command that runs it, whether it can be undone, whether the bridge runs it by itself by default, the level it takes and whom it reaches without a name. `aican-tool-call-dbus` declares those of MPRIS, and the core applies any standard the same way.
@@ -23,10 +24,13 @@ The maintainer decided on 2026-12-07 that MCP leaves the core: the core holds a 
 
 - Another protocol between the assistant and the tools is a package more, and no change of the core.
 - The adapters of the agent's side and of the tools' side cannot meet: the import contract of each package forbids every member its role does not allow.
+- The core declares and imports none of dbus-fast, the MCP SDK and httpx, and no module of it names MPRIS.
+- A key of `[[tools]]` or a table of `[command_sheets]` is refused when the package of its source is not installed.
 - A sheet drawn up before this decision is an MCP listing, which the core no longer reads: the start says which tools are concerned, and `aican tools refresh` draws their sheets up again, without asking anything when the commands are those accepted.
 
 ## Alternatives considered
 
 - **One adapter per standard, offering every role it can**: set aside by the maintainer. A D-Bus adapter would describe, call, launch and watch at once, so a tool described by one standard and launched by another would need two adapters that know each other.
+- **The two sources of completion in one package**: one package per adapter is the rule, and what they share is little enough for a shared package.
 - **The sheets kept as MCP listings, behind the tool server port**: a file of the core would stay in the format of one of its adapters, and replacing the adapter would leave the sheets unreadable.
 - **Reading both formats of a sheet**: the core would keep knowing the format of MCP for files that one command draws up again.

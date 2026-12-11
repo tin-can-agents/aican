@@ -8,21 +8,15 @@ from aican.features.control.abilities.authorize_tools.domain.authorization impor
     signature,
 )
 from aican.features.control.abilities.authorize_tools.implementation.ledger_file import LedgerFile
-from aican.features.control.domain.tool import McpServer, Tool
+from aican.features.control.domain.tool import Tool
 
-CHRONO = Tool(
-    alias="chrono",
-    mcp=McpServer(command="chrono", args=("mcp",)),
-    command=None,
-    dbus=None,
-    dbus_path=None,
-    dbus_description=(),
-    desktop=None,
-    launch=(),
-)
-GREP = Tool(
-    alias="grep", command="grep", mcp=None, dbus=None, dbus_path=None, dbus_description=(), desktop=None, launch=()
-)
+
+def tool(alias: str, command: str | None, declared: dict[str, object]) -> Tool:
+    return Tool(alias=alias, command=command, declared=declared, ways=(), drawing=None, server=None, served=False)
+
+
+CHRONO = tool("chrono", None, {"mcp": {"command": "chrono", "args": ["mcp"]}})
+GREP = tool("grep", "grep", {})
 DECLARED = {"alias": "chrono", "command": None, "dbus": None, "mcp": {"args": ["mcp"], "command": "chrono"}}
 PARAMETERS = {"properties": {"at": {"type": "number"}}, "type": "object"}
 START = signature("start", {"type": "object", "properties": {"at": {"type": "number"}}})
