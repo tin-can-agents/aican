@@ -193,7 +193,7 @@ async def _entered(
     scores, understanding = await entered_understanding(adapters, settings, language, bus, running.writes_words)
     local = await entered_local(adapters, bridge, running, language, bus)
     levels = Levels(player=None)
-    orders = direct_orders_of(local, settings, levels, wiring.called, running.writes_words)
+    orders = direct_orders_of(local, settings, levels, wiring.called, running)
     recording = Recorded(
         switch=await adapters.enter_async_context(
             switched(opened_recording(settings.recording, bus.publish), draining_of(settings, "recording"))

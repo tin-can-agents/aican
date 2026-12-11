@@ -1,7 +1,9 @@
 from hypothesis import given
 from hypothesis import strategies as st
 
-from aican.features.control.abilities.recognize_orders.domain.approximation import closest, likeness
+from aican.features.control.abilities.recognize_orders.domain.approximation import approximated, closest, likeness
+from aican.features.control.abilities.recognize_orders.domain.direct_orders import Intent, NotAnOrder
+from tests.features.control.abilities.recognize_orders.domain.test_approximation import TOOLS
 
 WORDS = st.from_regex(r"[a-zé]{1,8}( [a-zé]{1,8}){0,4}", fullmatch=True)
 SENTENCES = st.lists(WORDS, max_size=5)
@@ -43,3 +45,8 @@ def test_the_closest_sentence_is_one_of_the_sentences(heard: str, sentences: lis
 @given(WORDS, SENTENCES)
 def test_words_among_the_sentences_are_closest_to_themselves(heard: str, sentences: list[str]) -> None:
     assert score_of(heard, [*sentences, heard], 1.0) == 1.0
+
+
+@given(st.sampled_from(["stop", "quit", "resume"]), st.sampled_from(["Player", None]), WORDS)
+def test_an_order_that_cannot_be_undone_is_never_approximated(name: str, tool: str | None, sentence: str) -> None:
+    assert approximated(Intent(name=name, tool=tool, channel=None, slots=()), sentence, TOOLS) == NotAnOrder()

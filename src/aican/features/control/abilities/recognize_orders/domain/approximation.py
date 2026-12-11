@@ -2,12 +2,22 @@ from dataclasses import dataclass
 from difflib import SequenceMatcher
 from typing import TYPE_CHECKING, Final
 
-from aican.features.control.abilities.recognize_orders.domain.direct_orders import level_intents, words_of
+from aican.features.control.abilities.recognize_orders.domain.direct_orders import (
+    NotAnOrder,
+    OnChannel,
+    Order,
+    Unnamed,
+    level_intents,
+    recognized,
+    words_of,
+)
 from aican.features.control.abilities.recognize_orders.domain.standards import asked_by
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
+    from aican.features.control.abilities.recognize_orders.domain.direct_orders import Intent
+    from aican.features.control.abilities.recognize_orders.domain.repertoire import Repertoire
     from aican.features.control.abilities.recognize_orders.domain.standards import Standards
 
 DIGITS: Final = 4
@@ -40,3 +50,12 @@ def closest(heard: str, sentences: Iterable[str], least: float) -> Approximation
 def approximable(intent: str, standards: Standards) -> bool:
     found = asked_by(standards, intent)
     return intent in level_intents() or (found is not None and found.order.undoing is not None)
+
+
+def approximated(
+    intent: Intent | None, sentence: str, repertoire: Repertoire
+) -> Order | Unnamed | OnChannel | NotAnOrder:
+    if intent is None or not approximable(intent.name, repertoire.standards):
+        return NotAnOrder()
+    recognition = recognized(sentence, intent, repertoire)
+    return recognition if isinstance(recognition, Order | Unnamed | OnChannel) else NotAnOrder()
