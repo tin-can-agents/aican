@@ -8,6 +8,7 @@ unsaid_reminder = "Ce tour a écrit du texte sans le dire avec reply : l'utilisa
 foreground_refusal = "En session vocale, une commande ne peut pas bloquer la conversation plus de {seconds} secondes, alors celle-ci a été refusée : lance-la en arrière-plan ou confie-la à un agent en arrière-plan, termine ton tour tout de suite et reste disponible pour parler."
 command_action = "lance une commande"
 search_action = "cherche dans les fichiers"
+web_action = "consulte le web"
 voice_starting = "Lancement du synthétiseur vocal en cours."
 voice_ready = "Prêt à démarrer."
 reply_tool_description = "Dire une réponse à voix haute dans le casque de l'utilisateur"

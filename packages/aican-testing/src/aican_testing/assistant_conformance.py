@@ -107,6 +107,7 @@ WORDS: Final = Words(
     foreground="Hand it out within {seconds} s.",
     command_action="runs a command",
     search_action="searches the files",
+    web_action="browses the web",
 )
 ACCEPTED: Final = AcceptedTools(
     servers=(ToolServer(name=ACCEPTED_SERVER, command=sys.executable, args=("-c", "pass")),),

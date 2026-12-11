@@ -5,8 +5,10 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 MARKER: Final = "Zq7xMarker"
-HIDDEN: Final = Hidden(command="runs a command", search="searches the files")
-HIDDEN_KINDS: Final = st.none() | st.text().filter(lambda kind: kind not in SHOWN)
+HIDDEN: Final = Hidden(command="runs a command", search="searches the files", web="browses the web")
+HIDDEN_KINDS: Final = (
+    st.none() | st.sampled_from(["execute", "search", "fetch"]) | st.text().filter(lambda kind: kind not in SHOWN)
+)
 
 
 @given(before=st.text(), after=st.text(), kind=HIDDEN_KINDS)

@@ -98,6 +98,7 @@ class LanguagePack(_Strict):
     foreground_refusal: str
     command_action: str
     search_action: str
+    web_action: str
     voice_starting: str
     voice_ready: str
     confirmations: ConfirmationWording

@@ -90,6 +90,7 @@ def bridge_of(
         foreground=language.foreground_refusal,
         command_action=language.command_action,
         search_action=language.search_action,
+        web_action=language.web_action,
     )
     return ports.Bridge(
         words=words,
