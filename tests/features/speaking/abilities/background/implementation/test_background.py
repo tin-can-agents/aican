@@ -224,11 +224,16 @@ async def test_a_live_track_goes_on_whatever_is_set() -> None:
         stage.background.release(HOLD)
 
 
-async def test_a_reload_of_the_source_takes_over_the_running_hold() -> None:
+async def test_a_reload_of_the_source_is_taken_by_the_next_hold() -> None:
     async with staged(reader(songs("a"))) as stage:
         stage.background.hold(HOLD)
         await stage.until("a, rising")
         stage.background.renew(HOLD, reader(songs("z")))
+        await settled()
+        await stage.until("a, rising")
+        stage.background.release(HOLD)
+        await settled()
+        stage.background.hold(HOLD)
         await stage.until("a, rising", "z, rising")
 
 

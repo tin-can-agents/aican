@@ -587,7 +587,7 @@ def _take_rebuilt(mouth: Mouth, shell: _Shell, tasks: TaskGroup) -> Mouth:
         return mouth
     for each in rebuilt:
         _ = tasks.start_soon(_retire, shell.voicings, each.retiring)
-    logger.info("the rebuilt voice, clips and hold music are taken between turns")
+    logger.info("the rebuilt voice and clips are taken between turns")
     return rebuilt[-1]
 
 

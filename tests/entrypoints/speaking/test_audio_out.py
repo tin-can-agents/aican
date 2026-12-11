@@ -27,7 +27,7 @@ async def test_the_hold_music_is_the_one_of_the_settings_reloaded(
         loaded = settings_of(hold_music={"adapter": adapter, "fade_in": 3.0})
         await rebuilt_hold_music(wired.pipeline.audio_out, wired.settings, loaded, wired.bus)
         music = wired.pipeline.audio_out.music
-        assert (HOLD_MUSIC in music.background.defaults, music.fading.fades.rise) == (plays, 3.0)
+        assert (HOLD_MUSIC in music.background.defaults, music.fading().rise) == (plays, 3.0)
 
 
 async def test_a_reload_that_leaves_the_hold_music_keeps_it(wire: Wire, settings_of: SettingsOf) -> None:

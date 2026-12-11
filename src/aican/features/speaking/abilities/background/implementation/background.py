@@ -80,7 +80,8 @@ class Reader[T: Track]:
 class Background[T: Track]:
     player: Player[T]
     defaults: dict[str, Reader[T]] = field(default_factory=dict[str, Reader[T]])
-    held: str | None = field(default=None, init=False)
+    held: Reader[T] | None = field(default=None, init=False)
+    holder: str | None = field(default=None, init=False)
     listened: Reader[T] | None = field(default=None, init=False)
     stopped: Reader[T] | None = field(default=None, init=False)
     playing: Reader[T] | None = field(default=None, init=False)
@@ -89,9 +90,7 @@ class Background[T: Track]:
 
     @property
     def wanted(self) -> Reader[T] | None:
-        if self.listened is not None:
-            return self.listened
-        return None if self.held is None else self.defaults.get(self.held)
+        return self.listened or self.held
 
     def _settle(self) -> None:
         if self.wanted is not self.playing:
@@ -101,15 +100,14 @@ class Background[T: Track]:
         _ = self.defaults.pop(name, None)
         if reader is not None:
             self.defaults[name] = reader
-        self._settle()
 
     def hold(self, name: str) -> None:
-        self.held = name
+        self.holder, self.held = name, self.defaults.get(name)
         self._settle()
 
     def release(self, name: str) -> None:
-        if self.held == name:
-            self.held = None
+        if self.holder == name:
+            self.holder, self.held = None, None
         self._settle()
 
     def _wake(self) -> None:

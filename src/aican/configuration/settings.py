@@ -348,9 +348,8 @@ class HoldMusicSettings(AdaptedSection):
             "radio, `subsonic`, a playlist or songs drawn at random from a server such as Navidrome, or `none`, no "
             "music at all. Its settings sit in the table named after it, such as `[hold_music.folder]`; the tables of "
             "other adapters may stay beside it, unused. The "
-            "audio is decoded as it plays, and each hold picks up where the last one stopped, except a live "
-            "stream, opened again at each hold; a change of this section starts the music again with a new "
-            'pick. By default, the file "A cup of tea" by TAD, CC0, shipped with the `file` adapter, looped.'
+            "audio is read as it plays, and each hold starts at the next track; a change of this section is taken by "
+            'the next hold. By default, the file "A cup of tea" by TAD, CC0, shipped with the `file` adapter, looped.'
         ),
     )
     mode: Mode = Field(default="shuffled", description=MODE_DESCRIPTION)
