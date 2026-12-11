@@ -3532,6 +3532,7 @@ containers = [
     "aican_effect_ffmpeg",
     "aican_encoder_onnx",
     "aican_error_reporter_sentry",
+    "aican_grammar_hassil",
     "aican_input_processor_livekit",
     "aican_local_control_none",
     "aican_speech_openai",
@@ -3561,6 +3562,7 @@ modules = [
     "aican_effect_ffmpeg.implementation.*",
     "aican_encoder_onnx.implementation.*",
     "aican_error_reporter_sentry.implementation.*",
+    "aican_grammar_hassil.implementation.*",
     "aican_input_processor_livekit.implementation.*",
     "aican_local_control_none.implementation.*",
     "aican_speech_openai.implementation.*",
@@ -3585,6 +3587,7 @@ source_modules = [
     "aican_effect_ffmpeg.domain",
     "aican_encoder_onnx.domain",
     "aican_error_reporter_sentry.domain",
+    "aican_grammar_hassil.domain",
     "aican_input_processor_livekit.domain",
     "aican_speech_openai.domain",
     "aican_tool_call_dbus.domain",
@@ -3809,7 +3812,7 @@ name = "Only the hassil adapter imports hassil and the Home Assistant intents"
 type = "protected"
 protected_modules = ["hassil", "home_assistant_intents"]
 allowed_importers = [
-    "aican_grammar_hassil.engine",
+    "aican_grammar_hassil.implementation.hassil.engine",
 ]
 
 [[tool.importlinter.contracts]]
