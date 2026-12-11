@@ -3304,6 +3304,7 @@ containers = [
     "aican_assistant_acp",
     "aican_error_reporter_sentry",
     "aican_speech_openai",
+    "aican_tool_call_dbus",
 ]
 layers = [
     "adapter | (commands)",
@@ -3320,6 +3321,7 @@ modules = [
     "aican_assistant_acp.implementation.*",
     "aican_error_reporter_sentry.implementation.*",
     "aican_speech_openai.implementation.*",
+    "aican_tool_call_dbus.implementation.*",
 ]
 
 [[tool.importlinter.contracts]]
@@ -3331,6 +3333,7 @@ source_modules = [
     "aican_assistant_acp.domain",
     "aican_error_reporter_sentry.domain",
     "aican_speech_openai.domain",
+    "aican_tool_call_dbus.domain",
 ]
 forbidden_modules = [
     "acp",
@@ -3694,7 +3697,7 @@ allowed_importers = [
     "aican.features.control.abilities.describe_tools.implementation.dbus_introspection",
     "aican.features.control.abilities.serve_tools.implementation.bus_names",
     "aican_local_control_dbus.engine",
-    "aican_tool_call_dbus.engine",
+    "aican_tool_call_dbus.implementation.dbus.engine",
     "aican_tool_watch_dbus.engine",
 ]
 
