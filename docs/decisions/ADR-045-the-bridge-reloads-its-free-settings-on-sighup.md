@@ -9,7 +9,7 @@ Issue #88 asks for settings to change without restarting the bridge, since a res
 
 An inventory of the 100 settings on 2026-11-30, recorded in #88, sorted them by what a change costs: 25 free, read at each use or held in an immutable value that can be swapped while the state around it is kept; 20 that need a value or an adapter rebuilt between turns, such as the voice, which voices every clip again; 14 a model reloaded; 15 a reconnection; 26 a restart, among them the language, which the agent receives once in the instructions of the bridge's `voice` server. The maintainer chose to start with the free settings.
 
-No systemd unit runs the bridge: it is started from a terminal, through `uv run`, so `systemctl reload` does not apply, and `pkill -HUP -f aican-channel` reaches both `uv` and the Python process under it. A SIGHUP ended the bridge, its default action.
+No systemd unit ran the bridge when this was decided: it was started from a terminal, through `uv run`, so `systemctl reload` did not apply, and `pkill -HUP -f aican-channel`, after its executable at the time, reached both `uv` and the Python process under it. A SIGHUP ended the bridge, its default action.
 
 ## Decision
 
@@ -37,7 +37,7 @@ No systemd unit runs the bridge: it is started from a terminal, through `uv run`
 ## Alternatives considered
 
 - **Watching the file**, with inotify or a polling library: applies a half-written file or a typo mid-conversation, and makes every save a reload.
-- **`pkill -HUP -f aican-channel`**: reaches both `uv`, which forwards the signal, and Python, so the bridge reloads twice, and it matches any other process with that name.
+- **`pkill -HUP -f aican-bridge`**: reaches both `uv`, which forwards the signal, and Python, so the bridge reloads twice, and it matches any other process with that name.
 - **A PID file without a lock**, checked with `kill(pid, 0)`: a file left by a crash names an id the kernel may have given to another process, which would then receive the SIGHUP.
 - **One broadcast object for every consumer**, such as a shared "latest settings" cell: anyio has none, and reading a mutable cell from each task hides when a value changes; streams for the tasks that hold frozen values and in-place changes for the objects already shared keep each change at one point. Taken up again on 2026-12-06 for the adapters only (#242): an adapter the core does not know cannot be handed its values by the core, so it hears that keys changed on a typed broadcast and reads its own section, while the parts of the core keep their streams.
 - **`tuned()` naming every free key, as first written**: each new adapter edited the reload, and the reload knew every adapter's settings.

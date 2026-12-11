@@ -57,7 +57,7 @@ The **ACP adapter**, `aican-assistant-acp`, registered as `acp`, reaches an agen
 
 The acknowledgement is the core's alone, whatever the adapter: no adapter carries it to the agent.
 
-The ACP adapter is the only assistant (#393): the bridge, started with `aican-channel`, launches the agent itself, and a voice session no longer starts inside an agent's own terminal session.
+The ACP adapter is the only assistant (#393): the bridge, which no agent starts, launches the agent itself, and a voice session no longer starts inside an agent's own terminal session.
 
 ## Consequences
 

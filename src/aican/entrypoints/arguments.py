@@ -16,7 +16,7 @@ class ServeToolOptions(Options):
         self.alias: str = ""
 
 
-def config_file(description: str, arguments: list[str]) -> Path:
+def config_file(description: str, arguments: list[str] | None) -> Path:
     parser = ArgumentParser(description=description)
     _ = parser.add_argument("--config", type=Path, help="the TOML settings file")
     return parser.parse_args(arguments, namespace=Options()).config

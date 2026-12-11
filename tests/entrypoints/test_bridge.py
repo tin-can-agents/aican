@@ -1,0 +1,305 @@
+import json
+import logging
+import logging.config
+import os
+from collections.abc import AsyncIterator, Callable, Coroutine, Iterator
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Final
+
+import anyio
+import pytest
+from aican_kernel.events import Ready
+from aican_testing.acp_agent import launch
+from anyio.abc import TaskStatus
+
+from aican.configuration.language import LanguagePack, language_pack
+from aican.configuration.reload import Configuration, Loaded
+from aican.configuration.sections import validated
+from aican.configuration.settings import Settings
+from aican.entrypoints.bridge import Reloading, main, now, relogged, serve, watched
+from aican.entrypoints.reload import pid_file
+from aican.entrypoints.speech import SPEECH_SYNTHESIS
+from aican.entrypoints.voice import AssistantSide, Conversing, Wiring
+from aican.features.conversation.abilities.hold_conversation.domain.assistant import (
+    AgentMessageChunk,
+    Prompt,
+    SessionUpdate,
+)
+from aican.libraries.pid_file.pid_file import written
+
+PATIENCE: Final = 30.0
+GOODBYE: Final = "See you."
+BYE: Final = Prompt(text="Bye.", interrupted=True, failure=None)
+GOODBYE_TOLD: Final = AgentMessageChunk(text=GOODBYE, recording=None, closing=True)
+SAYING_GOODBYE: Final[dict[str, object]] = {"turn": [{"play": {"path": "song.ogg", "label": ""}}, {"goodbye": GOODBYE}]}
+CRASHING: Final[dict[str, object]] = {"turn": [{"crash": 3}]}
+
+RELOADING: Final[dict[str, object]] = {"loads": True, "resumes": True}
+
+type Talk = Callable[[FakeConversation, AssistantSide], Coroutine[object, object, None]]
+
+
+@pytest.fixture(autouse=True)
+def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    for variable in ("XDG_RUNTIME_DIR", "XDG_STATE_HOME", "XDG_CACHE_HOME", "XDG_CONFIG_HOME"):
+        monkeypatch.setenv(variable, str(tmp_path))
+    return tmp_path
+
+
+@pytest.fixture(autouse=True)
+def plain_logging() -> Iterator[None]:
+    yield
+    logging.captureWarnings(capture=False)
+    for handler in logging.getLogger().handlers[:]:
+        logging.getLogger().removeHandler(handler)
+        handler.close()
+    logging.config.dictConfig({"version": 1, "disable_existing_loggers": False})
+
+
+def file_of(home: Path, script: dict[str, object]) -> dict[str, object]:
+    command, args = launch(script)
+    return {
+        "language": "en",
+        "log_file": str(home / "aican.log"),
+        "transport": {"adapter": "loopback"},
+        "clips": {"source": {"adapter": "none"}},
+        "command_sheets": {"directory": str(home / "sheets")},
+        "assistant": {"acp": {"command": command, "args": list(args), "session_file": str(home / "session")}},
+    }
+
+
+def settings_of(file: dict[str, object]) -> Settings:
+    settings = validated(file)
+    assert isinstance(settings, Settings)
+    return settings
+
+
+def configuration_of(home: Path, script: dict[str, object]) -> Configuration:
+    file = file_of(home, script)
+    return Configuration(path=home / "config.toml", loaded=Loaded(settings=settings_of(file), file=file))
+
+
+@dataclass(slots=True, kw_only=True)
+class FakeConversation:
+    talk: Talk
+    calls: int
+    started: int = 0
+    retuned: list[Settings] = field(default_factory=list[Settings])
+    told: list[SessionUpdate] = field(default_factory=list[SessionUpdate])
+    reloaded: anyio.Event = field(default_factory=anyio.Event)
+    over: anyio.Event = field(default_factory=anyio.Event)
+
+    async def __call__(
+        self,
+        _settings: Settings,
+        _language: LanguagePack,
+        side: AssistantSide,
+        wiring: Wiring,
+        /,
+        *,
+        task_status: TaskStatus[Conversing],
+    ) -> None:
+        await wiring.bus.publish(Ready(brick=SPEECH_SYNTHESIS))
+        async with anyio.create_task_group() as tasks:
+
+            async def started() -> None:
+                self.started += 1
+                _ = tasks.start_soon(self.talk, self, side)
+
+            async def ended() -> None:
+                if self.started > self.calls:
+                    self.over.set()
+                wiring.called()
+
+            task_status.started(Conversing(retune=self.retune, started=started, ended=ended))
+            await anyio.sleep_forever()
+
+    async def retune(self, settings: Settings) -> Settings:
+        self.retuned.append(settings)
+        self.reloaded.set()
+        return settings
+
+    async def until_the_goodbye(self, side: AssistantSide) -> None:
+        async for update in side.updates:
+            self.told.append(update)
+            if update == GOODBYE_TOLD:
+                return
+
+
+async def saying_goodbye(conversation: FakeConversation, side: AssistantSide) -> None:
+    await side.assistant.prompt(BYE)
+    await conversation.until_the_goodbye(side)
+    await side.assistant.close()
+
+
+async def telling_then_leaving(conversation: FakeConversation, side: AssistantSide) -> None:
+    await side.assistant.tell("News.")
+    await conversation.until_the_goodbye(side)
+    await side.assistant.cancel()
+    await side.assistant.close()
+
+
+async def reloading_then_leaving(conversation: FakeConversation, side: AssistantSide) -> None:
+    await conversation.reloaded.wait()
+    await side.assistant.close()
+
+
+async def asking(_conversation: FakeConversation, side: AssistantSide) -> None:
+    await side.assistant.prompt(BYE)
+
+
+async def hung_up(path: Path, text: str | None) -> AsyncIterator[None]:
+    if text is not None:
+        _ = await anyio.Path(path).write_text(text, encoding="utf-8")
+        yield
+    await anyio.sleep_forever()
+
+
+def ignored(_after: float) -> None:
+    return None
+
+
+async def served(
+    configuration: Configuration, talk: Talk, *, calls: int = 0, text: str | None = None
+) -> FakeConversation:
+    conversation = FakeConversation(talk=talk, calls=calls)
+    hangups = hung_up(configuration.path, text)
+    reloading = Reloading(configuration=configuration, hangups=hangups, rewatch=ignored)
+    with anyio.fail_after(PATIENCE):
+        async with anyio.create_task_group() as tasks:
+            settings = configuration.loaded.settings
+            _ = tasks.start_soon(serve, conversation, settings, language_pack("en"), reloading)
+            await conversation.over.wait()
+            tasks.cancel_scope.cancel()
+    return conversation
+
+
+def notices(conversation: FakeConversation) -> list[str]:
+    notice = language_pack("en").new_session
+    return [each.text for each in conversation.told if isinstance(each, AgentMessageChunk) and each.text == notice]
+
+
+@pytest.mark.anyio
+async def test_each_call_after_a_goodbye_opens_a_conversation(home: Path) -> None:
+    assert (await served(configuration_of(home, SAYING_GOODBYE), saying_goodbye, calls=2)).started == 3
+
+
+@pytest.mark.anyio
+async def test_a_call_after_a_goodbye_opens_a_new_session_without_a_notice(home: Path) -> None:
+    conversation = await served(configuration_of(home, {**SAYING_GOODBYE, **RELOADING}), saying_goodbye, calls=1)
+    assert len(notices(conversation)) == 1
+
+
+@pytest.mark.anyio
+async def test_the_assistant_is_told_the_news(home: Path) -> None:
+    conversation = await served(configuration_of(home, SAYING_GOODBYE), telling_then_leaving)
+    assert GOODBYE_TOLD in conversation.told
+
+
+TOML: Final = """
+language = "en"
+log_file = "{home}/aican.log"
+hang_after = 7.0
+[transport]
+adapter = "loopback"
+[clips.source]
+adapter = "none"
+[command_sheets]
+directory = "{home}/sheets"
+[assistant.acp]
+command = "{command}"
+args = {args}
+session_file = "{home}/session"
+"""
+
+
+def toml_of(home: Path, command: str, args: tuple[str, ...]) -> str:
+    return TOML.format(home=home, command=command, args=json.dumps(list(args)))
+
+
+@pytest.mark.anyio
+async def test_the_settings_reloaded_are_handed_to_the_conversation(home: Path) -> None:
+    configuration = configuration_of(home, SAYING_GOODBYE)
+    conversation = await served(configuration, reloading_then_leaving, text=toml_of(home, *launch(SAYING_GOODBYE)))
+    assert [settings.hang_after for settings in conversation.retuned] == [7.0]
+
+
+async def ended_by_its_agent(home: Path) -> FakeConversation:
+    conversation = FakeConversation(talk=asking, calls=0)
+    with anyio.fail_after(PATIENCE):
+        await watched(conversation, configuration_of(home, CRASHING))
+    return conversation
+
+
+@pytest.mark.anyio
+async def test_the_bridge_ends_with_an_agent_that_stops_by_itself(home: Path) -> None:
+    assert (await ended_by_its_agent(home)).started == 1
+
+
+@pytest.mark.anyio
+async def test_the_bridge_writes_its_process_where_a_reload_finds_it(
+    home: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    _ = await ended_by_its_agent(home)
+    assert f"process {os.getpid()} written to {pid_file()}" in caplog.text
+
+
+@pytest.mark.anyio
+async def test_a_second_bridge_says_that_a_reload_reaches_the_first(
+    home: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    with written(pid_file()):
+        _ = await ended_by_its_agent(home)
+    assert f"{pid_file()} is held by another bridge" in caplog.text
+
+
+@pytest.mark.anyio
+async def test_a_bridge_whose_agent_cannot_be_launched_ends(home: Path) -> None:
+    file = {**file_of(home, {}), "assistant": {"acp": {"command": str(home / "no-agent")}}}
+    configuration = Configuration(path=home / "config.toml", loaded=Loaded(settings=settings_of(file), file=file))
+    conversation = FakeConversation(talk=asking, calls=0)
+    await watched(conversation, configuration)
+    assert conversation.started == 0
+
+
+def logging_to(home: Path, name: str, level: str = "INFO") -> Settings:
+    handlers = {"file": {"class": "logging.FileHandler", "filename": str(home / name)}}
+    section = {"handlers": handlers, "root": {"level": level, "handlers": ["file"]}}
+    return settings_of({**file_of(home, {}), "logging": section})
+
+
+def test_a_logging_left_alone_is_not_applied_again(home: Path) -> None:
+    settings = logging_to(home, "first.log")
+    assert relogged(settings, settings) is settings
+
+
+def test_a_logging_changed_is_applied(home: Path) -> None:
+    _ = relogged(logging_to(home, "first.log"), logging_to(home, "second.log"))
+    assert (home / "second.log").exists()
+
+
+def test_a_logging_that_cannot_be_applied_is_kept(home: Path) -> None:
+    running = logging_to(home, "first.log")
+    assert relogged(running, logging_to(home, "second.log", "LOUD")).logging == running.logging
+
+
+def started_with(home: Path, text: str) -> None:
+    config = home / "config.toml"
+    _ = config.write_text(text, encoding="utf-8")
+    main(["--config", str(config)])
+
+
+def test_the_bridge_runs_on_the_settings_file_given(home: Path) -> None:
+    started_with(home, toml_of(home, str(home / "no-agent"), ()))
+    assert "the agent could not be launched" in (home / "aican.log").read_text(encoding="utf-8")
+
+
+def test_the_bridge_does_not_start_on_refused_settings(home: Path) -> None:
+    with pytest.raises(SystemExit, match="nothing started"):
+        started_with(home, "[transport]\nadapter = 'loopback'\nspeed = 2\n")
+
+
+def test_the_time_of_the_board_carries_its_time_zone() -> None:
+    assert now().utcoffset() is not None
