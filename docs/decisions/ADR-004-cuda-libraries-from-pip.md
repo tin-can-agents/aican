@@ -1,6 +1,6 @@
 # ADR-004 — CUDA libraries from pip, not from the system
 
-**Date**: 2026-11-10
+**Date**: 2026-11-10, amended 2026-12-11
 **Status**: accepted
 
 ## Context
@@ -11,13 +11,13 @@ The project installs both libraries as Python packages, `nvidia-cublas-cu12` and
 
 ## Decision
 
-Keep the CUDA libraries as Python packages, locked in `uv.lock` with every other dependency, and run the bridge through `scripts/with-cuda.sh`, which points `LD_LIBRARY_PATH` at them: the method [faster-whisper documents](https://github.com/SYSTRAN/faster-whisper#gpu) for libraries installed with pip.
+Keep the CUDA libraries as Python packages, locked in `uv.lock` with every other dependency, and point `LD_LIBRARY_PATH` at them before the bridge starts, as `aican-transcriber-faster-whisper` declares in its launch and `aican service run` applies, or `scripts/with-cuda.sh` for any other command: the method [faster-whisper documents](https://github.com/SYSTRAN/faster-whisper#gpu) for libraries installed with pip.
 
 ## Consequences
 
 - `uv sync` alone gives a working GPU setup on any Linux machine with an NVIDIA driver, which matters for a public repository.
 - The CUDA libraries are pinned, audited by `uv audit` and updated with the rest of the dependencies.
-- Every command that transcribes goes through a six-line wrapper, and the virtual environment carries about a gigabyte of NVIDIA packages.
+- Any other command that transcribes on the GPU goes through a six-line wrapper, and the virtual environment carries about a gigabyte of NVIDIA packages.
 
 ## Alternatives considered
 

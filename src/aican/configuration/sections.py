@@ -159,6 +159,10 @@ class Adapted:
                     for problem in usable.problems(cast("Mapping[str, object]", table))
                 )
 
+    def used(self, values: Mapping[str, object]) -> frozenset[str]:
+        chosen = self.chosen(values)
+        return frozenset(f"{self.port}.{adapter}" for adapter in (chosen.adapter, *chosen.beside()))
+
     def problems(self, values: Mapping[str, object]) -> tuple[Problem, ...]:
         chosen = self.chosen(values)
         tables = chosen.tables()
@@ -387,13 +391,17 @@ def environment() -> dict[str, object]:
     return EnvSettingsSource(Settings)()
 
 
+def _own_problems(values: Mapping[str, object]) -> dict[str, tuple[Problem, ...]]:
+    return {each.name: each.problems(values) for each in OWNED}
+
+
 def problems_of(values: Mapping[str, object]) -> dict[str, tuple[Problem, ...]]:
     owned = {each.name for each in OWNED}
     unknown = tuple(
         _problem(key, REMOVED_ROOT_KEYS.get(key, "not a section of the settings"))
         for key in sorted(values.keys() - owned)
     )
-    found = {each.name: each.problems(values) for each in OWNED}
+    found = _own_problems(values)
     found |= {
         name: tuple(problem for each in adapted for problem in each.problems(values))
         for name, adapted in ADAPTED.items()
@@ -409,6 +417,14 @@ def _sections_of(port: str, adapter: str, values: Mapping[str, object]) -> dict[
         for each in adapted
         if each.port == port and (table := each.chosen(values).tables().get(adapter)) is not None
     }
+
+
+def chosen_adapters(file: Mapping[str, object]) -> frozenset[str] | Refused:
+    values = overlaid(file, environment())
+    problems = {name: found for name, found in _own_problems(values).items() if found}
+    if problems:
+        return Refused(problems=problems)
+    return frozenset(name for adapted in ADAPTED.values() for each in adapted for name in each.used(values))
 
 
 def adapter_sections(file: Mapping[str, object], port: str, adapter: str) -> Mapping[str, Section] | Refused:

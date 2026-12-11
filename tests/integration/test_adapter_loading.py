@@ -11,6 +11,7 @@ from aican_kernel.discovery import Unfit, Unknown
 
 GROUP_PREFIX: Final = "aican."
 COMMANDS: Final = "aican.commands"
+LAUNCHES: Final = "aican.launches"
 ENGINES: Final = (
     "acp",
     "ctranslate2",
@@ -88,7 +89,7 @@ def _entries() -> list[EntryPoint]:
 
 
 def _adapter_entries() -> list[EntryPoint]:
-    return [entry for entry in _entries() if entry.group != COMMANDS]
+    return [entry for entry in _entries() if entry.group not in {COMMANDS, LAUNCHES}]
 
 
 def _entry_ids(entries: list[EntryPoint]) -> list[str]:
@@ -121,7 +122,7 @@ def test_a_registered_adapter_builds_the_adapter_of_its_port(entry: EntryPoint) 
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("entry", _entries(), ids=_entry_ids(_entries()))
-async def test_importing_a_registered_adapter_or_command_loads_no_engine_and_writes_connects_starts_and_prints_nothing(
+async def test_importing_what_is_registered_loads_no_engine_and_writes_connects_starts_and_prints_nothing(
     entry: EntryPoint, tmp_path: Path
 ) -> None:
     imported = await anyio.run_process(

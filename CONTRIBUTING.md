@@ -110,7 +110,7 @@ Accept your tools in the terminal, then, from the folder you want the agent to w
 
 ```bash
 uv run --project ~/path/to/aican aican tools allow
-~/path/to/aican/scripts/with-cuda.sh uv run --project ~/path/to/aican --extra cuda aican-channel
+uv run --project ~/path/to/aican --extra cuda aican service run
 ```
 
 Connect your phone's Mumble app to the server, in the channel where the bridge's user appears: once the voice is ready, about two minutes at the first start, the bridge greets you.

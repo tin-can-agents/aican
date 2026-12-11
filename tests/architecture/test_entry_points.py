@@ -4,7 +4,7 @@ from importlib.metadata import Distribution, EntryPoint, distributions
 from pathlib import Path
 from typing import Final
 
-from tests.architecture.test_workspace import COMMANDS, adapter_members
+from tests.architecture.test_workspace import COMMANDS, LAUNCHES, adapter_members
 
 ROOT: Final = Path(__file__).parents[2]
 PACKAGES: Final = ROOT / "packages"
@@ -101,12 +101,28 @@ def _misplaced_commands(entries: list[tuple[str, EntryPoint]], prefixes: dict[st
     ]
 
 
-def _registered_commands() -> list[tuple[str, EntryPoint]]:
+def _misplaced_launch(package: str, entry: EntryPoint, prefixes: dict[str, str]) -> bool:
+    return f"{entry.name}." != prefixes.get(package) or entry.module != f"{_identifier(package)}.adapter"
+
+
+def _misplaced_launches(entries: list[tuple[str, EntryPoint]], prefixes: dict[str, str]) -> list[str]:
+    return [
+        f"{package}: {entry.name} = {entry.value}"
+        for package, entry in entries
+        if entry.group == LAUNCHES and _misplaced_launch(package, entry, prefixes)
+    ]
+
+
+def _registered() -> list[tuple[str, EntryPoint]]:
     return [(distribution.name, entry) for distribution, entry in _group_entries()]
 
 
 def _command(name: str, value: str) -> list[tuple[str, EntryPoint]]:
     return [("aican-audio-source-file", EntryPoint(name=name, value=value, group=COMMANDS))]
+
+
+def _launch(name: str, value: str) -> list[tuple[str, EntryPoint]]:
+    return [("aican-transport-pipewire", EntryPoint(name=name, value=value, group=LAUNCHES))]
 
 
 def test_the_rules_find_the_registered_adapters() -> None:
@@ -122,7 +138,7 @@ def test_every_registered_adapter_runs_the_conformance_suite_of_its_port() -> No
 
 
 def test_a_command_is_named_after_the_port_and_the_adapter_of_its_package_and_lives_in_its_commands() -> None:
-    assert _misplaced_commands(_registered_commands(), _command_prefixes()) == []
+    assert _misplaced_commands(_registered(), _command_prefixes()) == []
 
 
 def test_the_rules_name_the_commands_of_an_adapter_after_its_port_and_its_adapter() -> None:
@@ -142,3 +158,22 @@ def test_the_rules_refuse_a_command_named_after_another_adapter() -> None:
 def test_the_rules_refuse_a_command_outside_the_commands_of_its_package() -> None:
     command = _command("audio_source.file.check", "aican_audio_source_file.adapter:check")
     assert _misplaced_commands(command, _command_prefixes()) != []
+
+
+def test_a_launch_is_named_after_the_port_and_the_adapter_of_its_package_and_lives_in_its_adapter() -> None:
+    assert _misplaced_launches(_registered(), _command_prefixes()) == []
+
+
+def test_the_rules_accept_a_launch_named_after_its_adapter_in_its_adapter() -> None:
+    launch = _launch("transport.pipewire", "aican_transport_pipewire.adapter:LAUNCH")
+    assert _misplaced_launches(launch, _command_prefixes()) == []
+
+
+def test_the_rules_refuse_a_launch_named_after_another_adapter() -> None:
+    launch = _launch("transport.mumble", "aican_transport_pipewire.adapter:LAUNCH")
+    assert _misplaced_launches(launch, _command_prefixes()) != []
+
+
+def test_the_rules_refuse_a_launch_outside_the_adapter_of_its_package() -> None:
+    launch = _launch("transport.pipewire", "aican_transport_pipewire.device:LAUNCH")
+    assert _misplaced_launches(launch, _command_prefixes()) != []

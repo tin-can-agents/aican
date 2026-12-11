@@ -1,6 +1,6 @@
 # ADR-031 — Published on PyPI by trusted publishing, with CUDA as an extra
 
-**Date**: 2026-11-16, amended 2026-12-10
+**Date**: 2026-11-16, amended 2026-12-11
 **Status**: accepted, publishing blocked
 
 ## Context
@@ -30,7 +30,7 @@ Nothing is published until all of these are cleared:
 
 ## Consequences
 
-- A machine with CUDA already, or without a GPU, saves about a gigabyte; `uv tool install 'aican[cuda]'` brings the libraries, but an install from PyPI has no `scripts/with-cuda.sh`, so `LD_LIBRARY_PATH` must point at them as faster-whisper documents, until a later decision ships the wrapper as a command.
+- A machine with CUDA already, or without a GPU, saves about a gigabyte; `uv tool install 'aican[cuda]'` brings the libraries, which `aican service run` points Whisper at without `scripts/with-cuda.sh`, from PyPI as from a clone.
 - The CI's `uv sync --locked` no longer installs the NVIDIA packages, so its uv cache shrinks.
 - A leaked token cannot publish: only a run of `release.yml` in the `pypi` environment of this repository can.
 - `scripts/voxtral.sh` and the GitHub release built from the changelog stay outside this change, as #17 lists.

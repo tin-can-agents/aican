@@ -10,12 +10,14 @@ import anyio
 import pytest
 from aican_kernel.adapter import Context, Section
 from aican_kernel.events import Event, Failed, Ready
+from aican_kernel.launches import Launch
 from aican_kernel.problems import Category
 from aican_testing.conformance import AdapterConformance, Settled, said_nothing
+from aican_testing.launch_conformance import LaunchConformance
 from aican_testing.transport_conformance import TransportConformance, context
 from aican_transport.ports import Transport
 from aican_transport.received import Frame, Received
-from aican_transport_pipewire.adapter import PipeWireTransportAdapter
+from aican_transport_pipewire.adapter import LAUNCH, PipeWireTransportAdapter
 
 SECTION: Final[Section] = {"capture": "aican-test-sink", "playback": "aican-test-sink"}
 
@@ -41,6 +43,12 @@ class TestThePipeWireTransportConforms(TransportConformance, AdapterConformance)
     @pytest.fixture
     def settled(self) -> Settled:
         return said_nothing
+
+
+class TestThePipeWireLaunchConforms(LaunchConformance):
+    @pytest.fixture
+    def launch(self) -> Launch:
+        return LAUNCH
 
 
 def jackd() -> str:
@@ -72,6 +80,10 @@ def test_without_pipewires_jack_interface_the_adapter_is_not_available() -> None
 
 def test_with_pipewires_jack_interface_the_adapter_is_available() -> None:
     assert PipeWireTransportAdapter().available()
+
+
+def test_the_bridge_is_launched_through_pw_jack() -> None:
+    assert LAUNCH.prefix == ("pw-jack",)
 
 
 def test_a_wrong_setting_is_a_problem_that_names_it() -> None:

@@ -13,6 +13,7 @@ from aican.configuration.sections import (
     OWNED,
     Refused,
     adapter_sections,
+    chosen_adapters,
     load_settings,
     overlaid,
     problems_of,
@@ -384,3 +385,23 @@ def test_a_command_of_an_adapter_without_a_table_is_handed_nothing() -> None:
 
 def test_a_command_of_an_adapter_is_refused_settings_that_are_wrong() -> None:
     assert isinstance(adapter_sections(file_of(TWO_WRONG_SECTIONS), "transcriber", "faster_whisper"), Refused)
+
+
+def test_the_adapters_chosen_are_named_after_their_port() -> None:
+    chosen = chosen_adapters(file_of(MUMBLE))
+    assert isinstance(chosen, frozenset)
+    assert {"transport.mumble", "assistant.acp", "transcriber.faster_whisper"} <= chosen
+
+
+def test_an_adapter_that_takes_over_from_another_is_among_those_chosen() -> None:
+    chosen = chosen_adapters(file_of(MUMBLE + '[acknowledgement]\nadapter = "claude_code"\nfallback = "router"\n'))
+    assert isinstance(chosen, frozenset)
+    assert {"acknowledgement.claude_code", "acknowledgement.router"} <= chosen
+
+
+def test_the_adapters_chosen_are_known_before_they_judge_their_own_settings() -> None:
+    assert not isinstance(chosen_adapters(file_of(MUMBLE + "[transport.mumble.extra]\n")), Refused)
+
+
+def test_no_adapter_is_chosen_by_a_section_the_core_refuses() -> None:
+    assert isinstance(chosen_adapters(file_of(MUMBLE + "[voice_activity]\nbarge_in = 'soon'\n")), Refused)

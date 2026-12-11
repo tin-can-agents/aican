@@ -4,10 +4,12 @@ from typing import TYPE_CHECKING, Final, cast
 
 import anyio
 from aican_kernel.discovery import deferred
+from aican_kernel.launches import Launch
 from aican_kernel.problems import Category, Problem
 from pydantic import ValidationError
 
 from aican_transcriber_faster_whisper.implementation.bus.recognizer import Reporting
+from aican_transcriber_faster_whisper.implementation.cuda.libraries import cuda_variables
 from aican_transcriber_faster_whisper.settings import FasterWhisperSettings
 
 if TYPE_CHECKING:
@@ -19,6 +21,7 @@ if TYPE_CHECKING:
     from aican_transcriber_faster_whisper.implementation.bus.recognizer import Recognizer
 
 ENGINE: Final = "aican_transcriber_faster_whisper.implementation.whisper.engine:load_whisper"
+LAUNCH: Final = Launch(prefix=(), variables=cuda_variables)
 
 
 @dataclass(frozen=True, slots=True)
