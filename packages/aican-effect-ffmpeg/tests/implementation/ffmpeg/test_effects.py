@@ -3,9 +3,10 @@ from itertools import pairwise
 
 import numpy as np
 import pytest
+from aican_audio.loudness import loudness_of
 from aican_audio.pcm import duration
-from aican_effect_ffmpeg.domain.chain import Compression, Link, Speed
-from aican_effect_ffmpeg.implementation.ffmpeg.effects import FfmpegEffects
+from aican_effect_ffmpeg.domain.chain import Compression, Link, Loudness, Speed
+from aican_effect_ffmpeg.implementation.ffmpeg.effects import FfmpegEffects, ffmpeg_effects
 
 RATE = 48000
 SPEECH_COMPRESSION = Compression(threshold=-20.0, ratio=3.0, attack=10.0, release=150.0, makeup=4.0)
@@ -31,7 +32,7 @@ def gap_between_passages(pcm: bytes) -> float:
 
 
 def effects(*chain: Link) -> FfmpegEffects:
-    return FfmpegEffects(chain=chain, rate=RATE)
+    return ffmpeg_effects(chain, rate=RATE)
 
 
 def processed(pcm: bytes, *chain: Link) -> bytes:
@@ -126,6 +127,61 @@ def test_another_order_changes_the_fingerprint() -> None:
         effects(Speed(factor=1.2), SPEECH_COMPRESSION).fingerprint
         != effects(SPEECH_COMPRESSION, Speed(factor=1.2)).fingerprint
     )
+
+
+NORMAL = Loudness(target=-23.0)
+
+
+def loudness(pcm: bytes) -> float:
+    measured = loudness_of(pcm, rate=RATE)
+    assert measured is not None
+    return measured
+
+
+def heard(chain: FfmpegEffects, pcm: bytes) -> list[bytes]:
+    effect = chain.started()
+    return [effect.push(pcm), effect.end()]
+
+
+@pytest.mark.parametrize("amplitude", [500, 20000], ids=["a soft sound", "a loud sound"])
+def test_a_whole_sound_is_brought_to_the_loudness_asked(amplitude: float) -> None:
+    assert loudness(processed(tone(440, 2.0, amplitude), NORMAL)) == pytest.approx(-23.0, abs=0.2)
+
+
+def test_the_loudness_comes_before_the_effects_listed_after_it() -> None:
+    assert loudness(processed(tone(440, 2.0), NORMAL, Speed(factor=1.2))) == pytest.approx(-23.0, abs=0.5)
+
+
+def test_a_sound_too_short_to_have_a_loudness_is_kept_as_it_is() -> None:
+    assert processed(tone(440, 0.2), NORMAL) == tone(440, 0.2)
+
+
+def test_the_first_sound_heard_comes_out_once_it_is_whole() -> None:
+    assert heard(effects(NORMAL), tone(440, 2.0)) == [b"", processed(tone(440, 2.0), NORMAL)]
+
+
+def test_the_next_sound_heard_comes_out_as_it_arrives() -> None:
+    chain = effects(NORMAL)
+    _ = heard(chain, tone(440, 2.0))
+    assert len(heard(chain, tone(440, 1.0))[0]) == len(tone(440, 1.0))
+
+
+def test_the_next_sound_heard_keeps_the_gain_of_what_came_before_it() -> None:
+    chain = effects(NORMAL)
+    _ = heard(chain, tone(440, 2.0, 2000))
+    softer = b"".join(heard(chain, tone(440, 1.0, 1000)))
+    assert loudness(softer) == pytest.approx(-29.0, abs=0.3)
+
+
+def test_a_sound_cut_before_its_end_still_counts_for_the_next_one() -> None:
+    chain = effects(NORMAL)
+    _ = chain.started().push(tone(440, 2.0))
+    assert loudness(heard(chain, tone(440, 1.0))[0]) == pytest.approx(-23.0, abs=0.2)
+
+
+def test_each_chain_hears_only_its_own_sounds() -> None:
+    _ = heard(effects(NORMAL), tone(440, 2.0))
+    assert heard(effects(NORMAL), tone(440, 1.0))[0] == b""
 
 
 PIECES = [[], [RATE // 2], [100, RATE, RATE * 3], [1, 2, 3, 4, 5, RATE * 5]]

@@ -90,7 +90,6 @@ class Clips:
 
 def engine(
     handler: httpx.MockTransport,
-    gain: float = 1.0,
     shaping: Shaping | None = None,
     told: Told | None = None,
     clips: Clips | None = None,
@@ -99,7 +98,6 @@ def engine(
         client=httpx.AsyncClient(transport=handler, base_url="http://speech"),
         model="mistralai/Voxtral-4B-TTS-2603",
         voice="fr_female",
-        gain=gain,
         shaping=Unshaped() if shaping is None else shaping,
         rate=48000,
         first_audio_timeout=WHOLE_TIMEOUT,
@@ -143,10 +141,6 @@ def healthy(request: httpx.Request) -> httpx.Response:
 
 async def test_synthesis_returns_the_audio_of_the_sentence() -> None:
     assert await engine(httpx.MockTransport(answering_wav)).whole("Hello.") == SAMPLES
-
-
-async def test_synthesis_applies_the_gain() -> None:
-    assert await engine(httpx.MockTransport(answering_wav), gain=2.0).whole("Hello.") != SAMPLES
 
 
 def voice(whole: bytes | SynthesisFailed) -> bytes:
@@ -247,10 +241,6 @@ async def test_a_streamed_voice_is_heard_piece_by_piece() -> None:
 
 async def test_a_piece_cut_inside_a_sample_is_heard_once_the_sample_is_whole() -> None:
     assert await heard_from(engine(streaming(SAMPLES[:1], SAMPLES[1:]))) == [SAMPLES]
-
-
-async def test_the_streamed_voice_gets_the_gain() -> None:
-    assert await heard_from(engine(streaming(SAMPLES), gain=2.0)) != [SAMPLES]
 
 
 async def test_the_streamed_voice_is_shaped_and_what_the_shaping_holds_back_is_heard_last() -> None:
@@ -474,10 +464,6 @@ async def test_another_model_changes_the_fingerprint() -> None:
 
 async def test_another_voice_changes_the_fingerprint() -> None:
     assert replace(SPEECH, voice="en_male").fingerprint != SPEECH.fingerprint
-
-
-async def test_another_gain_changes_the_fingerprint() -> None:
-    assert replace(SPEECH, gain=2.0).fingerprint != SPEECH.fingerprint
 
 
 async def test_another_shaping_changes_the_fingerprint() -> None:

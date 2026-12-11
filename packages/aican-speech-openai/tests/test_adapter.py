@@ -16,7 +16,6 @@ from aican_testing.speech_conformance import SpeechConformance, Told, context
 pytestmark = pytest.mark.anyio
 
 HANDED: Final[Section] = {
-    "gain": 1.0,
     "cache_directory": "/nonexistent/cache",
     "language_voice": "fr_female",
     "probe_sentence": "I have lost my voice.",
@@ -114,14 +113,6 @@ async def test_the_voice_of_the_language_is_the_default_voice() -> None:
 async def test_the_voice_of_the_settings_wins_over_the_voice_of_the_language() -> None:
     async with OpenAISpeechAdapter().opened({**UNREACHABLE, "voice": "en_male"}, context(Told())) as speech:
         assert speech.attributes["aican.speech.voice"] == "en_male"
-
-
-async def test_a_gain_the_bridge_hands_over_changes_the_fingerprint() -> None:
-    async with (
-        OpenAISpeechAdapter().opened(UNREACHABLE, context(Told())) as speech,
-        OpenAISpeechAdapter().opened({**UNREACHABLE, "gain": 2.0}, context(Told())) as louder,
-    ):
-        assert speech.fingerprint != louder.fingerprint
 
 
 async def test_the_cache_is_kept_under_the_directory_the_bridge_hands_over(tmp_path: Path) -> None:

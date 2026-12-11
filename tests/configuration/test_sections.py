@@ -294,7 +294,6 @@ def test_the_schema_of_the_speech_synthesis_documents_its_adapter(schema: dict[s
     assert sorted(cast("dict[str, JsonValue]", definitions["SpeechSynthesisSettings"]["properties"])) == [
         "adapter",
         "cache_directory",
-        "gain",
         "openai",
     ]
 

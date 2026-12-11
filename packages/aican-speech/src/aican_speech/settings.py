@@ -4,11 +4,10 @@ if TYPE_CHECKING:
     from aican_kernel.adapter import Schema
 
 DEFAULT_ADAPTER: Final = "openai"
-GAIN: Final = "gain"
 CACHE_DIRECTORY: Final = "cache_directory"
 LANGUAGE_VOICE: Final = "language_voice"
 PROBE_SENTENCE: Final = "probe_sentence"
-HANDED: Final = frozenset({GAIN, CACHE_DIRECTORY, LANGUAGE_VOICE, PROBE_SENTENCE})
+HANDED: Final = frozenset({CACHE_DIRECTORY, LANGUAGE_VOICE, PROBE_SENTENCE})
 
 SCHEMA: Final[Schema] = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -27,11 +26,6 @@ SCHEMA: Final[Schema] = {
             "description": (
                 "Name of the speech adapter, as its package registers it in the entry point group aican.speeches."
             ),
-        },
-        GAIN: {
-            "type": "number",
-            "default": 1.0,
-            "description": "Loudness of the speech; values above 1 raise it without clipping.",
         },
         CACHE_DIRECTORY: {
             "type": "string",

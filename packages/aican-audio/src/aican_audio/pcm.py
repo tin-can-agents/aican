@@ -26,10 +26,6 @@ def level(pcm: bytes) -> float:
     return math.sqrt(np.mean(samples**2)) if samples.size else 0.0
 
 
-def boost(pcm: bytes, gain: float) -> bytes:
-    return from_float(np.tanh(to_float(pcm) * gain))
-
-
 def scaled(pcm: bytes, volume: float) -> bytes:
     return from_float(to_float(pcm) * volume)
 

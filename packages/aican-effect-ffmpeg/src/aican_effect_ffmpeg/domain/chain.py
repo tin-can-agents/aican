@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from functools import reduce
 from typing import TYPE_CHECKING, Final
 
 if TYPE_CHECKING:
@@ -39,12 +40,46 @@ class Compression:
         return (("acompressor", arguments),)
 
 
-type Link = Speed | Compression
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Loudness:
+    target: float
+
+    @property
+    def fingerprint(self) -> str:
+        return f"ebur128=target={self.target}"
+
+    def gain(self, measured: float | None) -> Filter:
+        return ("volume", f"{0.0 if measured is None else self.target - measured}dB")
 
 
-def filters_of(chain: Iterable[Link]) -> tuple[Filter, ...]:
+type Filtered = Speed | Compression
+type Link = Filtered | Loudness
+type Stage = tuple[Filter, ...] | Loudness
+
+NO_STAGE: Final[tuple[Stage, ...]] = ()
+
+
+def filters_of(chain: Iterable[Filtered]) -> tuple[Filter, ...]:
     return tuple(each for link in chain for each in link.filters)
 
 
 def rendered(filters: Iterable[Filter]) -> str:
     return ",".join(f"{name}={arguments}" for name, arguments in filters)
+
+
+def _following(stages: tuple[Stage, ...], link: Link) -> tuple[Stage, ...]:
+    if isinstance(link, Loudness):
+        return (*stages, link)
+    match stages:
+        case (*before, tuple() as filters):
+            return (*before, (*filters, *link.filters))
+        case _:
+            return (*stages, link.filters)
+
+
+def stages_of(chain: Iterable[Link]) -> tuple[Stage, ...]:
+    return tuple(stage for stage in reduce(_following, chain, NO_STAGE) if stage)
+
+
+def fingerprint_of(chain: Iterable[Link]) -> str:
+    return ",".join(stage.fingerprint if isinstance(stage, Loudness) else rendered(stage) for stage in stages_of(chain))

@@ -78,7 +78,6 @@ class OpenAISpeechAdapter:
                 client=http,
                 model=settings.model,
                 voice=settings.voice or given.language_voice,
-                gain=given.gain,
                 shaping=Unshaped(),
                 rate=RATE,
                 first_audio_timeout=settings.first_audio_timeout,

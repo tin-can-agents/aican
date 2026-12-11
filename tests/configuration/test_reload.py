@@ -46,7 +46,6 @@ adapter = "none"
 
 ANOTHER_VOICE: Final = """
 [speech_synthesis]
-gain = 1.5
 [speech_synthesis.openai]
 model = "other"
 voice = "fr_female"
@@ -340,7 +339,6 @@ def test_the_voice_is_applied() -> None:
     reload = changed("", ANOTHER_VOICE)
     assert reload.applied == (
         "channels.voice.effects.ffmpeg.chain",
-        "speech_synthesis.gain",
         "speech_synthesis.openai.first_audio_timeout",
         "speech_synthesis.openai.health",
         "speech_synthesis.openai.model",
