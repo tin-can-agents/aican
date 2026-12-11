@@ -17,10 +17,24 @@ class Level:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class UndoneBy:
+    command: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RestoredFrom:
+    command: str
+    parameter: str
+
+
+type Undoing = UndoneBy | RestoredFrom
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class StandardOrder:
     intent: str | None
     command: str
-    undoable: bool
+    undoing: Undoing | None
     direct: bool
     level: Level | None
     aim: Aim

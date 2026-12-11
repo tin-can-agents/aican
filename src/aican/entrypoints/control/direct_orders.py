@@ -11,7 +11,6 @@ from aican.features.control.abilities.recognize_orders.domain.direct_orders impo
     NotAnOrder,
     OnChannel,
     Order,
-    ToolCommands,
     Unnamed,
     Unrunnable,
 )
@@ -24,6 +23,7 @@ if TYPE_CHECKING:
     from aican.configuration.settings import Settings
     from aican.entrypoints.control.local import Local
     from aican.entrypoints.speaking.mixing import Levels
+    from aican.features.control.abilities.recognize_orders.domain.repertoire import ToolCommands
 
 logger = logging.getLogger(__name__)
 

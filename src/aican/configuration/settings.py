@@ -845,6 +845,7 @@ ToolChannel = Literal["programs", "alarm", "notification"]
 
 class ToolSettings(Section):
     model_config: ClassVar[ConfigDict] = ConfigDict(extra="allow", frozen=True)
+    reloadable: ClassVar[frozenset[str]] = frozenset({"auto", "undo"})
 
     alias: Alias = Field(
         description=(
@@ -860,6 +861,15 @@ class ToolSettings(Section):
             "assistant as your words, `false`, keyed by its name in the command sheet, such as "
             '`"org.example.Player.Quit" = true`; a command left out keeps the default of the standard the '
             "tool follows, and a command that reads a value goes through the assistant even set to `true`."
+        ),
+    )
+    undo: dict[Annotated[str, Field(min_length=1)], Annotated[str, Field(min_length=1)]] = Field(
+        default_factory=dict,
+        description=(
+            "The command that undoes another, both named as in the command sheet, such as "
+            '`"org.example.Light.On" = "org.example.Light.Off"`, for a command that the standard the tool follows '
+            "does not say how to undo; both take no value, and the bridge runs the one that undoes only when `auto` "
+            "or its standard lets it run by itself."
         ),
     )
     channel: ToolChannel = Field(

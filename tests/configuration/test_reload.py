@@ -660,3 +660,26 @@ def test_another_encoder_model_is_taken_at_the_reload() -> None:
 def test_another_adapter_of_the_tool_calls_is_taken_at_the_reload() -> None:
     reload = changed("", '[tool_calls]\nadapter = "other"')
     assert reload.restart == ()
+
+
+LAMP: Final = '[[tools]]\nalias = "Lamp"\ncommand = "lamp"\n'
+LAMP_UNDONE: Final = LAMP + "auto = { on = true, off = true }\nundo = { on = 'off' }\n"
+
+
+def test_what_the_bridge_runs_by_itself_and_what_undoes_it_are_applied() -> None:
+    (lamp,) = changed(LAMP, LAMP_UNDONE).settings.tools
+    assert (lamp.auto, lamp.undo) == ({"on": True, "off": True}, {"on": "off"})
+
+
+def test_what_undoes_a_command_needs_no_restart() -> None:
+    assert changed(LAMP, LAMP_UNDONE).restart == ()
+
+
+def test_the_rest_of_a_tool_needs_a_restart() -> None:
+    (lamp,) = changed(LAMP, LAMP_UNDONE.replace('"lamp"', '"other"')).settings.tools
+    assert (lamp.command, lamp.undo) == ("lamp", {"on": "off"})
+
+
+@pytest.mark.parametrize(("before", "after"), [(LAMP, ""), ("", LAMP)])
+def test_a_tool_declared_or_removed_needs_a_restart(before: str, after: str) -> None:
+    assert changed(before, after).restart == ("tools",)

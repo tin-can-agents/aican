@@ -39,13 +39,15 @@ from aican.entrypoints.control.orders import (
     watched_tools,
 )
 from aican.entrypoints.lifecycle import Draining, switched
-from aican.features.control.abilities.recognize_orders.domain.direct_orders import (
-    Command,
-    Intent,
-    Repertoire,
-    ToolCommands,
+from aican.features.control.abilities.recognize_orders.domain.direct_orders import Intent
+from aican.features.control.abilities.recognize_orders.domain.repertoire import Command, Repertoire, ToolCommands
+from aican.features.control.abilities.recognize_orders.domain.standards import (
+    Aim,
+    Level,
+    RestoredFrom,
+    UndoneBy,
+    standard_domains,
 )
-from aican.features.control.abilities.recognize_orders.domain.standards import Aim, Level, standard_domains
 from aican.features.control.abilities.serve_tools.domain.one_instance import Presence
 from aican.features.control.abilities.serve_tools.domain.ports import NoOpening
 from aican.features.control.abilities.take_orders.domain.orders import Notification, Terms
@@ -80,11 +82,12 @@ TOOLS = (
             Command(name=f"{PLAYER}.Pause", title="Pause", action=PAUSE, parameters={"type": "object"}, orderable=True),
         ),
         auto={},
+        undo={},
     ),
 )
 
 
-BARE = (ToolCommands(alias="Notes", commands=(), auto={}),)
+BARE = (ToolCommands(alias="Notes", commands=(), auto={}, undo={}),)
 STANDARDS = standards_of(tool_calls_of(ToolCallsSettings()))
 
 
@@ -510,6 +513,18 @@ def test_the_standards_of_the_adapter_become_those_of_the_core() -> None:
         Aim.LATEST_ACTIVE,
         Level(slot="volume_level", scale=0.01, parameter="value"),
     )
+
+
+def test_the_ways_to_undo_of_the_adapter_name_whole_commands_in_the_core() -> None:
+    assert {order.command: order.undoing for order in STANDARDS[0].orders} == {
+        "Pause": UndoneBy(command=f"{PLAYER}.Play"),
+        "Play": UndoneBy(command=f"{PLAYER}.Pause"),
+        "PlayPause": UndoneBy(command=f"{PLAYER}.PlayPause"),
+        "Next": UndoneBy(command=f"{PLAYER}.Previous"),
+        "Previous": UndoneBy(command=f"{PLAYER}.Next"),
+        "Volume.Set": RestoredFrom(command=f"{PLAYER}.Volume.Get", parameter="value"),
+        "Stop": None,
+    }
 
 
 def test_an_order_without_a_level_has_none() -> None:

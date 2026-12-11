@@ -12,17 +12,19 @@ from aican.features.control.abilities.recognize_orders.domain.direct_orders impo
     OnChannel,
     Order,
     Recognition,
-    Repertoire,
     Unnamed,
     Unrunnable,
     level_order,
     recognized,
 )
 from aican.features.control.abilities.recognize_orders.domain.hushes import HUSH, UNHUSH, on_channel
+from aican.features.control.abilities.recognize_orders.domain.standards import aim_of
+from aican.features.control.abilities.recognize_orders.domain.undoing import Inverse, Restoring, restored
 from aican.features.control.abilities.recognize_orders.domain.unnamed_orders import (
     Aimed,
     Unaimed,
     aimed,
+    aimed_as,
     remembered,
     remembered_named,
 )
@@ -32,8 +34,9 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from aican.features.control.abilities.recognize_orders.domain.ports import Grammar, Levels, Players
+    from aican.features.control.abilities.recognize_orders.domain.repertoire import Repertoire
+    from aican.features.control.domain.calls import Call
     from aican.features.control.domain.ports import Calls, Outcome
-    from aican.features.control.domain.running import Running
 
 logger = logging.getLogger(__name__)
 
@@ -73,6 +76,18 @@ class DirectOrders:
     async def run(self, order: Order) -> Outcome:
         return await self.calls.call(order.call)
 
+    async def undoing(self, order: Order) -> Call | None:
+        match order.undo:
+            case None:
+                return None
+            case Inverse(call=call):
+                return call
+            case Restoring(reading=reading) as restoring:
+                before = await self.calls.call(reading)
+                return restored(restoring, before.value) if isinstance(before, Done) else None
+            case _:
+                assert_never(order.undo)
+
     async def run_named(self, order: Order) -> Outcome:
         running = self.players()
         outcome = await self.run(order)
@@ -94,9 +109,8 @@ class DirectOrders:
         return done, "; ".join(failures) or None
 
     async def _aimed(
-        self, unnamed: Unnamed, running: tuple[Running, ...], paused: frozenset[str], told: str
+        self, unnamed: Unnamed, aim: Aimed | Unaimed, paused: frozenset[str], told: str
     ) -> tuple[frozenset[str], str | None]:
-        aim = aimed(unnamed, running, paused, self.repertoire)
         if isinstance(aim, Unaimed):
             logger.info("%s: %s reaches no tool: %s", told, unnamed.intent, aim.reason)
             return paused, aim.reason
@@ -107,7 +121,8 @@ class DirectOrders:
         return remembered(unnamed, paused, done, self.repertoire.standards), failure
 
     async def run_unnamed(self, unnamed: Unnamed) -> str | None:
-        self.paused, failure = await self._aimed(unnamed, self.players(), self.paused, "direct order")
+        aim = aimed(unnamed, self.players(), self.paused, self.repertoire)
+        self.paused, failure = await self._aimed(unnamed, aim, self.paused, "direct order")
         return failure
 
     async def run_on_channel(self, order: OnChannel) -> str | LimitReached | None:
@@ -140,4 +155,6 @@ class DirectOrders:
     async def hush(self, aliases: frozenset[str], /, *, hushed: bool) -> None:
         unnamed = HUSH if hushed else UNHUSH
         running = on_channel(self.players(), aliases)
-        self.hushed, _ = await self._aimed(unnamed, running, self.hushed, "hushed channel")
+        whom = aim_of(self.repertoire.standards, unnamed.intent)
+        aim = aimed_as(unnamed, whom, running, self.hushed, self.repertoire)
+        self.hushed, _ = await self._aimed(unnamed, aim, self.hushed, "hushed channel")

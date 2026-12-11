@@ -11,12 +11,8 @@ from aican.entrypoints.control.tools import STATE_FILE, declared_tools
 from aican.entrypoints.speaking.mixing import Levels
 from aican.features.control.abilities.authorize_tools.domain.authorization import acceptance
 from aican.features.control.abilities.authorize_tools.implementation.ledger_file import LedgerFile
-from aican.features.control.abilities.recognize_orders.domain.direct_orders import (
-    Command,
-    Intent,
-    Repertoire,
-    ToolCommands,
-)
+from aican.features.control.abilities.recognize_orders.domain.direct_orders import Intent
+from aican.features.control.abilities.recognize_orders.domain.repertoire import Command, Repertoire, ToolCommands
 from aican.features.control.abilities.recognize_orders.implementation.recognize_orders import DirectOrders
 from aican.features.control.domain.calls import Call
 from aican.features.control.domain.ports import Done, Failed, Outcome
@@ -32,9 +28,10 @@ WIRED: Final = ToolCommands(
     alias="player",
     commands=tuple(
         Command(name=f"{PLAYER}.{name}", title=name, action={"member": name}, parameters={}, orderable=True)
-        for name in ("Pause", "Next")
+        for name in ("Pause", "Play", "Next")
     ),
     auto={},
+    undo={},
 )
 NEXT_OF_THE_PLAYER: Final = Intent(name="HassMediaNext", tool="player", channel=None, slots=())
 PAUSE: Final = Intent(name="HassMediaPause", tool=None, channel=None, slots=())
@@ -119,7 +116,7 @@ async def test_the_orders_of_the_tools_are_reported_at_the_start(
     settings = shelved(settings_of(tools=[{"alias": "player", "command": "a"}, {"alias": "radio", "command": "b"}]))
     async with wire() as wired:
         local = wired.tunable.kit.sides.local
-        tools = tuple(ToolCommands(alias=alias, commands=(), auto={}) for alias in ("player", "radio"))
+        tools = tuple(ToolCommands(alias=alias, commands=(), auto={}, undo={}) for alias in ("player", "radio"))
         served = replace(local, repertoire=Repertoire(tools=tools, standards=()))
         caplog.clear()
         with caplog.at_level(logging.INFO):

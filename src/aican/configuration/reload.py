@@ -13,7 +13,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
 
-    from aican.configuration.settings import AssistantSettings, HoldMusicSettings, Settings
+    from aican.configuration.settings import AssistantSettings, HoldMusicSettings, Settings, Tools, ToolSettings
 
 ENVIRONMENT_PREFIX: Final = "AICAN_"
 NESTED_DELIMITER: Final = "__"
@@ -162,8 +162,14 @@ def _retuned(running: object, loaded: object) -> object:
     return _applied(running, {key: _retuned(_value(running, key), _value(loaded, key)) for key in sorted(keys)})
 
 
+def _tools(running: Tools, loaded: Tools) -> Tools:
+    declared = {tool.alias: tool for tool in loaded}
+    return tuple(cast("ToolSettings", _retuned(tool, declared.get(tool.alias, tool))) for tool in running)
+
+
 def tuned(running: Settings, loaded: Settings) -> Settings:
-    return cast("Settings", _retuned(running, loaded))
+    settings = cast("Settings", _retuned(running, loaded))
+    return settings.model_copy(update={"tools": _tools(running.tools, loaded.tools)})
 
 
 def _key_of(variable: str) -> str | None:

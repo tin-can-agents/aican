@@ -1,6 +1,6 @@
 from typing import Final
 
-from aican_tool_call.standards import Aim, Level, Standard, StandardOrder
+from aican_tool_call.standards import Aim, Level, RestoredFrom, Standard, StandardOrder, UndoneBy
 
 from aican_tool_call_dbus.domain.actions import VALUE
 
@@ -10,24 +10,41 @@ PLAYER: Final = Standard(
     domain=MEDIA_PLAYER,
     orders=(
         StandardOrder(
-            intent="HassMediaPause", command="Pause", undoable=True, direct=True, level=None, aim=Aim.EVERY_ACTIVE
+            intent="HassMediaPause",
+            command="Pause",
+            undoing=UndoneBy(command="Play"),
+            direct=True,
+            level=None,
+            aim=Aim.EVERY_ACTIVE,
         ),
         StandardOrder(
             intent="HassMediaUnpause",
             command="Play",
-            undoable=True,
+            undoing=UndoneBy(command="Pause"),
             direct=True,
             level=None,
             aim=Aim.PAUSED_BY_THE_BRIDGE,
         ),
-        StandardOrder(intent=None, command="PlayPause", undoable=True, direct=True, level=None, aim=Aim.NAMED),
         StandardOrder(
-            intent="HassMediaNext", command="Next", undoable=True, direct=True, level=None, aim=Aim.LATEST_ACTIVE
+            intent=None,
+            command="PlayPause",
+            undoing=UndoneBy(command="PlayPause"),
+            direct=True,
+            level=None,
+            aim=Aim.NAMED,
+        ),
+        StandardOrder(
+            intent="HassMediaNext",
+            command="Next",
+            undoing=UndoneBy(command="Previous"),
+            direct=True,
+            level=None,
+            aim=Aim.LATEST_ACTIVE,
         ),
         StandardOrder(
             intent="HassMediaPrevious",
             command="Previous",
-            undoable=True,
+            undoing=UndoneBy(command="Next"),
             direct=True,
             level=None,
             aim=Aim.LATEST_ACTIVE,
@@ -35,17 +52,17 @@ PLAYER: Final = Standard(
         StandardOrder(
             intent="HassSetVolume",
             command="Volume.Set",
-            undoable=True,
+            undoing=RestoredFrom(command="Volume.Get", parameter=VALUE),
             direct=True,
             level=Level(slot="volume_level", scale=0.01, parameter=VALUE),
             aim=Aim.LATEST_ACTIVE,
         ),
-        StandardOrder(intent="stop", command="Stop", undoable=False, direct=True, level=None, aim=Aim.NAMED),
+        StandardOrder(intent="stop", command="Stop", undoing=None, direct=True, level=None, aim=Aim.NAMED),
     ),
 )
 ROOT: Final = Standard(
     prefix="org.mpris.MediaPlayer2",
     domain=MEDIA_PLAYER,
-    orders=(StandardOrder(intent="quit", command="Quit", undoable=False, direct=False, level=None, aim=Aim.NAMED),),
+    orders=(StandardOrder(intent="quit", command="Quit", undoing=None, direct=False, level=None, aim=Aim.NAMED),),
 )
 STANDARDS: Final = (PLAYER, ROOT)

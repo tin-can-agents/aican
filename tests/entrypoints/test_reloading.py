@@ -13,6 +13,7 @@ from aican.entrypoints.reloading import CLIPS, rebuilt_into_the_mouth, retune
 from aican.entrypoints.speaking.mixing import channels_of
 from aican.entrypoints.speaking.speech import SPEECH_SYNTHESIS, opened_speech
 from aican.entrypoints.speaking.voicing import VOICE
+from aican.features.control.abilities.recognize_orders.domain.repertoire import Repertoire, ToolCommands
 from aican.features.conversation.domain.turn_taking import Rebuilt, Reconfigured
 from tests.entrypoints.conftest import SettingsOf, Voiced, Wire, Wired, speech_server, taken
 
@@ -141,3 +142,16 @@ async def test_a_speech_server_that_answers_again_has_the_clips_voiced(wire: Wir
             await rebuilt(wired, SPEECH_SYNTHESIS)
             await anyio.wait_all_tasks_blocked()
     assert prepared == ["voiced while voiced speaks"]
+
+
+async def test_a_reload_takes_what_the_bridge_runs_by_itself_and_what_undoes_it(
+    wire: Wire, settings_of: SettingsOf
+) -> None:
+    lamp = {"alias": "lamp", "command": "lamp"}
+    changed = {"auto": {"on": True, "off": True}, "undo": {"on": "off"}}
+    async with wire(tools=[lamp]) as wired:
+        orders = wired.pipeline.before_the_agent.orders
+        orders.repertoire = Repertoire(tools=(ToolCommands(alias="lamp", commands=(), auto={}, undo={}),), standards=())
+        _ = await reloaded(wired, settings_of(tools=[lamp | changed]))
+        (tool,) = orders.repertoire.tools
+    assert {"auto": tool.auto, "undo": tool.undo} == changed

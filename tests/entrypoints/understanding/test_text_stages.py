@@ -13,7 +13,7 @@ CALL = Call(action={}, parameters={}, arguments={}, instance=None)
 @pytest.mark.parametrize(
     ("reply", "ordering"),
     [
-        (Order(alias="player", command="pause", call=CALL, undoable=False), Ordering.NAMED),
+        (Order(alias="player", command="pause", call=CALL, undo=None), Ordering.NAMED),
         (Unrunnable(alias="player", intent="pause", reason="none"), Ordering.NAMED),
         (OnChannel(intent="pause", channel="programs", slots=()), Ordering.NAMED),
         (Unnamed(intent="pause", slots=()), Ordering.UNNAMED),
