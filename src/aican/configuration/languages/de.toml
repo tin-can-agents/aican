@@ -7,6 +7,7 @@ refused_tool = "Der Assistent wollte {tool} benutzen, das nicht zu den angenomme
 waiting_tool = "Ein Werkzeug wartet im Terminal auf deine Zustimmung: {tool}."
 waiting_tools = "Werkzeuge warten im Terminal auf deine Zustimmung: {tools}."
 new_session = "Das ist ein neues Gespräch: Ich konnte das vorherige nicht wieder aufnehmen."
+failed_prompt = "Der Agent konnte nicht antworten: Seine Anfrage ist fehlgeschlagen. Der Grund steht im Protokoll der Brücke."
 unsaid_reminder = "Dieser Zug hat Text geschrieben, ohne ihn mit reply zu sagen: Der Nutzer hat keinen Bildschirm und hat ihn nicht gehört. Sag ihn jetzt mit reply, fürs Ohr geschrieben. Wenn du schweigen wolltest, beende den Zug, ohne etwas zu schreiben."
 unreported_reminder = "Eine Arbeit im Hintergrund ist gerade zu Ende gegangen, und du hast nichts gesagt: Der Nutzer weiß nichts davon. Wenn es ein Ergebnis ist, auf das er wartet, sag es jetzt mit reply, fürs Ohr geschrieben. Wenn es nur ein Schritt einer Arbeit ist, die weitergeht, oder wenn du es schon gesagt hast, beende den Zug, ohne etwas zu schreiben."
 voice_back = "Das sind nicht die Worte des Nutzers: Die Stimme war ausgefallen, weil der Sprachserver nicht mehr antwortete, und ist jetzt wieder da. Deine letzte Antwort hat der Nutzer vielleicht nicht gehört. Sag jetzt mit reply, was er nicht gehört hat, fürs Ohr geschrieben. Wenn ihm nichts fehlt, beende den Zug, ohne etwas zu schreiben."

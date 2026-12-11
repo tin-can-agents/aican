@@ -7,6 +7,7 @@ refused_tool = "L'assistant a demandé à utiliser {tool}, qui ne fait pas parti
 waiting_tool = "Un outil attend ton accord dans le terminal : {tool}."
 waiting_tools = "Des outils attendent ton accord dans le terminal : {tools}."
 new_session = "C'est une nouvelle conversation : je n'ai pas pu reprendre la précédente."
+failed_prompt = "L'agent n'a pas pu répondre : sa requête a échoué. La raison est dans le journal du pont."
 unsaid_reminder = "Ce tour a écrit du texte sans le dire avec reply : l'utilisateur n'a pas d'écran et ne l'a pas entendu. Dis-le maintenant avec reply, rédigé pour l'oreille. Si tu as choisi de te taire, termine le tour sans rien écrire."
 unreported_reminder = "Un travail en arrière-plan vient de se terminer et tu n'as rien dit : l'utilisateur ne le sait pas. Si c'est un résultat qu'il attend, dis-le maintenant avec reply, rédigé pour l'oreille. Si ce n'est qu'une étape d'un travail qui continue, ou si tu l'as déjà dit, termine le tour sans rien écrire."
 voice_back = "Ce ne sont pas les mots de l'utilisateur : la voix était perdue, parce que le serveur de synthèse vocale ne répondait plus, et elle est revenue. L'utilisateur n'a peut-être pas entendu ta dernière réponse. Dis maintenant avec reply ce qu'il n'a pas entendu, rédigé pour l'oreille. S'il n'a rien manqué, termine le tour sans rien écrire."

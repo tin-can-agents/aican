@@ -363,9 +363,9 @@ async def test_the_agent_is_ready_once_its_session_is_open(tmp_path: Path) -> No
     assert session.events == [Ready(brick="assistant")]
 
 
-async def test_a_prompt_the_agent_refuses_ends_its_turn(tmp_path: Path) -> None:
+async def test_a_prompt_the_agent_refuses_is_said_to_have_failed(tmp_path: Path) -> None:
     session = await held(section_of({"refuses": True}, tmp_path), prompted)
-    assert session.spoken == []
+    assert session.spoken == [WORDS.failed_prompt]
 
 
 async def test_an_agent_that_cannot_close_its_session_is_ended_all_the_same(tmp_path: Path) -> None:

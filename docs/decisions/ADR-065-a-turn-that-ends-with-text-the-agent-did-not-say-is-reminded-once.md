@@ -1,6 +1,6 @@
 # ADR-065 — A turn that ends with text the agent did not say is reminded once
 
-**Date**: 2026-12-07, amended 2026-12-11
+**Date**: 2026-12-07, amended 2026-12-11 and 2026-12-12
 **Status**: accepted
 
 ## Context
@@ -18,6 +18,7 @@ The bridge is the client of every prompt turn of its agent: it sees the text the
 - **The agent tells a final result from a step, and has to tell it twice.** The bridge knows that a work ended, not whether the speaker waits for it: the reminder asks for the result to be said if it is awaited, or for the turn to end without writing if it is only a step of a work that goes on. A step that stays silent is therefore let through at the second silence.
 - Staying silent on purpose, when someone else talks, when the bridge's acknowledgement already answers, or when there is nothing to say, is ending the turn without text: a turn without text that reports no background work ends in silence, and a turn ended by a stop is never reminded.
 - The reminder is `Words.unsaid`, a sentence of the core's language packs, `unsaid_reminder`, in the session's language: it names only the bridge's own tool, `reply`, and asks the agent to say the text with it or to end the turn without writing anything.
+- **A prompt the agent rejects is said, never reminded.** When the agent answers a prompt with an error instead of a stop reason, the adapter says `Words.failed_prompt`, a sentence of the core's language packs, `failed_prompt`, and ends the turn as if it were answered, whatever was written or billed before: a reminder would be one more prompt rejected the same way. On 2026-12-11, a session whose context was full answered every prompt with `Prompt is too long`: each of the speaker's sentences cost two rejected prompts, the user's and its reminder, and ended in silence.
 - A call of a subagent counts as speaking, since the bridge's own server is not always told which session called.
 
 ## Consequences
@@ -28,6 +29,7 @@ The bridge is the client of every prompt turn of its agent: it sees the text the
 - Every background work that ends in silence costs one more model call, steps included, and a turn of the conversation. Several works that end together may cost one even when the agent then speaks: `claude-agent-acp` bills each before the one turn that reports them all.
 - The report of a background work is known from a field of `claude-agent-acp`, not of ACP: with another agent, or a release that renames it, the end of a background work passes in silence again.
 - The reminder belongs to the turn it ends: in a turn the user's words started, the tools stay refused until the agent speaks, as [ADR-029](ADR-029-the-assistant-is-reached-through-a-port-shaped-like-acp.md) says, so a reminded agent says its text before it does anything else.
+- A rejected prompt is heard as a failure, the same sentence whatever the error; its reason goes to the log only, since it is the agent's text, in its own language, and may be long.
 - An agent that stays silent a second time is not heard: what the speaker then knows is what the bridge says by itself.
 
 ## Alternatives considered

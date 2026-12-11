@@ -109,6 +109,7 @@ def bridge_of(
         control_listening=language.control_listening_tool_description,
         refused_tool=language.refused_tool,
         new_session=language.new_session,
+        failed_prompt=language.failed_prompt,
         unsaid=language.unsaid_reminder,
         unreported=language.unreported_reminder,
         foreground=language.foreground_refusal,

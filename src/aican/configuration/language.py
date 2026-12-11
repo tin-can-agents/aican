@@ -120,6 +120,7 @@ class LanguagePack(_Strict):
     waiting_tool: str
     waiting_tools: str
     new_session: str
+    failed_prompt: str
     unsaid_reminder: str
     unreported_reminder: str
     voice_back: str
