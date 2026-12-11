@@ -27,7 +27,7 @@ To work on the code and run the tests:
 To talk to an agent for real, also:
 
 - An NVIDIA GPU able to hold Voxtral and Whisper together, about 14 GB of video memory, and about 25 GB of disk for Voxtral's environment and model, the CUDA libraries and Whisper
-- A systemd user session, which runs Voxtral
+- A systemd user session, which runs Voxtral and the bridge
 - [Claude Code](https://code.claude.com), logged in, and [Node.js](https://nodejs.org/), whose `npx` runs `claude-agent-acp`, the agent the example configuration names
 - A [Mumble](https://www.mumble.info/) server, version 1.5 or later, that your phone and the machine both reach
 - A Mumble app on your phone, such as [Mumla](https://mumla-app.gitlab.io/) on Android, and headphones
@@ -112,6 +112,8 @@ Accept your tools in the terminal, then, from the folder you want the agent to w
 uv run --project ~/path/to/aican aican tools allow
 uv run --project ~/path/to/aican --extra cuda aican service run
 ```
+
+`aican service install` instead of `run` makes it a service that starts with the machine, as [Run](docs/run.md) tells.
 
 Connect your phone's Mumble app to the server, in the channel where the bridge's user appears: once the voice is ready, about two minutes at the first start, the bridge greets you.
 

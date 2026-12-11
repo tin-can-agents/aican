@@ -27,6 +27,7 @@ from aican.configuration.settings import (
     VoiceActivitySettings,
     VoiceChannelSettings,
     default_config_file,
+    unit_file,
 )
 
 FROM_THE_ENVIRONMENT = "from-the-environment"
@@ -349,6 +350,11 @@ def test_a_retention_is_read_from_the_environment(config_file: Path, monkeypatch
 
 def test_the_example_config_file_starts_the_bridge() -> None:
     assert mumble_of(load_settings(EXAMPLE))["host"] == "voice.example.org"
+
+
+def test_the_unit_of_a_service_lies_among_those_of_the_user(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("XDG_CONFIG_HOME", "/home/someone/.config")
+    assert unit_file("example.service") == Path("/home/someone/.config/systemd/user/example.service")
 
 
 def test_the_default_config_file_is_named_after_the_bridge() -> None:

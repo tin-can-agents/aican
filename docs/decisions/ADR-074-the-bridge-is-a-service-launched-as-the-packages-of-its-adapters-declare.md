@@ -14,16 +14,24 @@ Starting the bridge took a wrapper per adapter, which the person had to know: `s
 - **A package declares how it must be launched.** It registers a `Launch` of the kernel's `launches` module in the entry point group `aican.launches`, under `<port>.<adapter>`: a command prefix, the words put before the bridge's command, and a function giving the environment variables to set from those already set. `aican-transport-pipewire` declares the prefix `pw-jack`, and `aican-transcriber-faster-whisper` the `LD_LIBRARY_PATH` of the CUDA libraries, when they are installed.
 - **The core applies the declarations of the adapters chosen.** `aican service run` reads the settings file, loads the declarations, keeps those of the adapters the settings name, and replaces itself by the bridge: one process, which receives the signals. It names no package.
 - **The adapters do not judge their settings before the launch.** An adapter may find its own launch missing, as the PipeWire transport does without `pw-jack`, so the launch only checks the sections the core owns; the bridge, once launched, checks everything, as before.
+- **The service is a systemd user unit, `aican.service`.** It ships in the `resources/` of the `aican` package and runs `aican service run`, so that a service and a terminal launch the bridge the same way. `aican service install`, run from the folder the agent works in, checks the settings, writes the unit in the user's systemd folder with the paths of the installation, that folder and the `PATH` of the terminal, where the agent's command is found, then enables it and the user's lingering, so that it starts with the machine, without a login. `aican service stop` stops it until the machine starts again; `aican service uninstall` stops it, disables it and removes the unit. Each runs `systemctl --user` and `loginctl`.
+- **systemd starts again a bridge that ended**, ten seconds later, whatever ended it, such as an agent that stopped, and gives up after five starts in five minutes, such as on refused settings. Stopping the service sends its SIGTERM to the bridge alone, which closes its agent itself.
+- **The change of usage.** A voice session no longer has a terminal: nobody types into the session the bridge speaks with, nor sees it. A tool is accepted by `aican tools allow`, run by hand at any time.
 - **`aican service run` is typed by a person, in a terminal, and the bridge stays an internal executable**, as [ADR-068](ADR-068-one-aican-command-built-with-click-and-rich.md) sorts the commands.
 
 ## Consequences
 
 - Neither `pw-jack` nor `scripts/with-cuda.sh` is typed to start the bridge any more. The script stays for what starts the bridge another way, such as `opentelemetry-instrument`.
 - A reload that chooses an adapter launched another way takes effect only at the next start of the bridge.
+- The service starts with the machine and holds its engines in memory from then on, until #414 lets it sleep.
+- The unit holds paths: moving the installation, the folder of the agent or the settings file takes `aican service install` again, and so does a new `PATH`.
+- `uninstall` leaves the user's lingering on, since it may keep other services running; `loginctl disable-linger` turns it off.
 - A package that declares a program which is not installed stops the launch with a message naming it.
 
 ## Alternatives considered
 
+- **A system unit.** It would start before any login too, but as root's to install, outside the user's session bus, PipeWire and Voxtral's own user unit.
+- **An XDG autostart entry.** It only starts with a desktop session, which the machine of a remote voice call may not have.
 - **A setting for the prefix and the variables.** The person would still have to know them, which is what the declaration removes.
 - **A method of the adapter.** The core would load every adapter's package and its port's contract to ask a question only two of them answer.
 - **The launch written in the service's unit file.** The unit would be written again at each change of adapter, and a bridge run in a terminal would not have it.

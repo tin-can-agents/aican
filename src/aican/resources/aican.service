@@ -1,0 +1,17 @@
+[Unit]
+Description=Aican, which lets you talk by voice to a coding agent
+Documentation=https://github.com/tin-can-agents/aican
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=exec
+ExecStart=:${program} --config ${config} service run
+WorkingDirectory=${directory}
+Environment=${path}
+Restart=always
+RestartSec=10
+KillMode=mixed
+
+[Install]
+WantedBy=default.target

@@ -32,6 +32,7 @@ For example, away from your desk:
 - **Work in the background**: the agent hands every task to background agents, and the bridge refuses it a command that would hold the conversation for more than a few seconds, so you keep talking, and the bridge keeps the board of the agents at work, which the agent reads to tell you what runs.
 - **Your tools by voice**: the agent plays audio files, and an order such as "pause VLC" reaches an application on D-Bus once you have accepted it in the terminal. The bridge runs by itself only the auto commands: by default play, pause, play/pause, stop, next, previous and the volume of a media player; a tool's `auto` table sets any command to `true`, such as quit, or a default to `false`, as [Direct orders](docs/configuration.md#direct-orders) says. Anything else goes to the agent.
 - **Your own programs**: a timer or a task can cut the bridge off or have it say a notification, and the sound of your programs comes into the call.
+- **Always there**: the bridge is a service that starts with the machine; call it from your phone, with nothing to launch.
 - **Any agent over ACP**: the bridge launches the agent itself over the [Agent Client Protocol](https://agentclientprotocol.com) and serves it its voice tools over MCP, on the ACP connection to an agent that takes MCP servers there, such as Claude Code's and Codex's ACP adapters, else on a local HTTP server protected by a token, such as for Gemini CLI or OpenCode, as [The agent over ACP](docs/configuration.md#the-agent-over-acp) says.
 
 <h2 id="documentation">📚 Documentation</h2>
@@ -39,7 +40,7 @@ For example, away from your desk:
 - [How it works](docs/how-it-works.md): the path of a voice turn, with its diagrams
 - [Requirements and install](docs/install.md)
 - [Configuration](docs/configuration.md): the settings, the tools you authorize, the log, the telemetry and the languages
-- [Run](docs/run.md): start a voice session and stop it
+- [Run](docs/run.md): install the service, talk to the agent, stop
 - [Diagnose](docs/diagnose.md): symptoms and the log lines that explain them
 - [Architecture](docs/architecture.md): the tasks inside the bridge and the pipeline
 - [Develop](docs/develop.md): the checks and the merging of a pull request

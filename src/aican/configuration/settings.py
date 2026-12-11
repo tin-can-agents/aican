@@ -1179,5 +1179,9 @@ def default_config_file() -> Path:
     return user_config_path(APP_NAME) / "config.toml"
 
 
+def unit_file(name: str) -> Path:
+    return user_config_path("systemd") / "user" / name
+
+
 def read_config(config_file: Path) -> dict[str, object]:
     return tomllib.loads(config_file.read_text(encoding="utf-8")) if config_file.exists() else {}

@@ -1,12 +1,21 @@
 # Run
 
-First accept or refuse in the terminal each declared tool neither accepted nor refused, as [Authorize your tools](configuration.md#authorize-your-tools) says:
+Accept or refuse in the terminal each declared tool neither accepted nor refused, as [Authorize your tools](configuration.md#authorize-your-tools) says:
 
 ```bash
 uv run --project ~/path/to/aican aican tools allow
 ```
 
-Then, from the folder you want the agent to work in:
+Then, from the folder you want the agent to work in, install the bridge as a service, a systemd user unit that starts with the machine, without waiting for you to log in:
+
+```bash
+uv run --project ~/path/to/aican --extra cuda aican service install
+systemctl --user start aican
+```
+
+From then on there is nothing to launch: the bridge joins the call and launches the agent by itself. `aican service stop` stops it until the machine starts again, `systemctl --user start aican` starts it at once, and `aican service uninstall` removes it. The unit keeps the paths of the installation, of that folder and of the settings file, and the `PATH` of the terminal, where the agent's command is found: install it again when one of them changes. Voxtral and Whisper stay loaded as long as it runs.
+
+To run the bridge in a terminal instead, until Ctrl+C:
 
 ```bash
 uv run --project ~/path/to/aican --extra cuda aican service run

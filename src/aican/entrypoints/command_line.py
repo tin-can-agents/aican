@@ -11,7 +11,7 @@ from aican.entrypoints.adapter_commands import adapter_groups
 from aican.entrypoints.authorize import allow, deny, listed
 from aican.entrypoints.refresh import refresh
 from aican.entrypoints.reload import reload
-from aican.entrypoints.service import run
+from aican.entrypoints.service import install, run, stop, uninstall
 from aican.libraries.console.invocation import Invocation, Terminal
 
 
@@ -41,12 +41,15 @@ def settings() -> None:
     pass
 
 
-@aican.group(help="Run the bridge, which joins the call and launches the agent.")
+@aican.group(help="Run the bridge, which joins the call and launches the agent, or install it as a service.")
 def service() -> None:
     pass
 
 
+service.add_command(install)
 service.add_command(run)
+service.add_command(stop)
+service.add_command(uninstall)
 tools.add_command(allow)
 tools.add_command(deny)
 tools.add_command(listed)
