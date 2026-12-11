@@ -224,20 +224,14 @@ examples = [
   "Brich das ab.",
 ]
 sentences = [
-  "Ich breche alles ab, was gerade läuft.",
-  "Ich höre sofort auf.",
-  "Ich höre jetzt auf.",
-  "Ich höre auf der Stelle auf.",
-  "Ich höre auf.",
-  "Ich höre hier auf.",
-  "Ich breche ab.",
-  "Ich breche alles ab.",
-  "Ich breche sofort ab.",
+  "Ich stoppe.",
+  "Ich stoppe das.",
+  "Ich stoppe das sofort.",
+  "Ich stoppe das jetzt.",
   "Ich stoppe sofort.",
-  "Ich stoppe alles.",
   "Ich stoppe jetzt.",
-  "Ich unterbreche alles.",
-  "Ich unterbreche sofort.",
+  "Ich halte das an.",
+  "Gestoppt.",
 ]
 
 [[acknowledgements]]
@@ -350,6 +344,8 @@ examples = [
   "Ich bin wieder online.",
 ]
 sentences = [
+  "Ja, ich höre dich.",
+  "Ja, ich bin da.",
   "Ich bin da.",
   "Bin da.",
   "Ich bin hier.",
@@ -365,6 +361,7 @@ sentences = [
 
 [[acknowledgements]]
 name = "thanks"
+threshold = 0.75
 answers = true
 examples = [
   "Danke.",
@@ -400,6 +397,7 @@ sentences = [
 
 [[acknowledgements]]
 name = "compliment"
+threshold = 0.8
 answers = true
 examples = [
   "Gut gemacht.",
@@ -451,7 +449,6 @@ examples = [
   "Es gibt ein Problem mit dem Ton.",
   "Es gibt viel Verzögerung.",
   "Du bist zu schnell.",
-  "Ich habe das Ende deines Satzes nicht gehört.",
   "Es knistert, da sind Störgeräusche.",
   "Ich höre die Musik nicht.",
   "Ich unterbreche dich und du hörst gar nicht auf.",
@@ -493,17 +490,16 @@ examples = [
   "Kannst du die Konfiguration prüfen?",
   "Lass die Tests laufen.",
   "Bereite einen Entwurf für die Nachricht vor.",
-  "Erklär mir, wie das funktioniert.",
   "Ich möchte, dass du diesen Artikel liest.",
   "Kannst du den Wikipedia-Artikel über Bayern lesen?",
   "Setz das auf meine Aufgabenliste.",
-  "Mach eine Zusammenfassung.",
-  "Kannst du das wiederholen?",
   "Gib mir die Liste der Punkte.",
   "Leg dafür ein Ticket an.",
   "Du kannst es löschen.",
-  "Kannst du mir mehr über dieses kleine Modell erzählen?",
   "Kannst du den Wikipedia-Artikel über Savoyen lesen?",
+  "Kannst du einen Pull Request öffnen?",
+  "Benenne die Konfigurationsdatei um.",
+  "Kannst du die Dokumentation aktualisieren?",
 ]
 sentences = [
   "Ich kümmere mich darum.",
@@ -569,7 +565,77 @@ sentences = [
 ]
 
 [[acknowledgements]]
+name = "explain"
+threshold = 0.7
+examples = [
+  "Kannst du das wiederholen?",
+  "Kannst du das bitte wiederholen?",
+  "Kannst du das wiederholen, ich war abgelenkt?",
+  "Wiederhol das bitte.",
+  "Wiederhol den letzten Satz.",
+  "Kannst du das noch mal sagen?",
+  "Ich habe das Ende deines Satzes nicht gehört.",
+  "Ich habe das nicht verstanden.",
+  "Warte, ich habe es nicht verstanden, kannst du es anders sagen?",
+  "Ich verstehe nicht, was du meinst.",
+  "Ich komme nicht mehr mit, fang noch mal von vorne an.",
+  "Erklär mir, was das bedeutet.",
+  "Erklär mir, wie das funktioniert.",
+  "Erklär das einfacher.",
+  "Kannst du mir erklären, warum?",
+  "Gib mir ein Beispiel, ich verstehe es nicht.",
+  "Formulier das bitte anders.",
+  "Mach eine Zusammenfassung.",
+  "Fass zusammen, was wir gesagt haben.",
+  "Erinnere mich daran, was wir beschlossen haben.",
+  "Kannst du zusammenfassen, was noch offen ist?",
+  "Kannst du mir mehr über dieses kleine Modell erzählen?",
+]
+sentences = [
+  "Ich erkläre es dir.",
+  "Ich erkläre es noch mal.",
+  "Ich sage es noch mal.",
+  "Ich wiederhole es.",
+  "Ich formuliere es anders.",
+  "Ich sage es anders.",
+  "Ich fange noch mal an.",
+  "Gut, ich gehe es noch mal durch.",
+]
+
+[[acknowledgements]]
+name = "leave_it"
+threshold = 0.75
+examples = [
+  "Fass das nicht an.",
+  "Rühr nichts an.",
+  "Lass es so.",
+  "Lass es so, wie es ist, das ist gut.",
+  "Lass es, wie es ist.",
+  "Ändere nichts.",
+  "Ändere diese Datei nicht.",
+  "Nein, lösch das nicht.",
+  "Lass diese Datei in Ruhe.",
+  "Behalte es genau so.",
+  "Push das auf keinen Fall.",
+  "Committe vorerst nichts.",
+  "Das musst du nicht ändern.",
+  "Du fasst die Konfiguration nicht an.",
+  "Benenne den Branch nicht um.",
+  "Schreib diesen Test nicht neu.",
+]
+sentences = [
+  "Ich fasse es nicht an.",
+  "In Ordnung, ich fasse es nicht an.",
+  "Ich lasse es so.",
+  "Gut, ich lasse es so, wie es ist.",
+  "Ich ändere nichts.",
+  "In Ordnung, ich ändere nichts.",
+  "Ich lasse es in Ruhe.",
+]
+
+[[acknowledgements]]
 name = "idea_coming"
+threshold = 0.7
 examples = [
   "Ich habe eine Idee.",
   "Warte, ich habe vielleicht eine Idee.",

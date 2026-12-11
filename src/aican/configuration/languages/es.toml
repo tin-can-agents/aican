@@ -224,20 +224,14 @@ examples = [
   "¿Puedes parar ahí?",
 ]
 sentences = [
-  "Detengo todo el trabajo en curso.",
-  "Paro inmediatamente.",
+  "Paro.",
+  "Lo paro.",
+  "Lo paro ya.",
+  "Lo paro ahora mismo.",
   "Paro ahora mismo.",
-  "Paro ya.",
-  "Paro ahora.",
-  "Paro aquí.",
-  "Paro todo.",
-  "Lo paro todo.",
-  "Me detengo.",
-  "Me detengo ahora mismo.",
-  "Lo dejo aquí.",
-  "Corto todo.",
-  "Interrumpo todo.",
-  "Interrumpo el trabajo en curso.",
+  "Paro inmediatamente.",
+  "Lo detengo.",
+  "Detenido.",
 ]
 
 [[acknowledgements]]
@@ -350,6 +344,8 @@ examples = [
   "Ya estoy de vuelta en línea.",
 ]
 sentences = [
+  "Sí, te oigo.",
+  "Sí, aquí estoy.",
   "Aquí estoy.",
   "Estoy aquí.",
   "Aquí me tienes.",
@@ -365,6 +361,7 @@ sentences = [
 
 [[acknowledgements]]
 name = "thanks"
+threshold = 0.75
 answers = true
 examples = [
   "Gracias.",
@@ -400,6 +397,7 @@ sentences = [
 
 [[acknowledgements]]
 name = "compliment"
+threshold = 0.8
 answers = true
 examples = [
   "Bien hecho.",
@@ -450,7 +448,6 @@ examples = [
   "Hay un problema con el sonido.",
   "Hay mucho retraso.",
   "Vas demasiado rápido.",
-  "No oí el final de tu frase.",
   "Hay chasquidos, se oyen ruidos.",
   "No oigo la música.",
   "Te interrumpo y no paras para nada.",
@@ -491,17 +488,16 @@ examples = [
   "¿Puedes revisar la configuración?",
   "Ejecuta las pruebas.",
   "Prepara un borrador del mensaje.",
-  "Explícame cómo funciona.",
   "Quiero que leas este artículo.",
   "¿Puedes leer el artículo de Wikipedia sobre Galicia?",
   "Añade eso a mi lista de tareas.",
-  "Haz un resumen.",
-  "¿Puedes repetir?",
   "Dame la lista de puntos.",
   "Crea una incidencia para eso.",
   "Puedes borrarlo.",
-  "¿Puedes contarme más sobre ese modelo pequeño?",
   "¿Puedes leer el artículo de Wikipedia sobre Saboya?",
+  "¿Puedes abrir una pull request?",
+  "Cambia el nombre del archivo de configuración.",
+  "¿Puedes actualizar la documentación?",
 ]
 sentences = [
   "Me encargo.",
@@ -566,7 +562,77 @@ sentences = [
 ]
 
 [[acknowledgements]]
+name = "explain"
+threshold = 0.7
+examples = [
+  "¿Puedes repetir?",
+  "¿Puedes repetirlo, por favor?",
+  "¿Puedes repetir? Estaba distraído.",
+  "Repite, por favor.",
+  "Repite la última frase.",
+  "¿Puedes decirlo otra vez?",
+  "No oí el final de tu frase.",
+  "No lo he entendido.",
+  "Espera, no lo entendí, ¿puedes decirlo de otra forma?",
+  "No entiendo lo que quieres decir.",
+  "Me he perdido, empieza desde el principio.",
+  "Explícame qué significa eso.",
+  "Explícame cómo funciona.",
+  "Explícalo de forma más sencilla.",
+  "¿Puedes explicarme por qué?",
+  "Dame un ejemplo, no lo veo.",
+  "Reformúlalo, por favor.",
+  "Haz un resumen.",
+  "Resúmeme lo que hemos dicho.",
+  "Recuérdame lo que decidimos.",
+  "¿Puedes repasar lo que queda?",
+  "¿Puedes contarme más sobre ese modelo pequeño?",
+]
+sentences = [
+  "Te lo explico.",
+  "Te lo vuelvo a explicar.",
+  "Te lo repito.",
+  "Te lo digo otra vez.",
+  "Lo reformulo.",
+  "Lo digo de otra forma.",
+  "Vuelvo a empezar.",
+  "Vale, lo repaso.",
+]
+
+[[acknowledgements]]
+name = "leave_it"
+threshold = 0.75
+examples = [
+  "No lo toques.",
+  "No toques nada.",
+  "Déjalo así.",
+  "Déjalo como está, está bien.",
+  "Déjalo tal cual.",
+  "No cambies nada.",
+  "No modifiques este archivo.",
+  "No, no lo borres.",
+  "Deja ese archivo en paz.",
+  "Mantenlo tal como está.",
+  "Sobre todo, no lo subas.",
+  "No hagas ningún commit por ahora.",
+  "No hace falta cambiarlo.",
+  "No toques la configuración.",
+  "No le cambies el nombre a la rama.",
+  "No reescribas esa prueba.",
+]
+sentences = [
+  "No lo toco.",
+  "Vale, no lo toco.",
+  "Lo dejo así.",
+  "Vale, lo dejo como está.",
+  "No cambio nada.",
+  "Entendido, no cambio nada.",
+  "Lo dejo tal cual.",
+]
+
+[[acknowledgements]]
 name = "idea_coming"
+threshold = 0.7
 examples = [
   "Tengo una idea.",
   "Espera, quizá tengo una idea.",

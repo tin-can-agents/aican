@@ -50,6 +50,9 @@ def test_german_knows_the_subtitle_credit_hallucination() -> None:
         ("Hör auf!", "stop"),
         ("Nein.", "no"),
         ("Also, was kommt als Nächstes?", "question"),
+        ("Entschuldige, kannst du das noch einmal sagen?", "explain"),
+        ("Ich verstehe das nicht, kannst du es mir erklären?", "explain"),
+        ("Lass die Datei bitte so, wie sie ist.", "leave_it"),
     ],
 )
 def test_german_words_take_the_route_of_their_meaning(words: str, expected: str, route_of: RouteOf) -> None:
@@ -70,6 +73,7 @@ def test_german_words_take_the_route_of_their_meaning(words: str, expected: str,
         "Lass es so, das ist gut.",
         "Wir hören hier auf.",
         "Nein, wir lassen es so.",
+        "Fass diese Datei nicht an.",
     ],
 )
 def test_german_words_about_stopping_do_not_stop(words: str, route_of: RouteOf) -> None:

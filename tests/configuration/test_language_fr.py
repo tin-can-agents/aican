@@ -1,3 +1,4 @@
+import re
 from collections.abc import Callable
 
 import pytest
@@ -33,6 +34,18 @@ def test_french_tells_claude_that_the_board_gives_each_agents_latest_action() ->
 
 def test_french_knows_the_subtitle_credit_hallucination() -> None:
     assert "sous-titrage" in language_pack("fr").hallucination_prefixes
+
+
+def route_sentences(name: str) -> tuple[str, ...]:
+    return next(route.sentences for route in language_pack("fr").acknowledgements if route.name == name)
+
+
+def test_french_acknowledges_a_stop_without_naming_what_it_stops() -> None:
+    assert not [sentence for sentence in route_sentences("stop") if re.search(r"tout\.|travail", sentence)]
+
+
+def test_french_answers_whether_it_hears_by_saying_yes() -> None:
+    assert "Oui, je t'entends." in route_sentences("presence")
 
 
 def test_french_knows_the_thanks_for_watching_hallucination() -> None:
@@ -93,6 +106,9 @@ def test_french_knows_the_thanks_for_watching_hallucination() -> None:
             ),
             "go_ahead",
         ),
+        ("Pardon, tu peux me le redire encore une fois ?", "explain"),
+        ("Je ne vois pas ce que tu veux dire, tu peux m'expliquer ?", "explain"),
+        ("Ce fichier-là, tu le laisses tel qu'il est.", "leave_it"),
     ],
 )
 def test_french_words_take_the_route_of_their_meaning(
@@ -116,6 +132,7 @@ def test_french_words_take_the_route_of_their_meaning(
         "On laisse.",
         "On s'arrête là.",
         "Non, on laisse ça comme ça.",
+        "Ne touche pas à ce fichier.",
     ],
 )
 def test_french_words_about_stopping_do_not_stop(words: str, route_of: RouteOf) -> None:

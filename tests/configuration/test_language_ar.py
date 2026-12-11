@@ -51,6 +51,9 @@ def test_arabic_knows_the_subtitle_credit_hallucination() -> None:
         ("لا.", "no"),
         ("إذن، ما هي الخطوة التالية؟", "question"),
         ("نعم، توقف.", "stop"),
+        ("عذرًا، هل يمكنك أن تقولها مرة أخرى؟", "explain"),
+        ("لم أفهم، هل يمكنك أن تشرح لي؟", "explain"),
+        ("اترك ذلك الملف كما هو من فضلك.", "leave_it"),
     ],
 )
 def test_arabic_words_take_the_route_of_their_meaning(words: str, expected: str, route_of: RouteOf) -> None:
@@ -71,6 +74,7 @@ def test_arabic_words_take_the_route_of_their_meaning(words: str, expected: str,
         "اتركه هكذا، هذا جيد.",
         "نتوقف هنا.",
         "لا، نتركه كما هو.",
+        "لا تلمس ذلك الملف.",
     ],
 )
 def test_arabic_words_about_stopping_do_not_stop(words: str, route_of: RouteOf) -> None:

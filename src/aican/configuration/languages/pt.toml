@@ -222,20 +222,14 @@ examples = [
   "Você pode parar aí?",
 ]
 sentences = [
-  "Paro todo o trabalho em andamento.",
-  "Paro imediatamente.",
+  "Paro.",
+  "Paro isso.",
+  "Paro isso agora.",
+  "Paro isso imediatamente.",
   "Paro agora mesmo.",
-  "Paro agora.",
-  "Paro na hora.",
-  "Paro tudo.",
-  "Paro por aqui.",
-  "Parando tudo.",
-  "Parando agora mesmo.",
-  "Vou parar agora.",
-  "Vou parar imediatamente.",
-  "Interrompo tudo.",
-  "Interrompendo tudo.",
-  "Vou interromper o trabalho em andamento.",
+  "Paro imediatamente.",
+  "Interrompo.",
+  "Pronto, parei.",
 ]
 
 [[acknowledgements]]
@@ -348,6 +342,8 @@ examples = [
   "Estou online de novo.",
 ]
 sentences = [
+  "Sim, estou te ouvindo.",
+  "Sim, estou aqui.",
   "Estou aqui.",
   "Tô aqui.",
   "Aqui estou.",
@@ -362,6 +358,7 @@ sentences = [
 
 [[acknowledgements]]
 name = "thanks"
+threshold = 0.75
 answers = true
 examples = [
   "Obrigado.",
@@ -396,6 +393,7 @@ sentences = [
 
 [[acknowledgements]]
 name = "compliment"
+threshold = 0.8
 answers = true
 examples = [
   "Muito bem.",
@@ -445,7 +443,6 @@ examples = [
   "Tem um problema no som.",
   "Tem muito atraso.",
   "Você está indo rápido demais.",
-  "Não ouvi o fim da sua frase.",
   "Está chiando, tem ruídos.",
   "Não ouço a música.",
   "Eu te interrompo e você não para.",
@@ -487,17 +484,16 @@ examples = [
   "Pode verificar a configuração?",
   "Roda os testes.",
   "Prepara um rascunho da mensagem.",
-  "Me explica como funciona.",
   "Quero que você leia este artigo.",
   "Você pode ler o artigo da Wikipédia sobre Minas Gerais?",
   "Coloca isso na minha lista de tarefas.",
-  "Faz um resumo.",
-  "Pode repetir?",
   "Me dá a lista dos pontos.",
   "Cria um ticket para isso.",
   "Pode apagar.",
-  "Pode me contar mais sobre esse modelo pequeno?",
   "Pode ler o artigo da Wikipédia sobre a Saboia?",
+  "Pode abrir um pull request?",
+  "Renomeia o arquivo de configuração.",
+  "Pode atualizar a documentação?",
 ]
 sentences = [
   "Deixa comigo.",
@@ -562,7 +558,77 @@ sentences = [
 ]
 
 [[acknowledgements]]
+name = "explain"
+threshold = 0.7
+examples = [
+  "Pode repetir?",
+  "Pode repetir, por favor?",
+  "Pode repetir? Eu estava distraído.",
+  "Repete, por favor.",
+  "Repete a última frase.",
+  "Pode falar de novo?",
+  "Não ouvi o fim da sua frase.",
+  "Não entendi.",
+  "Espera, não entendi, pode reformular?",
+  "Não entendo o que você quer dizer.",
+  "Estou perdido, começa do início.",
+  "Me explica o que isso quer dizer.",
+  "Me explica como funciona.",
+  "Explica de um jeito mais simples.",
+  "Pode me explicar por quê?",
+  "Me dá um exemplo, não estou entendendo.",
+  "Reformula, por favor.",
+  "Faz um resumo.",
+  "Resume o que a gente disse.",
+  "Me lembra o que a gente decidiu.",
+  "Pode fazer um balanço do que falta?",
+  "Pode me contar mais sobre esse modelo pequeno?",
+]
+sentences = [
+  "Eu te explico.",
+  "Te explico de novo.",
+  "Repito.",
+  "Vou repetir.",
+  "Vou reformular.",
+  "Digo de outro jeito.",
+  "Recomeço.",
+  "Certo, retomo.",
+]
+
+[[acknowledgements]]
+name = "leave_it"
+threshold = 0.75
+examples = [
+  "Não mexe nisso.",
+  "Não mexe em nada.",
+  "Deixa assim, não mexe.",
+  "Deixa como está, está ótimo.",
+  "Deixa do jeito que está.",
+  "Não muda nada.",
+  "Não altera esse arquivo.",
+  "Não, não apaga isso.",
+  "Deixa esse arquivo em paz.",
+  "Mantém do jeito que está.",
+  "De jeito nenhum faz push disso.",
+  "Não faz nenhum commit por enquanto.",
+  "Não precisa mudar isso.",
+  "Você não mexe na configuração.",
+  "Não renomeia a branch.",
+  "Não reescreve esse teste.",
+]
+sentences = [
+  "Não mexo nisso.",
+  "Tudo bem, não mexo.",
+  "Deixo assim.",
+  "Certo, deixo como está.",
+  "Não mudo nada.",
+  "Entendido, não mudo nada.",
+  "Deixo quieto.",
+]
+
+[[acknowledgements]]
 name = "idea_coming"
+threshold = 0.7
 examples = [
   "Tenho uma ideia.",
   "Espera, talvez eu tenha uma ideia.",

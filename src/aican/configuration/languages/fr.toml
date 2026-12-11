@@ -257,21 +257,16 @@ examples = [
   "Ça suffit, arrête.",
 ]
 sentences = [
-  "J'arrête tout le travail en cours.",
+  "J'arrête.",
+  "J'arrête ça.",
   "J'arrête immédiatement.",
   "J'arrête tout de suite.",
   "J'arrête maintenant.",
   "J'arrête sur-le-champ.",
-  "J'arrête.",
-  "J'arrête là.",
-  "J'arrête tout.",
-  "J'arrête le travail en cours.",
-  "Je m'arrête.",
-  "Je m'arrête tout de suite.",
-  "Je coupe tout.",
-  "Je coupe le travail en cours.",
-  "J'interromps tout.",
-  "J'interromps le travail en cours.",
+  "J'arrête ça tout de suite.",
+  "J'arrête ça immédiatement.",
+  "C'est arrêté.",
+  "J'interromps.",
 ]
 
 [[acknowledgements]]
@@ -385,10 +380,11 @@ examples = [
 ]
 sentences = [
   "Je suis là.",
+  "Oui, je suis là.",
   "Je t'entends.",
+  "Oui, je t'entends.",
   "Je t'entends bien.",
-  "Présent.",
-  "Je suis présent.",
+  "Oui, je t'entends bien.",
   "Je t'écoute.",
   "Je t'entends très bien.",
   "Je t'entends parfaitement.",
@@ -401,6 +397,7 @@ sentences = [
 
 [[acknowledgements]]
 name = "thanks"
+threshold = 0.75
 answers = true
 examples = [
   "Merci.",
@@ -435,6 +432,7 @@ sentences = [
 
 [[acknowledgements]]
 name = "compliment"
+threshold = 0.8
 answers = true
 examples = [
   "Bravo, bon travail.",
@@ -487,9 +485,6 @@ examples = [
   "Là, il y a eu un problème cette fois de ton côté.",
   "Il y a beaucoup de latence.",
   "Tu vas trop vite.",
-  "Attends, là c'est allé trop vite, reviens en arrière.",
-  "Je n'ai pas entendu la fin de ta phrase.",
-  "Tu ne m'as pas dit la suite, ça a coupé une nouvelle fois.",
   "Ça grésille, il y a des artefacts.",
   "Je n'entends pas la musique.",
   "Je te coupe et tu ne t'arrêtes pas du tout. Pourquoi tu t'arrêtes pas ?",
@@ -536,23 +531,18 @@ examples = [
   "Peux-tu vérifier la configuration ?",
   "Lance les tests.",
   "Prépare un brouillon de message.",
-  "Explique-moi comment ça marche.",
   "Je voudrais que tu lises cet article.",
   "Est-ce que tu peux lire le Wikipédia sur la Savoie ?",
   "Ajoute ça à ma liste de tâches.",
-  "Fais un résumé.",
-  "Tu peux répéter ?",
-  "Est-ce que tu peux répéter s'il te plaît ?",
-  "Tu peux répéter, j'étais ailleurs.",
   "Donne-moi la liste des points.",
   "Recherche dans ma généalogie qui est mon arrière-grand-mère.",
   "Crée une issue pour ça.",
   "Tu peux supprimer.",
   "Mais oui, il faudra le publier, tu peux noter ça.",
-  "Alors, ton texte n'a pas été lu. Est-ce que tu peux me résumer ?",
-  "Est-ce que tu peux m'en dire plus sur ce petit modèle ?",
-  "Je ne comprends pas, j'ai perdu le fil. Reviens en arrière et repose-moi les questions.",
   "Ouais, vas-y, note les deux.",
+  "Tu peux ouvrir une pull request ?",
+  "Renomme le fichier de configuration.",
+  "Tu peux mettre à jour la documentation ?",
 ]
 sentences = [
   "Je m'en occupe.",
@@ -621,7 +611,81 @@ sentences = [
 ]
 
 [[acknowledgements]]
+name = "explain"
+threshold = 0.7
+examples = [
+  "Tu peux répéter ?",
+  "Est-ce que tu peux répéter, s'il te plaît ?",
+  "Tu peux répéter, j'étais ailleurs.",
+  "Répète, s'il te plaît.",
+  "Répète la dernière phrase.",
+  "Tu peux me redire ça ?",
+  "Tu peux me redire la dernière phrase ?",
+  "Je n'ai pas entendu la fin de ta phrase.",
+  "Je n'ai pas compris.",
+  "Attends, je n'ai pas compris, tu peux reformuler ?",
+  "Je ne comprends pas ce que tu veux dire.",
+  "Je suis perdu, reprends depuis le début.",
+  "Explique-moi ce que ça veut dire.",
+  "Explique-moi comment ça marche.",
+  "Explique-moi ça plus simplement.",
+  "Tu peux m'expliquer pourquoi ?",
+  "Donne-moi un exemple, je ne vois pas.",
+  "Reformule, s'il te plaît.",
+  "Fais un résumé.",
+  "Résume-moi ce qu'on a dit.",
+  "Rappelle-moi ce qu'on a décidé.",
+  "Tu peux faire le point ?",
+  "Tu peux refaire le point sur ce qui reste ?",
+  "Je ne comprends pas, j'ai perdu le fil. Reviens en arrière et repose-moi les questions.",
+  "Est-ce que tu peux m'en dire plus sur ce petit modèle ?",
+]
+sentences = [
+  "Je t'explique.",
+  "Je te réexplique.",
+  "Je te redis ça.",
+  "Je te le redis.",
+  "Je reformule.",
+  "Je reprends.",
+  "Je reprends autrement.",
+  "D'accord, je reprends.",
+  "Je recommence.",
+]
+
+[[acknowledgements]]
+name = "leave_it"
+threshold = 0.75
+examples = [
+  "N'y touche pas.",
+  "Ne touche à rien.",
+  "Laisse comme ça.",
+  "Laisse ça comme ça, c'est très bien.",
+  "Laisse-le comme il est.",
+  "Ne change rien.",
+  "Ne modifie pas ce fichier.",
+  "Non, ne le supprime pas.",
+  "Laisse ce fichier tranquille.",
+  "Garde-le tel quel.",
+  "Surtout, ne le pousse pas.",
+  "Ne commite rien pour l'instant.",
+  "Pas la peine de le changer.",
+  "Tu ne touches pas à la configuration.",
+  "Ne renomme pas la branche.",
+  "Ne réécris pas ce test.",
+]
+sentences = [
+  "Je n'y touche pas.",
+  "Entendu, je n'y touche pas.",
+  "Je laisse comme ça.",
+  "D'accord, je laisse comme ça.",
+  "Je ne change rien.",
+  "Entendu, je ne change rien.",
+  "Je laisse tel quel.",
+]
+
+[[acknowledgements]]
 name = "idea_coming"
+threshold = 0.7
 examples = [
   "J'ai une idée.",
   "Attends, j'ai peut-être une idée.",

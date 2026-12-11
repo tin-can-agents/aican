@@ -353,7 +353,7 @@ def test_default_instructions_are_written_in_the_language() -> None:
         ("Off you go.", "go_ahead"),
         ("Yes, that suits me.", "yes"),
         ("Exactly.", "yes"),
-        ("Hang on, something just came to me.", "idea_coming"),
+        ("Hang on, something just came to me.", "neutral"),
         ("We could try another tool.", "idea"),
         ("Okay, it's restarted.", "presence"),
         ("Let's stop here for now.", "end"),
@@ -362,6 +362,9 @@ def test_default_instructions_are_written_in_the_language() -> None:
         ("Okay, leave it, stop searching.", "stop"),
         ("No.", "no"),
         ("So, what's next?", "question"),
+        ("Sorry, could you say that once more?", "explain"),
+        ("I don't get it, can you explain it to me?", "explain"),
+        ("Please leave that file as it is.", "leave_it"),
     ],
 )
 def test_english_words_take_the_route_of_their_meaning(
@@ -382,6 +385,7 @@ def test_english_words_take_the_route_of_their_meaning(
         "Let's leave it.",
         "Let's stop here.",
         "No, let's leave it as it is.",
+        "Don't touch that file.",
     ],
 )
 def test_english_words_about_stopping_do_not_stop(words: str, route_of: RouteOf) -> None:
@@ -467,6 +471,27 @@ def test_a_presence_or_an_end_of_session_needs_a_closer_match_than_other_routes(
     route = next(route for route in language_pack(language).acknowledgements if route.name == name)
     assert route.threshold is not None
     assert route.threshold > UnderstandingSettings().threshold
+
+
+def test_french_has_a_route_to_explain_again_and_one_to_leave_something_alone() -> None:
+    assert {"explain", "leave_it"} <= set(route_names("fr"))
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+@pytest.mark.parametrize("name", ["thanks", "compliment", "idea_coming", "explain", "leave_it"])
+def test_a_route_often_taken_by_mistake_or_new_needs_a_closer_match_than_other_routes(
+    language: Language, name: str
+) -> None:
+    route = next(route for route in language_pack(language).acknowledgements if route.name == name)
+    assert (route.threshold or 0.0) > UnderstandingSettings().threshold
+
+
+def route_sentences(language: Language, name: str) -> tuple[str, ...]:
+    return next(route.sentences for route in language_pack(language).acknowledgements if route.name == name)
+
+
+def test_english_acknowledges_a_stop_without_naming_what_it_stops() -> None:
+    assert not [sentence for sentence in route_sentences("en", "stop") if re.search(r"everything|work", sentence)]
 
 
 @pytest.mark.parametrize("language", LANGUAGES)

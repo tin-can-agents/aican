@@ -49,6 +49,9 @@ def test_dutch_knows_the_subtitle_credit_hallucination() -> None:
         ("Hou op!", "stop"),
         ("Nee.", "no"),
         ("Dus, wat is de volgende stap?", "question"),
+        ("Sorry, kun je dat nog één keer zeggen?", "explain"),
+        ("Ik snap het niet, kun je het me uitleggen?", "explain"),
+        ("Laat dat bestand alsjeblieft zoals het is.", "leave_it"),
     ],
 )
 def test_dutch_words_take_the_route_of_their_meaning(words: str, expected: str, route_of: RouteOf) -> None:
@@ -69,6 +72,7 @@ def test_dutch_words_take_the_route_of_their_meaning(words: str, expected: str, 
         "Laat het zo, het is goed.",
         "We stoppen hier.",
         "Nee, we laten het zo.",
+        "Kom niet aan dat bestand.",
     ],
 )
 def test_dutch_words_about_stopping_do_not_stop(words: str, route_of: RouteOf) -> None:

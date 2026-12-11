@@ -50,6 +50,9 @@ def test_portuguese_knows_the_subtitle_credit_hallucination() -> None:
         ("Para!", "stop"),
         ("Não.", "no"),
         ("E aí, qual é o próximo passo?", "question"),
+        ("Desculpa, pode falar isso mais uma vez?", "explain"),
+        ("Não entendi, pode me explicar?", "explain"),
+        ("Deixa esse arquivo do jeito que está, por favor.", "leave_it"),
     ],
 )
 def test_portuguese_words_take_the_route_of_their_meaning(words: str, expected: str, route_of: RouteOf) -> None:
@@ -71,6 +74,7 @@ def test_portuguese_words_take_the_route_of_their_meaning(words: str, expected: 
         "Deixa como está, tá bom.",
         "Paramos por aqui.",
         "Não, deixa como está.",
+        "Não mexe nesse arquivo.",
     ],
 )
 def test_portuguese_words_about_stopping_do_not_stop(words: str, route_of: RouteOf) -> None:
