@@ -5,6 +5,7 @@ from typing import Final
 import pytest
 
 from aican.features.control.abilities.serve_tools.domain.answer import Answer
+from aican.features.control.abilities.serve_tools.domain.ports import Instance, Launcher, Starter
 from aican.features.control.abilities.serve_tools.implementation.serve_tools import Runners, ServedTool
 from aican.features.control.domain.action import Action, DbusMethod, DbusProperty, DesktopLaunch, ProgramLaunch
 from aican.features.control.domain.calls import Launch, MethodCall, PropertyRead, PropertyWrite, Start
@@ -73,7 +74,7 @@ class Bus:
 
 
 @dataclass(slots=True)
-class Instance:
+class Watched:
     checked: list[tuple[str, ...]] = field(default_factory=list[tuple[str, ...]])
 
     async def launch(self, targets: tuple[str, ...], start: Callable[[], Awaitable[Outcome]], /) -> Outcome:
@@ -81,8 +82,12 @@ class Instance:
         return await start()
 
 
+def runners_of(bus: Bus, launcher: Launcher, starter: Starter, instance: Instance) -> Runners:
+    return Runners(bus=bus, launcher=launcher, starter=starter, instance=instance)
+
+
 def served(bus: Bus, commands: tuple[Command, ...] = COMMANDS, instance: Instance | None = None) -> ServedTool:
-    runners = Runners(bus=bus, launcher=bus, starter=bus, instance=instance or Instance())
+    runners = runners_of(bus, bus, bus, instance or Watched())
     return ServedTool(alias="VLC", commands=commands, runners=runners)
 
 
@@ -115,13 +120,13 @@ async def test_an_application_is_launched_with_its_targets() -> None:
 
 
 async def test_a_launch_looks_at_the_running_instance_with_its_targets_first() -> None:
-    instance = Instance()
+    instance = Watched()
     _ = await served(Bus(), instance=instance).call("launch", {"targets": ["/home/me/song.ogg"]})
     assert instance.checked == [("/home/me/song.ogg",)]
 
 
 async def test_a_declared_launch_looks_at_the_running_instance_with_its_targets_first() -> None:
-    instance = Instance()
+    instance = Watched()
     _ = await served(Bus(), DECLARED, instance).call("launch", {"targets": ["/home/me/song.ogg"]})
     assert instance.checked == [("/home/me/song.ogg",)]
 

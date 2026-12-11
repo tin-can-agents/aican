@@ -2726,6 +2726,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -2782,6 +2784,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -3614,6 +3618,8 @@ forbidden_modules = [
     "aican_turn_detector_smart_turn",
     "aican_voice_detector",
     "aican_voice_detector_silero",
+    "aican_effect",
+    "aican_effect_ffmpeg",
 ]
 
 [[tool.importlinter.contracts]]
@@ -3670,6 +3676,8 @@ forbidden_modules = [
     "aican_turn_detector_smart_turn",
     "aican_voice_detector",
     "aican_voice_detector_silero",
+    "aican_effect",
+    "aican_effect_ffmpeg",
 ]
 
 [[tool.importlinter.contracts]]
