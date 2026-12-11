@@ -29,6 +29,10 @@ def louder(_text: str, /) -> Intent | None:
     return Intent(name="speak_louder", tool=None, channel="voice", slots=())
 
 
+def resuming(_text: str, /) -> Intent | None:
+    return Intent(name="resume", tool=None, channel=None, slots=())
+
+
 async def heard(wire: Wire, each: Heard) -> tuple[list[Event], list[bytes | Dismissed]]:
     async with wire() as wired:
         await wired.heard.heard(each)
@@ -185,3 +189,23 @@ async def test_no_acknowledgement_is_prepared_while_the_listening_is_paused(wire
         wired.tunable.running.listening_paused = True
         await wired.heard.transcribed("question")
         assert wired.acknowledging.anticipated == []
+
+
+async def test_an_order_to_resume_is_transcribed_as_such(wire: Wire) -> None:
+    async with wire() as wired:
+        wired.pipeline.before_the_agent.orders.grammar = resuming
+        await wired.heard.transcribed("let's resume")
+        (event,) = taken(wired.events)
+    assert isinstance(event, Transcribed)
+    assert event.ordered is Ordering.RESUME
+
+
+async def test_an_order_to_resume_has_its_acknowledgement_prepared_as_words_once_the_voice_is_ready(
+    wire: Wire,
+) -> None:
+    async with wire() as wired:
+        wired.tunable.running.voice_ready = True
+        wired.pipeline.before_the_agent.orders.grammar = resuming
+        await wired.heard.transcribed("let's resume")
+        prepared = [request.words for request in wired.acknowledging.anticipated]
+    assert prepared == ["let's resume"]

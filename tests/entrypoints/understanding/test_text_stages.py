@@ -1,7 +1,13 @@
 import pytest
 
 from aican.entrypoints.understanding.text_stages import Reply, ordering_of
-from aican.features.control.abilities.recognize_orders.domain.direct_orders import OnChannel, Order, Unnamed, Unrunnable
+from aican.features.control.abilities.recognize_orders.domain.direct_orders import (
+    OnChannel,
+    Order,
+    Resume,
+    Unnamed,
+    Unrunnable,
+)
 from aican.features.control.domain.calls import Call
 from aican.features.conversation.domain.turn_taking import Ordering
 from aican.features.understanding.domain.text_stages import through
@@ -17,6 +23,7 @@ CALL = Call(action={}, parameters={}, arguments={}, instance=None)
         (Unrunnable(alias="player", intent="pause", reason="none"), Ordering.NAMED),
         (OnChannel(intent="pause", channel="programs", slots=()), Ordering.NAMED),
         (Unnamed(intent="pause", slots=()), Ordering.UNNAMED),
+        (Resume(), Ordering.RESUME),
     ],
 )
 def test_an_order_tells_whether_it_names_what_it_is_for(reply: Reply, ordering: Ordering) -> None:

@@ -97,6 +97,11 @@ HassMediaPause = ["pauzeer [de |het ]{channel}"]
 HassMediaUnpause = ["hervat [de |het ]{channel}"]
 speak_louder = ["praat harder", "spreek harder", "spreek luider"]
 speak_softer = ["praat zachter", "spreek zachter", "spreek stiller"]
+resume = [
+  "laten we (het gesprek|de discussie) (hervatten|voortzetten)",
+  "(hervat|vervolg) (het gesprek|de discussie)",
+  "(laten we|we gaan) verder met (het gesprek|de discussie)",
+]
 
 [confirmations]
 general = "Gedaan."
@@ -132,6 +137,9 @@ at_limit = "De stem staat al op het hardst."
 [confirmations.orders.speak_softer]
 sentence = "Stem zachter."
 at_limit = "De stem staat al op het zachtst."
+
+[confirmations.orders.resume]
+sentence = "We gaan verder."
 
 [channels]
 programs = ["muziek"]

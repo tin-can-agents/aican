@@ -311,6 +311,10 @@ def test_a_vocabulary_is_made_for_the_orders_of_level_even_without_a_tool() -> N
     )
 
 
+def test_a_vocabulary_is_made_for_the_order_to_resume_even_without_a_tool() -> None:
+    assert vocabulary_of("en", {"resume": ("let's resume",)}, CHANNEL_WORDS, repertoire()) is not None
+
+
 def test_an_order_of_level_with_no_sentence_makes_no_vocabulary_without_a_tool() -> None:
     assert vocabulary_of("en", {"speak_louder": ()}, CHANNEL_WORDS, repertoire()) is None
 

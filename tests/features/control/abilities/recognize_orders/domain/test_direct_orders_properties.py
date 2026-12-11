@@ -2,8 +2,11 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from aican.features.control.abilities.recognize_orders.domain.direct_orders import (
+    RESUME,
+    Intent,
     NotAnOrder,
     Order,
+    Resume,
     recognized,
     words_of,
 )
@@ -47,3 +50,12 @@ def test_an_alias_then_a_title_however_punctuated_is_an_order(alias: str, member
 @given(WORDS, MEMBERS)
 def test_a_title_alone_is_never_an_order(alias: str, member: str) -> None:
     assert recognized(member, None, Repertoire(tools=(tool(alias, member),), standards=())) == NotAnOrder()
+
+
+@given(st.text(), st.none() | WORDS, st.lists(st.tuples(WORDS, MEMBERS), max_size=3))
+def test_an_intent_to_resume_without_a_tool_always_resumes(
+    text: str, channel: str | None, tools: list[tuple[str, str]]
+) -> None:
+    heard = Intent(name=RESUME, tool=None, channel=channel, slots=())
+    repertoire = Repertoire(tools=tuple(tool(alias, member) for alias, member in tools), standards=())
+    assert isinstance(recognized(text, heard, repertoire), Resume | Order)

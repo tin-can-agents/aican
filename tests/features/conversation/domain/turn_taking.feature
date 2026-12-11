@@ -2639,6 +2639,53 @@ Feature: Turn taking
       When the voice of an older sentence arrives
       Then nothing happens
 
+  Rule: Once the conversation ended, the speaker may resume it by voice
+    After a goodbye, one order is still taken: the speaker's words asking to resume the
+    conversation, which ring the line as a new call does, once per goodbye. While an assistant is on
+    the line, the same words are no order: they reach it as any words, or are dropped while the voice
+    loads.
+
+    Scenario: An order to resume after the conversation ended is run
+      Given the assistant is silent
+      And the conversation ended
+      When the speaker asks to resume with "Let's resume the conversation."
+      Then the bridge runs the order "Let's resume the conversation."
+
+    Scenario: An order to resume is taken once per goodbye
+      Given the assistant is silent
+      And the conversation ended
+      And the speaker asked to resume with "Let's resume."
+      When the speaker asks to resume with "Let's resume."
+      Then the bridge drops "Let's resume."
+
+    Scenario: An order to resume is taken again after the next goodbye
+      Given the assistant is silent
+      And the conversation ended
+      And the speaker asked to resume with "Let's resume."
+      And the next conversation started
+      And the conversation ended
+      When the speaker asks to resume with "Let's resume."
+      Then the bridge runs the order "Let's resume."
+
+    Scenario: An order to resume while the voice loads is dropped
+      Given the voice is loading
+      When the speaker asks to resume with "Let's resume."
+      Then the bridge drops "Let's resume."
+
+    Scenario: An order to resume while the assistant is on the line reaches it as words
+      Given the assistant is silent
+      And the speaker asked to resume with "Let's resume the conversation."
+      When the speaker stays silent
+      Then the assistant hears "Let's resume the conversation."
+
+    Scenario: An order to resume reaches the next assistant as words
+      Given the assistant is silent
+      And the conversation ended
+      And the next conversation started
+      And the speaker asked to resume with "Let's resume the conversation."
+      When the speaker stays silent
+      Then the assistant hears "Let's resume the conversation."
+
   Rule: The assistant's voice plays as it arrives
     The speech server streams the voice of a sentence in pieces. The first piece plays at once,
     and the next sentence is synthesized once the whole voice of this one has arrived, so only one

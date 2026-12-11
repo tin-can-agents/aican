@@ -14,7 +14,7 @@ from aican.configuration.language import (
 )
 from aican.configuration.settings import Language, ToolCallsSettings, UnderstandingSettings
 from aican.entrypoints.control.tool_calls import tool_calls_of
-from aican.features.control.abilities.recognize_orders.domain.direct_orders import level_intents
+from aican.features.control.abilities.recognize_orders.domain.direct_orders import RESUME, bridge_intents, level_intents
 from aican.features.speaking.abilities.mix.domain.channels import Kind
 
 LANGUAGES: Final[tuple[Language, ...]] = ("ar", "de", "en", "es", "fr", "hi", "it", "nl", "pt")
@@ -142,7 +142,7 @@ def standard_intents() -> frozenset[str]:
 
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_every_language_confirms_each_standard_order_and_order_of_level_by_what_it_did(language: Language) -> None:
-    assert sorted(language_pack(language).confirmations.orders) == sorted({*standard_intents(), *level_intents()})
+    assert sorted(language_pack(language).confirmations.orders) == sorted({*standard_intents(), *bridge_intents()})
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
@@ -150,6 +150,17 @@ def test_every_language_asks_the_bridge_to_speak_louder_and_softer_without_a_nam
     orders = language_pack(language).orders
     sentences = (*orders["speak_louder"], *orders["speak_softer"])
     assert [each for each in sentences if "{name}" in each or "{channel}" in each] == []
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_every_language_words_several_ways_to_resume_the_conversation_without_a_name(language: Language) -> None:
+    sentences = language_pack(language).orders.get(RESUME, ())
+    named = [each for each in sentences if "{name}" in each or "{channel}" in each]
+    assert (len(sentences) > 1, named) == (True, [])
+
+
+def test_french_resumes_the_conversation_by_saying_so() -> None:
+    assert language_pack("fr").confirmations.orders[RESUME].sentence == "On reprend."
 
 
 @pytest.mark.parametrize("language", LANGUAGES)

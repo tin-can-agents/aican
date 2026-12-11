@@ -9,8 +9,10 @@ from aican.features.control.abilities.recognize_orders.domain.direct_orders impo
     OnChannel,
     Order,
     Recognition,
+    Resume,
     Unnamed,
     Unrunnable,
+    bridge_intents,
     level_intents,
     level_order,
     names_of,
@@ -240,6 +242,19 @@ def test_the_orders_of_level_are_speaking_louder_and_softer() -> None:
 def test_an_order_of_level_heard_with_a_channel_still_aims_at_its_own() -> None:
     heard = Intent(name="speak_louder", tool=None, channel="programs", slots=())
     assert heard_as("speak louder", heard, ()) == OnChannel(intent="speak_louder", channel="voice", slots=())
+
+
+def test_resuming_the_conversation_is_an_order_to_the_bridge_without_a_tool() -> None:
+    assert heard_as("let's resume the conversation", unnamed("resume"), ()) == Resume()
+
+
+def test_resuming_the_conversation_heard_with_a_channel_is_still_an_order_to_the_bridge() -> None:
+    heard = Intent(name="resume", tool=None, channel="programs", slots=())
+    assert heard_as("resume the music", heard, TOOLS) == Resume()
+
+
+def test_the_orders_to_the_bridge_are_speaking_louder_and_softer_and_resuming() -> None:
+    assert bridge_intents() == {"speak_louder", "speak_softer", "resume"}
 
 
 def test_a_command_outside_every_standard_said_by_its_title_is_not_an_order() -> None:

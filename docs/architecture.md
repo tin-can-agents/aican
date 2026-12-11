@@ -42,6 +42,7 @@ flowchart LR
     turns -->|"what a program did, in fixed sentences"| assistant
     player -->|"live channels hushed or heard again"| stages
     whisper -->|"text"| stages -->|"words, an order, or noise"| turns
+    turns -->|"an order to resume, run only after a hang up"| stages -->|"resume: a new agent after a hang up"| assistant
     whisper -->|"a dismissed sound's text"| stages -->|"stop or not"| understanding
     turns -->|"forward"| understanding -->|"route, stop"| assistant <-->|"session/prompt, session/cancel,<br/>turns, child sessions, permissions"| agent
     agent -->|"reply, play, board tools<br/>MCP over ACP or HTTP"| assistant -->|"sentences, recording"| turns

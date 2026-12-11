@@ -34,6 +34,7 @@ LEVEL_ORDERS: Final = (
     LevelOrder(intent="speak_louder", channel=VOICE, louder=True),
     LevelOrder(intent="speak_softer", channel=VOICE, louder=False),
 )
+RESUME: Final = "resume"
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -86,11 +87,16 @@ class LimitReached:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class Resume:
+    pass
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class NotAnOrder:
     pass
 
 
-type Recognition = Order | Unrunnable | Unnamed | OnChannel | NotAnOrder
+type Recognition = Order | Unrunnable | Unnamed | OnChannel | Resume | NotAnOrder
 
 
 def words_of(text: str) -> str:
@@ -103,6 +109,10 @@ def level_order(intent: str) -> LevelOrder | None:
 
 def level_intents() -> frozenset[str]:
     return frozenset(order.intent for order in LEVEL_ORDERS)
+
+
+def bridge_intents() -> frozenset[str]:
+    return level_intents() | {RESUME}
 
 
 def _by_title(text: str, repertoire: Repertoire) -> Order | None:
@@ -190,6 +200,12 @@ def recognized(text: str, intent: Intent | None, repertoire: Repertoire) -> Reco
         return NotAnOrder()
     if intent.tool is not None:
         return _named(intent, intent.tool, repertoire)
+    if intent.name == RESUME:
+        return Resume()
+    return _without_a_tool(intent, repertoire)
+
+
+def _without_a_tool(intent: Intent, repertoire: Repertoire) -> OnChannel | Unnamed | NotAnOrder:
     level = level_order(intent.name)
     if level is not None:
         return OnChannel(intent=intent.name, channel=level.channel, slots=intent.slots)

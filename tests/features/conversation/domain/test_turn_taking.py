@@ -870,6 +870,7 @@ def test_a_conversation_starts_silent_idle_and_with_the_rules_it_is_given() -> N
         voice_ready=True,
         loading=False,
         listening_paused=False,
+        hung_up=False,
         aside=None,
     )
 
@@ -1503,11 +1504,22 @@ CARRIED = replace(
 def test_a_conversation_that_ends_carries_over_only_what_outlives_the_call() -> None:
     going = replace(CARRIED, voice_ready=True, working=True, listening_paused=True, untold=(RAN,))
     assert step(going, ConversationEnded()) == (
-        replace(CARRIED, holding=False, rebuilt=False),
+        replace(CARRIED, holding=False, rebuilt=False, hung_up=True),
         (StopHoldMusic(), ResumeListening(), TakeRebuilt()),
     )
 
 
 def test_a_conversation_that_ends_while_listening_resumes_nothing() -> None:
     speaking = replace(CARRIED, voice_ready=True, holding=False)
-    assert step(speaking, ConversationEnded()) == (replace(CARRIED, holding=False, rebuilt=False), (TakeRebuilt(),))
+    ended = replace(CARRIED, holding=False, rebuilt=False, hung_up=True)
+    assert step(speaking, ConversationEnded()) == (ended, (TakeRebuilt(),))
+
+
+def asked_to_resume(text: str) -> Transcribed:
+    return Transcribed(
+        ordered=Ordering.RESUME, text=text, at=5.0, noise=False, stops=False, answered=False, approving=False
+    )
+
+
+def test_once_the_order_to_resume_ran_the_line_is_no_longer_hung_up() -> None:
+    assert state_after(ConversationEnded(), asked_to_resume("Let's resume.")).hung_up is False

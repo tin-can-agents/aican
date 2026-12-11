@@ -92,6 +92,10 @@ HassMediaPause = ["(أوقف|اوقف) {channel} مؤقتا"]
 HassMediaUnpause = ["(استأنف|استانف) {channel}"]
 speak_louder = ["(تكلم|تحدث) بصوت (أعلى|اعلى)", "(ارفع|إرفع) صوتك"]
 speak_softer = ["(تكلم|تحدث) بصوت (أخفض|اخفض|أهدأ)", "(اخفض|إخفض) صوتك"]
+resume = [
+  "(لنستأنف|استأنف|لنكمل|أكمل|نكمل) (المحادثة|النقاش|الحديث)",
+  "(دعنا|هيا) (نستأنف|نكمل) (المحادثة|النقاش|الحديث)",
+]
 
 [confirmations]
 general = "تم."
@@ -127,6 +131,9 @@ at_limit = "الصوت في أعلى مستوى بالفعل."
 [confirmations.orders.speak_softer]
 sentence = "صوت أخفض."
 at_limit = "الصوت في أدنى مستوى بالفعل."
+
+[confirmations.orders.resume]
+sentence = "نستأنف."
 
 [channels]
 programs = ["الموسيقى"]
