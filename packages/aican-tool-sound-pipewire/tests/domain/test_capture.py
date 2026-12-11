@@ -2,15 +2,34 @@ import json
 from typing import cast
 
 from aican_tool_sound.entries import Entry
-from aican_tool_sound_pipewire.command import command, created, properties, recorder, sink_of
-from aican_tool_sound_pipewire.settings import PipeWireSettings
+from aican_tool_sound_pipewire.domain.capture import (
+    Capture,
+    command,
+    created,
+    properties,
+    recorder,
+    sink_of,
+    source_of,
+)
 
-OWN = PipeWireSettings(description="Aican")
-TARGETED = PipeWireSettings.model_validate({"description": "Aican", "targets": {"programs": "alsa_output.usb"}})
+
+def capture(targets: dict[Entry, str]) -> Capture:
+    return Capture(
+        guard="setpriv",
+        program="pw-record",
+        sink="aican",
+        description="Aican",
+        targets=targets,
+        latency="20ms",
+    )
 
 
-def of(settings: PipeWireSettings, entry: Entry) -> object:
-    arguments = recorder(settings, entry)
+OWN = capture({})
+TARGETED = capture({Entry.PROGRAMS: "alsa_output.usb"})
+
+
+def of(captured: Capture, entry: Entry) -> object:
+    arguments = recorder(captured, entry)
     return cast("object", json.loads(arguments[arguments.index("-P") + 1]))
 
 
@@ -69,3 +88,11 @@ def test_the_recorder_dies_with_the_bridge() -> None:
 
 def test_the_command_runs_the_recorder_after_its_guard() -> None:
     assert command(OWN, Entry.ALARM)[3:] == recorder(OWN, Entry.ALARM)
+
+
+def test_what_an_entry_plays_is_captured_from_its_own_output_without_a_target() -> None:
+    assert source_of(TARGETED, Entry.ALARM) == "aican.alarm"
+
+
+def test_what_an_entry_plays_is_captured_from_its_target() -> None:
+    assert source_of(TARGETED, Entry.PROGRAMS) == "alsa_output.usb"

@@ -36,7 +36,6 @@ UNMIGRATED: Final = frozenset(
         "aican-recording-files",
         "aican-recording-none",
         "aican-telemetry-sink-opentelemetry",
-        "aican-tool-sound-pipewire",
         "aican-transport-mumble",
     }
 )

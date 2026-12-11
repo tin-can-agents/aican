@@ -15,10 +15,10 @@ from aican_kernel.adapter import Context, Section
 from aican_kernel.bus import Bus
 from aican_kernel.events import Failed
 from aican_kernel.problems import Category
+from aican_testing.conformance import AdapterConformance, Settled, said_nothing
 from aican_testing.tool_sound_conformance import ToolSoundConformance
 from aican_tool_sound.entries import Entry
 from aican_tool_sound.ports import ToolSound
-from aican_tool_sound_pipewire import adapter, command
 from aican_tool_sound_pipewire.adapter import PipeWireToolSoundAdapter
 
 pytestmark = pytest.mark.anyio
@@ -49,7 +49,7 @@ def context(bus: Bus | None = None) -> Context:
     return Context(brick="tool_sound", clock=anyio.current_time, publish=(bus or Bus(buffer=8)).publish)
 
 
-class TestPipeWireConforms(ToolSoundConformance):
+class TestPipeWireConforms(ToolSoundConformance, AdapterConformance):
     @pytest.fixture
     def tool_sound_adapter(self) -> PipeWireToolSoundAdapter:
         return PipeWireToolSoundAdapter()
@@ -57,6 +57,18 @@ class TestPipeWireConforms(ToolSoundConformance):
     @pytest.fixture
     def tool_sound_section(self, tmp_path: Path) -> Section:
         return {"program": program(tmp_path, r"while true; do printf '\001\000'; sleep 0.02; done"), "sink": NAME}
+
+    @pytest.fixture
+    def adapter(self, tool_sound_adapter: PipeWireToolSoundAdapter) -> PipeWireToolSoundAdapter:
+        return tool_sound_adapter
+
+    @pytest.fixture
+    def settled(self) -> Settled:
+        return said_nothing
+
+    @pytest.fixture
+    def section(self, tool_sound_section: Section) -> Section:
+        return tool_sound_section
 
 
 async def heard_from(script: str, tmp_path: Path, count: int, entry: Entry = Entry.PROGRAMS) -> list[bytes]:
@@ -168,12 +180,12 @@ async def test_a_missing_recorder_program_is_told_on_the_bus(tmp_path: Path) -> 
     assert failure.problem.category is Category.STOPPED_WHILE_RUNNING
 
 
-async def test_a_missing_guard_is_told_on_the_bus(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    monkeypatch.setattr(command, "SETPRIV", str(tmp_path / "missing"))
+async def test_a_missing_guard_is_told_on_the_bus(tmp_path: Path) -> None:
+    unguarded = PipeWireToolSoundAdapter(guard=str(tmp_path / "missing"))
     bus = Bus(buffer=8)
     async with (
         bus.subscribed(Failed) as failures,
-        PipeWireToolSoundAdapter().opened({"sink": NAME}, context(bus)) as sound,
+        unguarded.opened({"sink": NAME}, context(bus)) as sound,
     ):
         with anyio.fail_after(PATIENCE):
             assert [chunk async for chunk in sound.heard(Entry.NOTIFICATION)] == []
@@ -184,9 +196,9 @@ async def test_a_missing_guard_is_told_on_the_bus(monkeypatch: pytest.MonkeyPatc
     )
 
 
-async def pid_after_closing(tmp_path: Path, script: str) -> int:
+async def pid_after_closing(adapter: PipeWireToolSoundAdapter, tmp_path: Path, script: str) -> int:
     section = {"program": program(tmp_path, f"cd {tmp_path}; {script}"), "sink": NAME}
-    async with PipeWireToolSoundAdapter().opened(section, context()) as sound:
+    async with adapter.opened(section, context()) as sound:
         with anyio.fail_after(PATIENCE):
             async with aclosing(sound.heard(Entry.PROGRAMS)) as stream:
                 _ = await anext(stream)
@@ -194,16 +206,16 @@ async def pid_after_closing(tmp_path: Path, script: str) -> int:
 
 
 async def test_the_recorder_ends_when_the_adapter_closes(tmp_path: Path) -> None:
-    pid = await pid_after_closing(tmp_path, "echo $$ > pid; printf '\\001\\000'; exec sleep 60")
+    pid = await pid_after_closing(
+        PipeWireToolSoundAdapter(), tmp_path, "echo $$ > pid; printf '\\001\\000'; exec sleep 60"
+    )
     assert not is_running(pid)
 
 
-async def test_a_recorder_that_ignores_the_request_to_end_is_killed(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(adapter, "GRACE", 0.01)
+async def test_a_recorder_that_ignores_the_request_to_end_is_killed(tmp_path: Path) -> None:
+    impatient = PipeWireToolSoundAdapter(grace=0.01)
     script = "trap '' TERM; echo $$ > pid; printf '\\001\\000'; while true; do sleep 0.05; done"
-    assert not is_running(await pid_after_closing(tmp_path, script))
+    assert not is_running(await pid_after_closing(impatient, tmp_path, script))
 
 
 def test_the_output_programs_are_pointed_at_is_the_one_the_bridge_creates_for_their_entry() -> None:
@@ -258,33 +270,28 @@ def test_it_is_not_available_where_the_recorder_is_missing(monkeypatch: pytest.M
     assert not PipeWireToolSoundAdapter().available()
 
 
-async def test_a_recorder_that_holds_the_output_of_the_bridge_is_stopped_and_replaced(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+async def test_a_recorder_that_holds_the_output_of_the_bridge_is_stopped_and_replaced(tmp_path: Path) -> None:
     orphan = await anyio.open_process(["sleep", "60"])
     proc = tmp_path / "proc"
     (proc / str(orphan.pid)).mkdir(parents=True)
     _ = (proc / str(orphan.pid) / "cmdline").write_bytes(b"\0".join([b"pw-record", b"-P", SINK.encode(), b"-"]) + b"\0")
-    monkeypatch.setattr(adapter, "PROCESSES", anyio.Path(proc))
-    monkeypatch.setattr(adapter, "POLL", 0.001)
+    adapter = PipeWireToolSoundAdapter(processes=anyio.Path(proc), poll=0.001)
     async with orphan, anyio.create_task_group() as tasks:
         _ = tasks.start_soon(orphan.wait)
         section = {"program": program(tmp_path, "exec sleep 60"), "sink": NAME}
-        async with PipeWireToolSoundAdapter().opened(section, context()):
+        async with adapter.opened(section, context()):
             assert orphan.returncode is not None
 
 
-async def test_a_recorder_that_takes_what_an_output_plays_looks_for_no_orphan(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+async def test_a_recorder_that_takes_what_an_output_plays_looks_for_no_orphan(tmp_path: Path) -> None:
     bystander = await anyio.open_process(["sleep", "60"])
     proc = tmp_path / "proc"
     (proc / str(bystander.pid)).mkdir(parents=True)
     _ = (proc / str(bystander.pid) / "cmdline").write_bytes(b"\0".join([b"pw-record", b"-P", SINK.encode()]) + b"\0")
-    monkeypatch.setattr(adapter, "PROCESSES", anyio.Path(proc))
+    adapter = PipeWireToolSoundAdapter(processes=anyio.Path(proc))
     async with bystander:
         section = {"program": program(tmp_path, "exec sleep 60"), "sink": NAME, "targets": EVERY_TARGET}
-        async with PipeWireToolSoundAdapter().opened(section, context()):
+        async with adapter.opened(section, context()):
             assert bystander.returncode is None
         bystander.terminate()
 
