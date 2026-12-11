@@ -1,9 +1,10 @@
-import re
 import subprocess
 from typing import TYPE_CHECKING, Final, cast
 
 import anyio
 from anyio.streams.buffered import BufferedByteReceiveStream
+
+from aican_transport_pipewire.domain.defaults import announced
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -11,14 +12,7 @@ if TYPE_CHECKING:
     from anyio.abc import ByteReceiveStream
 
 COMMAND: Final = ("setpriv", "--pdeathsig", "SIGKILL", "--", "pw-metadata", "--monitor", "--name", "default", "0")
-DIRECTIONS: Final = {"source": "capture", "sink": "playback"}
-_ANNOUNCED: Final = re.compile(r"(?:update|remove): id:0 key:'default\.audio\.(source|sink)'(.*)")
 _LONGEST_LINE: Final = 65_536
-
-
-def announced(line: str) -> tuple[str, str] | None:
-    found = _ANNOUNCED.fullmatch(line)
-    return None if found is None else (DIRECTIONS[found[1]], found[2])
 
 
 async def _lines(output: ByteReceiveStream) -> AsyncGenerator[str]:

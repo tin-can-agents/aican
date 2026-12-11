@@ -1,5 +1,5 @@
 import pytest
-from aican_transport_pipewire.guarded import Guarded
+from aican_transport_pipewire.implementation.jack.guarded import Guarded
 
 
 class Process:

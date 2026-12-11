@@ -1,5 +1,5 @@
 import pytest
-from aican_transport_pipewire.defaults import announced
+from aican_transport_pipewire.domain.defaults import announced
 
 SINK = "update: id:0 key:'default.audio.sink' value:'{ \"name\": \"one\" }' type:'Spa:String:JSON'"
 

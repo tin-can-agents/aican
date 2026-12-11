@@ -2,12 +2,8 @@ import os
 from pathlib import Path
 
 import pytest
-from aican_transport_pipewire.client_configuration import (
-    SHIPPED,
-    VARIABLE,
-    adapted,
-    private_configuration,
-)
+from aican_transport_pipewire.domain.configuration import adapted
+from aican_transport_pipewire.implementation.jack.client_configuration import SHIPPED, VARIABLE, private_configuration
 
 
 def named() -> str:
@@ -33,16 +29,16 @@ def test_two_private_configurations_share_no_group() -> None:
     assert first != second
 
 
-def test_the_properties_are_set_among_those_of_jack() -> None:
-    assert adapted("jack.properties = {\n}\n", "aican-jack-1") == (
-        "jack.properties = {\n    node.always-process = false\n    jack.default-as-system = true\n"
-        "    node.group = aican-jack-1\n}\n"
-    )
+def refused(configuration: Path) -> None:
+    with private_configuration(configuration):
+        pass
 
 
-def test_a_configuration_without_jack_properties_is_refused() -> None:
+def test_a_configuration_without_jack_properties_is_refused(tmp_path: Path) -> None:
+    configuration = tmp_path / "jack.conf"
+    _ = configuration.write_text("context.properties = {\n}\n", encoding="utf-8")
     with pytest.raises(OSError, match="holds no"):
-        _ = adapted("context.properties = {\n}\n", "aican-jack-1")
+        refused(configuration)
 
 
 def test_a_variable_that_was_unset_is_unset_again(monkeypatch: pytest.MonkeyPatch) -> None:
