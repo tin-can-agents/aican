@@ -17,6 +17,9 @@ from aican.configuration.settings import Settings
 from aican.entrypoints.hangup import ending_on_termination, reload_on
 
 MUMBLE: Final = """
+[assistant.acp]
+command = "agent"
+
 [transport]
 adapter = "mumble"
 

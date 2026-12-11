@@ -7,7 +7,7 @@
 
 ADR-006 draws the code from its imports and leaves the path of a voice turn to words. The README then showed the system as a single line of text, and its readers could not see on GitHub which pieces run where, what speaks to what over which protocol, or how an interruption unfolds.
 
-None of this is in the imports: the Mumble server, Claude Code, the Anthropic API and the Voxtral server are processes the bridge reaches at run time, and turn taking is behaviour over time. No tool can draw it from the code, so a diagram of the system is written by hand or not at all.
+None of this is in the imports: the Mumble server, the agent the bridge launches, the model's API it calls and the Voxtral server are processes the bridge reaches at run time, and turn taking is behaviour over time. No tool can draw it from the code, so a diagram of the system is written by hand or not at all.
 
 The [C4 model](https://c4model.com) is the standard for describing a system rather than its code. Its reference tool, [Structurizr](https://structurizr.com), keeps one model for every view, but GitHub does not render it: its pictures would have to be exported and committed, or published by the CI. GitHub renders [Mermaid](https://mermaid.js.org) in Markdown as it stands.
 

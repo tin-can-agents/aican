@@ -14,7 +14,6 @@ members = [
     "aican-acknowledgement-router",
     "aican-assistant",
     "aican-assistant-acp",
-    "aican-assistant-claude-code",
     "aican-audio",
     "aican-audio-source",
     "aican-audio-source-file",
@@ -132,7 +131,6 @@ dev = [
     { name = "aican-acknowledgement-claude-code" },
     { name = "aican-acknowledgement-router" },
     { name = "aican-assistant-acp" },
-    { name = "aican-assistant-claude-code" },
     { name = "aican-audio-source-file" },
     { name = "aican-audio-source-folder" },
     { name = "aican-audio-source-none" },
@@ -238,7 +236,6 @@ dev = [
     { name = "aican-acknowledgement-claude-code", editable = "packages/aican-acknowledgement-claude-code" },
     { name = "aican-acknowledgement-router", editable = "packages/aican-acknowledgement-router" },
     { name = "aican-assistant-acp", editable = "packages/aican-assistant-acp" },
-    { name = "aican-assistant-claude-code", editable = "packages/aican-assistant-claude-code" },
     { name = "aican-audio-source-file", editable = "packages/aican-audio-source-file" },
     { name = "aican-audio-source-folder", editable = "packages/aican-audio-source-folder" },
     { name = "aican-audio-source-none", editable = "packages/aican-audio-source-none" },
@@ -379,29 +376,6 @@ requires-dist = [
     { name = "platformdirs", specifier = ">=4.14.0" },
     { name = "pydantic", specifier = ">=2.14.2" },
     { name = "uvicorn", specifier = ">=0.54.0" },
-]
-
-[[package]]
-name = "aican-assistant-claude-code"
-version = "0.1.0"
-source = { editable = "packages/aican-assistant-claude-code" }
-dependencies = [
-    { name = "aican-assistant" },
-    { name = "aican-kernel" },
-    { name = "anyio" },
-    { name = "mcp" },
-    { name = "platformdirs" },
-    { name = "pydantic" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "aican-assistant", editable = "packages/aican-assistant" },
-    { name = "aican-kernel", editable = "packages/aican-kernel" },
-    { name = "anyio", specifier = ">=4.15.1" },
-    { name = "mcp", specifier = ">=2.3.0" },
-    { name = "platformdirs", specifier = ">=4.11.0" },
-    { name = "pydantic", specifier = ">=2.14.2" },
 ]
 
 [[package]]

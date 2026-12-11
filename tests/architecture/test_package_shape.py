@@ -28,7 +28,6 @@ UNMIGRATED: Final = frozenset(
         "aican-acknowledgement-claude-code",
         "aican-acknowledgement-router",
         "aican-assistant-acp",
-        "aican-assistant-claude-code",
         "aican-audio-source-file",
         "aican-audio-source-folder",
         "aican-audio-source-none",

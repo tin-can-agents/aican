@@ -9,7 +9,6 @@ from aican.entrypoints.tools import (
     own_tool_servers,
     stale_sheet_warning,
     stale_sheets,
-    tool_servers,
 )
 from aican.features.control.abilities.authorize_tools.domain.authorization import acceptance, refusal
 from aican.features.control.abilities.authorize_tools.implementation.ledger_file import LedgerFile
@@ -17,7 +16,7 @@ from aican.features.control.domain.action import Argv, document_of
 from aican.features.control.domain.tool import McpServer, Tool
 from aican.features.control.implementation.served_commands import StaleSheet
 
-PROJECT: Final = Path("/home/me/aican")
+SCRIPTS: Final = Path("/venv/bin")
 CONFIG: Final = Path("/home/me/.config/aican/config.toml")
 
 
@@ -89,42 +88,12 @@ def test_a_tool_with_its_own_mcp_server_is_reached_through_it() -> None:
         desktop=None,
         launch=(),
     )
-    assert tool_servers((chrono,), project=PROJECT, config=CONFIG) == {"chrono": ("stopwatchctl", ("mcp",))}
-
-
-def test_an_application_on_d_bus_is_reached_through_the_bridges_service() -> None:
-    vlc = Tool(
-        alias="VLC",
-        dbus="org.mpris.MediaPlayer2.vlc",
-        command=None,
-        mcp=None,
-        dbus_path=None,
-        dbus_description=(),
-        desktop=None,
-        launch=(),
-    )
-    assert tool_servers((vlc,), project=PROJECT, config=CONFIG) == {
-        "VLC": (
-            "uv",
-            (
-                "run",
-                "--project",
-                str(PROJECT),
-                "--frozen",
-                "--quiet",
-                "aican-serve-tool",
-                "--config",
-                str(CONFIG),
-                "--alias",
-                "VLC",
-            ),
-        )
-    }
+    assert own_tool_servers((chrono,), scripts=SCRIPTS, config=CONFIG) == {"chrono": ("stopwatchctl", ("mcp",))}
 
 
 def test_a_tool_with_only_a_command_has_no_server() -> None:
     assert (
-        tool_servers(
+        own_tool_servers(
             (
                 Tool(
                     alias="gh",
@@ -137,7 +106,7 @@ def test_a_tool_with_only_a_command_has_no_server() -> None:
                     launch=(),
                 ),
             ),
-            project=PROJECT,
+            scripts=SCRIPTS,
             config=CONFIG,
         )
         == {}
@@ -155,6 +124,6 @@ def test_an_application_on_d_bus_is_reached_through_the_service_of_the_bridges_o
         desktop=None,
         launch=(),
     )
-    assert own_tool_servers((vlc,), scripts=Path("/venv/bin"), config=CONFIG) == {
+    assert own_tool_servers((vlc,), scripts=SCRIPTS, config=CONFIG) == {
         "VLC": ("/venv/bin/aican-serve-tool", ("--config", str(CONFIG), "--alias", "VLC"))
     }

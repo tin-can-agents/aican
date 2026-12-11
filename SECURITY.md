@@ -22,10 +22,10 @@ The report stays private between you and the maintainer while it is assessed, in
 
 ## Scope
 
-Whatever the bridge hears becomes an instruction for a Claude Code session that acts with its owner's permissions, so the bridge must only listen to its owner. It holds a Mumble server password, pins the server's certificate and listens to one speaker's certificate ([ADR-003](docs/decisions/ADR-003-trust-certificates-not-names.md)). In scope:
+Whatever the bridge hears becomes an instruction for the agent the bridge launches, which acts with its owner's permissions, so the bridge must only listen to its owner. It holds a Mumble server password, pins the server's certificate and listens to one speaker's certificate ([ADR-003](docs/decisions/ADR-003-trust-certificates-not-names.md)). In scope:
 
-- anyone other than the configured speaker getting words into the Claude Code session, or the speaker's identity being forged;
+- anyone other than the configured speaker getting words to the agent, or the speaker's identity being forged;
 - the bridge accepting a server other than the pinned one, or a protocol older than TLS 1.2;
 - the server password leaking, through the log or otherwise.
 
-Out of scope, to report to their own projects: Claude Code and its channels, the Mumble server and apps, pymumble-rev, Whisper, Silero and Voxtral. Attacks that need the owner's account on the machine running the bridge are out of scope too, since that account already holds the configuration and the Claude Code session.
+Out of scope, to report to their own projects: the agent and its ACP adapter, such as Claude Code and `claude-agent-acp`, the Mumble server and apps, pymumble-rev, Whisper, Silero and Voxtral. Attacks that need the owner's account on the machine running the bridge are out of scope too, since that account already holds the configuration and the agent's session.

@@ -222,7 +222,7 @@ def board_left_without_news(clock: Clock) -> WorkBoard:
     return work
 
 
-def test_a_message_forwarded_without_news_from_the_hooks_makes_the_board_unreliable() -> None:
+def test_a_message_forwarded_without_news_from_the_assistant_makes_the_board_unreliable() -> None:
     assert json.loads(board_left_without_news(Clock()).report())["reliable"] is False
 
 
@@ -231,7 +231,7 @@ def test_an_unreliable_board_tells_since_when() -> None:
 
 
 def test_an_unreliable_board_tells_why() -> None:
-    assert "Claude Code's hooks" in json.loads(board_left_without_news(Clock()).report())["reason"]
+    assert "No news from the assistant" in json.loads(board_left_without_news(Clock()).report())["reason"]
 
 
 def test_an_unreliable_board_read_is_logged(caplog: pytest.LogCaptureFixture) -> None:
@@ -250,7 +250,7 @@ def test_a_turn_started_in_time_after_a_message_keeps_the_board_reliable() -> No
 
 def test_a_turn_started_too_late_is_logged_as_a_gap(caplog: pytest.LogCaptureFixture) -> None:
     _ = board_left_without_news(Clock()).events_of(TurnStarted(), 0.0)
-    assert "no news from Claude Code's hooks from 2026-11-13T09:00:00+00:00" in caplog.text
+    assert "no news from the assistant from 2026-11-13T09:00:00+00:00" in caplog.text
 
 
 def test_a_stop_listing_the_tasks_after_a_gap_makes_the_board_reliable_again() -> None:

@@ -23,6 +23,7 @@ from aican.configuration.reload import (
 )
 from aican.configuration.settings import Settings
 
+AGENT: Final = '[assistant.acp]\ncommand = "agent"\n'
 MUMBLE: Final = """
 [transport]
 adapter = "mumble"
@@ -282,21 +283,21 @@ def test_the_delay_of_the_hold_music_is_applied() -> None:
 
 
 def test_the_wait_for_an_assistant_never_heard_from_is_applied() -> None:
-    reload = changed("", "[assistant.claude_code]\nunanswered_after = 20.0")
-    assert reload.applied == ("assistant.claude_code.unanswered_after",)
+    reload = changed("", "[assistant.acp]\nunanswered_after = 20.0")
+    assert reload.applied == ("assistant.acp.unanswered_after",)
 
 
-def test_a_new_activity_socket_needs_a_restart_while_the_wait_is_applied() -> None:
-    reload = changed("", '[assistant.claude_code]\nunanswered_after = 20.0\nactivity_socket = "/run/a.sock"')
+def test_a_new_command_of_the_agent_needs_a_restart_while_the_wait_is_applied() -> None:
+    reload = changed("", '[assistant.acp]\nunanswered_after = 20.0\ncommand = "another-agent"')
     assert (reload.applied, reload.restart) == (
-        ("assistant.claude_code.unanswered_after",),
-        ("assistant.claude_code.activity_socket",),
+        ("assistant.acp.unanswered_after",),
+        ("assistant.acp.command",),
     )
 
 
 def test_a_wait_removed_from_the_file_goes_back_to_its_default() -> None:
-    reload = changed("[assistant.claude_code]\nunanswered_after = 20.0", "")
-    assert reload.settings.assistant.tables() == {"claude_code": {}}
+    reload = changed("[assistant.acp]\nunanswered_after = 20.0", "")
+    assert reload.settings.assistant.tables() == {"acp": {}}
 
 
 def test_the_threshold_of_the_understanding_is_applied() -> None:
@@ -480,12 +481,12 @@ def loaded_from(read: Loaded | Unreadable) -> Loaded:
 
 
 def test_a_valid_file_gives_its_settings(tmp_path: Path) -> None:
-    read = read_settings(written(tmp_path, MUMBLE + "[end_of_turn]\nsettle = 2.0"))
+    read = read_settings(written(tmp_path, AGENT + MUMBLE + "[end_of_turn]\nsettle = 2.0"))
     assert loaded_from(read).settings.end_of_turn.settle == 2.0
 
 
 def test_a_valid_file_gives_its_content(tmp_path: Path) -> None:
-    assert loaded_from(read_settings(written(tmp_path, MUMBLE))).file == tomllib.loads(MUMBLE)
+    assert loaded_from(read_settings(written(tmp_path, AGENT + MUMBLE))).file == tomllib.loads(AGENT + MUMBLE)
 
 
 def test_a_missing_file_is_refused(tmp_path: Path) -> None:
@@ -513,7 +514,7 @@ def test_an_invalid_value_is_refused_with_the_path_to_it(tmp_path: Path) -> None
 
 async def read_before_and_after_an_install(tmp_path: Path) -> str:
     site = tmp_path / "site"
-    config = written(tmp_path, MUMBLE + LATE_TOOL_SOUND)
+    config = written(tmp_path, AGENT + MUMBLE + LATE_TOOL_SOUND)
     ran = await anyio.run_process(
         [sys.executable, "-B", "-c", INSTALLED_WHILE_RUNNING, str(site), str(config)],
         cwd=tmp_path,
@@ -608,7 +609,7 @@ def assisted_by(adapter: str) -> Settings:
 
 
 def test_another_assistant_waits_for_a_restart() -> None:
-    running = assisted_by("claude_code")
+    running = assisted_by("acp")
     assert tuned(running, assisted_by("another")).assistant == running.assistant
 
 

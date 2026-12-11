@@ -81,7 +81,9 @@ def permitted(request: Request, accepted: Accepted, *, stopped: bool) -> bool:
     own = _own_tool(request, accepted)
     if own is not None:
         return not stopped or own in accepted.after_a_stop
-    return not stopped and granted(request, accepted)
+    if stopped:
+        return request.kind != EXECUTE and _served(request.title, accepted.prefixes)
+    return granted(request, accepted)
 
 
 def refused_name(request: Request) -> str:

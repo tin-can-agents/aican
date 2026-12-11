@@ -64,11 +64,6 @@ def test_every_language_names_the_tools_left_after_a_stop_in_its_instructions(la
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
-def test_no_language_names_a_tool_when_it_refuses_one_after_a_stop(language: Language) -> None:
-    assert tools_named(language_pack(language).stop_refusal) == frozenset()
-
-
-@pytest.mark.parametrize("language", LANGUAGES)
 def test_every_language_names_the_tools_left_after_a_cut_while_talking(language: Language) -> None:
     assert tools_named(language_pack(language).local_control.cut_while_talking) == TOOLS_AFTER_A_STOP
 
@@ -81,11 +76,6 @@ def test_every_language_names_the_tools_left_after_a_cut_while_silent(language: 
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_every_language_tells_claude_the_users_tools_stay_usable_after_a_stop(language: Language) -> None:
     assert "mcp__tool-" in language_pack(language).instructions
-
-
-@pytest.mark.parametrize("language", LANGUAGES)
-def test_no_language_names_the_users_tools_when_it_refuses_one_after_a_stop(language: Language) -> None:
-    assert "mcp__tool-" not in language_pack(language).stop_refusal
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
@@ -253,10 +243,6 @@ def test_english_describes_the_end_of_session_tool_in_english() -> None:
     assert language_pack("en").end_tool_description.startswith("Say goodbye")
 
 
-def test_english_asks_the_main_agent_to_delegate_in_english() -> None:
-    assert "background agent" in language_pack("en").delegation_refusal
-
-
 def test_english_instructions_ask_to_hand_work_to_a_background_agent() -> None:
     assert "to a background agent" in language_pack("en").instructions
 
@@ -410,8 +396,6 @@ def test_every_language_has_neutral_acknowledgements_for_a_question(language: La
 MINIMAL_PACK = """
 code = "en"
 voice = "neutral_female"
-stop_refusal = "Stopped."
-delegation_refusal = "Delegate."
 unanswered = "Claude is not answering."
 voice_lost = "No voice."
 refused_tool = "{tool} refused."

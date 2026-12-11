@@ -1,13 +1,13 @@
 # ADR-062 — Voxtral starts offline from a locked environment, and its unit fails when it dies
 
-**Date**: 2026-12-06
-**Status**: proposed; amended on 2026-12-07 (#332): the script and its lock moved into the folder of the Voxtral adapter, which starts and stops the server itself; amended on 2026-12-08 (#397): the script and its locked project ship in the resources of the adapter's module, and the environment lives in the user's data folder; amends [ADR-033](ADR-033-the-launcher-waits-for-the-voice-before-starting-the-bridge.md) and [ADR-060](ADR-060-claude-code-starts-at-once-and-the-bridge-takes-nothing-heard-until-the-voice-is-ready.md): the unit's wait for the health stops as soon as vLLM's process ends, and Voxtral starts from a locked environment without the network
+**Date**: 2026-12-06, amended 2026-12-10
+**Status**: proposed; amended on 2026-12-07 (#332): the script and its lock moved into the folder of the Voxtral adapter, which starts and stops the server itself; amended on 2026-12-08 (#397): the script and its locked project ship in the resources of the adapter's module, and the environment lives in the user's data folder; amends [ADR-033](ADR-033-the-voice-server-is-ready-when-its-health-answers-and-a-lost-voice-is-said.md) and [ADR-060](ADR-060-the-agent-starts-at-once-and-the-bridge-takes-nothing-heard-until-the-voice-is-ready.md): the unit's wait for the health stops as soon as vLLM's process ends, and Voxtral starts from a locked environment without the network
 
 ## Context
 
 On 2026-12-06, a voice session never got a voice. `scripts/voxtral.sh` ran vLLM through `uv run --no-project --with …`: an environment with no lock, which uv resolves again at each launch, asking pypi.org once its cache of the index has expired. The machine had just woken from sleep, a WireGuard tunnel had come up with it and taken the DNS, and uv failed to fetch the index, although the packages were all in uv's cache from the session before.
 
-The unit then waited until its start timed out. Its `ExecStartPost` of [ADR-033](ADR-033-the-launcher-waits-for-the-voice-before-starting-the-bridge.md) retries `/health` for up to `TimeoutStartSec`, and systemd does not end a start job whose main process exits while a `ExecStartPost` still runs. Meanwhile the bridge played its startup music, as [ADR-060](ADR-060-claude-code-starts-at-once-and-the-bridge-takes-nothing-heard-until-the-voice-is-ready.md) says, and nothing told the speaker that the voice would never come.
+The unit then waited until its start timed out. Its `ExecStartPost` of [ADR-033](ADR-033-the-voice-server-is-ready-when-its-health-answers-and-a-lost-voice-is-said.md) retries `/health` for up to `TimeoutStartSec`, and systemd does not end a start job whose main process exits while a `ExecStartPost` still runs. Meanwhile the bridge played its startup music, as [ADR-060](ADR-060-the-agent-starts-at-once-and-the-bridge-takes-nothing-heard-until-the-voice-is-ready.md) says, and nothing told the speaker that the voice would never come.
 
 An analysis of the same morning found that uv offline starts the same command from the cache within seconds, and that the Hugging Face hub, unless told it is offline too, is asked for the model's files at each start.
 
@@ -17,13 +17,13 @@ Marc decided on 2026-12-06 that the start of Voxtral must not depend on the netw
 
 **The start and its lock belong to the Voxtral adapter** (#332), since the core knows only the port of speech synthesis ([ADR-027](ADR-027-every-brick-of-the-voice-chain-is-swappable-behind-a-port.md)): they are in `resources/` of the module of `aican-speech-openai`, the client of Voxtral, and ship in its wheel; the adapter finds the script through `importlib.resources`, so an installed package launches the server as a clone does. The server is a locked project of its own, outside the workspace: installing the bridge or the client never installs vLLM, which only `voxtral.sh install` fetches.
 
-**The adapter starts and stops its server** (#332), decided by Marc on 2026-12-07, so that the launcher knows no engine:
+**The adapter starts and stops its server** (#332), decided by Marc on 2026-12-07, so that nothing outside the adapter knows the engine:
 
 - **A setting of the adapter's table, `launch`,** says whether the server is to be started here or runs apart. Unset, it follows the `url`: true for the address the script serves on this machine, false for any other, which starts nothing.
-- **Opening the adapter does not wait.** When `launch` holds and the health does not answer at that moment, the script queues the transient user unit of [ADR-033](ADR-033-the-launcher-waits-for-the-voice-before-starting-the-bridge.md) without waiting for it; the readiness the adapter publishes says when the voice answers. A script that fails is published as a problem.
+- **Opening the adapter does not wait.** When `launch` holds and the health does not answer at that moment, the script queues the transient user unit of [ADR-033](ADR-033-the-voice-server-is-ready-when-its-health-answers-and-a-lost-voice-is-said.md) without waiting for it; the readiness the adapter publishes says when the voice answers. A script that fails is published as a problem.
 - **The unit says who started it.** The adapter has the unit described as started by Aican, and releases it only when it carries that description: a server started by hand or by anything else is used and never stopped. The mark stays with the unit, so a server a killed bridge left behind is taken back by the next bridge that launches one, and released at its end.
 - **The server is released by the last instance that uses it.** The adapter counts the instances open on that address in the process, whatever their `launch`: a rebuilt instance on the same server keeps it, and a reload to another server releases it only once the old instance leaves, after the switch.
-- **A termination closes the adapters.** Claude Code ends an MCP server with SIGINT, then SIGTERM within a fraction of a second, which killed the bridge before it closed anything. The bridge now takes SIGTERM as the end of what it serves, and goes on closing. Measured on 2026-12-07 with Claude Code 2.1.337 and `uv run`: the release ran 3 times out of 3 with it, never without it.
+- **A termination closes the adapters.** A SIGTERM, from whoever stops the bridge, killed it before it closed anything, so a Voxtral it started stayed up. The bridge now takes SIGTERM as the end of what it serves, and goes on closing. Measured on 2026-12-07 through `uv run`: the release ran 3 times out of 3 with it, never without it.
 
 **How it starts:**
 
@@ -41,7 +41,6 @@ Marc decided on 2026-12-06 that the start of Voxtral must not depend on the netw
 - The script and its locked project are in the wheel, with the script's executable mode, so an installed package launches the server as a clone does; a package that cannot run it says that the server could not be started, and `launch = false` suits it.
 - A reload that points the adapter at a local server that does not answer yet is refused, as before, since the new voice is tried at once; the server it started is released.
 - Two bridges on one machine each count their own instances, so the end of one still stops the server the other uses.
-- A bridge that takes a SIGTERM while Claude Code keeps its standard input open closes its adapters and stays until that input closes.
 - A start no longer depends on PyPI, the DNS or a VPN, once `install` has run: a VPN that takes the DNS, a network that is down or slow, or a PyPI incident no longer stop the voice.
 - A vLLM that cannot start fails its unit within seconds, and `voxtral.sh logs` says why, instead of a silence as long as the start's timeout. The bridge still says nothing of it: it keeps playing its startup music, as ADR-060 says.
 - The versions of the voice change only through a commit, reviewed and checked, instead of at the first launch after an upstream release.

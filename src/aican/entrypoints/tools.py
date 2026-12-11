@@ -193,11 +193,6 @@ def _servers(accepted: Sequence[Tool], serve: Launch) -> dict[str, Launch]:
     return {tool.alias: _served(tool, serve) for tool in accepted if tool.mcp is not None or tool.dbus is not None}
 
 
-def tool_servers(accepted: Sequence[Tool], *, project: Path, config: Path) -> dict[str, Launch]:
-    run = ("run", "--project", str(project), "--frozen", "--quiet")
-    return _servers(accepted, ("uv", (*run, SERVE_TOOL, "--config", str(config))))
-
-
 def own_tool_servers(accepted: Sequence[Tool], *, scripts: Path, config: Path) -> dict[str, Launch]:
     return _servers(accepted, (str(scripts / SERVE_TOOL), ("--config", str(config))))
 

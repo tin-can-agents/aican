@@ -22,6 +22,9 @@ from aican.configuration.sections import (
 from aican.configuration.settings import Settings
 
 MUMBLE: Final = """
+[assistant.acp]
+command = "agent"
+
 [transport]
 adapter = "mumble"
 
@@ -60,7 +63,11 @@ def test_a_problem_names_the_key_it_is_about() -> None:
 
 
 def test_a_missing_section_the_bridge_needs_is_reported() -> None:
-    assert refused("").problems == {"transport": (problem("transport", "Field required"),)}
+    assert refused("").problems["transport"] == (problem("transport", "Field required"),)
+
+
+def test_the_default_assistant_without_its_command_is_reported() -> None:
+    assert refused("").problems["assistant"] == (problem("acp.command", "Field required"),)
 
 
 def test_a_section_the_bridge_does_not_know_is_reported_at_the_root() -> None:

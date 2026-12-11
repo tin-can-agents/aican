@@ -218,7 +218,7 @@ async def _watched(settings: Settings, path: Path, file: dict[str, object]) -> N
 
 
 def main() -> None:
-    path = config_file("Talk to this Claude Code session over Mumble.", sys.argv[1:])
+    path = config_file("Talk by voice to the agent the bridge launches.", sys.argv[1:])
     file = read_config(path)
     settings = validated(file)
     if isinstance(settings, Refused):

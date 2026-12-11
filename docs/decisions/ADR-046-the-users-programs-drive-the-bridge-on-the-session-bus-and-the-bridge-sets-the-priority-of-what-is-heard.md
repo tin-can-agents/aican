@@ -1,13 +1,13 @@
 # ADR-046 — The user's programs drive the bridge on the session bus, and the bridge sets the priority of what is heard
 
-**Date**: 2026-11-30
+**Date**: 2026-11-30, amended 2026-12-10
 **Status**: accepted; amended on 2026-12-09 (#234): the three priorities of what is heard become the six channels of the mix, whose priorities the bridge still fixes
 
 ## Context
 
-#124: only the speaker's voice and Claude Code's hooks could act on the bridge. A program of the same user, such as a timer that expires, could neither cut the bridge off nor make it say something; it had to wait for a silence, and the assistant never knew it happened. #126, a call rung by a system timer, depends on it.
+#124: only the speaker's voice and the assistant could act on the bridge. A program of the same user, such as a timer that expires, could neither cut the bridge off nor make it say something; it had to wait for a silence, and the assistant never knew it happened. #126, a call rung by a system timer, depends on it.
 
-The issue left the protocol open: D-Bus on the user's session bus, or JSON-RPC on the Unix socket the hooks already use (`activity.sock`, [ADR-014](ADR-014-claude-codes-hooks-tell-when-claude-works.md)), with a same-user check from the runtime directory's permissions and the peer's credentials. It also left open what the assistant is told, and whether an announcement made while the speaker talks is mixed over their voice or said at the first pause.
+The issue left the protocol open: D-Bus on the user's session bus, or JSON-RPC on a Unix socket of the bridge's own, with a same-user check from the runtime directory's permissions and the peer's credentials. It also left open what the assistant is told, and whether an announcement made while the speaker talks is mixed over their voice or said at the first pause.
 
 The maintainer decided on 2026-11-30:
 
@@ -23,23 +23,23 @@ The [D-Bus specification](https://dbus.freedesktop.org/doc/dbus-specification.ht
 - **A name and an object of the bridge's own on the session bus.** The `take_orders` ability of the control feature owns a well-known name after the GitHub convention above, without queueing behind another owner, and serves one interface with two methods, a cut and an announcement. No signal nor property: nothing in #124 or #126 needs one. A dbus-fast message handler answers the methods and the introspection, so that the code needs no class. Local control is optional: when the bus or the name cannot be had, it stays off and the bridge runs on.
 - **The description is published.** The introspection XML lives in `interfaces/`, so that a `[[tools]]` entry can link it with `dbus_description` as ADR-040 wants; a test compares it with what the bridge serves. `docs` holds the decisions only, so `interfaces` is a root entry of its own.
 - **The bridge, not the program, sets the priority.** A program names a kind among those the settings declare, each with how long it may wait for a pause; it cannot pass a priority, a delay nor a channel. The priority of every channel is a line of the bridge's own table, which no setting moves; a program's sound reaches the alarm or the notification channel only when the user's settings declare it there.
-- **A cut is an event of turn taking.** It is its own command, `CutOff`, so that the log and the telemetry never count it as the speaker cutting in, and it hoists the stop flag of [ADR-010](ADR-010-semantic-routing-chooses-the-acknowledgement-and-detects-a-stop.md), as a spoken stop does.
+- **A cut is an event of turn taking.** It is its own command, `CutOff`, so that the log and the telemetry never count it as the speaker cutting in, and it hoists the tool refusal of the assistant's adapter of [ADR-010](ADR-010-semantic-routing-chooses-the-acknowledgement-and-detects-a-stop.md), as a spoken stop does.
 - **A notification is said on the voice, voiced at once, at the first pause.** Its sentence keeps the voice's channel, so a reply waits for its end, as the maintainer decided again on 2026-12-08 when the notification's sound got a channel of its own. Turn taking holds each notification asked and has it voiced at once, so it is ready when the pause comes, and says it when the agents' announcement would be said. It plays as a clip of [ADR-037](ADR-037-a-short-word-cuts-what-the-bridge-plays-unless-it-approves.md), so only the speaker's words cut it.
-- **The assistant is told, from fixed sentences only.** The assistant port gains `tell`, a channel notification that is not the speaker's words, so it neither lowers the stop flag nor counts as words forwarded. What it says comes from the language packs; the program's sentence never reaches the assistant.
+- **The assistant is told, from fixed sentences only.** The assistant port gains `tell`, a prompt that is not the speaker's words, so it neither lowers the tool refusal nor counts as words forwarded. What it says comes from the language packs; the program's sentence never reaches the assistant.
 
 ## Consequences
 
-- Any program of the user drives the bridge with tools already installed, such as `busctl` or `gdbus`, from a systemd timer, a hook or a script; no client of the bridge is needed.
+- Any program of the user drives the bridge with tools already installed, such as `busctl` or `gdbus`, from a systemd timer or a script; no client of the bridge is needed.
 - Another user's programs cannot reach the session bus, so they cannot reach the bridge; the bridge adds no check of its own.
 - A notification asked during a long exchange may expire before a pause comes: the assistant is then told its kind, so it can say that something came.
-- Telling the assistant starts a turn of Claude Code: its `UserPromptSubmit` hook reports it busy, so the hold music may come while it reads the message, as after the speaker's words.
-- The tool hook's refusal after a cut says that the speaker asked to stop: the flag does not say who hoisted it.
+- Telling the assistant starts a prompt turn of the agent, which turn taking counts as work, so the hold music may come while it reads the message, as after the speaker's words.
+- After a cut, the agent is refused as after a spoken stop: the refusal does not say who hoisted it.
 - A notification voiced at once costs one more synthesis while the assistant may be speaking; Voxtral serves them one after the other.
 - Reloading the settings from D-Bus is left to #88, which brings a reload on SIGHUP and `aican settings reload`; a `Reload` method could later do the same.
 
 ## Alternatives considered
 
-- **JSON-RPC on the activity socket.** It needs its own framing and client, a same-user check from the peer's credentials, and a format no tool of the system speaks; the socket also carries the hooks' events, in their own format.
+- **JSON-RPC on a Unix socket of the bridge's own.** It needs its own framing and client, a same-user check from the peer's credentials, and a format no tool of the system speaks.
 - **A client command of the bridge**, `aican-control`, as the issue first proposed: `busctl` and `gdbus` already call any method of the session bus.
 - **dbus-fast's `ServiceInterface`.** It needs a class, and its signatures as annotations Ruff and basedpyright read as unknown names or imports needed only for typing; a message handler answers the same methods.
 - **Mixing a notification over the speaker's voice**, as the issue asked about: a voice of lower priority would cover a higher one, which the priorities forbid.

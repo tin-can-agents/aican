@@ -35,9 +35,9 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 UNRELIABLE: Final = (
-    "No news from Claude Code's hooks for a message forwarded at {since}: agents may be missing from the board, "
-    "or still listed at work after they finished, until Claude Code next stops and lists its tasks. "
-    "The bridge's log tells whether the hooks failed."
+    "No news from the assistant for a message forwarded at {since}: agents may be missing from the board, "
+    "or still listed at work after they finished, until the assistant next ends a turn and lists its tasks. "
+    "The bridge's log tells whether the assistant failed."
 )
 
 
@@ -89,7 +89,7 @@ class WorkBoard:
         now = self.clock()
         late = heard(self.board, at=now)
         if late.gap_since != self.board.gap_since:
-            logger.warning("no news from Claude Code's hooks from %s to %s", _time(late.gap_since), _time(now))
+            logger.warning("no news from the assistant from %s to %s", _time(late.gap_since), _time(now))
         self.board = late
 
     def events_of(self, activity: Activity, at: float) -> tuple[Event, ...]:

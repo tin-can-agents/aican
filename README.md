@@ -2,18 +2,18 @@
 
 <h2 id="about">🪧 About</h2>
 
-Aican lets you talk to a [Claude Code](https://code.claude.com) session from your phone, hands-free and without looking at a screen. You speak in a Mumble app; the bridge transcribes what you say, hands it to Claude Code as a [channel](https://code.claude.com/docs/en/channels-reference) message, and reads Claude's replies back into your headset. Everything but the Claude model itself runs on your own machines.
+Aican lets you talk to a coding agent, such as [Claude Code](https://code.claude.com), from your phone, hands-free and without looking at a screen. You speak in a Mumble app; the bridge transcribes what you say, hands it to the agent it launched and reaches over the [Agent Client Protocol](https://agentclientprotocol.com), and reads the agent's replies back into your headset. Everything but the agent's model runs on your own machines.
 
 For example, away from your desk:
 
 > **You**: "Can you find out why the tests fail on my branch?"<br/>
 > **Aican**, at once: "Let me check.", then hold music while an agent reads the CI logs.<br/>
 > **You**: "What's running?"<br/>
-> **Claude**: "One task: it reads the logs of the last run."<br/>
-> **Claude**, a little later: "A fixture is missing in the new test. Shall I add it?"
+> **Agent**: "One task: it reads the logs of the last run."<br/>
+> **Agent**, a little later: "A fixture is missing in the new test. Shall I add it?"
 
 > [!NOTE]
-> Aican is an early project: it is not published on PyPI yet, and it is not easy to install. It runs from a clone, on Linux with an NVIDIA GPU of about 14 GB, beside a Mumble server and Claude Code. The [contributing guide](CONTRIBUTING.md) walks through it.
+> Aican is an early project: it is not published on PyPI yet, and it is not easy to install. It runs from a clone, on Linux with an NVIDIA GPU of about 14 GB, beside a Mumble server and an agent that speaks ACP, such as Claude Code through `claude-agent-acp`. The [contributing guide](CONTRIBUTING.md) walks through it.
 
 ## 📑 Table of Contents
 
@@ -26,13 +26,13 @@ For example, away from your desk:
 
 <h2 id="features">✨ Features</h2>
 
-- **A conversation by voice**: [Silero VAD](https://github.com/snakers4/silero-vad) hears when you speak, [Whisper](https://github.com/SYSTRAN/faster-whisper) transcribes you, and [Voxtral](https://huggingface.co/mistralai/Voxtral-4B-TTS-2603) speaks Claude's replies sentence by sentence.
-- **Interruptions**: speaking over Claude cuts its voice, and "stop" also stops its work.
-- **An answer at once**: a short acknowledgement as soon as you have spoken, then hold music while Claude works.
-- **Work in the background**: Claude hands every task to background agents, so you keep talking, and tells you what runs when you ask.
-- **Your tools by voice**: Claude plays audio files, and an order such as "pause VLC" reaches an application on D-Bus once you have accepted it in the terminal. The bridge runs by itself only the auto commands: by default play, pause, play/pause, stop, next, previous and the volume of a media player; a tool's `auto` table sets any command to `true`, such as quit, or a default to `false`, as [Direct orders](docs/configuration.md#direct-orders) says. Anything else goes to Claude.
+- **A conversation by voice**: [Silero VAD](https://github.com/snakers4/silero-vad) hears when you speak, [Whisper](https://github.com/SYSTRAN/faster-whisper) transcribes you, and [Voxtral](https://huggingface.co/mistralai/Voxtral-4B-TTS-2603) speaks the agent's replies sentence by sentence.
+- **Interruptions**: speaking over the agent cuts its voice, and "stop" also stops its work.
+- **An answer at once**: a short acknowledgement as soon as you have spoken, then hold music while the agent works.
+- **Work in the background**: the voice instructions ask the agent to hand every task to background agents, so you keep talking, and the bridge keeps the board of the agents at work, which the agent reads to tell you what runs.
+- **Your tools by voice**: the agent plays audio files, and an order such as "pause VLC" reaches an application on D-Bus once you have accepted it in the terminal. The bridge runs by itself only the auto commands: by default play, pause, play/pause, stop, next, previous and the volume of a media player; a tool's `auto` table sets any command to `true`, such as quit, or a default to `false`, as [Direct orders](docs/configuration.md#direct-orders) says. Anything else goes to the agent.
 - **Your own programs**: a timer or a task can cut the bridge off or have it say a notification, and the sound of your programs comes into the call.
-- **Other agents, as a trial**: the bridge can launch an agent itself over the [Agent Client Protocol](https://agentclientprotocol.com) and serve it its voice tools over MCP, on the ACP connection to an agent that takes MCP servers there, such as Claude Code's and Codex's ACP adapters, else on a local HTTP server protected by a token, such as for Gemini CLI or OpenCode, as [An agent over ACP](docs/configuration.md#an-agent-over-acp-as-a-trial) says.
+- **Any agent over ACP**: the bridge launches the agent itself over the [Agent Client Protocol](https://agentclientprotocol.com) and serves it its voice tools over MCP, on the ACP connection to an agent that takes MCP servers there, such as Claude Code's and Codex's ACP adapters, else on a local HTTP server protected by a token, such as for Gemini CLI or OpenCode, as [The agent over ACP](docs/configuration.md#the-agent-over-acp) says.
 
 <h2 id="documentation">📚 Documentation</h2>
 
@@ -51,7 +51,7 @@ For example, away from your desk:
 - [src](src): the bridge, its features, entry points and configuration, with a [language pack](src/aican/configuration/languages) per language
 - [packages](packages): the contract of each port and its adapters, each a package of its own
 - [tests](tests): the tests, mirroring the sources, and the rules of the architecture
-- [scripts](scripts): the launcher `claude-voice.sh` and the scripts of the checks
+- [scripts](scripts): `with-cuda.sh`, which starts the bridge with the CUDA libraries, and the scripts of the checks
 - [interfaces](interfaces): the D-Bus interface your programs drive the bridge through
 - [config.example.toml](config.example.toml): the starting point of your configuration
 - [docs](docs): the documentation and the decisions

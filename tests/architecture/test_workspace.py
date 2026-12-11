@@ -44,11 +44,6 @@ COMMANDS: Final = "aican.commands"
 DISPATCHER: Final = ("aican", "aican")
 INTERNAL_EXECUTABLES: Final = frozenset(
     {
-        ("aican-assistant-claude-code", "aican-activity-hook"),
-        ("aican-assistant-claude-code", "aican-claude-settings"),
-        ("aican-assistant-claude-code", "aican-spoken-hook"),
-        ("aican-assistant-claude-code", "aican-tool-hook"),
-        ("aican", "aican-assistant-launch"),
         ("aican", "aican-channel"),
         ("aican", "aican-serve-tool"),
     }

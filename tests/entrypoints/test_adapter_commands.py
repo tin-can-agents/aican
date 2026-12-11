@@ -12,6 +12,9 @@ from aican.entrypoints.adapter_commands import adapter_groups
 from aican.libraries.console.invocation import Invocation, Terminal
 
 MUMBLE: Final = """
+[assistant.acp]
+command = "agent"
+
 [transport]
 adapter = "mumble"
 

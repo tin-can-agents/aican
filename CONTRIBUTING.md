@@ -24,11 +24,11 @@ To work on the code and run the tests:
   sudo apt install shellcheck
   ```
 
-To talk to Claude Code for real, also:
+To talk to an agent for real, also:
 
 - An NVIDIA GPU able to hold Voxtral and Whisper together, about 14 GB of video memory, and about 25 GB of disk for Voxtral's environment and model, the CUDA libraries and Whisper
-- A systemd user session, which runs Voxtral, and [jq](https://jqlang.org/), which the launcher uses
-- [Claude Code](https://code.claude.com), logged in
+- A systemd user session, which runs Voxtral
+- [Claude Code](https://code.claude.com), logged in, and [Node.js](https://nodejs.org/), whose `npx` runs `claude-agent-acp`, the agent the example configuration names
 - A [Mumble](https://www.mumble.info/) server, version 1.5 or later, that your phone and the machine both reach
 - A Mumble app on your phone, such as [Mumla](https://mumla-app.gitlab.io/) on Android, and headphones
 
@@ -69,7 +69,7 @@ uv run prek run --all-files
 uv run pytest -n 4
 ```
 
-The first command runs the commit checks over every file, the second the whole test suite across four workers, with 100 % branch coverage. Neither needs a GPU, a Mumble server or Claude Code.
+The first command runs the commit checks over every file, the second the whole test suite across four workers, with 100 % branch coverage. Neither needs a GPU, a Mumble server or an agent.
 
 <h2 id="run">🎙️ Run the bridge on your machine</h2>
 
@@ -97,7 +97,7 @@ cp config.example.toml ~/.config/aican/config.toml
 chmod 600 ~/.config/aican/config.toml
 ```
 
-In `~/.config/aican/config.toml`, set `language`, then the `host`, `password`, `username` and `server_certificate` of `[transport.mumble]`. Export the server's certificate, which the bridge pins, to that path:
+In `~/.config/aican/config.toml`, set `language`, keep the agent of `[assistant.acp]` or name another, then the `host`, `password`, `username` and `server_certificate` of `[transport.mumble]`. Export the server's certificate, which the bridge pins, to that path:
 
 ```bash
 openssl s_client -connect voice.example.org:64738 </dev/null 2>/dev/null \
@@ -106,13 +106,14 @@ openssl s_client -connect voice.example.org:64738 </dev/null 2>/dev/null \
 
 ### 4. Start a voice session
 
-From the folder you want Claude Code to work in:
+Accept your tools in the terminal, then, from the folder you want the agent to work in, start the bridge, which launches the agent:
 
 ```bash
-~/path/to/aican/scripts/claude-voice.sh
+uv run --project ~/path/to/aican aican tools allow
+~/path/to/aican/scripts/with-cuda.sh uv run --project ~/path/to/aican --extra cuda aican-channel
 ```
 
-Claude Code shows a warning about development channels at every start: choose *I am using this for local development*. Connect your phone's Mumble app to the server, in the channel where the bridge's user appears: once the voice is ready, about two minutes at the first start, the bridge greets you.
+Connect your phone's Mumble app to the server, in the channel where the bridge's user appears: once the voice is ready, about two minutes at the first start, the bridge greets you.
 
 ### 5. Listen to you only
 

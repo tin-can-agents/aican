@@ -1,19 +1,19 @@
 # ADR-045 — The bridge reloads its free settings on SIGHUP
 
-**Date**: 2026-11-30
+**Date**: 2026-11-30, amended 2026-12-10
 **Status**: accepted; amended on 2026-12-06 (#242, #320): each section declares its own free keys, a reload is published as an event, and the keys every adapter of a step shares apply when they hold; amended on 2026-12-10 (#293): the echo filter is gone
 
 ## Context
 
-Issue #88 asks for settings to change without restarting the bridge, since a restart also ends the Claude Code session it serves. Until now every value was fixed when `converse` started: the settings were loaded once, the frozen `Ears`, `UtteranceRules`, mix and routes were built from them, and the conversation copied its settle, hold music delay and wait for an unanswered assistant into its state.
+Issue #88 asks for settings to change without restarting the bridge, since a restart also ends the agent the bridge launched, and its work in progress. Until now every value was fixed when `converse` started: the settings were loaded once, the frozen `Ears`, `UtteranceRules`, mix and routes were built from them, and the conversation copied its settle, hold music delay and wait for an unanswered assistant into its state.
 
-An inventory of the 100 settings on 2026-11-30, recorded in #88, sorted them by what a change costs: 25 free, read at each use or held in an immutable value that can be swapped while the state around it is kept; 20 that need a value or an adapter rebuilt between turns, such as the voice, which voices every clip again; 14 a model reloaded; 15 a reconnection; 26 a restart, among them the language, which Claude Code receives once in the channel's instructions. The maintainer chose to start with the free settings.
+An inventory of the 100 settings on 2026-11-30, recorded in #88, sorted them by what a change costs: 25 free, read at each use or held in an immutable value that can be swapped while the state around it is kept; 20 that need a value or an adapter rebuilt between turns, such as the voice, which voices every clip again; 14 a model reloaded; 15 a reconnection; 26 a restart, among them the language, which the agent receives once in the instructions of the bridge's `voice` server. The maintainer chose to start with the free settings.
 
-No systemd unit runs the bridge: Claude Code starts it as the stdio MCP server `voice`, through `uv run`, so `systemctl reload` does not apply, and `pkill -HUP -f aican-channel` reaches both `uv` and the Python process under it. A SIGHUP ended the bridge, its default action.
+No systemd unit runs the bridge: it is started from a terminal, through `uv run`, so `systemctl reload` does not apply, and `pkill -HUP -f aican-channel` reaches both `uv` and the Python process under it. A SIGHUP ended the bridge, its default action.
 
 ## Decision
 
-- **SIGHUP asks for a reload**, the Unix convention for a service and what `systemctl reload` sends. The file is never watched: an editor saves in steps, and a typo would apply in the middle of a conversation. The bridge opens anyio's `open_signal_receiver(signal.SIGHUP)` around the session and hands each hangup to `reload_on`, which runs in the task group of the session, beside the activity socket.
+- **SIGHUP asks for a reload**, the Unix convention for a service and what `systemctl reload` sends. The file is never watched: an editor saves in steps, and a typo would apply in the middle of a conversation. The bridge opens anyio's `open_signal_receiver(signal.SIGHUP)` around the session and hands each hangup to `reload_on`, which runs in the task group of the session.
 - **Read and validated whole, in a thread.** `read_settings` reads `config.toml` and validates it, section by section, as at start, in a worker thread; an unreadable or missing file, a file that is not TOML, or a section refused come back as `Unreadable` with the reason, and the running settings stay. The reason leaves out the input values, so that a password typed in the wrong place never reaches the log.
 - **Only the free settings apply, and each section names its own.** The model of each section, and of each sub-section of an adapter, declares the keys of its own settings a reload may apply; the root declares the steps and its own keys. `tuned()` walks them and names no key of an adapter: the running settings take the free keys of the new file, recursing into the sub-sections they name, and keep the rest. Adding an adapter never touches the reload. The log names what applied, and every other key that changed as needing a restart, comparing the running settings with the file's.
 - **What applies must still hold.** The free keys of a section apply together when its model still validates with them; otherwise each applies alone when it holds, and the others wait for a restart, such as a `first_audio_timeout` above the running `timeout`.
@@ -29,7 +29,7 @@ No systemd unit runs the bridge: Claude Code starts it as the stdio MCP server `
 - `speech_synthesis.cache_directory`, which was `cache_directory` at the root, applies with the rest of the speech settings: a new value builds a new speech adapter, which voices the clips into the new directory before the voice changes hands (#325).
 - The `[logging]` section needs a restart in this step, so a reload never applies it and `dictConfig` cannot refuse it at reload.
 - The traces' resource attributes, `silence` and `settle` among them, keep the values of the start until the telemetry is rebuilt.
-- A SIGHUP no longer ends the bridge. It still ends when Claude Code does: its stdin closes, the MCP server's loop returns, and the task group the reload runs in is cancelled. Checked on 2026-11-30 with a bridge whose stdin was a FIFO: three reloads, then the writer killed, and the bridge exited with status 0 two seconds later, its PID file removed.
+- A SIGHUP no longer ends the bridge. It still ends with the session, on a goodbye, when the agent ends, or on a SIGTERM: the task group the reload runs in is cancelled, and the PID file removed.
 - A SIGHUP that arrives before the receiver opens, while Python starts, still ends the bridge.
 - A second bridge on the same machine finds the PID file taken and says so in its log; `aican settings reload` reaches the first one.
 - The settings to rebuild between turns, the voice and the clips among them, come in a later step; the D-Bus interface of #124 may offer a `Reload` method doing what the signal does.

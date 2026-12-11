@@ -1,6 +1,6 @@
 # ADR-031 — Published on PyPI by trusted publishing, with CUDA as an extra
 
-**Date**: 2026-11-16
+**Date**: 2026-11-16, amended 2026-12-10
 **Status**: accepted, publishing blocked
 
 ## Context
@@ -13,7 +13,7 @@ On 2026-11-16, the name `aican` was free on PyPI: both its JSON API and its simp
 
 ## Decision
 
-- `nvidia-cublas-cu12` and `nvidia-cudnn-cu12` move to a `cuda` extra. `uv sync` and a plain install bring no NVIDIA package; Whisper runs on the CPU without a GPU, or on the GPU with the CUDA libraries of the system. `scripts/with-cuda.sh` and the launcher add `--extra cuda`, so a clone runs on the GPU as before ([ADR-004](ADR-004-cuda-libraries-from-pip.md)).
+- `nvidia-cublas-cu12` and `nvidia-cudnn-cu12` move to a `cuda` extra. `uv sync` and a plain install bring no NVIDIA package; Whisper runs on the CPU without a GPU, or on the GPU with the CUDA libraries of the system. `scripts/with-cuda.sh` adds `--extra cuda`, so a clone runs on the GPU as before ([ADR-004](ADR-004-cuda-libraries-from-pip.md)).
 - The `Release` workflow, `.github/workflows/release.yml`, has two jobs. `build`, with `contents: read` only, runs `uv build --no-sources`, then imports the channel's entry point from the wheel and from the sdist, each installed alone, and checks that no `nvidia` package came with them. `publish`, in the `pypi` environment and with `id-token: write` as its only permission, uploads them with the official `pypa/gh-action-pypi-publish`, pinned by digest, which also signs PEP 740 attestations. No PyPI token is stored anywhere.
 - The bridge is published as an alpha, in 0.x versions, from its first release: under 0.x, a breaking change, such as the reorganisation of the settings file by port of [ADR-027](ADR-027-every-brick-of-the-voice-chain-is-swappable-behind-a-port.md), bumps the minor version, as [Semantic Versioning](https://semver.org/#spec-item-4) allows for 0.x. The classifier `Development Status :: 3 - Alpha` says so on PyPI. Version 1.0.0 is chosen by hand when the bridge leaves alpha.
 - commitizen makes the versions: `cz bump` reads the Conventional Commits since the last tag, writes the version in `pyproject.toml` and `uv.lock` through its `uv` provider, updates `CHANGELOG.md` and creates the `vX.Y.Z` tag. `major_version_zero` keeps a breaking change from leaving 0.x by itself.
@@ -33,7 +33,7 @@ Nothing is published until all of these are cleared:
 - A machine with CUDA already, or without a GPU, saves about a gigabyte; `uv tool install 'aican[cuda]'` brings the libraries, but an install from PyPI has no `scripts/with-cuda.sh`, so `LD_LIBRARY_PATH` must point at them as faster-whisper documents, until a later decision ships the wrapper as a command.
 - The CI's `uv sync --locked` no longer installs the NVIDIA packages, so its uv cache shrinks.
 - A leaked token cannot publish: only a run of `release.yml` in the `pypi` environment of this repository can.
-- `scripts/claude-voice.sh`, `scripts/voxtral.sh` and the GitHub release built from the changelog stay outside this change, as #17 lists.
+- `scripts/voxtral.sh` and the GitHub release built from the changelog stay outside this change, as #17 lists.
 
 ## Alternatives considered
 

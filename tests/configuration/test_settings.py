@@ -33,7 +33,7 @@ from aican.configuration.settings import (
 
 FROM_THE_ENVIRONMENT = "from-the-environment"
 
-MINIMAL = """
+TRANSPORT = """
 [transport]
 adapter = "mumble"
 
@@ -42,6 +42,8 @@ host = "voice.example.org"
 password = "secret"
 server_certificate = "/etc/aican/server.pem"
 """
+
+MINIMAL = '[assistant.acp]\ncommand = "agent"\n' + TRANSPORT
 
 JSON_TRANSPORT = json.dumps(
     {"adapter": "mumble", "mumble": {"host": "env.example.org", "password": "p", "server_certificate": "/s.pem"}}
@@ -174,19 +176,14 @@ def test_the_settings_of_an_adapter_not_chosen_stop_the_start(tmp_path: Path) ->
         _ = load_settings(path)
 
 
-def test_claude_code_is_the_assistant_by_default(config_file: Path) -> None:
-    assert load_settings(config_file).assistant.adapter == "claude_code"
+def test_acp_is_the_assistant_by_default(config_file: Path) -> None:
+    assert load_settings(config_file).assistant.adapter == "acp"
 
 
-def test_the_launcher_tells_the_claude_code_process(config_file: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("AICAN_ASSISTANT__CLAUDE_CODE__CLAUDE_PID", "4242")
-    assert load_settings(config_file).assistant.tables() == {"claude_code": {"claude_pid": "4242"}}
-
-
-def test_a_bad_setting_of_claude_code_stops_the_start(tmp_path: Path) -> None:
+def test_the_default_assistant_without_its_command_stops_the_start(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
-    _ = path.write_text(MINIMAL + "[assistant.claude_code]\nunanswered_after = 0.0\n", encoding="utf-8")
-    with pytest.raises(SystemExit, match=r"claude_code\.unanswered_after"):
+    _ = path.write_text(TRANSPORT, encoding="utf-8")
+    with pytest.raises(SystemExit, match=r"acp\.command: Field required"):
         _ = load_settings(path)
 
 
@@ -209,6 +206,7 @@ def test_a_missing_config_file_falls_back_to_the_environment(tmp_path: Path, mon
         "AICAN_TRANSPORT",
         JSON_TRANSPORT,
     )
+    monkeypatch.setenv("AICAN_ASSISTANT__ACP__COMMAND", "agent")
     assert mumble_of(load_settings(tmp_path / "absent.toml"))["host"] == "env.example.org"
 
 
@@ -772,7 +770,7 @@ def language_files() -> list[str]:
     return sorted(Path(entry.name).stem for entry in folder.iterdir() if entry.name.endswith(".toml"))
 
 
-def test_every_language_shipped_can_be_chosen_for_the_hooks() -> None:
+def test_every_language_shipped_can_be_chosen() -> None:
     assert language_files() == list(LANGUAGES)
 
 

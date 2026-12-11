@@ -1,11 +1,11 @@
 # ADR-010 — Semantic routing chooses the acknowledgement and detects a stop
 
-**Date**: 2026-11-11
+**Date**: 2026-11-11, amended 2026-12-10
 **Status**: accepted
 
 ## Context
 
-The acknowledgement was chosen by regular expressions over the words, tried in order. They miss what they do not list: on 2026-11-11, « Est-ce que tu peux arrêter ? » matched the request rule, on « tu peux », and got « C'est parti. ». A stop asked by voice had no other effect than the instructions: Claude Code hands a channel message over only once the running tool call ends, and nothing in a channel can abort a turn, so a stop depended on Claude reading it and obeying (#7).
+The acknowledgement was chosen by regular expressions over the words, tried in order. They miss what they do not list: on 2026-11-11, « Est-ce que tu peux arrêter ? » matched the request rule, on « tu peux », and got « C'est parti. ». A stop asked by voice had no other effect than the instructions: the words reached the agent only once its running tool call ended, and nothing could abort its turn, so a stop depended on the agent reading it and obeying (#7).
 
 Recognising a stop from its meaning, without the word « stop », is the same problem as choosing the kind of acknowledgement: classing a short sentence by intent. The usual answer is semantic routing: each route holds example sentences, a sentence is embedded into a vector by a multilingual model, and it takes the route of its closest examples, if close enough.
 
@@ -24,16 +24,16 @@ MiniLM embeds a sentence in 24 ms on the CPU. The false stops are the same for t
 - A new feature, `understanding`, classes each forwarded sentence. The routes, their example sentences and their acknowledgements are data of each language; a sentence close to no route gets a neutral acknowledgement.
 - The model is MiniLM, run with ONNX Runtime on the CPU, as Smart Turn is. Its ONNX build, the one fastembed uses, and its tokenizer come from Hugging Face at a pinned revision, named in the settings; the tokenizer runs with Hugging Face's `tokenizers`, already installed with faster-whisper, and the vectors are mean-pooled and normalised as in fastembed, whose output they match to 10⁻⁴. The example vectors are computed once, at startup.
 - A sentence takes the closest route whose score reaches the route's threshold, the stop route asking for a stricter one than the others. The choice is a pure function of the scores, in the domain; the thresholds are settings and data of the language.
-- Only the stop route asks to stop; saying goodbye does not interrupt work in progress. A sentence that asks to stop creates a flag file, `understanding.stop_flag`, which the next sentence that does not ask to stop removes.
-- `aican-stop-hook`, a Claude Code `PreToolUse` hook registered by `claude-voice.sh` with `--settings`, refuses Claude's tools while the flag exists, but those it needs to answer and stop its tasks, with a reason that tells Claude to stop and say what was stopped. The instructions say the same.
+- Only the stop route asks to stop; saying goodbye does not interrupt work in progress. A sentence that asks to stop hoists the tool refusal of the assistant's adapter, `ToolRefusal` of the contract `aican-assistant`, which the next sentence that does not ask to stop lowers.
+- The ACP adapter, once the refusal is hoisted, sends `session/cancel` for the turn under way and rejects every permission request of the agent until it is lowered, but those of `reply` and of the tools of the accepted servers, `tool-<alias>`: a stop aimed at one of the user's applications, such as « arrête VLC », still reaches it, since an embedding cannot tell what a stop is aimed at. A command run in the agent's shell stays refused, accepted or not. The rule names no tool and no application. The instructions tell the agent to stop and say what was stopped, and to stop an application a stop is aimed at with its tool.
 
 ## Consequences
 
 - An acknowledgement follows the meaning, and paraphrases and transcription errors derail it less than lists of words; but about a third of the sentences of the prototype still got another kind than the one a person would pick. The examples are the lever: a misread sentence of the log can be added to the right route.
-- Stopping no longer depends on Claude obeying: from the next tool call, the hook refuses. A tool call already running still runs to its end, since a hook only sees calls before they start.
-- A false stop refuses Claude's tools until the next sentence; a missed stop falls back on the instructions.
+- Stopping no longer depends on the agent obeying: its turn is cancelled, and every permission it asks is refused until the next sentence, but for the bridge's `reply` and the user's applications. A tool that asks no permission is not refused, and a tool call already running ends as the agent's own cancellation lets it.
+- A false stop cancels the turn and refuses the agent's permission requests until the next sentence; a missed stop falls back on the instructions.
+- A true stop leaves the user's applications driven: a call to one of their tools still runs after it, such as a `Play` the agent was about to send.
 - The numbers come from 50 sentences, 11 of them stops: the thresholds are to be revised from the `understood … as … (score)` lines of the log.
-- The hook runs `uv run` for every tool call.
 - The first start needs network access to Hugging Face for the model.
 
 ## Alternatives considered

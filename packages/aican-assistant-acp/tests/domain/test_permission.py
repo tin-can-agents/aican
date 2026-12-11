@@ -134,6 +134,24 @@ def test_after_a_stop_even_an_accepted_request_is_rejected_without_a_word() -> N
     assert answer(command("ls"), ACCEPTED, stopped=True) == Answer(outcome=Selected(option_id="no"), refused=None)
 
 
+def test_after_a_stop_a_tool_of_an_accepted_server_is_still_allowed() -> None:
+    assert answer(tool(f"{PREFIX}search"), ACCEPTED, stopped=True) == Answer(
+        outcome=Selected(option_id="once"), refused=None
+    )
+
+
+def test_after_a_stop_a_tool_of_a_server_not_accepted_is_rejected_without_a_word() -> None:
+    assert answer(tool("mcp__tool-mail__send"), ACCEPTED, stopped=True) == Answer(
+        outcome=Selected(option_id="no"), refused=None
+    )
+
+
+def test_after_a_stop_a_command_titled_like_a_tool_of_an_accepted_server_is_rejected() -> None:
+    assert not permitted(
+        Request(title=f"{PREFIX}search", kind="execute", command="ls", options=OFFERED), ACCEPTED, stopped=True
+    )
+
+
 def test_the_refusal_names_the_tool_in_the_sentence() -> None:
     assert refusal("{tool} was refused.", "rm") == "rm was refused."
 
