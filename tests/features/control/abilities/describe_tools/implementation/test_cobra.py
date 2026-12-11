@@ -6,9 +6,9 @@ from pathlib import Path
 import anyio
 import pytest
 
-from aican.features.control.abilities.describe_tools.domain.sheet import failed
 from aican.features.control.abilities.describe_tools.implementation.cobra import Cobra
 from aican.features.control.domain.action import Argv
+from aican.features.control.domain.sheet import failed
 from aican.features.control.domain.tool import Tool
 
 pytestmark = pytest.mark.anyio

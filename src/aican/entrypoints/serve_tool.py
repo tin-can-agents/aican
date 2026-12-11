@@ -1,12 +1,17 @@
 import sys
 from contextlib import asynccontextmanager
-from typing import TYPE_CHECKING
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Final
 
 import anyio
+from aican_kernel.discovery import version_of
+from aican_tool_server import ports
+from aican_tool_server.discovery import tool_server_adapter
 
 from aican.configuration.sections import load_settings
+from aican.entrypoints.adapters import adapter_of, context_of, section_of
 from aican.entrypoints.arguments import serve_tool_options
-from aican.entrypoints.lifecycle import Draining, switched
+from aican.entrypoints.lifecycle import Draining, published, switched
 from aican.entrypoints.orders import TOOL_CALLS, Calling, opened_tool_calls
 from aican.entrypoints.tool_sound import entry_of, sound_output
 from aican.entrypoints.tools import accepted_commands, declared_tool
@@ -14,33 +19,74 @@ from aican.features.control.abilities.serve_tools.implementation.bus_names impor
 from aican.features.control.abilities.serve_tools.implementation.gio_launch import GioLaunch
 from aican.features.control.abilities.serve_tools.implementation.one_instance import OneInstance
 from aican.features.control.abilities.serve_tools.implementation.program_start import ProgramStart
-from aican.features.control.abilities.serve_tools.implementation.tool_server import (
-    Runners,
-    serve_over_stdio,
-    tool_server,
-)
+from aican.features.control.abilities.serve_tools.implementation.serve_tools import Runners, ServedTool
 from aican.features.control.domain.calls import environment_for
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator
+    from collections.abc import AsyncGenerator, Callable, Mapping
+    from contextlib import AbstractAsyncContextManager
 
+    from aican_kernel.discovery import Unfit, Unknown
     from aican_kernel.events import Event
-    from mcp.server.lowlevel.server import Server
+
+    from aican.configuration.settings import Settings, ToolServerSettings
+    from aican.features.control.domain.sheet import Command
+    from aican.features.control.domain.tool import Tool
+
+    type Find = Callable[[str], ports.ToolServerAdapter | Unknown | Unfit]
+
+TOOL_SERVER: Final = "tool_server"
 
 
 async def _unheard(_event: Event, /) -> None:
     return None
 
 
+def _presented(command: Command) -> ports.Command:
+    hints = command.hints
+    return ports.Command(
+        name=command.name,
+        title=command.title,
+        description=command.description,
+        parameters=command.input_schema,
+        hints=ports.Hints(
+            read_only=hints.read_only,
+            destructive=hints.destructive,
+            idempotent=hints.idempotent,
+            open_world=hints.open_world,
+        ),
+    )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ToolCatalogue:
+    tool: ServedTool
+
+    @property
+    def alias(self) -> str:
+        return self.tool.alias
+
+    @property
+    def version(self) -> str:
+        return version_of("aican")
+
+    @property
+    def instructions(self) -> str:
+        return (
+            f"The commands of {self.alias} the user accepted in the terminal before this session, drawn up from the "
+            "machine-readable descriptions the application publishes; nothing else of the machine is reachable here."
+        )
+
+    def commands(self) -> tuple[ports.Command, ...]:
+        return tuple(map(_presented, self.tool.commands))
+
+    async def call(self, name: str, arguments: Mapping[str, object], /) -> ports.Answer:
+        answer = await self.tool.call(name, arguments)
+        return ports.Answer(text=answer.text, failed=answer.failed)
+
+
 @asynccontextmanager
-async def server_for(arguments: list[str] | None) -> AsyncGenerator[Server[object]]:
-    options = serve_tool_options(arguments)
-    settings = load_settings(options.config)
-    tool = declared_tool(settings, options.alias)
-    if tool is None:
-        sys.exit(f"not declared in [[tools]]: {options.alias}")
-    if tool.dbus is None:
-        sys.exit(f"{tool.alias} has no dbus name: aican-serve-tool serves only an application on D-Bus")
+async def catalogue_for(settings: Settings, tool: Tool, dbus: str) -> AsyncGenerator[ToolCatalogue]:
     timeout = settings.command_sheets.dbus.timeout
     environment = environment_for(sound_output(settings.tool_sound, entry_of(settings.tools, tool.alias)))
     commands = accepted_commands(settings.command_sheets, tool)
@@ -49,36 +95,40 @@ async def server_for(arguments: list[str] | None) -> AsyncGenerator[Server[objec
         Draining(port=TOOL_CALLS, after=settings.drain_after),
     ) as calls:
         bus = Calling(calls)
-        yield tool_server(
-            name=tool.alias,
-            alias=tool.alias,
-            commands=commands,
-            runners=Runners(
+        runners = Runners(
+            bus=bus,
+            launcher=GioLaunch(timeout=timeout, environment=environment),
+            starter=ProgramStart(timeout=timeout, environment=environment),
+            instance=OneInstance(
+                alias=tool.alias,
+                name=dbus,
+                actions=tuple(command.action for command in commands),
+                names=BusNames(timeout=timeout),
                 bus=bus,
-                launcher=GioLaunch(timeout=timeout, environment=environment),
-                starter=ProgramStart(timeout=timeout, environment=environment),
-                instance=OneInstance(
-                    alias=tool.alias,
-                    name=tool.dbus,
-                    actions=tuple(command.action for command in commands),
-                    names=BusNames(timeout=timeout),
-                    bus=bus,
-                ),
             ),
         )
+        yield ToolCatalogue(tool=ServedTool(alias=tool.alias, commands=commands, runners=runners))
 
 
-async def _serve(
-    arguments: list[str] | None, stdin: anyio.AsyncFile[str] | None, stdout: anyio.AsyncFile[str] | None
-) -> None:
-    async with server_for(arguments) as server:
-        await serve_over_stdio(server, stdin=stdin, stdout=stdout)
+def opened_tool_server(settings: ToolServerSettings, find: Find) -> AbstractAsyncContextManager[ports.ToolServer]:
+    adapter = adapter_of(find, settings, "tool server")
+    return published(TOOL_SERVER, adapter.opened(section_of(settings), context_of(TOOL_SERVER, _unheard)), _unheard)
 
 
-def main(
-    arguments: list[str] | None = None,
-    *,
-    stdin: anyio.AsyncFile[str] | None = None,
-    stdout: anyio.AsyncFile[str] | None = None,
-) -> None:
-    anyio.run(_serve, arguments, stdin, stdout)
+async def _serve(arguments: list[str] | None, find: Find) -> None:
+    options = serve_tool_options(arguments)
+    settings = load_settings(options.config)
+    tool = declared_tool(settings, options.alias)
+    if tool is None:
+        sys.exit(f"not declared in [[tools]]: {options.alias}")
+    if tool.dbus is None:
+        sys.exit(f"{tool.alias} has no dbus name: aican-serve-tool serves only an application on D-Bus")
+    async with (
+        catalogue_for(settings, tool, tool.dbus) as catalogue,
+        opened_tool_server(settings.tool_server, find) as server,
+    ):
+        await server.serve(catalogue)
+
+
+def main(arguments: list[str] | None = None, *, find: Find = tool_server_adapter) -> None:
+    anyio.run(_serve, arguments, find)

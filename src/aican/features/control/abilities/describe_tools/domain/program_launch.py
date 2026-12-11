@@ -1,6 +1,6 @@
 from aican.features.control.abilities.describe_tools.domain.desktop_entry import TARGETS, targets_input
-from aican.features.control.abilities.describe_tools.domain.sheet import NO_HINTS, Command
 from aican.features.control.domain.action import ProgramLaunch
+from aican.features.control.domain.sheet import NO_HINTS, Command
 
 
 def program_launch_command(alias: str, argv: tuple[str, ...]) -> Command:

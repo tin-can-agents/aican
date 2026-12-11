@@ -23,6 +23,7 @@ dependencies = [
     "aican-local-control>=0.1,<1",
     "aican-tool-watch>=0.1,<1",
     "aican-tool-call>=0.1,<1",
+    "aican-tool-server>=0.1,<1",
     "aican-kernel>=0.1,<1",
     "aican-recording>=0.1,<1",
     "aican-speech>=0.1,<1",
@@ -56,6 +57,7 @@ aican-tool-watch = { workspace = true }
 aican-effect = { workspace = true }
 aican-encoder = { workspace = true }
 aican-tool-call = { workspace = true }
+aican-tool-server = { workspace = true }
 aican-kernel = { workspace = true }
 aican-recording = { workspace = true }
 aican-speech = { workspace = true }

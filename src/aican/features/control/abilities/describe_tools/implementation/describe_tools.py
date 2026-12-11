@@ -4,7 +4,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
 
     from aican.features.control.abilities.describe_tools.domain.ports import CommandSource
-    from aican.features.control.abilities.describe_tools.domain.sheet import Attempt
+    from aican.features.control.domain.sheet import Attempt
     from aican.features.control.domain.tool import Tool
 
 

@@ -15,6 +15,7 @@ from aican_recording.discovery import recording_adapter, recording_names
 from aican_speech.discovery import speech_adapter, speech_names
 from aican_telemetry_sink.discovery import telemetry_sink_adapter, telemetry_sink_names
 from aican_tool_call.discovery import tool_call_adapter, tool_call_names
+from aican_tool_server.discovery import tool_server_adapter, tool_server_names
 from aican_tool_sound.discovery import tool_sound_adapter, tool_sound_names
 from aican_tool_watch.discovery import tool_watch_adapter, tool_watch_names
 from aican_transcriber.discovery import transcriber_adapter, transcriber_names
@@ -45,6 +46,7 @@ from aican.configuration.settings import (
     StartupMusicSettings,
     TelemetrySettings,
     ToolCallsSettings,
+    ToolServerSettings,
     ToolSoundSettings,
     ToolWatchSettings,
     TransportSettings,
@@ -252,6 +254,15 @@ ADAPTED: dict[str, tuple[Adapted, ...]] = {
     "tool_calls": (
         Adapted(
             name="tool_calls", model=ToolCallsSettings, find=tool_call_adapter, port="tool_call", names=tool_call_names
+        ),
+    ),
+    "tool_server": (
+        Adapted(
+            name="tool_server",
+            model=ToolServerSettings,
+            find=tool_server_adapter,
+            port="tool_server",
+            names=tool_server_names,
         ),
     ),
     "input_processing": (

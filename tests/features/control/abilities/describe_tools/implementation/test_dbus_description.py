@@ -5,7 +5,10 @@ from typing import Final
 
 import pytest
 
-from aican.features.control.abilities.describe_tools.domain.sheet import (
+from aican.features.control.abilities.describe_tools.implementation.dbus_description import DbusDescription
+from aican.features.control.domain.action import DbusMethod, DesktopLaunch, ProgramLaunch
+from aican.features.control.domain.documents import DesktopFile, Unreadable
+from aican.features.control.domain.sheet import (
     NO_HINTS,
     NO_INPUT,
     Attempt,
@@ -13,9 +16,6 @@ from aican.features.control.abilities.describe_tools.domain.sheet import (
     failed,
     listed,
 )
-from aican.features.control.abilities.describe_tools.implementation.dbus_description import DbusDescription
-from aican.features.control.domain.action import DbusMethod, DesktopLaunch, ProgramLaunch
-from aican.features.control.domain.documents import DesktopFile, Unreadable
 from aican.features.control.domain.tool import Tool
 
 pytestmark = pytest.mark.anyio

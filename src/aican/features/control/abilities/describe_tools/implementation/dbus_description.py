@@ -16,8 +16,8 @@ from aican.features.control.abilities.describe_tools.domain.dbus_commands import
 )
 from aican.features.control.abilities.describe_tools.domain.desktop_entry import desktop_entry, launch_command
 from aican.features.control.abilities.describe_tools.domain.program_launch import program_launch_command
-from aican.features.control.abilities.describe_tools.domain.sheet import Attempt, Command, failed, listed
 from aican.features.control.domain.documents import Unreadable
+from aican.features.control.domain.sheet import Attempt, Command, failed, listed
 
 if TYPE_CHECKING:
     from aican.features.control.abilities.describe_tools.domain.ports import CommandSource, Documents

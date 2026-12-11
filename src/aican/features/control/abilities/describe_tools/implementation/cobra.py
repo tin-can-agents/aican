@@ -10,9 +10,9 @@ from aican.features.control.abilities.describe_tools.domain.completion import (
     cobra_candidates,
     speaks_cobra,
 )
-from aican.features.control.abilities.describe_tools.domain.sheet import Attempt, failed, listed
 from aican.features.control.abilities.describe_tools.implementation.command_line import WHOLE, located, walk
 from aican.features.control.abilities.describe_tools.implementation.probe import Run, probe
+from aican.features.control.domain.sheet import Attempt, failed, listed
 
 if TYPE_CHECKING:
     from aican.features.control.domain.tool import Tool

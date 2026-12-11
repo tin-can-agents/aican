@@ -30,6 +30,7 @@ dependencies = [
     "aican-telemetry-sink>=0.1,<1",
     "aican-tool-sound>=0.1,<1",
     "aican-tool-call>=0.1,<1",
+    "aican-tool-server>=0.1,<1",
     "aican-tool-watch>=0.1,<1",
     "aican-transcriber>=0.1,<1",
     "aican-transport>=0.1,<1",
@@ -39,7 +40,6 @@ dependencies = [
     "click>=8.5.1",
     "dbus-fast>=5.2.0",
     "httpx>=0.28.1",
-    "mcp-types>=2.3.0",
     "mcp>=2.3.0",
     "platformdirs>=4.14.0",
     "pydantic-settings>=2.16.2",
@@ -96,6 +96,7 @@ dev = [
     "aican-tool-watch-dbus",
     "aican-encoder-onnx",
     "aican-tool-call-dbus",
+    "aican-tool-server-mcp",
     "aican-transcriber-faster-whisper",
     "aican-transport-mumble",
     "aican-transport-pipewire",
@@ -185,6 +186,8 @@ aican-tool-watch = { workspace = true }
 aican-tool-watch-dbus = { workspace = true }
 aican-encoder = { workspace = true }
 aican-tool-call = { workspace = true }
+aican-tool-server-mcp = { workspace = true }
+aican-tool-server = { workspace = true }
 aican-encoder-onnx = { workspace = true }
 aican-tool-call-dbus = { workspace = true }
 aican-transcriber = { workspace = true }
@@ -234,7 +237,7 @@ select = ["ALL"]
 ignore = ["D", "CPY", "COM812"]
 
 [tool.ruff.lint.per-file-ignores]
-"!{src/aican/features/**/domain/**,packages/*/src/*/domain/**,packages/aican-acknowledgement/src/**,packages/aican-assistant/src/**,packages/aican-audio-source/src/**,packages/aican-effect/src/**,packages/aican-encoder/src/**,packages/aican-error-reporter/src/**,packages/aican-grammar/src/**,packages/aican-input-processor/src/**,packages/aican-local-control/src/**,packages/aican-recording/src/**,packages/aican-speech/src/**,packages/aican-telemetry-sink/src/**,packages/aican-tool-call/src/**,packages/aican-tool-sound/src/**,packages/aican-tool-watch/src/**,packages/aican-transcriber/src/**,packages/aican-transport/src/**,packages/aican-turn-detector/src/**,packages/aican-voice-detector/src/**}" = ["TID251"]
+"!{src/aican/features/**/domain/**,packages/*/src/*/domain/**,packages/aican-acknowledgement/src/**,packages/aican-assistant/src/**,packages/aican-audio-source/src/**,packages/aican-effect/src/**,packages/aican-encoder/src/**,packages/aican-error-reporter/src/**,packages/aican-grammar/src/**,packages/aican-input-processor/src/**,packages/aican-local-control/src/**,packages/aican-recording/src/**,packages/aican-speech/src/**,packages/aican-telemetry-sink/src/**,packages/aican-tool-call/src/**,packages/aican-tool-server/src/**,packages/aican-tool-sound/src/**,packages/aican-tool-watch/src/**,packages/aican-transcriber/src/**,packages/aican-transport/src/**,packages/aican-turn-detector/src/**,packages/aican-voice-detector/src/**}" = ["TID251"]
 "packages/*/src/*/discovery.py" = ["TID251"]
 "{tests,packages/*/tests}/**" = ["S101", "PLR2004", "INP001", "TC001", "TC002", "TC003"]
 "src/aican/features/control/abilities/describe_tools/implementation/dbus_description.py" = ["S314"]
@@ -295,6 +298,8 @@ extraPaths = [
     "packages/aican-tool-watch/src",
     "packages/aican-encoder/src",
     "packages/aican-tool-call/src",
+    "packages/aican-tool-server-mcp/src",
+    "packages/aican-tool-server/src",
     "packages/aican-encoder-onnx/src",
     "packages/aican-tool-call-dbus/src",
     "packages/aican-transcriber-faster-whisper/src",
@@ -355,6 +360,8 @@ source = [
     "aican_tool_watch_dbus",
     "aican_encoder",
     "aican_encoder_onnx",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
     "aican_tool_call",
     "aican_tool_call_dbus",
     "aican_transcriber",
@@ -430,6 +437,8 @@ root_packages = [
     "aican_tool_watch_dbus",
     "aican_encoder",
     "aican_encoder_onnx",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
     "aican_tool_call",
     "aican_tool_call_dbus",
     "aican_transcriber",
@@ -481,6 +490,7 @@ forbidden_modules = [
     "aican_voice_detector_silero",
     "aican_encoder_onnx",
     "aican_tool_call_dbus",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -541,6 +551,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -601,6 +613,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -660,6 +674,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -716,6 +732,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -756,6 +774,7 @@ forbidden_modules = [
     "aican_voice_detector_silero",
     "aican_encoder_onnx",
     "aican_tool_call_dbus",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -815,6 +834,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -874,6 +895,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -933,6 +956,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -992,6 +1017,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -1048,6 +1075,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -1104,6 +1133,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -1160,6 +1191,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -1216,6 +1249,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -1272,6 +1307,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -1328,6 +1365,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -1384,6 +1423,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -1440,6 +1481,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -1496,6 +1539,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -1552,6 +1597,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -1611,6 +1658,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -1670,6 +1719,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -1729,6 +1780,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -1785,6 +1838,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -1841,6 +1896,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -1897,6 +1954,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -1953,6 +2012,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -2012,6 +2073,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -2071,6 +2134,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -2130,6 +2195,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -2186,6 +2253,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -2242,6 +2311,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -2298,6 +2369,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -2354,6 +2427,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -2413,6 +2488,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -2469,6 +2546,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -2525,6 +2604,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -2584,6 +2665,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -2755,6 +2838,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -2811,6 +2896,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -2870,6 +2957,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -2929,6 +3018,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -2988,6 +3079,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -3048,6 +3141,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -3104,6 +3199,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -3160,6 +3257,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -3216,6 +3315,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -3272,6 +3373,8 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -3331,6 +3434,8 @@ forbidden_modules = [
     "aican_turn_detector_smart_turn",
     "aican_voice_detector",
     "aican_voice_detector_silero",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -3390,6 +3495,8 @@ forbidden_modules = [
     "aican_turn_detector_smart_turn",
     "aican_voice_detector",
     "aican_voice_detector_silero",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -3411,6 +3518,123 @@ forbidden_modules = [
     "aican_audio_source_subsonic",
     "aican_effect",
     "aican_effect_ffmpeg",
+    "aican_error_reporter",
+    "aican_error_reporter_sentry",
+    "aican_grammar",
+    "aican_grammar_hassil",
+    "aican_input_processor",
+    "aican_input_processor_livekit",
+    "aican_input_processor_none",
+    "aican_local_control",
+    "aican_local_control_dbus",
+    "aican_local_control_none",
+    "aican_recording",
+    "aican_recording_files",
+    "aican_recording_none",
+    "aican_speech",
+    "aican_speech_openai",
+    "aican_telemetry_sink",
+    "aican_telemetry_sink_opentelemetry",
+    "aican_testing",
+    "aican_tool_call",
+    "aican_tool_call_dbus",
+    "aican_tool_sound",
+    "aican_tool_sound_none",
+    "aican_tool_sound_pipewire",
+    "aican_tool_watch",
+    "aican_tool_watch_dbus",
+    "aican_transcriber",
+    "aican_transcriber_faster_whisper",
+    "aican_transport",
+    "aican_transport_mumble",
+    "aican_transport_pipewire",
+    "aican_turn_detector",
+    "aican_turn_detector_silence",
+    "aican_turn_detector_smart_turn",
+    "aican_voice_detector",
+    "aican_voice_detector_silero",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
+]
+
+[[tool.importlinter.contracts]]
+name = "The tool server contract imports only the kernel"
+type = "forbidden"
+source_modules = ["aican_tool_server"]
+forbidden_modules = [
+    "aican",
+    "aican_acknowledgement",
+    "aican_acknowledgement_claude_code",
+    "aican_acknowledgement_router",
+    "aican_assistant",
+    "aican_assistant_acp",
+    "aican_audio",
+    "aican_audio_source",
+    "aican_audio_source_file",
+    "aican_audio_source_folder",
+    "aican_audio_source_none",
+    "aican_audio_source_stream",
+    "aican_audio_source_subsonic",
+    "aican_encoder",
+    "aican_encoder_onnx",
+    "aican_error_reporter",
+    "aican_error_reporter_sentry",
+    "aican_grammar",
+    "aican_grammar_hassil",
+    "aican_input_processor",
+    "aican_input_processor_livekit",
+    "aican_input_processor_none",
+    "aican_local_control",
+    "aican_local_control_dbus",
+    "aican_local_control_none",
+    "aican_recording",
+    "aican_recording_files",
+    "aican_recording_none",
+    "aican_rotation",
+    "aican_speech",
+    "aican_speech_openai",
+    "aican_telemetry_sink",
+    "aican_telemetry_sink_opentelemetry",
+    "aican_testing",
+    "aican_tool_call",
+    "aican_tool_call_dbus",
+    "aican_tool_server_mcp",
+    "aican_tool_sound",
+    "aican_tool_sound_none",
+    "aican_tool_sound_pipewire",
+    "aican_tool_watch",
+    "aican_tool_watch_dbus",
+    "aican_transcriber",
+    "aican_transcriber_faster_whisper",
+    "aican_transport",
+    "aican_transport_mumble",
+    "aican_transport_pipewire",
+    "aican_turn_detector",
+    "aican_turn_detector_silence",
+    "aican_turn_detector_smart_turn",
+    "aican_voice_detector",
+    "aican_voice_detector_silero",
+]
+
+[[tool.importlinter.contracts]]
+name = "The MCP tool server imports only the kernel and its contract"
+type = "forbidden"
+source_modules = ["aican_tool_server_mcp"]
+forbidden_modules = [
+    "aican",
+    "aican_acknowledgement",
+    "aican_acknowledgement_claude_code",
+    "aican_acknowledgement_router",
+    "aican_assistant",
+    "aican_assistant_acp",
+    "aican_audio_source",
+    "aican_audio_source_file",
+    "aican_audio_source_folder",
+    "aican_audio_source_none",
+    "aican_audio_source_stream",
+    "aican_audio_source_subsonic",
+    "aican_encoder",
+    "aican_encoder_onnx",
     "aican_error_reporter",
     "aican_error_reporter_sentry",
     "aican_grammar",
@@ -3502,6 +3726,8 @@ forbidden_modules = [
     "aican_turn_detector_smart_turn",
     "aican_voice_detector",
     "aican_voice_detector_silero",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -3537,6 +3763,7 @@ containers = [
     "aican_local_control_none",
     "aican_speech_openai",
     "aican_tool_call_dbus",
+    "aican_tool_server_mcp",
     "aican_tool_sound_none",
     "aican_tool_watch_dbus",
     "aican_transcriber_faster_whisper",
@@ -3567,6 +3794,7 @@ modules = [
     "aican_local_control_none.implementation.*",
     "aican_speech_openai.implementation.*",
     "aican_tool_call_dbus.implementation.*",
+    "aican_tool_server_mcp.implementation.*",
     "aican_tool_sound_none.implementation.*",
     "aican_tool_watch_dbus.implementation.*",
     "aican_transcriber_faster_whisper.implementation.*",
@@ -3612,7 +3840,6 @@ forbidden_modules = [
     "jack",
     "livekit",
     "mcp",
-    "mcp_types",
     "numpy",
     "onnxruntime",
     "opentelemetry",
@@ -3650,6 +3877,7 @@ source_modules = [
     "aican_speech",
     "aican_telemetry_sink",
     "aican_tool_call",
+    "aican_tool_server",
     "aican_tool_sound",
     "aican_tool_watch",
     "aican_transcriber",
@@ -3671,7 +3899,6 @@ forbidden_modules = [
     "jack",
     "livekit",
     "mcp",
-    "mcp_types",
     "numpy",
     "onnxruntime",
     "opentelemetry",
@@ -3877,6 +4104,7 @@ allowed_importers = [
     "aican_telemetry_sink_opentelemetry",
     "aican_testing",
     "aican_tool_call_dbus",
+    "aican_tool_server_mcp",
     "aican_tool_sound_pipewire",
     "aican_tool_watch",
     "aican_tool_watch_dbus",
@@ -3969,21 +4197,10 @@ name = "Only the servers and clients of MCP import its SDK"
 type = "protected"
 protected_modules = ["mcp"]
 allowed_importers = [
-    "aican.entrypoints.serve_tool",
     "aican.features.control.abilities.describe_tools.implementation.mcp_stdio",
-    "aican.features.control.abilities.serve_tools.implementation.tool_server",
-    "aican.features.control.implementation.served_commands",
     "aican_assistant_acp.implementation.acp.loopback",
     "aican_assistant_acp.implementation.acp.voice",
-]
-
-[[tool.importlinter.contracts]]
-name = "Only the readers of tool descriptions import the MCP types"
-type = "protected"
-protected_modules = ["mcp_types"]
-allowed_importers = [
-    "aican.features.control.abilities.describe_tools.implementation.mcp_stdio",
-    "aican.features.control.abilities.describe_tools.implementation.sheet_directory",
+    "aican_tool_server_mcp.implementation.stdio.server",
 ]
 
 [[tool.importlinter.contracts]]

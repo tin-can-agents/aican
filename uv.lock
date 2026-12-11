@@ -47,6 +47,8 @@ members = [
     "aican-testing",
     "aican-tool-call",
     "aican-tool-call-dbus",
+    "aican-tool-server",
+    "aican-tool-server-mcp",
     "aican-tool-sound",
     "aican-tool-sound-none",
     "aican-tool-sound-pipewire",
@@ -98,6 +100,7 @@ dependencies = [
     { name = "aican-speech" },
     { name = "aican-telemetry-sink" },
     { name = "aican-tool-call" },
+    { name = "aican-tool-server" },
     { name = "aican-tool-sound" },
     { name = "aican-tool-watch" },
     { name = "aican-transcriber" },
@@ -109,7 +112,6 @@ dependencies = [
     { name = "dbus-fast" },
     { name = "httpx" },
     { name = "mcp" },
-    { name = "mcp-types" },
     { name = "platformdirs" },
     { name = "pydantic" },
     { name = "pydantic-settings" },
@@ -153,6 +155,7 @@ dev = [
     { name = "aican-telemetry-sink-opentelemetry" },
     { name = "aican-testing" },
     { name = "aican-tool-call-dbus" },
+    { name = "aican-tool-server-mcp" },
     { name = "aican-tool-sound-none" },
     { name = "aican-tool-sound-pipewire" },
     { name = "aican-tool-watch-dbus" },
@@ -210,6 +213,7 @@ requires-dist = [
     { name = "aican-speech", editable = "packages/aican-speech" },
     { name = "aican-telemetry-sink", editable = "packages/aican-telemetry-sink" },
     { name = "aican-tool-call", editable = "packages/aican-tool-call" },
+    { name = "aican-tool-server", editable = "packages/aican-tool-server" },
     { name = "aican-tool-sound", editable = "packages/aican-tool-sound" },
     { name = "aican-tool-watch", editable = "packages/aican-tool-watch" },
     { name = "aican-transcriber", editable = "packages/aican-transcriber" },
@@ -221,7 +225,6 @@ requires-dist = [
     { name = "dbus-fast", specifier = ">=5.2.0" },
     { name = "httpx", specifier = ">=0.28.1" },
     { name = "mcp", specifier = ">=2.3.0" },
-    { name = "mcp-types", specifier = ">=2.3.0" },
     { name = "nvidia-cublas-cu12", marker = "extra == 'cuda'" },
     { name = "nvidia-cudnn-cu12", marker = "extra == 'cuda'" },
     { name = "opentelemetry-distro", marker = "extra == 'otel'", specifier = ">=0.66b2" },
@@ -260,6 +263,7 @@ dev = [
     { name = "aican-telemetry-sink-opentelemetry", editable = "packages/aican-telemetry-sink-opentelemetry" },
     { name = "aican-testing", editable = "packages/aican-testing" },
     { name = "aican-tool-call-dbus", editable = "packages/aican-tool-call-dbus" },
+    { name = "aican-tool-server-mcp", editable = "packages/aican-tool-server-mcp" },
     { name = "aican-tool-sound-none", editable = "packages/aican-tool-sound-none" },
     { name = "aican-tool-sound-pipewire", editable = "packages/aican-tool-sound-pipewire" },
     { name = "aican-tool-watch-dbus", editable = "packages/aican-tool-watch-dbus" },
@@ -899,6 +903,7 @@ dependencies = [
     { name = "aican-speech" },
     { name = "aican-telemetry-sink" },
     { name = "aican-tool-call" },
+    { name = "aican-tool-server" },
     { name = "aican-tool-sound" },
     { name = "aican-tool-watch" },
     { name = "aican-transcriber" },
@@ -926,6 +931,7 @@ requires-dist = [
     { name = "aican-speech", editable = "packages/aican-speech" },
     { name = "aican-telemetry-sink", editable = "packages/aican-telemetry-sink" },
     { name = "aican-tool-call", editable = "packages/aican-tool-call" },
+    { name = "aican-tool-server", editable = "packages/aican-tool-server" },
     { name = "aican-tool-sound", editable = "packages/aican-tool-sound" },
     { name = "aican-tool-watch", editable = "packages/aican-tool-watch" },
     { name = "aican-transcriber", editable = "packages/aican-transcriber" },
@@ -965,6 +971,36 @@ requires-dist = [
     { name = "aican-tool-call", editable = "packages/aican-tool-call" },
     { name = "anyio", specifier = ">=4.15.1" },
     { name = "dbus-fast", specifier = ">=5.2.0" },
+]
+
+[[package]]
+name = "aican-tool-server"
+version = "0.1.0"
+source = { editable = "packages/aican-tool-server" }
+dependencies = [
+    { name = "aican-kernel" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "aican-kernel", editable = "packages/aican-kernel" }]
+
+[[package]]
+name = "aican-tool-server-mcp"
+version = "0.1.0"
+source = { editable = "packages/aican-tool-server-mcp" }
+dependencies = [
+    { name = "aican-kernel" },
+    { name = "aican-tool-server" },
+    { name = "anyio" },
+    { name = "mcp" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aican-kernel", editable = "packages/aican-kernel" },
+    { name = "aican-tool-server", editable = "packages/aican-tool-server" },
+    { name = "anyio", specifier = ">=4.15.1" },
+    { name = "mcp", specifier = ">=2.3.0" },
 ]
 
 [[package]]

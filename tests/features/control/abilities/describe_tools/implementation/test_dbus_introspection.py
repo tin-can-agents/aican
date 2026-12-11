@@ -6,11 +6,11 @@ import pytest
 from dbus_fast import Message, MessageType
 from dbus_fast.aio import MessageBus
 
-from aican.features.control.abilities.describe_tools.domain.sheet import failed
 from aican.features.control.abilities.describe_tools.implementation.dbus_introspection import (
     DbusIntrospection,
 )
 from aican.features.control.domain.action import DbusMethod
+from aican.features.control.domain.sheet import failed
 from aican.features.control.domain.tool import Tool
 
 pytestmark = pytest.mark.anyio

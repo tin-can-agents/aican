@@ -11,7 +11,7 @@ The issue left the protocol open: D-Bus on the user's session bus, or JSON-RPC o
 
 The maintainer decided on 2026-11-30:
 
-- D-Bus on the user's session bus, with dbus-fast, already the bridge's D-Bus client ([ADR-036](ADR-036-command-sheets-are-mcp-tool-listings-drawn-up-from-machine-readable-sources-only.md), [ADR-040](ADR-040-an-application-on-d-bus-is-described-by-the-files-it-publishes-and-served-by-the-bridge.md)).
+- D-Bus on the user's session bus, with dbus-fast, already the bridge's D-Bus client ([ADR-036](ADR-036-command-sheets-are-drawn-up-from-machine-readable-sources-only.md), [ADR-040](ADR-040-an-application-on-d-bus-is-described-by-the-files-it-publishes-and-served-by-the-bridge.md)).
 - What the bridge tells the assistant lives in the language packs, with every other sentence of the bridge.
 - Priorities of what is heard, fixed by the bridge from the kind of sound, never by the program that asks, so that no program can declare itself above a voice. Decided first as three, the voices high, the notifications medium, the sound of the user's tools and the hold music low; amended by the maintainer on 2026-11-30 and 2026-12-08 on #234 into six channels of the mix, in this order: the voice, the speaker's and the bridge's, with the notifications said; an alarm; a notification's sound; a clip; the sound of the user's programs; the hold music. Each goes down under those above it, as [ADR-035](ADR-035-the-sound-of-the-users-tools-comes-back-through-an-output-the-bridge-creates-and-goes-down-under-every-voice.md) does for the programs' sound.
 - Starting or stopping a recording, by voice or by this interface, is a tool call, out of scope.

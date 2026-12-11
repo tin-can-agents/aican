@@ -2,8 +2,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, Literal
 
 from aican.features.control.abilities.describe_tools.domain.dbus_signature import MalformedSignature, schema_of
-from aican.features.control.abilities.describe_tools.domain.sheet import NO_HINTS, NO_INPUT, Command, Hints, Json
 from aican.features.control.domain.action import DbusMethod, DbusProperty
+from aican.features.control.domain.sheet import NO_HINTS, NO_INPUT, Command, Hints, Json
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence

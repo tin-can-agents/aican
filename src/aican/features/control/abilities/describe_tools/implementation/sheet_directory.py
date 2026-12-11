@@ -2,48 +2,12 @@ import os
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Final
+from typing import TYPE_CHECKING
 
-import mcp_types
+from aican.features.control.implementation.sheet_document import sheet_document
 
-from aican.features.control.abilities.describe_tools.domain.sheet import NO_HINTS, Command, Hints, Sheet
-from aican.features.control.domain.action import document_of
-
-META: Final = "aican"
-
-
-def _annotations(hints: Hints) -> mcp_types.ToolAnnotations | None:
-    if hints == NO_HINTS:
-        return None
-    return mcp_types.ToolAnnotations(
-        read_only_hint=hints.read_only,
-        destructive_hint=hints.destructive,
-        idempotent_hint=hints.idempotent,
-        open_world_hint=hints.open_world,
-    )
-
-
-def _tool(command: Command) -> mcp_types.Tool:
-    return mcp_types.Tool(
-        name=command.name,
-        title=command.title,
-        description=command.description or None,
-        input_schema=dict(command.input_schema),
-        annotations=_annotations(command.hints),
-        _meta={f"{META}/action": document_of(command.action)},
-    )
-
-
-def sheet_document(sheet: Sheet) -> str:
-    listing = mcp_types.ListToolsResult(
-        tools=[_tool(command) for command in sheet.commands],
-        _meta={
-            f"{META}/alias": sheet.alias,
-            f"{META}/source": sheet.source,
-            f"{META}/tried": [{"source": each.source, "outcome": each.outcome} for each in sheet.tried],
-        },
-    )
-    return listing.model_dump_json(by_alias=True, exclude_none=True, include={"tools", "meta"}, indent=2) + "\n"
+if TYPE_CHECKING:
+    from aican.features.control.domain.sheet import Sheet
 
 
 @dataclass(frozen=True, slots=True)

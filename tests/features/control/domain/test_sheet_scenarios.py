@@ -1,7 +1,8 @@
 import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
 
-from aican.features.control.abilities.describe_tools.domain.sheet import (
+from aican.features.control.domain.action import Argv
+from aican.features.control.domain.sheet import (
     NO_HINTS,
     NO_INPUT,
     Attempt,
@@ -11,7 +12,6 @@ from aican.features.control.abilities.describe_tools.domain.sheet import (
     listed,
     sheet_of,
 )
-from aican.features.control.domain.action import Argv
 
 scenarios("sheet.feature")
 

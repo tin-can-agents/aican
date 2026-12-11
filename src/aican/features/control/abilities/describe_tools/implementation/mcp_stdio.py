@@ -9,7 +9,8 @@ from mcp import Client
 from mcp.client.stdio import StdioServerParameters, stdio_client
 from mcp.shared.exceptions import MCPError
 
-from aican.features.control.abilities.describe_tools.domain.sheet import (
+from aican.features.control.domain.action import McpTool
+from aican.features.control.domain.sheet import (
     NO_HINTS,
     Attempt,
     Command,
@@ -17,12 +18,11 @@ from aican.features.control.abilities.describe_tools.domain.sheet import (
     failed,
     listed,
 )
-from aican.features.control.domain.action import McpTool
 
 if TYPE_CHECKING:
     from typing import TextIO
 
-    import mcp_types
+    from mcp import types
 
     from aican.features.control.domain.tool import Tool
 
@@ -30,7 +30,7 @@ SOURCE: Final = "mcp"
 LARGEST_PAGES: Final = 100
 
 
-def _hints(annotations: mcp_types.ToolAnnotations | None) -> Hints:
+def _hints(annotations: types.ToolAnnotations | None) -> Hints:
     if annotations is None:
         return NO_HINTS
     return Hints(
@@ -41,12 +41,12 @@ def _hints(annotations: mcp_types.ToolAnnotations | None) -> Hints:
     )
 
 
-def _title(tool: mcp_types.Tool) -> str:
+def _title(tool: types.Tool) -> str:
     annotated = tool.annotations.title if tool.annotations else None
     return tool.title or annotated or tool.name
 
 
-def command_of(tool: mcp_types.Tool) -> Command:
+def command_of(tool: types.Tool) -> Command:
     return Command(
         name=tool.name,
         title=_title(tool),
@@ -58,14 +58,14 @@ def command_of(tool: mcp_types.Tool) -> Command:
 
 
 class Lister(Protocol):
-    async def list_tools(self, *, cursor: str | None = None) -> mcp_types.ListToolsResult: ...
+    async def list_tools(self, *, cursor: str | None = None) -> types.ListToolsResult: ...
 
 
 type Connect = Callable[[], AbstractAsyncContextManager[Lister]]
 
 
-async def all_tools(client: Lister) -> list[mcp_types.Tool]:
-    tools: list[mcp_types.Tool] = []
+async def all_tools(client: Lister) -> list[types.Tool]:
+    tools: list[types.Tool] = []
     cursor: str | None = None
     for _ in range(LARGEST_PAGES):
         page = await client.list_tools(cursor=cursor)
@@ -85,7 +85,7 @@ def _first(error: BaseException) -> BaseException:
     return _first(error.exceptions[0])
 
 
-async def listing(connect: Connect) -> list[mcp_types.Tool] | str:
+async def listing(connect: Connect) -> list[types.Tool] | str:
     try:
         async with connect() as client:
             return await all_tools(client)
@@ -108,7 +108,7 @@ class McpStdio:
             return failed(SOURCE, "no MCP server declared")
         with tempfile.TemporaryDirectory(prefix="aican-mcp-") as empty:
             server = StdioServerParameters(command=tool.mcp.command, args=list(tool.mcp.args), cwd=empty)
-            tools: list[mcp_types.Tool] | str = "no answer in time"
+            tools: list[types.Tool] | str = "no answer in time"
             with anyio.move_on_after(self.timeout):
                 tools = await listing(lambda: Client(stdio_client(server, errlog=self.errlog)))
         if isinstance(tools, str):

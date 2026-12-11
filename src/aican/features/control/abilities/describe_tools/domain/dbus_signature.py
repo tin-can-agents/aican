@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
 if TYPE_CHECKING:
-    from aican.features.control.abilities.describe_tools.domain.sheet import Json
+    from aican.features.control.domain.sheet import Json
 
 INTEGERS: Final = {
     "y": (0, 2**8 - 1),

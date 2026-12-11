@@ -1,7 +1,7 @@
-# ADR-036 — Command sheets are MCP tool listings drawn up from machine-readable sources only
+# ADR-036 — Command sheets are drawn up from machine-readable sources only
 
 **Date**: 2026-11-29
-**Status**: accepted
+**Status**: accepted; amended on 2026-12-11 (#379): a sheet is the catalogue of the core, no longer an MCP tool listing
 
 ## Context
 
@@ -19,14 +19,14 @@ The same day, a `--help` given to one of the user's own scripts ran a real synch
   - `dbus`: `org.freedesktop.DBus.Introspectable.Introspect` on every object from `/`, through [dbus-fast](https://github.com/Bluetooth-Devices/dbus-fast), with the `NO_AUTO_START` flag so that a request never starts an application; methods become commands, readable properties a `Get` marked read-only, writable ones a `Set`, and the standard `org.freedesktop.DBus.*` interfaces are left out; D-Bus types become JSON Schema, and a member taking a file descriptor is left out;
   - `cobra`: `<program> __complete <words> ""`, as many levels deep as the settings say, the answer accepted only when it ends with cobra's directive line and without its error bit; cobra's own `help` and `completion` are left out;
   - `argcomplete`: the program run with argcomplete's environment, `_ARGCOMPLETE=1`, `COMP_LINE`, `COMP_POINT` and `_ARGCOMPLETE_STDOUT_FILENAME`, which writes the answer to a file rather than to descriptor 8, so that no shell is needed.
-- **The first source that lists a command makes the sheet**, and the next ones are not tried, so no program runs that is not needed. A command keeps a name MCP accepts, `[A-Za-z0-9_.-]{1,128}`, the first of two with the same name only.
+- **The first source that lists a command makes the sheet**, and the next ones are not tried, so no program runs that is not needed. A command keeps a name of `[A-Za-z0-9_.-]{1,128}`, the first of two with the same name only.
 - **Refused by default.** A program is run only when it is known, from its bytes alone, to answer the request:
   - cobra: an ELF binary that holds both `github.com/spf13/cobra` and `__complete`;
   - argcomplete: a script whose shebang names an absolute Python interpreter, and that carries `PYTHON_ARGCOMPLETE_OK` in its first 1024 bytes, or whose console-script wrapper runs a module that does, found in the interpreter's own `site-packages` or `dist-packages`: the mark and the rule argcomplete's global completion applies;
   - MCP: a server the user declared as such;
   - D-Bus: no program is run, and an application that is not on the bus is « not running ».
 - **Run without a shell.** A fixed argument list, the real path of the program after its links, the same file that was read; input closed, an empty temporary directory, an environment of `PATH`, `HOME`, `C.UTF-8`, `NO_COLOR` and `TERM=dumb` only; its own session, killed as a group past the timeout; an answer over 1 MiB refused, a non-zero exit taken as no answer.
-- **The sheet is an MCP tool listing.** A sheet is the result of `tools/list`, written with the SDK's own `mcp_types` models: `tools`, each with `name`, `title`, `description`, `inputSchema` and `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), the hints #130 reads to tell what can be undone. Extensions sit in `_meta`, the place the MCP specification gives them, under the `aican/` prefix: for the sheet, `alias`, `source` and `tried`, every source tried with its outcome; for each command, `action`, how it is run, in a closed family: `argv`, `mcp-tool`, `dbus-method`, `dbus-property`.
+- **The sheet is the catalogue of the core.** A sheet is a JSON document of the bridge: `alias`, `source` and `tried`, every source tried with its outcome, and `commands`, each with `name`, `title`, `description`, `parameters`, the JSON Schema of its arguments, `hints` (`read_only`, `destructive`, `idempotent`, `open_world`), which #130 reads to tell what can be undone, and `action`, how it is run, in a closed family: `argv`, `mcp-tool`, `dbus-method`, `dbus-property`. It was an MCP tool listing until 2026-12-11, when MCP left the core for an adapter that presents the catalogue to the assistant (#379).
 - **No sheet, no file.** A tool no source describes gets no file, and its previous sheet is deleted, so it is never taken as usable for direct orders.
 - **A known directory**, in the user's data directory by platformdirs and moved by a setting, one `<alias>.json` per tool, replaced atomically.
 - **One command.** `aican tools refresh` draws up the sheets of every declared tool, or of those named with `--alias`, and says where each went and what was tried.
@@ -45,7 +45,7 @@ The same day, a `--help` given to one of the user's own scripts ran a real synch
 
 ## Alternatives considered
 
-- **A format of our own.** It would need its own reader and its own validation; an MCP tool listing is already read by every MCP library, and already carries the input schema and the hints.
+- **An MCP tool listing**, the format of the sheets until 2026-12-11: every MCP library reads it, but only the bridge ever did, and it made the core depend on the MCP SDK and its types to read its own files.
 - **The description formats of command lines**: [usage](https://usage.jdx.dev), [carapace-spec](https://carapace-sh.github.io/carapace-spec/), [OpenCLI](https://opencli.org). They describe how to start a program, not MCP tools or D-Bus objects, and carry no hint of what can be undone; they remain possible sources, read into the same sheet.
 - **`--help` and man pages.** The trial found them false or empty; kept for later, only as the intersection of two sources, and never run on a program not known to answer.
 - **Shell completion scripts run through bash.** They need a shell and its startup files, which the rule of no shell forbids; the machine formats they wrap are read directly.

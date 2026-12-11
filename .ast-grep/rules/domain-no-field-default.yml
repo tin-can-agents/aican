@@ -2,7 +2,7 @@ id: domain-no-field-default
 language: python
 severity: error
 message: A value of the domain gives no default to its fields; settings or a named initial value hold it.
-files: ["src/aican/features/**/domain/**/*.py", "packages/aican-{acknowledgement,assistant,audio-source,effect,encoder,error-reporter,grammar,input-processor,local-control,recording,speech,telemetry-sink,tool-call,tool-sound,tool-watch,transcriber,transport,turn-detector,voice-detector}/src/**/*.py", "packages/*/src/*/domain/**/*.py"]
+files: ["src/aican/features/**/domain/**/*.py", "packages/aican-{acknowledgement,assistant,audio-source,effect,encoder,error-reporter,grammar,input-processor,local-control,recording,speech,telemetry-sink,tool-call,tool-server,tool-sound,tool-watch,transcriber,transport,turn-detector,voice-detector}/src/**/*.py", "packages/*/src/*/domain/**/*.py"]
 ignores: ["packages/*/src/*/discovery.py"]
 rule:
   kind: assignment
