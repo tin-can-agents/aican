@@ -111,4 +111,5 @@ def base_mouth(settings: Settings, kit: Kit, running: Running) -> Mouth:
         startup_music=audio_out.music.holding(STARTUP_MUSIC),
         retiring=retiring,
         listening=ListeningSwitch(player=audio_out.player, recording=kit.sides.recording, running=running),
+        requested_music=audio_out.music.background,
     )

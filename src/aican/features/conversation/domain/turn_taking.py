@@ -525,6 +525,11 @@ class StopClip:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class StopRequestedMusic:
+    pass
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class AwaitClipBack:
     ticket: int
     until: float
@@ -566,6 +571,7 @@ type Command = (
     | ResumeListening
     | SetClipAside
     | StopClip
+    | StopRequestedMusic
     | AwaitClipBack
 )
 
@@ -1156,7 +1162,8 @@ def _hear(state: Conversation, event: Transcribed) -> Step:
         ending=False,
         awaiting_acknowledgement=None,
     )
-    return _settle(heard, commands)
+    stopped = (StopRequestedMusic(),) if event.stops and not _ordered(event) else ()
+    return _settle(heard, (*commands, *stopped))
 
 
 def _noise(state: Conversation) -> Step:
@@ -1598,7 +1605,8 @@ def _cut_off(state: Conversation, at: float) -> Step:
         ending=False,
     )
     told = Tell(news=BridgeCut(talking=is_talking(state, at) or state.aside is not None))
-    return _stop_holding(silenced, (*_cancelled(state), *_aside_dropped(state), CutOff(at=at), RefuseTools(), told))
+    cut = (CutOff(at=at), StopRequestedMusic(), RefuseTools(), told)
+    return _stop_holding(silenced, (*_cancelled(state), *_aside_dropped(state), *cut))
 
 
 def _ask(state: Conversation, event: NotificationAsked) -> Step:

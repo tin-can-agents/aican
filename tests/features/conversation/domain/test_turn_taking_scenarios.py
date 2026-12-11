@@ -78,6 +78,7 @@ from aican.features.conversation.domain.turn_taking import (
     StopClip,
     StopHoldMusic,
     StopPlaying,
+    StopRequestedMusic,
     StopStartupMusic,
     SynthesisFailed,
     Synthesize,
@@ -1334,6 +1335,16 @@ def a_program_cuts_the_bridge_off(turn: Turn) -> Turn:
 @then("everything the bridge plays stops at the cut")
 def everything_the_bridge_plays_stops(turn: Turn) -> None:
     assert CutOff(at=CUT_AT) in turn.commands
+
+
+@then("the music the speaker asked for stops")
+def the_music_asked_for_stops(turn: Turn) -> None:
+    assert StopRequestedMusic() in turn.commands
+
+
+@then("the music the speaker asked for goes on")
+def the_music_asked_for_goes_on(turn: Turn) -> None:
+    assert StopRequestedMusic() not in turn.commands
 
 
 @then("the assistant's tools are refused")

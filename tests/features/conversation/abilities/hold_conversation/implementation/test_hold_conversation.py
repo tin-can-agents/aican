@@ -16,6 +16,7 @@ from aican.features.conversation.abilities.hold_conversation.domain.ports import
     Listening,
     NotificationVoice,
     OrderConfirmation,
+    RequestedMusic,
     Voice,
     VoiceFailedNotice,
     VoiceLostWarning,
@@ -330,6 +331,18 @@ UNSWITCHED = Switches()
 
 
 @dataclass(frozen=True)
+class FakeRequestedMusic:
+    stops: list[float] = field(default_factory=list[float])
+
+    def stop(self) -> bool:
+        self.stops.append(anyio.current_time())
+        return True
+
+
+UNREQUESTED = FakeRequestedMusic()
+
+
+@dataclass(frozen=True)
 class Voices:
     voice: Voice = voiced
     warning: VoiceLostWarning = no_warning_ready
@@ -340,6 +353,7 @@ class Voices:
     notification: NotificationVoice = notification_voiced
     confirmation: OrderConfirmation = confirmed
     listening: Listening = UNSWITCHED
+    requested_music: RequestedMusic = UNREQUESTED
 
 
 SPOKEN = Voices()
@@ -462,6 +476,7 @@ async def talking(
         startup_music=FakeMusic(played=played_in, sound=STARTUP_MUSIC, fading=STARTUP_FADE) if music else None,
         retiring=nothing_retired,
         listening=voices.listening,
+        requested_music=voices.requested_music,
     )
     emit = say.clone()
     async with (
@@ -1257,6 +1272,14 @@ async def test_the_listening_is_paused_then_resumed_as_the_speaker_asks() -> Non
         await talk.say.send(ResumeAsked(spoken=False, at=LATER))
         await anyio.wait_all_tasks_blocked()
     assert switches.asked == ["pause", "resume"]
+
+
+async def test_a_cut_stops_the_music_the_speaker_asked_for() -> None:
+    music = FakeRequestedMusic()
+    async with talking(voices=Voices(requested_music=music)) as talk:
+        await talk.say.send(CutAsked(at=LATER))
+        await anyio.wait_all_tasks_blocked()
+    assert len(music.stops) == 1
 
 
 async def test_an_end_held_for_a_confirmation_is_asked_aloud() -> None:

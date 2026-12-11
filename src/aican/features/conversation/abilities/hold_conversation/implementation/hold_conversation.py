@@ -56,6 +56,7 @@ from aican.features.conversation.domain.turn_taking import (
     StopClip,
     StopHoldMusic,
     StopPlaying,
+    StopRequestedMusic,
     StopStartupMusic,
     SynthesisFailed,
     Synthesize,
@@ -98,6 +99,7 @@ if TYPE_CHECKING:
         OrderConfirmation,
         Orders,
         Recordings,
+        RequestedMusic,
         Retiring,
         Telemetry,
         ToolsRefusal,
@@ -148,6 +150,7 @@ class Mouth:
     startup_music: HoldMusic | None
     retiring: Retiring
     listening: Listening
+    requested_music: RequestedMusic
 
 
 @dataclass(slots=True)
@@ -575,7 +578,7 @@ def _switch_listening(mouth: Mouth, command: PauseListening | ResumeListening) -
 
 
 async def _local(
-    mouth: Mouth, command: CutOff | RefuseTools | Tell | Dropped | PauseListening | ResumeListening
+    mouth: Mouth, command: CutOff | RefuseTools | StopRequestedMusic | Tell | Dropped | PauseListening | ResumeListening
 ) -> None:
     match command:
         case PauseListening() | ResumeListening():
@@ -586,6 +589,8 @@ async def _local(
             _cut_off(mouth)
         case RefuseTools():
             _refuse_tools(mouth)
+        case StopRequestedMusic():
+            _ = mouth.requested_music.stop()
         case Tell():
             await _tell(mouth, command)
         case _:
@@ -642,7 +647,9 @@ async def _execute(
             await _reach(mouth, shell, command)
         case Acknowledge() | RunOrder():
             _ = tasks.start_soon(_aside, mouth, emit, command)
-        case CutOff() | RefuseTools() | Tell() | Dropped() | PauseListening() | ResumeListening():
+        case (
+            CutOff() | RefuseTools() | StopRequestedMusic() | Tell() | Dropped() | PauseListening() | ResumeListening()
+        ):
             await _local(mouth, command)
         case TakeRebuilt():
             return _take_rebuilt(mouth, shell, tasks)
