@@ -1413,7 +1413,7 @@ def _on_bridge(
 def _ended(state: Conversation) -> Step:
     fresh = new_conversation(
         voice_ready=False,
-        settle=state.settle,
+        end_of_turn=state.end_of_turn,
         hold_music_delay=state.hold_music_delay,
         unanswered=state.unanswered,
         unanswered_after=state.unanswered_after,
@@ -1426,6 +1426,7 @@ def _ended(state: Conversation) -> Step:
         notifications=state.notifications,
         next_notification=state.next_notification,
         interjected_until=state.interjected_until,
+        uninterruptible=state.uninterruptible,
         holding=state.holding,
         held_since=state.held_since,
         rebuilt=state.rebuilt,

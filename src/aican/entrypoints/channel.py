@@ -23,6 +23,7 @@ from aican.entrypoints.arguments import config_file
 from aican.entrypoints.assistant import (
     ASSISTANT,
     Asking,
+    Line,
     Spoken,
     accepted_tools,
     bridge_of,
@@ -34,7 +35,6 @@ from aican.entrypoints.crashes import crash_file_of, watching_crashes, watching_
 from aican.entrypoints.error_reporting import reporting_errors
 from aican.entrypoints.hangup import ending_on_termination, reload_on
 from aican.entrypoints.lifecycle import published, watching
-from aican.entrypoints.line import Line
 from aican.entrypoints.logs import configure_logging, run_logged
 from aican.entrypoints.reload import pid_file as bridge_pid_file
 from aican.entrypoints.speech import SPEECH_SYNTHESIS
