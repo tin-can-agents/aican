@@ -23,6 +23,13 @@ class SubsonicSettings(BaseModel):
         strict=False,
         description="How many random songs are asked at once, at most the 500 Subsonic allows.",
     )
+    playlist: str | None = Field(
+        default=None,
+        description=(
+            "The playlist of the server to play, by its plain name; unset, songs of the whole library, drawn at "
+            "random by the server among those the filters below keep."
+        ),
+    )
     genre: str | None = Field(default=None, description="Only songs of this genre; unset, any genre.")
     from_year: int | None = Field(
         default=None, strict=False, description="Only songs from this year on; unset, any year."

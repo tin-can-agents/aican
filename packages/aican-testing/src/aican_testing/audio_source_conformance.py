@@ -1,19 +1,18 @@
 import time
 from collections.abc import Mapping
-from itertools import islice
-from typing import TYPE_CHECKING, ClassVar, Final, assert_never, cast
+from typing import TYPE_CHECKING, ClassVar, Final, cast
 
 import anyio
 import pytest
-from aican_audio_source.audio import WIDTH, Audio, AudioRefused, AudioUnreadable
+from aican_audio_source.audio import AudioAmbiguous, AudioRefused
 from aican_kernel.adapter import Context, Section
 from aican_kernel.bus import Bus
 
 if TYPE_CHECKING:
+    from aican_audio_source.audio import Tracks
     from aican_audio_source.ports import AudioSource, AudioSourceAdapter
 
-FRAMES: Final = 3
-RELATIVE: Final = "no/such/file.wav"
+NOWHERE: Final = "/no/such/place/zyx-nothing-bears-this-name.wav"
 
 
 def context() -> Context:
@@ -43,34 +42,33 @@ def unplaced(location: str) -> list[str]:
     return [] if location else ["the location is an empty string"]
 
 
-def _broken(frame: bytes | AudioUnreadable) -> list[str]:
-    match frame:
-        case AudioUnreadable():
-            return []
-        case pcm if len(pcm) % WIDTH:
-            return [f"{len(pcm)} bytes are not whole samples"]
-        case _:
-            return []
+def _told(refused: AudioRefused) -> list[str]:
+    return [] if refused.reason else ["a refusal gives no reason"]
 
 
-def picked(source: AudioSource) -> list[str]:
-    match picking := source.pick():
-        case AudioRefused():
-            return []
-        case Audio(frames=frames):
-            return [wrong for frame in islice(frames, FRAMES) for wrong in _broken(frame)]
-        case _:
-            assert_never(picking)
+def _played(tracks: Tracks) -> list[str]:
+    none = [] if tracks else ["no track is given, rather than a refusal"]
+    untitled = ["a track has no title" for track in tracks if not track.title]
+    nowhere = [f"{track.title} has no address" for track in tracks if not track.address.location]
+    return none + untitled + nowhere
+
+
+def given(source: AudioSource) -> list[str]:
+    match source.tracks():
+        case AudioRefused() as refused:
+            return _told(refused)
+        case tracks:
+            return _played(tracks)
 
 
 def found(source: AudioSource) -> list[str]:
-    match finding := source.find(RELATIVE):
-        case AudioRefused():
-            return []
-        case Audio():
-            return [f"{RELATIVE}, a relative path to nothing, was found"]
+    match source.find(NOWHERE):
+        case AudioRefused() as refused:
+            return _told(refused)
+        case AudioAmbiguous():
+            return [f"{NOWHERE}, which names nothing, is ambiguous"]
         case _:
-            assert_never(finding)
+            return [f"{NOWHERE}, which names nothing, was found"]
 
 
 class AudioSourceConformance:
@@ -89,14 +87,14 @@ class AudioSourceConformance:
     ) -> None:
         nothing_wrong(unplaced(audio_source_adapter.location(audio_source_section)))
 
-    async def test_what_is_picked_is_whole_samples_or_a_refusal(
+    async def test_what_is_given_is_tracks_with_an_address_or_a_refusal(
         self, audio_source_adapter: AudioSourceAdapter, audio_source_section: Section
     ) -> None:
         async with audio_source_adapter.opened(audio_source_section, context()) as source:
             if source is not None:
-                nothing_wrong(await anyio.to_thread.run_sync(picked, source))
+                nothing_wrong(await anyio.to_thread.run_sync(given, source))
 
-    async def test_a_relative_path_is_refused(
+    async def test_what_names_nothing_is_refused(
         self, audio_source_adapter: AudioSourceAdapter, audio_source_section: Section
     ) -> None:
         async with audio_source_adapter.opened(audio_source_section, context()) as source:

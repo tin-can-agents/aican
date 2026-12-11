@@ -11,7 +11,6 @@ classifiers = [
 ]
 requires-python = ">=3.14"
 dependencies = [
-    "aican-audio-source>=0.1,<1",
     "aican-kernel>=0.1,<1",
 ]
 
@@ -23,7 +22,6 @@ Repository = "https://github.com/tin-can-agents/aican"
 Issues = "https://github.com/tin-can-agents/aican/issues"
 
 [tool.uv.sources]
-aican-audio-source = { workspace = true }
 aican-kernel = { workspace = true }
 
 [build-system]

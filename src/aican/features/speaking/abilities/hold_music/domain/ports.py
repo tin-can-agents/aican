@@ -1,7 +1,7 @@
 from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
-    from aican.features.speaking.abilities.hold_music.domain.audio import Audio, AudioRefused
+    from aican.features.speaking.domain.audio import Audio, AudioRefused
 
 
 class Speaker(Protocol):

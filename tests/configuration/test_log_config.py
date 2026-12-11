@@ -195,3 +195,13 @@ def retried(log_file: Path) -> str:
 
 def test_the_retries_that_wait_for_a_server_stay_out_of_the_default_log(tmp_path: Path) -> None:
     assert retried(tmp_path / "aican.log") == ""
+
+
+def asked_over_http(log_file: Path) -> str:
+    apply_logging(default_logging(log_file, 30))
+    logging.getLogger("httpx").info("HTTP Request: GET https://navidrome.example.org/rest/ping?t=secret")
+    return log_file.read_text(encoding="utf-8") if log_file.exists() else ""
+
+
+def test_the_addresses_asked_over_http_stay_out_of_the_default_log(tmp_path: Path) -> None:
+    assert asked_over_http(tmp_path / "aican.log") == ""

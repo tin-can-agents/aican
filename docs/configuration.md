@@ -34,9 +34,30 @@ complete_text = true
 
 Here the words wait 1.2 s when Smart Turn judged the sentence finished above 0.5 and its transcription ends as a whole sentence does, 2.0 s otherwise. A reload applies the rules from the next wait, so they can be tried during a conversation. They only choose how long the words wait once transcribed: `end_of_turn.silence` and the detector's settings, such as Smart Turn's `turn_threshold`, still decide when a sentence is transcribed, so no rule ends a turn sooner than that.
 
+## What the hold music plays
+
+`hold_music.adapter` names the source of the hold music: `file`, the default, `folder`, `playlist`, `stream`, `subsonic` or `none`. Each has its own table, and several may be filled at once, of which only the one named is used:
+
+```toml
+[hold_music]
+adapter = "playlist"
+mode = "in_order"
+
+[hold_music.folder]
+directories = ["~/Music"]
+
+[hold_music.playlist]
+path = "~/Music/jazz.m3u"
+
+[hold_music.stream]
+url = "https://icecast.example.org/jazz"
+```
+
+`mode`, `shuffled` by default or `in_order`, and `repeat` hold for every source but a live stream.
+
 ## Hold music from a Subsonic server
 
-Navidrome, and any other server of the [Subsonic API](https://www.subsonic.org/pages/api.jsp), can give the hold music: the bridge asks `getRandomSongs` for a batch of songs, plays them in turn, each from its `stream`, and asks for another batch when it runs out; each hold picks up the song where the last one stopped ([ADR-044](decisions/ADR-044-hold-music-from-a-live-stream-or-a-subsonic-server-falls-silent-when-they-fail.md)).
+Navidrome, and any other server of the [Subsonic API](https://www.subsonic.org/pages/api.jsp), can give the hold music: the bridge plays the `playlist` named there or, without one, asks `getRandomSongs` for a batch of songs, plays each from its `stream`, and asks for another batch when it runs out; each hold picks up the song where the last one stopped ([ADR-044](decisions/ADR-044-hold-music-from-a-live-stream-or-a-subsonic-server-falls-silent-when-they-fail.md)).
 
 ```toml
 [hold_music]
@@ -135,7 +156,7 @@ It sends `SIGHUP`, the standard signal for a reload, to the bridge named by its 
 A wait already under way, such as the settle after your words, keeps the length it started with. These are rebuilt, and taken between turns, once nothing is said, heard or held:
 
 - the voice: `speech_synthesis.cache_directory` and everything in `[speech_synthesis.openai]`, the address of the server included, and the effects of its channel, `[channels.voice.effects.ffmpeg]`. Any of them opens a new instance of the speech adapter beside the running one, with its own connection, which says it is ready once it has voiced a sentence: when it cannot, as with a model Voxtral does not serve, the running voice stays and the log gives its reason. Otherwise, when the new voice is not the running one, every acknowledgement and announcement is voiced again in the background, from the cache when it already holds them; the old voice says the replies and the old clips play until the whole set is ready, and only then is the cache pruned of the old voice's clips, so switching back voices them again, and the new instance takes over. A change that leaves the voice as it is, such as a timeout, takes over at once;
-- the hold music: `hold_music.adapter`, its table, `fade_in` and `fade_out`; the new music is made ready before it replaces the running one, and it starts again with a new pick rather than where the last one stopped; one that cannot be read gives silence, as at start. `[hold_music.startup]` needs a restart;
+- the hold music: `hold_music.adapter`, its tables, `mode`, `repeat`, `fade_in` and `fade_out`; the new music is made ready before it replaces the running one, and it starts again with a new pick rather than where the last one stopped; one that cannot be read gives silence, as at start. `[hold_music.startup]` needs a restart;
 - the voice detector, the end of turn and the speech recognizer, each as a whole section: a change to `[voice_activity]`, `[end_of_turn]` or `[speech_recognition]`, its `adapter` or its table (`voice_activity.silero.voice_probability`, the `short_pause`, `unfinished_silence` and `turn_threshold` of Smart Turn, the model of Whisper) loads the new adapter while the old one goes on listening or transcribing, then swaps it in. One that cannot start, for a model that does not download or a `short_pause` that is not shorter than `silence`, leaves the whole section as it was, and the log says why;
 - `input_processing.adapter` and the adapter's table, such as `[input_processing.livekit]`, whose processor is rebuilt while the old one keeps processing: a new canceller learns the echo anew;
 - `[logging]` and `log_retention`, at once: a section `dictConfig` refuses keeps the running logging, and the log says why;
@@ -316,8 +337,8 @@ An older `config.toml` has sections named after tools, such as `[mumble]`, and a
 - `[speech_synthesis.openai]` also takes two new keys, `connect_timeout` and `first_audio_timeout`, `5.0` and `10.0` by default, which may not exceed `timeout`: an older `timeout` below ten seconds now stops the start unless they are set no higher, and a `timeout` of zero, once accepted, is refused.
 - `[understanding]` keeps `threshold`; `model` and `revision` go to `[understanding.onnx]`, and `stop_flag` is removed.
 - `[claude]`, and the top-level `claude_pid`, `activity_socket` and `instructions_file`, are removed: the agent is named in `[assistant.acp]`, as [The agent over ACP](#the-agent-over-acp) says.
-- `[hold_music]` keeps `delay`, `fade_in` and `fade_out`, and its `volume` becomes `gain` in `[channels.hold_music]`, refused with a message that says so; `file = "…"` becomes `path = "…"` in `[hold_music.file]`, the `file` adapter being the default. A `[hold_music.source]` or a `startup_source` is refused with a message that says where its keys went: `adapter` and `[hold_music.<adapter>]` for the first, `[hold_music.startup]` for the second.
-- `[clips]` loses `volume`, which becomes `gain` in `[channels.clip]`, refused with a message that says so; `directories` goes to `[clips.source.folder]`. The older `directory`, `largest` and `longest`, removed before ([ADR-032](decisions/ADR-032-claude-plays-clips-streamed-from-a-list-of-directories.md)), are still refused with a message that says what replaced them.
+- `[hold_music]` keeps `delay`, `fade_in` and `fade_out`, and its `volume` becomes `gain` in `[channels.hold_music]`, refused with a message that says so; `file = "…"` becomes `path = "…"` in `[hold_music.file]`, the `file` adapter being the default.
+- `[clips]` loses `volume`, which becomes `gain` in `[channels.clip]`, refused with a message that says so; `directories` goes to `[clips.source.folder]`. The older `largest` and `longest`, removed before ([ADR-032](decisions/ADR-032-claude-plays-clips-streamed-from-a-list-of-directories.md)), are still refused with a message that says what replaced them.
 - The top-level `telemetry_directory` and `telemetry_retention` become `directory` and `retention` in `[telemetry.opentelemetry]`.
 - `target` of `[tool_sound.pipewire]` becomes the `programs` entry of `[tool_sound.pipewire.targets]`, refused with a message that says so, and the outputs the bridge creates are named after `sink` and their entry, `aican.programs` for the programs by default.
 
@@ -375,7 +396,7 @@ SENTRY_ENVIRONMENT=home
 
 The `[logging]` section replaces the default log with any setup of Python's [`logging`](https://docs.python.org/3/library/logging.html): loggers pick what is logged and at which level, handlers where it goes, formatters what a line looks like. `version = 1` and `disable_existing_loggers = false` are set for you, so the bridge's loggers, created before the section applies, keep logging. A section `dictConfig` refuses stops the bridge at start with `invalid [logging] section:` and the reason; at a [reload](#reload-the-settings), it keeps the running logging and logs the same reason.
 
-To the systemd journal, through the `/dev/log` socket it listens on, with `httpx` quieted, then read it with `journalctl -t aican -f`:
+To the systemd journal, through the `/dev/log` socket it listens on, with `httpx` quieted, as it is by default, since it would log the address of every request and what signs it, then read it with `journalctl -t aican -f`:
 
 ```toml
 [logging.formatters.journal]

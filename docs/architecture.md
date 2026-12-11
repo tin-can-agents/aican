@@ -160,8 +160,8 @@ packages/
   aican-acknowledgement/              the contract of the acknowledgement port: its protocols, the keys of [acknowledgement] its adapters share, and the discovery of its adapters
   aican-acknowledgement-router/       the sentences of the route understood, voiced ahead in the bridge's voice, registered as `router`
   aican-acknowledgement-claude-code/  a sentence written by a Claude model through Claude Code, with a fallback behind it, registered as `claude_code`
-  aican-audio-source/          the contract of the audio source port, read by the hold music and by `play`: its protocols, the audio and the discovery of its adapters
-  aican-audio-source-file/     the adapter that loops a file, with the track shipped by default; -folder, -stream, -subsonic and -none give a shuffled folder, a live stream, the songs of a Subsonic server and no audio
+  aican-audio-source/          the contract of the audio source port, read by the hold music and by `play`: its protocols, the tracks, the rule that matches a name and the discovery of its adapters
+  aican-audio-source-file/     the adapter of one file, with the track shipped by default; -folder, -playlist, -stream, -subsonic and -none give the files of folders, the playlists M3U and PLS, a live stream, the songs of a Subsonic server and no audio
   aican-transport-mumble/  the Mumble transport, registered as `mumble`: pinned server certificate, reconnection, one speaker per certificate (pymumble-rev)
   aican-transport-livekit/      the LiveKit transport, registered as `livekit`: encrypted end to end, its key sealed for each paired phone under HPKE and signed by the bridge, refuses to start without one (livekit, cryptography, PyJWT)
   aican-transport-pipewire/     the adapter of this machine's microphone and speakers, through PipeWire's JACK interface

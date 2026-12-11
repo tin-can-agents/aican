@@ -4,12 +4,13 @@ from typing import TYPE_CHECKING, Final
 
 import anyio
 from aican_audio.pcm import duration
-from aican_audio_source.audio import Audio, AudioRefused, AudioUnreadable
+
+from aican.features.speaking.domain.audio import Audio, AudioRefused, AudioUnreadable
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Iterator
 
-    from aican_audio_source.ports import AudioSource
+    from aican.features.speaking.abilities.play_clip.domain.ports import Clips
 
 PIECE: Final = 0.5
 AHEAD: Final = 5.0
@@ -46,7 +47,7 @@ def _refusal(path: str, found: Audio | AudioRefused) -> str | None:
                     return None
 
 
-def check_clip(path: str, *, source: AudioSource) -> None:
+def check_clip(path: str, *, source: Clips) -> None:
     message = _refusal(path, source.find(path))
     if message is not None:
         raise ClipRefusedError(message)
@@ -65,7 +66,7 @@ def _next_piece(frames: Iterator[bytes | AudioUnreadable], size: int) -> bytes |
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ClipStream:
-    source: AudioSource
+    source: Clips
     rate: int
     pace: Pace = field(default_factory=Pace)
 

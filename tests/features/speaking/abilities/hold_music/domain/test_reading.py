@@ -1,0 +1,73 @@
+import pytest
+
+from aican.features.speaking.abilities.hold_music.domain.reading import (
+    Mode,
+    Queue,
+    Reading,
+    nothing_queued,
+    over,
+    passing,
+    taken,
+)
+
+SHUFFLED = Reading(mode=Mode.SHUFFLED, repeat=True)
+IN_ORDER = Reading(mode=Mode.IN_ORDER, repeat=True)
+ONCE = Reading(mode=Mode.IN_ORDER, repeat=False)
+
+
+def rotated(tracks: tuple[str, ...]) -> tuple[str, ...]:
+    return (*tracks[1:], *tracks[:1])
+
+
+def queue(*ahead: str, last: str | None = None, whole: tuple[str, ...] = ("a", "b", "c")) -> Queue[str]:
+    return Queue(whole=whole, ahead=ahead, last=last)
+
+
+def passed(last: str | None, reading: Reading, *whole: str) -> Queue[str]:
+    return passing(queue(last=last), reading, whole, rotated, str.lower)
+
+
+def test_nothing_queued_is_not_over() -> None:
+    nothing: Queue[str] = nothing_queued()
+    assert not over(nothing, ONCE)
+
+
+def test_a_pass_read_once_is_over_after_its_last_track() -> None:
+    assert over(queue(last="c"), ONCE)
+
+
+def test_a_pass_with_a_track_ahead_is_not_over() -> None:
+    assert not over(queue("c"), ONCE)
+
+
+def test_a_pass_that_repeats_is_never_over() -> None:
+    assert not over(queue(last="c"), IN_ORDER)
+
+
+def test_a_pass_in_order_keeps_the_order_of_the_source() -> None:
+    assert passed(None, IN_ORDER, "a", "b", "c") == queue("a", "b", "c")
+
+
+def test_a_shuffled_pass_takes_the_order_drawn() -> None:
+    assert passed(None, SHUFFLED, "a", "b", "c") == queue("b", "c", "a")
+
+
+def test_a_shuffled_pass_never_starts_with_the_last_track_of_the_one_before() -> None:
+    assert passed("B", SHUFFLED, "a", "b", "c").ahead == ("c", "a", "b")
+
+
+def test_a_pass_in_order_may_start_with_the_last_track_of_the_one_before() -> None:
+    assert passed("a", IN_ORDER, "a", "b").ahead == ("a", "b")
+
+
+@pytest.mark.parametrize("last", [None, "a"])
+def test_a_single_track_plays_again(last: str | None) -> None:
+    assert passed(last, SHUFFLED, "a").ahead == ("a",)
+
+
+def test_a_pass_of_nothing_is_empty() -> None:
+    assert passed("a", SHUFFLED).ahead == ()
+
+
+def test_the_track_taken_is_the_last_one() -> None:
+    assert taken(queue("a", "b")) == queue("b", last="a")

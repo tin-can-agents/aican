@@ -27,11 +27,6 @@ UNMIGRATED: Final = frozenset(
     {
         "aican-acknowledgement-claude-code",
         "aican-assistant-acp",
-        "aican-audio-source-file",
-        "aican-audio-source-folder",
-        "aican-audio-source-none",
-        "aican-audio-source-stream",
-        "aican-audio-source-subsonic",
     }
 )
 IMPORT_EXCEPTIONS: Final = frozenset(

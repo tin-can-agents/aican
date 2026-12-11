@@ -1,23 +1,23 @@
 from contextlib import asynccontextmanager
-from typing import TYPE_CHECKING, override
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import anyio
 import httpx
-from aican_audio.decoding import StreamDecoder
-from aican_audio_source.audio import RATE, unreadable
-from aican_audio_source.ports import AudioSource, AudioSourceAdapter
 from aican_kernel.events import Failed, Ready
 from aican_kernel.problems import Category, Problem
 from pydantic import ValidationError
 
-from aican_audio_source_subsonic.availability import Availability
-from aican_audio_source_subsonic.library import SubsonicLibrary
-from aican_audio_source_subsonic.protocol import random_songs_query, transcoding_query
+from aican_audio_source_subsonic.domain.protocol import random_songs_query, transcoding_query
+from aican_audio_source_subsonic.implementation.http.availability import Availability
+from aican_audio_source_subsonic.implementation.http.library import SubsonicLibrary
+from aican_audio_source_subsonic.implementation.http.server import SubsonicServer
 from aican_audio_source_subsonic.settings import SubsonicSettings
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable
 
+    from aican_audio_source.ports import AudioSource
     from aican_kernel.adapter import Context, Schema, Section
 
 
@@ -38,17 +38,15 @@ def _failed(context: Context) -> Callable[[str], None]:
     return failed
 
 
-class SubsonicAudioSourceAdapter(AudioSourceAdapter):
+@dataclass(frozen=True, slots=True)
+class SubsonicAudioSourceAdapter:
     @property
-    @override
     def schema(self) -> Schema:
         return SubsonicSettings.model_json_schema()
 
-    @override
     def available(self) -> bool:
         return True
 
-    @override
     def problems(self, section: Section, /) -> list[Problem]:
         try:
             _ = SubsonicSettings.model_validate(dict(section))
@@ -63,20 +61,23 @@ class SubsonicAudioSourceAdapter(AudioSourceAdapter):
             ]
         return []
 
-    @override
     def location(self, section: Section, /) -> str:
         settings = SubsonicSettings.model_validate(dict(section))
         return f"{settings.url.host}, as {settings.user}"
 
-    @override
     @asynccontextmanager
-    async def opened(self, section: Section, context: Context, /) -> AsyncGenerator[AudioSource | None]:
+    async def opened(self, section: Section, context: Context, /) -> AsyncGenerator[AudioSource]:
         settings = SubsonicSettings.model_validate(dict(section))
         with httpx.Client(timeout=settings.timeout) as http:
             yield SubsonicLibrary(
-                url=str(settings.url),
-                user=settings.user,
-                password=settings.password.get_secret_value(),
+                server=SubsonicServer(
+                    url=str(settings.url),
+                    user=settings.user,
+                    password=settings.password.get_secret_value(),
+                    http=http,
+                    availability=Availability(ready=_ready(context), failed=_failed(context)),
+                ),
+                playlist=settings.playlist,
                 filters=random_songs_query(
                     size=settings.batch,
                     genre=settings.genre,
@@ -85,8 +86,5 @@ class SubsonicAudioSourceAdapter(AudioSourceAdapter):
                     music_folder_id=settings.music_folder_id,
                 ),
                 transcoding=transcoding_query(stream_format=settings.stream_format, max_bit_rate=settings.max_bit_rate),
-                http=http,
-                decode=StreamDecoder(timeout=settings.timeout, unreadable=unreadable),
-                rate=RATE,
-                availability=Availability(ready=_ready(context), failed=_failed(context)),
+                timeout=settings.timeout,
             )

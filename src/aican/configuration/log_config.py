@@ -44,7 +44,7 @@ def default_logging(log_file: Path, kept: int) -> dict[str, object]:
                 "kept": kept,
             },
         },
-        "loggers": {"stamina": {"level": "ERROR"}},
+        "loggers": {"httpx": {"level": "WARNING"}, "stamina": {"level": "ERROR"}},
         "root": {"level": "INFO", "handlers": ["stderr", "file"]},
     }
 

@@ -64,7 +64,6 @@ from aican.features.speaking.abilities.play_clip.implementation.clip_file import
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Awaitable, Callable
 
-    from aican_audio_source.ports import AudioSource
     from aican_encoder.ports import Scores
     from aican_kernel.bus import Bus
     from aican_speech.ports import Synthesis
@@ -76,6 +75,7 @@ if TYPE_CHECKING:
     from aican.configuration.language import LanguagePack
     from aican.configuration.settings import Settings
     from aican.features.control.abilities.recognize_orders.implementation.recognize_orders import DirectOrders
+    from aican.features.speaking.abilities.play_clip.domain.ports import Clips
     from aican.features.understanding.abilities.understand.implementation.understand import Understanding
 
 PATIENCE: Final = 0.05
@@ -93,7 +93,7 @@ class Wiring:
     transport: Transport
     called: Callable[[], None]
     bus: Bus
-    clips: AudioSource
+    clips: Clips
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -247,7 +247,7 @@ def _before_the_agent(language: LanguagePack, entered: _Entered) -> BeforeTheAge
     )
 
 
-def _after_the_agent(entered: _Entered, clips: AudioSource, bus: Bus) -> AfterTheAgent:
+def _after_the_agent(entered: _Entered, clips: Clips, bus: Bus) -> AfterTheAgent:
     voices = entered.spoken.voices
     return AfterTheAgent(
         voices=voices,

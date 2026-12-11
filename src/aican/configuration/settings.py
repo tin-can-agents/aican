@@ -1,7 +1,7 @@
 import tomllib
 from dataclasses import fields
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, ClassVar, Literal, Self, cast, override
+from typing import TYPE_CHECKING, Annotated, ClassVar, Final, Literal, Self, cast, override
 
 from aican_acknowledgement.settings import DEFAULT_ADAPTER as ACKNOWLEDGEMENT_DEFAULT_ADAPTER
 from aican_acknowledgement.settings import DEFAULT_FALLBACK as ACKNOWLEDGEMENT_DEFAULT_FALLBACK
@@ -303,20 +303,21 @@ class EndOfTurnSettings(AdaptedSection):
 
 
 REMOVED_HOLD_MUSIC_KEYS: dict[str, str] = {
-    "source": (
-        "hold_music.source is gone: its adapter is hold_music.adapter and its settings are in "
-        "[hold_music.<adapter>], such as [hold_music.folder] with directories = [...]; "
-        '`adapter = "none"` plays no music'
-    ),
-    "startup_source": (
-        "hold_music.startup_source is gone: its adapter is hold_music.startup.adapter and its settings "
-        "are in [hold_music.startup.<adapter>]"
-    ),
     "volume": "hold_music.volume moved to channels.hold_music.gain, the gain of the hold music's channel",
 }
 
 
+Mode = Literal["shuffled", "in_order"]
+
+MODE_DESCRIPTION: Final = (
+    "How the tracks of the source are read: `shuffled`, in an order drawn again at each pass, whose first track is "
+    "never the last of the pass before, or `in_order`. A live stream ignores it."
+)
+REPEAT_DESCRIPTION: Final = "Whether a new pass starts once every track has played. A live stream ignores it."
+
+
 class StartupMusicSettings(AdaptedSection):
+    any_installed: ClassVar[bool] = True
     adapter: Annotated[str, Field(min_length=1)] = Field(
         default="none",
         description=(
@@ -330,24 +331,30 @@ class StartupMusicSettings(AdaptedSection):
             "a restart."
         ),
     )
+    mode: Mode = Field(default="shuffled", description=MODE_DESCRIPTION)
+    repeat: bool = Field(default=True, description=REPEAT_DESCRIPTION)
 
 
 class HoldMusicSettings(AdaptedSection):
+    any_installed: ClassVar[bool] = True
     replaced: ClassVar[bool] = True
     kept: ClassVar[frozenset[str]] = frozenset({"startup"})
     adapter: Annotated[str, Field(min_length=1)] = Field(
         default="file",
         description=(
             "Name of the audio source adapter, as its package registers it in the entry point group "
-            "`aican.audio_sources`, of the music played while you wait for a reply: `file`, looped, `folder`, "
-            "whose files play in a shuffled order, each pass through them reshuffled, `stream`, a live stream "
-            "such as a radio, `subsonic`, songs drawn at random from a server such as Navidrome, or `none`, no "
-            "music at all. Its settings sit in the table named after it, such as `[hold_music.folder]`. The "
+            "`aican.audio_sources`, of the music played while you wait for a reply: `file`, `folder`, its "
+            "audio files, `playlist`, a playlist file or a folder of them, `stream`, a live stream such as a "
+            "radio, `subsonic`, a playlist or songs drawn at random from a server such as Navidrome, or `none`, no "
+            "music at all. Its settings sit in the table named after it, such as `[hold_music.folder]`; the tables of "
+            "other adapters may stay beside it, unused. The "
             "audio is decoded as it plays, and each hold picks up where the last one stopped, except a live "
             "stream, opened again at each hold; a change of this section starts the music again with a new "
             'pick. By default, the file "A cup of tea" by TAD, CC0, shipped with the `file` adapter, looped.'
         ),
     )
+    mode: Mode = Field(default="shuffled", description=MODE_DESCRIPTION)
+    repeat: bool = Field(default=True, description=REPEAT_DESCRIPTION)
     delay: float = Field(
         default=2.0,
         description=(
@@ -615,9 +622,6 @@ class GrammarSettings(AdaptedSection):
 
 REMOVED_CLIP_KEYS: dict[str, str] = {
     "volume": "clips.volume moved to channels.clip.gain, the gain of the clips' channel",
-    "directory": (
-        'clips.directory became directories in [clips.source.folder], a list: directories = ["/path/to/clips"]'
-    ),
     "largest": "clips.largest is gone: a clip is streamed, whatever its size",
     "longest": "clips.longest is gone: a clip is streamed, whatever its length",
 }
@@ -630,6 +634,7 @@ CLIPS_SOURCE: dict[str, object] = {
 
 
 class ClipsSourceSettings(AdaptedSection):
+    any_installed: ClassVar[bool] = True
     adapter: Annotated[str, Field(min_length=1)] = Field(
         default="folder",
         description=(

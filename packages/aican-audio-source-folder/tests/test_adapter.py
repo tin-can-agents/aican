@@ -1,49 +1,47 @@
-import wave
 from pathlib import Path
 
 import pytest
-from aican_audio_source.audio import Audio
 from aican_audio_source_folder.adapter import FolderAudioSourceAdapter
+from aican_audio_source_folder.implementation.disk.folder import AudioFolder
 from aican_kernel.adapter import Section
-from aican_testing.audio_source_conformance import AudioSourceConformance, context
+from aican_testing.audio_source_conformance import AudioSourceConformance
+from aican_testing.conformance import AdapterConformance, Settled, context, said_nothing
 
 pytestmark = pytest.mark.anyio
 
 
-def written(path: Path) -> Path:
-    with wave.open(str(path), "wb") as wav:
-        wav.setnchannels(1)
-        wav.setsampwidth(2)
-        wav.setframerate(48000)
-        wav.writeframes(bytes(9600))
-    return path
-
-
-class TestFolderAudioSourceConforms(AudioSourceConformance):
+class TestFolderAudioSourceConforms(AudioSourceConformance, AdapterConformance):
     @pytest.fixture
     def audio_source_adapter(self) -> FolderAudioSourceAdapter:
         return FolderAudioSourceAdapter()
 
     @pytest.fixture
     def audio_source_section(self, tmp_path: Path) -> Section:
-        _ = written(tmp_path / "hold.wav")
+        _ = (tmp_path / "hold.wav").write_bytes(b"")
         return {"directories": [str(tmp_path)]}
 
+    @pytest.fixture
+    def adapter(self, audio_source_adapter: FolderAudioSourceAdapter) -> FolderAudioSourceAdapter:
+        return audio_source_adapter
 
-async def test_it_picks_a_file_of_the_folders_it_is_given(tmp_path: Path) -> None:
-    _ = written(tmp_path / "hold.wav")
-    async with FolderAudioSourceAdapter().opened({"directories": [str(tmp_path)]}, context()) as source:
-        assert source is not None
-        picked = source.pick()
-        assert isinstance(picked, Audio)
-        assert picked.name == "hold.wav"
+    @pytest.fixture
+    def section(self, audio_source_section: Section) -> Section:
+        return audio_source_section
+
+    @pytest.fixture
+    def settled(self) -> Settled:
+        return said_nothing
 
 
-async def test_it_finds_a_file_of_the_folders_by_its_path(tmp_path: Path) -> None:
-    clip = written(tmp_path / "clip.wav")
-    async with FolderAudioSourceAdapter().opened({"directories": [str(tmp_path)]}, context()) as source:
-        assert source is not None
-        assert isinstance(source.find(str(clip)), Audio)
+async def test_it_reads_the_folders_it_is_given(tmp_path: Path) -> None:
+    async with FolderAudioSourceAdapter().opened({"directories": [str(tmp_path)]}, context("audio_source")) as source:
+        assert source == AudioFolder(directories=(tmp_path,), subfolders=True)
+
+
+async def test_it_leaves_the_subfolders_out_when_asked(tmp_path: Path) -> None:
+    section: Section = {"directories": [str(tmp_path)], "subfolders": False}
+    async with FolderAudioSourceAdapter().opened(section, context("audio_source")) as source:
+        assert source == AudioFolder(directories=(tmp_path,), subfolders=False)
 
 
 def test_it_says_the_folders_it_reads_from() -> None:
