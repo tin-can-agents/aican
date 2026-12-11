@@ -28,6 +28,10 @@ def test_a_sentence_of_conversation_is_close_to_no_order() -> None:
     assert closest("Pas de musique.", SENTENCES, 0.82) is None
 
 
+def test_words_exactly_at_the_least_closeness_are_close_to_their_order() -> None:
+    assert closest("mais la musique en pose.", SENTENCES, 0.8333) == Approximation(sentence=PAUSING, score=0.8333)
+
+
 def test_words_below_the_least_closeness_are_close_to_no_order() -> None:
     assert closest("mais la musique en pose.", SENTENCES, 0.9) is None
 

@@ -30,14 +30,14 @@ class Approximation:
 
 
 def _ratio(heard: str, meant: str) -> float:
-    return SequenceMatcher(None, heard, meant, autojunk=False).ratio()
+    return SequenceMatcher(None, heard, meant).ratio()
 
 
 def likeness(heard: str, sentence: str) -> float:
     said, meant = words_of(heard).split(), words_of(sentence).split()
     if not said or len(said) != len(meant):
         return 0.0
-    word_by_word = sum(map(_ratio, said, meant, strict=True)) / len(said)
+    word_by_word = sum(_ratio(word, meant[place]) for place, word in enumerate(said)) / len(said)
     return round(min(_ratio(" ".join(said), " ".join(meant)), word_by_word), DIGITS)
 
 
