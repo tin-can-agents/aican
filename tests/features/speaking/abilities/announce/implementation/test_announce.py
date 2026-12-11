@@ -129,7 +129,7 @@ async def test_an_announcement_without_voice_is_not_played() -> None:
 async def test_the_number_of_announcements_ready_is_logged(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level("INFO")
     _ = await recorded()
-    assert "9 announcements ready" in caplog.text
+    assert "10 announcements ready" in caplog.text
 
 
 @pytest.mark.anyio
