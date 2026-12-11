@@ -9,6 +9,8 @@ class Transcript(Protocol):
     def text(self) -> str: ...
     @property
     def scores(self) -> str: ...
+    @property
+    def confidence(self) -> float | None: ...
 
 
 class SpeechRecognizer(Protocol):
@@ -16,7 +18,7 @@ class SpeechRecognizer(Protocol):
 
 
 class Report(Protocol):
-    async def __call__(self, text: str, /) -> None: ...
+    async def __call__(self, text: str, confidence: float | None, /) -> None: ...
 
 
 class Stops(Protocol):

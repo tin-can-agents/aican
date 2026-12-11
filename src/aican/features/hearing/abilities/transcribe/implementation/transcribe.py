@@ -64,6 +64,6 @@ async def transcribe_utterances(
             case bytes():
                 transcript = await _recognized(transcription, each)
                 _log(transcription, transcript, "")
-                await report(transcript.text)
+                await report(transcript.text, transcript.confidence)
             case _:
                 assert_never(each)

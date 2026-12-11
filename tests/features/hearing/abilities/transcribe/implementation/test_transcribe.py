@@ -27,6 +27,12 @@ class SayingRecognizer:
 
 
 @dataclass(frozen=True)
+class UnsureRecognizer:
+    async def recognize(self, pcm: bytes, *, rate: int, language: str) -> Transcript:
+        return Transcript(text="Au revoir.", scores=f"{len(pcm)} {rate} {language}", confidence=-1.03)
+
+
+@dataclass(frozen=True)
 class EchoingRecognizer:
     async def recognize(self, pcm: bytes, *, rate: int, language: str) -> Transcript:
         return Transcript(text=f"{len(pcm)} {rate} {language}", scores="", confidence=None)
@@ -40,9 +46,9 @@ async def one_utterance() -> AsyncIterator[bytes]:
     yield bytes(48000 * 2)
 
 
-def reporting_to(sent: ObjectSendStream[str]) -> Report:
-    async def report(text: str, /) -> None:
-        await sent.send(text)
+def reporting_to(sent: ObjectSendStream[tuple[str, float | None]]) -> Report:
+    async def report(text: str, confidence: float | None, /) -> None:
+        await sent.send((text, confidence))
 
     return report
 
@@ -55,11 +61,15 @@ def stopping_on(words: str) -> Rescuing:
     return Rescuing(stops=lambda text: text == words, tell=told_nothing)
 
 
-async def reported_by(transcribing: Transcription) -> str:
-    sent, received = anyio.create_memory_object_stream[str](1)
+async def reported_with_confidence(transcribing: Transcription) -> tuple[str, float | None]:
+    sent, received = anyio.create_memory_object_stream[tuple[str, float | None]](1)
     async with sent, received:
         await transcribe_utterances(transcribing, one_utterance(), reporting_to(sent), stopping_on("Stop."))
         return received.receive_nowait()
+
+
+async def reported_by(transcribing: Transcription) -> str:
+    return (await reported_with_confidence(transcribing))[0]
 
 
 SHORT_STOP = Dismissed(voice=0.12, duration=0.8, pcm=bytes(4800), ended=1.5)
@@ -69,7 +79,7 @@ async def one_dismissed_sound() -> AsyncIterator[bytes | Dismissed]:
     yield SHORT_STOP
 
 
-async def nothing_reported(_text: str, /) -> None:
+async def nothing_reported(_text: str, _confidence: float | None, /) -> None:
     pass
 
 
@@ -86,6 +96,10 @@ async def told_by(transcribing: Transcription, stopping: str) -> list[Rescue]:
 
 async def test_an_utterance_is_reported_as_its_text() -> None:
     assert await reported_by(transcription_by(SayingRecognizer("How far along are you?"))) == "How far along are you?"
+
+
+async def test_an_utterance_is_reported_with_the_confidence_of_the_recognizer() -> None:
+    assert await reported_with_confidence(transcription_by(UnsureRecognizer())) == ("Au revoir.", -1.03)
 
 
 async def test_a_hallucination_is_reported_as_heard() -> None:
