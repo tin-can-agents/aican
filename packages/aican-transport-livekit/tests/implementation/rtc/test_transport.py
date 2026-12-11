@@ -21,7 +21,7 @@ MARC = Speaker(id="phone", name="Marc")
 VOICE = Track(id="TR_1", speaker=MARC, audio=True, encrypted=True)
 IN_CLEAR = Track(id="TR_2", speaker=MARC, audio=True, encrypted=False)
 OPAQUE = "opaque"
-TICKET = Ticket(url="wss://livekit.example.org", token=OPAQUE, key=b"key")
+TICKET = Ticket(url="wss://livekit.example.org", token=OPAQUE, key=b"key", attributes={})
 TEN_MS = b"\x01\x02" * (BLOCK_BYTES // 2)
 TWENTY_MS = 2 * BLOCK_BYTES
 NOW = 100.0

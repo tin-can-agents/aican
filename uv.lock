@@ -1308,8 +1308,10 @@ dependencies = [
     { name = "aican-kernel" },
     { name = "aican-transport" },
     { name = "anyio" },
+    { name = "cryptography" },
     { name = "livekit" },
     { name = "pydantic" },
+    { name = "pyjwt" },
     { name = "stamina" },
 ]
 
@@ -1318,8 +1320,10 @@ requires-dist = [
     { name = "aican-kernel", editable = "packages/aican-kernel" },
     { name = "aican-transport", editable = "packages/aican-transport" },
     { name = "anyio", specifier = ">=4.15.1" },
+    { name = "cryptography", specifier = ">=50.0.2" },
     { name = "livekit", specifier = ">=1.3.0" },
     { name = "pydantic", specifier = ">=2.14.2" },
+    { name = "pyjwt", specifier = ">=2.15.1" },
     { name = "stamina", specifier = ">=26.1.0" },
 ]
 
