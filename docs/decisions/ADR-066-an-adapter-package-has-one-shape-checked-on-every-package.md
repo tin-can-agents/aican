@@ -34,6 +34,7 @@ On 2026-12-07 the maintainer decided that every rule of the bridge holds for the
 **The shared packages follow the same rules.** A shared package keeps the decisions it computes on plain values in a `domain/`, under the same checks, property tests and mutation testing as an adapter's, its tools in the modules beside it. One with no such decision has no domain, for a reason written here:
 
 - `aican-rotation`: when to rotate and which copies to keep are the standard library's `TimedRotatingFileHandler`; what it adds, a fixed `.gz` suffix and the gzip copy of a file, is a constant and a file operation.
+- `aican-testing`: its fakes, samples and conformance suites are the oracles of the tests of the core and of every adapter, which run them; they decide nothing for the bridge, and mutating them would test the tests.
 
 **Scope from the workspace.** Every check takes its packages from the members of the workspace, not from a hand-written list. The adapters not yet migrated are named in `UNMIGRATED` of `tests/architecture/test_package_shape.py`, a test fails for a named one that no longer escapes the shape, and #399 removes them one package at a time. The alint rules apply to every package; the music of the file audio source is their one exception, until it moves to `resources/`, and a test fails once such an exception names a path that no longer exists.
 
