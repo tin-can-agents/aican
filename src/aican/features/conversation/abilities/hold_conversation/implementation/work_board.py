@@ -70,10 +70,10 @@ class WorkBoard:
             case TurnEnded():
                 return (AssistantIdle(), TurnOver())
             case ToolCall(tool_call_id=agent_id, title=kind):
-                return self._counted(start(self.board, agent_id=agent_id, kind=kind, at=self.clock())[0], at)
+                return self._counted(start(self.board, agent_id=agent_id, kind=kind, at=self.clock()), at)
             case ToolCallCompleted(tool_call_id=agent_id, content=last_message):
                 return self._counted(
-                    finish(self.board, agent_id=agent_id, last_message=last_message, at=self.clock())[0], at
+                    finish(self.board, agent_id=agent_id, last_message=last_message, at=self.clock()), at
                 )
             case ToolCallUpdate(tool_call_id=agent_id, title=action, at=moment):
                 self.board = act(self.board, agent_id=agent_id, action=action, at=moment)

@@ -37,7 +37,7 @@ AT_WORK = Board(at_work=(SEARCHER, WRITER), finished=())
 
 
 def started_once() -> Board:
-    return start(EMPTY_BOARD, agent_id="a1", kind="general-purpose", at=MORNING)[0]
+    return start(EMPTY_BOARD, agent_id="a1", kind="general-purpose", at=MORNING)
 
 
 def finished_many(count: int) -> Board:
@@ -49,46 +49,37 @@ def test_an_agent_started_is_at_work_since_it_started() -> None:
     assert started_once() == Board(at_work=(SEARCHER,), finished=())
 
 
-def test_an_agent_started_changes_the_count_at_work() -> None:
-    assert (
-        start(
-            Board(at_work=(WRITER,), finished=()),
-            agent_id="a1",
-            kind="general-purpose",
-            at=MORNING,
-        )[1]
-        == 2
+def test_an_agent_started_joins_the_agents_at_work() -> None:
+    assert start(Board(at_work=(WRITER,), finished=()), agent_id="a1", kind="general-purpose", at=MORNING).at_work == (
+        WRITER,
+        SEARCHER,
     )
 
 
-def test_an_agent_started_twice_is_counted_once() -> None:
-    assert start(started_once(), agent_id="a1", kind="general-purpose", at=LATER) == (started_once(), None)
+def test_an_agent_started_twice_is_listed_once() -> None:
+    assert start(started_once(), agent_id="a1", kind="general-purpose", at=LATER) == started_once()
 
 
-def test_an_internal_agent_without_a_type_is_not_counted() -> None:
-    assert start(EMPTY_BOARD, agent_id="a1", kind="", at=MORNING) == (EMPTY_BOARD, None)
+def test_an_internal_agent_without_a_type_is_not_listed() -> None:
+    assert start(EMPTY_BOARD, agent_id="a1", kind="", at=MORNING) == EMPTY_BOARD
 
 
 def test_an_agent_finished_leaves_the_others_at_work() -> None:
-    assert finish(AT_WORK, agent_id="a1", last_message="Found it.", at=LATER)[0].at_work == (WRITER,)
+    assert finish(AT_WORK, agent_id="a1", last_message="Found it.", at=LATER).at_work == (WRITER,)
 
 
 def test_an_agent_finished_keeps_its_last_message() -> None:
-    assert finish(AT_WORK, agent_id="a1", last_message="Found it.", at=LATER)[0].finished == (
+    assert finish(AT_WORK, agent_id="a1", last_message="Found it.", at=LATER).finished == (
         Finished(agent=SEARCHER, ended=LATER, last_message="Found it."),
     )
 
 
-def test_an_agent_finished_is_counted_with_the_agents_left() -> None:
-    assert finish(AT_WORK, agent_id="a2", last_message="Done.", at=LATER)[1] == 1
-
-
 def test_an_agent_never_seen_starting_changes_nothing_when_it_stops() -> None:
-    assert finish(AT_WORK, agent_id="internal", last_message="Hint.", at=LATER) == (AT_WORK, None)
+    assert finish(AT_WORK, agent_id="internal", last_message="Hint.", at=LATER) == AT_WORK
 
 
 def test_only_the_latest_finished_agents_are_kept() -> None:
-    board = finish(finished_many(20), agent_id="a2", last_message="last", at=LATER)[0]
+    board = finish(finished_many(20), agent_id="a2", last_message="last", at=LATER)
     assert (len(board.finished), board.finished[0].last_message, board.finished[-1].last_message) == (
         20,
         "1",
@@ -100,15 +91,15 @@ RESUMED_AT = LATER + timedelta(minutes=1)
 
 
 def paused_once() -> Board:
-    return finish(started_once(), agent_id="a1", last_message="Paused.", at=LATER)[0]
+    return finish(started_once(), agent_id="a1", last_message="Paused.", at=LATER)
 
 
 def resumed_once() -> Board:
-    return start(paused_once(), agent_id="a1", kind="general-purpose", at=RESUMED_AT)[0]
+    return start(paused_once(), agent_id="a1", kind="general-purpose", at=RESUMED_AT)
 
 
 def finished_after_a_resume() -> Board:
-    return finish(resumed_once(), agent_id="a1", last_message="Done.", at=RESUMED_AT + timedelta(minutes=1))[0]
+    return finish(resumed_once(), agent_id="a1", last_message="Done.", at=RESUMED_AT + timedelta(minutes=1))
 
 
 def test_a_resumed_agent_is_at_work_again_since_its_first_start() -> None:
@@ -129,8 +120,8 @@ def test_a_resumed_agent_is_at_work_again_since_its_first_start() -> None:
     )
 
 
-def test_a_resumed_agent_changes_the_count_at_work() -> None:
-    assert start(paused_once(), agent_id="a1", kind="general-purpose", at=RESUMED_AT)[1] == 1
+def test_a_resumed_agent_is_back_at_work() -> None:
+    assert len(start(paused_once(), agent_id="a1", kind="general-purpose", at=RESUMED_AT).at_work) == 1
 
 
 def test_an_agent_finished_after_a_resume_has_a_single_entry() -> None:
@@ -153,12 +144,12 @@ def test_an_agent_finished_after_a_resume_has_a_single_entry() -> None:
 
 
 def test_an_agent_resumed_twice_counts_both_resumes() -> None:
-    again = finish(resumed_once(), agent_id="a1", last_message="Paused.", at=RESUMED_AT)[0]
-    assert start(again, agent_id="a1", kind="general-purpose", at=LATER)[0].at_work[0].resumed == 2
+    again = finish(resumed_once(), agent_id="a1", last_message="Paused.", at=RESUMED_AT)
+    assert start(again, agent_id="a1", kind="general-purpose", at=LATER).at_work[0].resumed == 2
 
 
 def test_a_resume_of_an_agent_at_work_changes_nothing() -> None:
-    assert start(resumed_once(), agent_id="a1", kind="general-purpose", at=LATER) == (resumed_once(), None)
+    assert start(resumed_once(), agent_id="a1", kind="general-purpose", at=LATER) == resumed_once()
 
 
 def test_a_resume_leaves_the_other_finished_agents() -> None:
@@ -167,9 +158,9 @@ def test_a_resume_leaves_the_other_finished_agents() -> None:
         at_work=(),
     )
     paused = finish(
-        start(board, agent_id="a1", kind="general-purpose", at=MORNING)[0], agent_id="a1", last_message="", at=LATER
-    )[0]
-    assert start(paused, agent_id="a1", kind="general-purpose", at=RESUMED_AT)[0].finished == board.finished
+        start(board, agent_id="a1", kind="general-purpose", at=MORNING), agent_id="a1", last_message="", at=LATER
+    )
+    assert start(paused, agent_id="a1", kind="general-purpose", at=RESUMED_AT).finished == board.finished
 
 
 AT_THE_CI = LATER + timedelta(minutes=2)
@@ -215,6 +206,6 @@ def test_an_action_of_an_agent_not_at_work_changes_nothing() -> None:
 
 
 def test_a_finished_agent_keeps_its_latest_action() -> None:
-    assert finish(acted_once(), agent_id="a1", last_message="Done.", at=AT_THE_CI)[0].finished[0].agent.last_action == (
+    assert finish(acted_once(), agent_id="a1", last_message="Done.", at=AT_THE_CI).finished[0].agent.last_action == (
         "Watch the CI"
     )

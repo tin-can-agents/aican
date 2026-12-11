@@ -10,7 +10,6 @@ from aican.features.conversation.domain.board import (
     KEPT_FINISHED,
     Agent,
     Board,
-    Changed,
     act,
     finish,
     start,
@@ -23,33 +22,19 @@ type Move = tuple[str, str, str]
 MOVES = st.lists(st.tuples(st.sampled_from(["start", "finish"]), IDS, KINDS), max_size=40)
 
 
-def moved(board: Board, move: Move) -> Changed:
+def moved(board: Board, move: Move) -> Board:
     name, agent_id, kind = move
     if name == "start":
         return start(board, agent_id=agent_id, kind=kind, at=MORNING)
     return finish(board, agent_id=agent_id, last_message=kind, at=MORNING)
 
 
-def history(moves: list[Move]) -> list[Changed]:
-    def advance(changes: list[Changed], move: Move) -> list[Changed]:
-        return [*changes, moved(changes[-1][0], move)]
-
-    return reduce(advance, moves, [(EMPTY_BOARD, None)])
+def history(moves: list[Move]) -> list[Board]:
+    return reduce(lambda boards, move: [*boards, moved(boards[-1], move)], moves, [EMPTY_BOARD])
 
 
-def miscounted(changes: list[Changed]) -> list[tuple[int, int]]:
-    return [
-        (change, len(board.at_work)) for board, change in changes if change is not None and change != len(board.at_work)
-    ]
-
-
-@given(MOVES)
-def test_every_change_announces_the_agents_left_at_work(moves: list[Move]) -> None:
-    assert miscounted(history(moves)) == []
-
-
-def duplicated(changes: list[Changed]) -> list[Board]:
-    return [board for board, _ in changes if len({agent.id for agent in board.at_work}) != len(board.at_work)]
+def duplicated(boards: list[Board]) -> list[Board]:
+    return [board for board in boards if len({agent.id for agent in board.at_work}) != len(board.at_work)]
 
 
 @given(MOVES)
@@ -61,8 +46,8 @@ def ids_on(board: Board) -> list[str]:
     return [agent.id for agent in board.at_work] + [finished.agent.id for finished in board.finished]
 
 
-def listed_twice(changes: list[Changed]) -> list[Board]:
-    return [board for board, _ in changes if len(set(ids_on(board))) != len(ids_on(board))]
+def listed_twice(boards: list[Board]) -> list[Board]:
+    return [board for board in boards if len(set(ids_on(board))) != len(ids_on(board))]
 
 
 @given(MOVES)
@@ -72,7 +57,7 @@ def test_an_agent_appears_at_most_once_on_the_board(moves: list[Move]) -> None:
 
 @given(MOVES)
 def test_the_finished_agents_kept_never_exceed_the_limit(moves: list[Move]) -> None:
-    assert len(history(moves)[-1][0].finished) <= KEPT_FINISHED
+    assert len(history(moves)[-1].finished) <= KEPT_FINISHED
 
 
 type Action = tuple[str, int]

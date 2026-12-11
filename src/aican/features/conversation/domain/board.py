@@ -34,8 +34,6 @@ class Board:
 
 EMPTY_BOARD: Final = Board(at_work=(), finished=())
 
-type Changed = tuple[Board, int | None]
-
 
 def _starting(*, agent_id: str, kind: str, at: datetime) -> Agent:
     return Agent(
@@ -54,26 +52,25 @@ def _resumed(paused: Finished, at: datetime) -> Agent:
     return replace(paused.agent, resumed=paused.agent.resumed + 1, resumed_at=at)
 
 
-def start(board: Board, *, agent_id: str, kind: str, at: datetime) -> Changed:
+def start(board: Board, *, agent_id: str, kind: str, at: datetime) -> Board:
     if not kind or any(agent.id == agent_id for agent in board.at_work):
-        return board, None
+        return board
     paused = tuple(finished for finished in board.finished if finished.agent.id == agent_id)
     agent = _resumed(paused[0], at) if paused else _starting(agent_id=agent_id, kind=kind, at=at)
-    started = replace(
+    return replace(
         board,
         at_work=(*board.at_work, agent),
         finished=tuple(finished for finished in board.finished if finished.agent.id != agent_id),
     )
-    return started, len(started.at_work)
 
 
-def finish(board: Board, *, agent_id: str, last_message: str, at: datetime) -> Changed:
+def finish(board: Board, *, agent_id: str, last_message: str, at: datetime) -> Board:
     done = tuple(agent for agent in board.at_work if agent.id == agent_id)
     if not done:
-        return board, None
+        return board
     left = tuple(agent for agent in board.at_work if agent.id != agent_id)
     finished = (*board.finished, Finished(agent=done[0], ended=at, last_message=last_message))
-    return replace(board, at_work=left, finished=finished[-KEPT_FINISHED:]), len(left)
+    return replace(board, at_work=left, finished=finished[-KEPT_FINISHED:])
 
 
 def _acted(agent: Agent, action: str, at: datetime) -> Agent:
