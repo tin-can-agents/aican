@@ -6,7 +6,8 @@ import pytest
 
 from aican.configuration.settings import Settings, ToolCallsSettings
 from aican.entrypoints.control.direct_orders import RunningOrders, direct_orders_of
-from aican.entrypoints.control.orders import standards_of, tool_calls_of
+from aican.entrypoints.control.orders import standards_of
+from aican.entrypoints.control.tool_calls import tool_calls_of
 from aican.entrypoints.control.tools import STATE_FILE, declared_tools
 from aican.entrypoints.speaking.mixing import Levels
 from aican.features.control.abilities.authorize_tools.domain.authorization import acceptance
@@ -23,7 +24,7 @@ from tests.entrypoints.conftest import SettingsOf, Wire
 pytestmark = pytest.mark.anyio
 
 PLAYER: Final = "org.mpris.MediaPlayer2.Player"
-STANDARDS: Final = standards_of(tool_calls_of(ToolCallsSettings()))
+STANDARDS: Final = standards_of(tool_calls_of(ToolCallsSettings()).values())
 WIRED: Final = ToolCommands(
     alias="player",
     commands=tuple(
@@ -32,6 +33,7 @@ WIRED: Final = ToolCommands(
     ),
     auto={},
     undo={},
+    orders={},
 )
 NEXT_OF_THE_PLAYER: Final = Intent(name="HassMediaNext", tool="player", channel=None, slots=())
 PAUSE: Final = Intent(name="HassMediaPause", tool=None, channel=None, slots=())
@@ -116,7 +118,9 @@ async def test_the_orders_of_the_tools_are_reported_at_the_start(
     settings = shelved(settings_of(tools=[{"alias": "player", "command": "a"}, {"alias": "radio", "command": "b"}]))
     async with wire() as wired:
         local = wired.tunable.kit.sides.local
-        tools = tuple(ToolCommands(alias=alias, commands=(), auto={}, undo={}) for alias in ("player", "radio"))
+        tools = tuple(
+            ToolCommands(alias=alias, commands=(), auto={}, undo={}, orders={}) for alias in ("player", "radio")
+        )
         served = replace(local, repertoire=Repertoire(tools=tools, standards=()))
         caplog.clear()
         with caplog.at_level(logging.INFO):

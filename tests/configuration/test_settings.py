@@ -18,8 +18,10 @@ from aican.configuration.settings import (
     DuckingSettings,
     InputProcessingSettings,
     LocalControlSettings,
+    OrderSettings,
     RecordingSettings,
     Settings,
+    ToolCallsSettings,
     ToolSettings,
     ToolSoundSettings,
     VoiceActivitySettings,
@@ -772,8 +774,24 @@ def test_a_key_the_encoder_does_not_know_stops_the_start(tmp_path: Path) -> None
         _ = load_settings(path)
 
 
-def test_the_direct_orders_are_carried_on_the_session_bus_by_default(config_file: Path) -> None:
-    assert load_settings(config_file).tool_calls.adapter == "dbus"
+def test_every_adapter_of_the_tool_calls_is_listed_by_default(config_file: Path) -> None:
+    assert load_settings(config_file).tool_calls.adapters == ("dbus", "mcp", "argv")
+
+
+def test_the_single_adapter_of_the_tool_calls_says_what_replaced_it() -> None:
+    with pytest.raises(ValidationError, match=r"tool_calls\.adapter became tool_calls\.adapters"):
+        _ = ToolCallsSettings.model_validate({"adapter": "dbus"})
+
+
+def test_an_order_of_a_standard_is_declared_by_the_command_that_runs_it() -> None:
+    tool = ToolSettings.model_validate({"alias": "VLC", "command": "vlc", "orders": {"Pause": "hush"}})
+    assert tool.orders == {"Pause": OrderSettings(command="hush")}
+
+
+def test_an_order_with_a_value_is_declared_with_its_scale() -> None:
+    declared = {"Volume.Set": {"command": "loudness", "scale": 1.0}}
+    tool = ToolSettings.model_validate({"alias": "VLC", "command": "vlc", "orders": declared})
+    assert tool.orders == {"Volume.Set": OrderSettings(command="loudness", scale=1.0)}
 
 
 def test_the_routing_threshold_stays_in_the_understanding_section(tmp_path: Path) -> None:

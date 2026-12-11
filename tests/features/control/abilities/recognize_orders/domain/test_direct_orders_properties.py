@@ -17,7 +17,11 @@ PUNCTUATION = st.sampled_from(["", ".", ",", "!", "?", " ..."])
 
 def tool(alias: str, member: str) -> ToolCommands:
     return ToolCommands(
-        alias=alias, commands=(command(f"org.example.{member}"),), auto={f"org.example.{member}": True}, undo={}
+        alias=alias,
+        commands=(command(f"org.example.{member}"),),
+        auto={f"org.example.{member}": True},
+        undo={},
+        orders={},
     )
 
 

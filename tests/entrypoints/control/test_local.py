@@ -1,4 +1,5 @@
 from contextlib import AsyncExitStack
+from dataclasses import replace
 from typing import Final
 
 import pytest
@@ -15,8 +16,9 @@ from aican.entrypoints.running import Running
 from aican.entrypoints.side_channels import RunTold
 from aican.features.control.abilities.authorize_tools.domain.authorization import acceptance, signature
 from aican.features.control.abilities.authorize_tools.implementation.ledger_file import LedgerFile
+from aican.features.control.abilities.recognize_orders.domain.repertoire import Declared
 from aican.features.control.abilities.take_orders.domain.orders import Refused
-from aican.features.control.domain.sheet import NO_HINTS, NO_INPUT, Command, Sheet
+from aican.features.control.domain.sheet import NO_HINTS, NO_INPUT, Command, Hints, Sheet
 from aican.features.control.implementation.sheet_document import sheet_document
 from aican.features.conversation.domain.turn_taking import Event, NotificationAsked
 from tests.entrypoints.conftest import SettingsOf
@@ -42,13 +44,13 @@ def wordless() -> LanguagePack:
     return english().model_copy(update={"orders": {}})
 
 
-def accepted(settings: Settings) -> Settings:
+def accepted(settings: Settings, hints: Hints = NO_HINTS) -> Settings:
     command = Command(
         name=PAUSE,
         title="Pause",
         description="",
         input_schema=NO_INPUT,
-        hints=NO_HINTS,
+        hints=hints,
         action={
             "kind": "dbus-method",
             "destination": "org.mpris.MediaPlayer2.player",
@@ -141,6 +143,22 @@ async def test_the_repertoire_holds_the_accepted_commands_of_each_declared_tool(
     assert await repertoire_of(settings) == [("player", [(PAUSE, True)], False)]
 
 
+async def test_a_command_that_only_reads_is_never_an_order(settings_of: SettingsOf) -> None:
+    settings = accepted(settings_of(tools=TOOLS), replace(NO_HINTS, read_only=True))
+    assert await repertoire_of(settings) == [("player", [(PAUSE, False)], False)]
+
+
+async def test_the_repertoire_holds_the_orders_of_a_standard_the_configuration_declares(
+    settings_of: SettingsOf,
+) -> None:
+    orders = {PAUSE: "hush", "Volume.Set": {"command": "loudness", "scale": 1.0}}
+    settings = settings_of(tools=[{"alias": "lamp", "command": "lamp", "orders": orders}])
+    _, local = await reloaded(settings, settings, wordless())
+    assert [tool.orders for tool in local.repertoire.tools] == [
+        {PAUSE: Declared(command="hush", scale=None), "Volume.Set": Declared(command="loudness", scale=1.0)}
+    ]
+
+
 async def test_a_tool_never_accepted_brings_no_command(settings_of: SettingsOf) -> None:
     assert await repertoire_of(settings_of(tools=TOOLS)) == [("player", [], False)]
 
@@ -187,7 +205,9 @@ async def test_adapters_of_the_orders_that_cannot_start_leave_the_running_ones(s
 async def test_adapters_of_the_orders_that_are_not_installed_leave_the_running_ones(settings_of: SettingsOf) -> None:
     before = settings_of()
     missing = {"adapter": "missing"}
-    after = settings_of(local_control=missing, tool_watch=missing, grammar=missing, tool_calls=missing)
+    after = settings_of(
+        local_control=missing, tool_watch=missing, grammar=missing, tool_calls={"adapters": ["missing"]}
+    )
     taken, _ = await reloaded(before, after, english())
     assert taken == before
 

@@ -13,7 +13,7 @@ from aican.configuration.language import (
     parse_language_pack,
 )
 from aican.configuration.settings import Language, ToolCallsSettings, UnderstandingSettings
-from aican.entrypoints.control.orders import tool_calls_of
+from aican.entrypoints.control.tool_calls import tool_calls_of
 from aican.features.control.abilities.recognize_orders.domain.direct_orders import level_intents
 from aican.features.speaking.abilities.mix.domain.channels import Kind
 
@@ -136,7 +136,7 @@ def test_every_language_confirms_an_order_of_no_known_type(language: Language) -
 
 
 def standard_intents() -> frozenset[str]:
-    standards = tool_calls_of(ToolCallsSettings()).standards
+    standards = tool_calls_of(ToolCallsSettings())["dbus"].standards
     return frozenset(order.intent for standard in standards for order in standard.orders if order.intent)
 
 

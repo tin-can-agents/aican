@@ -10,7 +10,7 @@ from aican_kernel.problems import Problem
 from aican_tool_launch import ports, targets
 
 from aican.configuration.settings import ToolCallsSettings, ToolLaunchSettings
-from aican.entrypoints.control.orders import tool_calls_of
+from aican.entrypoints.control.tool_calls import tool_calls_of
 from aican.entrypoints.control.tool_launch import Launching, launch_adapters, opened_launchers, runnable_with
 from aican.features.control.abilities.serve_tools.domain.ports import Refused
 from aican.features.control.domain.ports import Done, Failed
@@ -116,7 +116,7 @@ async def test_every_adapter_the_settings_list_is_opened_with_its_lifecycle_told
 
 
 def runnable(action: dict[str, object], *launchers: str) -> bool:
-    return runnable_with(tool_calls_of(ToolCallsSettings()), ToolLaunchSettings(adapters=launchers))(action)
+    return runnable_with(tool_calls_of(ToolCallsSettings()).values(), ToolLaunchSettings(adapters=launchers))(action)
 
 
 CALL: Final[dict[str, object]] = {

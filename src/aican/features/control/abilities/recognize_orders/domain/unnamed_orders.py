@@ -8,7 +8,7 @@ from aican.features.control.abilities.recognize_orders.domain.direct_orders impo
     Unrunnable,
     named_order,
 )
-from aican.features.control.abilities.recognize_orders.domain.standards import Aim, aim_of, standard_intent
+from aican.features.control.abilities.recognize_orders.domain.standards import Aim, aim_of
 from aican.features.control.abilities.recognize_orders.domain.undoing import on_instance
 
 if TYPE_CHECKING:
@@ -109,4 +109,4 @@ def remembered_named(
     order: Order, running: tuple[Running, ...], paused: frozenset[str], standards: Standards
 ) -> frozenset[str]:
     done = frozenset(each.name for each in running if each.alias == order.alias and each.main)
-    return remembered_as(aim_of(standards, standard_intent(standards, order.command)), paused, done)
+    return remembered_as(aim_of(standards, order.intent), paused, done)

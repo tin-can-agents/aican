@@ -37,7 +37,7 @@ MEDIA: Final = "org.example.Media.player"
 PAUSED_THERE: Final = call(PAUSE, instance=MEDIA)
 PLAYED_THERE: Final = call(PLAY, instance=MEDIA)
 TOOLS: Final = Repertoire(
-    tools=(ToolCommands(alias="Player", commands=(PAUSE, PLAY, volume(), volume_read()), auto={}, undo={}),),
+    tools=(ToolCommands(alias="Player", commands=(PAUSE, PLAY, volume(), volume_read()), auto={}, undo={}, orders={}),),
     standards=STANDARDS,
 )
 

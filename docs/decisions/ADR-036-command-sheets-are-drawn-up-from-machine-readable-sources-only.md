@@ -1,7 +1,7 @@
 # ADR-036 — Command sheets are drawn up from machine-readable sources only
 
 **Date**: 2026-11-29
-**Status**: accepted; amended on 2026-12-11 (#379): a sheet is the catalogue of the core, no longer an MCP tool listing
+**Status**: accepted; amended on 2026-12-11 (#311): an MCP tool's action names the server that offers it; amended on 2026-12-11 (#379): a sheet is the catalogue of the core, no longer an MCP tool listing
 
 ## Context
 
@@ -26,7 +26,7 @@ The same day, a `--help` given to one of the user's own scripts ran a real synch
   - MCP: a server the user declared as such;
   - D-Bus: no program is run, and an application that is not on the bus is « not running ».
 - **Run without a shell.** A fixed argument list, the real path of the program after its links, the same file that was read; input closed, an empty temporary directory, an environment of `PATH`, `HOME`, `C.UTF-8`, `NO_COLOR` and `TERM=dumb` only; its own session, killed as a group past the timeout; an answer over 1 MiB refused, a non-zero exit taken as no answer.
-- **The sheet is the catalogue of the core.** A sheet is a JSON document of the bridge: `alias`, `source` and `tried`, every source tried with its outcome, and `commands`, each with `name`, `title`, `description`, `parameters`, the JSON Schema of its arguments, `hints` (`read_only`, `destructive`, `idempotent`, `open_world`), which #130 reads to tell what can be undone, and `action`, how it is run, in a closed family: `argv`, `mcp-tool`, `dbus-method`, `dbus-property`. It was an MCP tool listing until 2026-12-11, when MCP left the core for an adapter that presents the catalogue to the assistant (#379).
+- **The sheet is the catalogue of the core.** A sheet is a JSON document of the bridge: `alias`, `source` and `tried`, every source tried with its outcome, and `commands`, each with `name`, `title`, `description`, `parameters`, the JSON Schema of its arguments, `hints` (`read_only`, `destructive`, `idempotent`, `open_world`), which #130 reads to tell what can be undone, and `action`, how it is run, in a closed family: `argv`, `mcp-tool`, `dbus-method`, `dbus-property`. The action of an `mcp-tool` keeps the program and arguments of the server that offers it (#311), so that what runs it needs nothing but the accepted sheet. It was an MCP tool listing until 2026-12-11, when MCP left the core for an adapter that presents the catalogue to the assistant (#379).
 - **No sheet, no file.** A tool no source describes gets no file, and its previous sheet is deleted, so it is never taken as usable for direct orders.
 - **A known directory**, in the user's data directory by platformdirs and moved by a setting, one `<alias>.json` per tool, replaced atomically.
 - **One command.** `aican tools refresh` draws up the sheets of every declared tool, or of those named with `--alias`, and says where each went and what was tried.

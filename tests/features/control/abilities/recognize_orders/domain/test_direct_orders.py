@@ -17,7 +17,7 @@ from aican.features.control.abilities.recognize_orders.domain.direct_orders impo
     recognized,
     words_of,
 )
-from aican.features.control.abilities.recognize_orders.domain.repertoire import Repertoire, ToolCommands
+from aican.features.control.abilities.recognize_orders.domain.repertoire import Declared, Repertoire, ToolCommands
 from aican.features.control.abilities.recognize_orders.domain.undoing import Inverse
 from tests.features.control.abilities.recognize_orders.domain.test_standards import (
     ONE_VALUE,
@@ -53,11 +53,12 @@ PLAYER_TOOL: Final = ToolCommands(
     ),
     auto={},
     undo={},
+    orders={},
 )
-TIMER_TOOL: Final = ToolCommands(alias="Timer", commands=(RESET,), auto={}, undo={})
+TIMER_TOOL: Final = ToolCommands(alias="Timer", commands=(RESET,), auto={}, undo={}, orders={})
 TOOLS: Final = (PLAYER_TOOL, TIMER_TOOL)
 READING_TOOL: Final = ToolCommands(
-    alias="Player", commands=(command(f"{PLAYER}.GetPosition", orderable=False),), auto={}, undo={}
+    alias="Player", commands=(command(f"{PLAYER}.GetPosition", orderable=False),), auto={}, undo={}, orders={}
 )
 
 
@@ -71,6 +72,10 @@ def heard_as(text: str, intent: Intent | None, tools: tuple[ToolCommands, ...]) 
 
 def test_words_are_lower_case_without_punctuation() -> None:
     assert words_of("VLC, Pause!") == "vlc pause"
+
+
+def test_a_title_in_snake_case_is_said_as_words() -> None:
+    assert words_of("start_the_stopwatch") == "start the stopwatch"
 
 
 def test_a_title_in_camel_case_is_said_as_words() -> None:
@@ -212,7 +217,7 @@ def test_an_unnamed_intent_of_a_standard_no_tool_follows_is_not_an_order() -> No
 
 
 def test_a_tool_follows_the_order_of_a_standard_only_with_its_command() -> None:
-    root_only = ToolCommands(alias="Player", commands=(QUIT,), auto={}, undo={})
+    root_only = ToolCommands(alias="Player", commands=(QUIT,), auto={}, undo={}, orders={})
     assert heard_as("pause", unnamed("HassMediaPause"), (root_only,)) == NotAnOrder()
 
 
@@ -300,3 +305,87 @@ def test_a_declared_inverse_does_not_take_the_name_off_an_order() -> None:
 def test_a_declared_inverse_does_not_take_the_name_off_a_stop() -> None:
     tool = replace(PLAYER_TOOL, undo={STOP.name: PLAY.name})
     assert heard_as("stop", unnamed("stop"), (tool,)) == NotAnOrder()
+
+
+HUSH: Final = command("hush")
+TALK: Final = command("talk")
+LOUDNESS: Final = command("loudness", {"type": "object", "required": ["percent"]})
+SPEAKER: Final = ToolCommands(
+    alias="Speaker",
+    commands=(HUSH, TALK, LOUDNESS),
+    auto={HUSH.name: True, TALK.name: True, LOUDNESS.name: True},
+    undo={},
+    orders={
+        f"{PLAYER}.Pause": Declared(command="hush", scale=None),
+        f"{PLAYER}.Play": Declared(command="talk", scale=None),
+        f"{PLAYER}.Volume.Set": Declared(command="loudness", scale=1.0),
+    },
+)
+LOUDER: Final = intent("HassSetVolume", "Speaker", ("volume_level", 30.0))
+
+
+def test_a_declared_order_of_a_standard_runs_the_command_of_the_tool() -> None:
+    assert heard_as("pause the speaker", intent("HassMediaPause", "Speaker"), (SPEAKER,)) == Order(
+        alias="Speaker",
+        command="hush",
+        intent="HassMediaPause",
+        call=call(HUSH),
+        undo=Inverse(call=call(TALK)),
+    )
+
+
+def test_a_declared_order_is_said_by_its_title_too() -> None:
+    assert heard_as("Speaker hush", None, (SPEAKER,)) == heard_as(
+        "pause the speaker", intent("HassMediaPause", "Speaker"), (SPEAKER,)
+    )
+
+
+def test_a_declared_order_said_without_a_name_is_an_unnamed_order() -> None:
+    assert heard_as("pause", unnamed("HassMediaPause"), (SPEAKER,)) == Unnamed(intent="HassMediaPause", slots=())
+
+
+def test_an_order_no_setting_declares_needs_the_name_of_the_tool() -> None:
+    tool = replace(SPEAKER, orders={})
+    assert heard_as("pause", unnamed("HassMediaPause"), (tool,)) == NotAnOrder()
+
+
+def test_a_declared_order_is_run_only_when_its_command_is_set_to_auto() -> None:
+    tool = replace(SPEAKER, auto={})
+    assert heard_as("pause the speaker", intent("HassMediaPause", "Speaker"), (tool,)) == NotAnOrder()
+
+
+def test_a_declared_order_whose_command_the_tool_lacks_is_not_runnable() -> None:
+    tool = replace(SPEAKER, commands=())
+    assert heard_as("pause the speaker", intent("HassMediaPause", "Speaker"), (tool,)) == Unrunnable(
+        alias="Speaker", intent="HassMediaPause", reason=f"Speaker has no accepted command {PLAYER}.Pause"
+    )
+
+
+def test_a_declared_volume_is_given_in_the_parameter_and_on_the_scale_of_the_tool() -> None:
+    assert heard_as("speaker at 30 %", LOUDER, (SPEAKER,)) == Order(
+        alias="Speaker",
+        command="loudness",
+        intent="HassSetVolume",
+        call=call(LOUDNESS, {"percent": 30.0}),
+        undo=None,
+    )
+
+
+def test_a_declared_volume_without_a_scale_keeps_that_of_the_standard() -> None:
+    orders = {f"{PLAYER}.Volume.Set": Declared(command="loudness", scale=None)}
+    heard = heard_as("speaker at 30 %", LOUDER, (replace(SPEAKER, orders=orders),))
+    assert isinstance(heard, Order)
+    assert heard.call.arguments == {"percent": 0.3}
+
+
+def test_a_declared_volume_whose_command_takes_nothing_is_not_runnable() -> None:
+    orders = {f"{PLAYER}.Volume.Set": Declared(command="hush", scale=None)}
+    assert heard_as("speaker at 30 %", LOUDER, (replace(SPEAKER, orders=orders),)) == Unrunnable(
+        alias="Speaker", intent="HassSetVolume", reason="Speaker does not run HassSetVolume as the standard says"
+    )
+
+
+def test_a_declared_order_names_the_tool_in_the_domain_of_its_standard() -> None:
+    assert names_of(Repertoire(tools=(SPEAKER,), standards=STANDARDS)) == (
+        Named(alias="Speaker", domains=("media_player",)),
+    )

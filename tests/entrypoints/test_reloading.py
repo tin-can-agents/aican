@@ -161,7 +161,9 @@ async def test_a_reload_takes_what_the_bridge_runs_by_itself_and_what_undoes_it(
     changed = {"auto": {"on": True, "off": True}, "undo": {"on": "off"}}
     async with wire(tools=[lamp]) as wired:
         orders = wired.pipeline.before_the_agent.orders
-        orders.repertoire = Repertoire(tools=(ToolCommands(alias="lamp", commands=(), auto={}, undo={}),), standards=())
+        orders.repertoire = Repertoire(
+            tools=(ToolCommands(alias="lamp", commands=(), auto={}, undo={}, orders={}),), standards=()
+        )
         _ = await reloaded(wired, settings_of(tools=[lamp | changed]))
         (tool,) = orders.repertoire.tools
     assert {"auto": tool.auto, "undo": tool.undo} == changed

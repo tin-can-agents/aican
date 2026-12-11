@@ -36,7 +36,7 @@ from aican_speech.settings import DEFAULT_ADAPTER as SPEECH_DEFAULT_ADAPTER
 from aican_speech.settings import SCHEMA as SPEECH_SCHEMA
 from aican_telemetry_sink.settings import DEFAULT_ADAPTER as TELEMETRY_DEFAULT_ADAPTER
 from aican_telemetry_sink.settings import SCHEMA as TELEMETRY_SCHEMA
-from aican_tool_call.settings import DEFAULT_ADAPTER as TOOL_CALL_DEFAULT_ADAPTER
+from aican_tool_call.settings import DEFAULT_ADAPTERS as TOOL_CALL_DEFAULT_ADAPTERS
 from aican_tool_call.settings import SCHEMA as TOOL_CALL_SCHEMA
 from aican_tool_description.settings import DEFAULT_SOURCES as TOOL_DESCRIPTION_DEFAULT_SOURCES
 from aican_tool_description.settings import SCHEMA as TOOL_DESCRIPTION_SCHEMA
@@ -66,6 +66,7 @@ from platformdirs import (
 from pydantic import (
     AfterValidator,
     BaseModel,
+    BeforeValidator,
     ConfigDict,
     Field,
     JsonValue,
@@ -751,11 +752,20 @@ class UnderstandingSettings(AdaptedSection):
     )
 
 
-class ToolCallsSettings(AdaptedSection):
+REMOVED_TOOL_CALLS_KEYS: dict[str, str] = {
+    "adapter": "tool_calls.adapter became tool_calls.adapters, the list of those that run your tools' commands"
+}
+
+
+class ToolCallsSettings(TabledSection):
+    any_installed: ClassVar[bool] = True
     replaced: ClassVar[bool] = True
-    adapter: Annotated[str, Field(min_length=1)] = Field(
-        default=TOOL_CALL_DEFAULT_ADAPTER, description=_shared(TOOL_CALL_SCHEMA, "adapter")
-    )
+    adapters: Adapters = Field(default=TOOL_CALL_DEFAULT_ADAPTERS, description=_shared(TOOL_CALL_SCHEMA, "adapters"))
+
+    @model_validator(mode="before")
+    @classmethod
+    def _removed_keys_say_what_replaced_them(cls, data: object) -> object:
+        return _refused_if_removed(data, REMOVED_TOOL_CALLS_KEYS)
 
 
 class ToolLaunchSettings(TabledSection):
@@ -880,6 +890,26 @@ type Alias = Annotated[str, Field(pattern=r"^\w[\w -]*$", max_length=64)]
 ToolChannel = Literal["programs", "alarm", "notification"]
 
 
+class OrderSettings(Section):
+    command: Annotated[str, Field(min_length=1)] = Field(
+        description="The tool's command that runs the order, as in the command sheet."
+    )
+    scale: PositiveFloat | None = Field(
+        default=None,
+        description=(
+            "What the value heard, from 0 to 100 for a volume, is multiplied by before the command is given it: "
+            "`1.0` for a command that takes a percentage. Without it, as the standard says."
+        ),
+    )
+
+
+def _order(value: object) -> object:
+    return {"command": value} if isinstance(value, str) else value
+
+
+type DeclaredOrder = Annotated[OrderSettings, BeforeValidator(_order, json_schema_input_type=str | OrderSettings)]
+
+
 class ToolSettings(Section):
     model_config: ClassVar[ConfigDict] = ConfigDict(extra="allow", frozen=True)
     reloadable: ClassVar[frozenset[str]] = frozenset({"auto", "undo"})
@@ -907,6 +937,14 @@ class ToolSettings(Section):
             '`"org.example.Light.On" = "org.example.Light.Off"`, for a command that the standard the tool follows '
             "does not say how to undo; both take no value, and the bridge runs the one that undoes only when `auto` "
             "or its standard lets it run by itself."
+        ),
+    )
+    orders: dict[Annotated[str, Field(min_length=1)], DeclaredOrder] = Field(
+        default_factory=dict,
+        description=(
+            "The orders of a standard that a tool of no standard also takes, such as a pause or the volume: the "
+            "command of the standard, such as `org.mpris.MediaPlayer2.Player.Pause`, and the tool's command that "
+            "does the same. The order is then heard in the same sentences; the command still needs `auto`."
         ),
     )
     channel: ToolChannel = Field(

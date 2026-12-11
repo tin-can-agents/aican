@@ -72,11 +72,6 @@ def running(standards: Standards, command: str) -> StandardOrder | None:
     return next((found.order for found in _all(standards) if found.command == command), None)
 
 
-def standard_intent(standards: Standards, command: str) -> str | None:
-    order = running(standards, command)
-    return None if order is None else order.intent
-
-
 def aim_of(standards: Standards, intent: str | None) -> Aim:
     found = None if intent is None else asked_by(standards, intent)
     return Aim.NAMED if found is None else found.order.aim

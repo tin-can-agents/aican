@@ -69,7 +69,8 @@ def test_an_order_aimed_at_a_channel_no_tool_is_declared_on_says_which_order_rea
 
 
 LOUDNESS: Final = Repertoire(
-    tools=(ToolCommands(alias="Two", commands=(volume(), volume_read()), auto={}, undo={}),), standards=STANDARDS
+    tools=(ToolCommands(alias="Two", commands=(volume(), volume_read()), auto={}, undo={}, orders={}),),
+    standards=STANDARDS,
 )
 
 

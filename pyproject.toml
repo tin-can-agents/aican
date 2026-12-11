@@ -94,7 +94,9 @@ dev = [
     "aican-speech-openai",
     "aican-telemetry-sink-opentelemetry",
     "aican-testing",
+    "aican-tool-call-argv",
     "aican-tool-call-dbus",
+    "aican-tool-call-mcp",
     "aican-tool-description-argcomplete",
     "aican-tool-description-cobra",
     "aican-tool-description-dbus",
@@ -199,7 +201,9 @@ aican-telemetry-sink = { workspace = true }
 aican-telemetry-sink-opentelemetry = { workspace = true }
 aican-testing = { workspace = true }
 aican-tool-call = { workspace = true }
+aican-tool-call-argv = { workspace = true }
 aican-tool-call-dbus = { workspace = true }
+aican-tool-call-mcp = { workspace = true }
 aican-tool-description = { workspace = true }
 aican-tool-description-argcomplete = { workspace = true }
 aican-tool-description-cobra = { workspace = true }
@@ -350,7 +354,9 @@ source = [
     "aican_telemetry_sink_opentelemetry",
     "aican_testing",
     "aican_tool_call",
+    "aican_tool_call_argv",
     "aican_tool_call_dbus",
+    "aican_tool_call_mcp",
     "aican_tool_description",
     "aican_tool_description_argcomplete",
     "aican_tool_description_cobra",
@@ -436,7 +442,9 @@ root_packages = [
     "aican_telemetry_sink_opentelemetry",
     "aican_testing",
     "aican_tool_call",
+    "aican_tool_call_argv",
     "aican_tool_call_dbus",
+    "aican_tool_call_mcp",
     "aican_tool_description",
     "aican_tool_description_argcomplete",
     "aican_tool_description_cobra",
@@ -513,7 +521,9 @@ containers = [
     "aican_recording_none",
     "aican_speech_openai",
     "aican_telemetry_sink_opentelemetry",
+    "aican_tool_call_argv",
     "aican_tool_call_dbus",
+    "aican_tool_call_mcp",
     "aican_tool_description_argcomplete",
     "aican_tool_description_cobra",
     "aican_tool_description_dbus",
@@ -893,6 +903,7 @@ protected_modules = ["mcp"]
 allowed_importers = [
     "aican_assistant_acp.implementation.acp.loopback",
     "aican_assistant_acp.implementation.acp.voice",
+    "aican_tool_call_mcp.implementation.stdio.client",
     "aican_tool_description_mcp.implementation.stdio.client",
     "aican_tool_server_mcp.implementation.stdio.server",
 ]

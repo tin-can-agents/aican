@@ -8,12 +8,13 @@ from aican_testing.conformance import context
 
 from aican.configuration.language import language_pack
 from aican.configuration.settings import Language, ToolCallsSettings
-from aican.entrypoints.control.orders import standards_of, tool_calls_of
+from aican.entrypoints.control.orders import standards_of
+from aican.entrypoints.control.tool_calls import tool_calls_of
 from aican.features.control.abilities.recognize_orders.domain.standards import standard_domains
 
 pytestmark = pytest.mark.anyio
 
-STANDARDS: Final = standards_of(tool_calls_of(ToolCallsSettings()))
+STANDARDS: Final = standards_of(tool_calls_of(ToolCallsSettings()).values())
 NAMED: Final = (Named(alias="Player", domains=("media_player",)), Named(alias="Timer", domains=()))
 
 

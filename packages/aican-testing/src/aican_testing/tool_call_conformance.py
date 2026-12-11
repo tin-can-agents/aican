@@ -65,4 +65,4 @@ class ToolCallConformance:
     async def test_an_adapter_whose_call_is_cut_short_still_closes(
         self, tool_call_adapter: ToolCallAdapter, tool_call_section: Section
     ) -> None:
-        await cut_short(tool_call_adapter.opened(tool_call_section, context(BRICK)), lambda calls: calls.presence(()))
+        await cut_short(tool_call_adapter.opened(tool_call_section, context(BRICK)), lambda calls: calls.call(UNKNOWN))

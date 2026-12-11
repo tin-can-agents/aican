@@ -13,7 +13,8 @@ from aican_tool_server.discovery import tool_server_adapter
 from aican.configuration.sections import load_settings
 from aican.configuration.settings import default_config_file
 from aican.entrypoints.adapters import adapter_of, context_of, section_of
-from aican.entrypoints.control.orders import TOOL_CALLS, Calling, opened_tool_calls, tool_calls_of
+from aican.entrypoints.control.orders import Calling
+from aican.entrypoints.control.tool_calls import TOOL_CALLS, opened_tool_calls, tool_calls_of
 from aican.entrypoints.control.tool_launch import opened_launchers, runnable_with
 from aican.entrypoints.control.tools import accepted_commands, declared_tool
 from aican.entrypoints.lifecycle import Draining, published, switched, unheard
@@ -83,11 +84,12 @@ class ToolCatalogue:
 @asynccontextmanager
 async def catalogue_for(settings: Settings, tool: Tool) -> AsyncGenerator[ToolCatalogue]:
     environment = environment_for(sound_output(settings.tool_sound, entry_of(settings.tools, tool.alias)))
-    runnable = runnable_with(tool_calls_of(settings.tool_calls), settings.tool_launch)
+    runnable = runnable_with(tool_calls_of(settings.tool_calls).values(), settings.tool_launch)
     commands = accepted_commands(settings.command_sheets, tool, runnable)
+    actions = tuple(command.action for command in commands)
     async with (
         switched(
-            opened_tool_calls(settings.tool_calls, unheard),
+            opened_tool_calls(settings.tool_calls, actions, unheard),
             Draining(port=TOOL_CALLS, after=settings.drain_after),
         ) as calls,
         opened_launchers(settings.tool_launch, environment, unheard) as launchers,
@@ -98,7 +100,7 @@ async def catalogue_for(settings: Settings, tool: Tool) -> AsyncGenerator[ToolCa
             launchers=launchers,
             instance=OneInstance(
                 alias=tool.alias,
-                actions=tuple(command.action for command in commands),
+                actions=actions,
                 application=calling,
             ),
         )
