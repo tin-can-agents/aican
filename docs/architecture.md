@@ -144,7 +144,7 @@ packages/
   aican-tool-server/           the contract of the tool server port: its protocols, the key of [tool_server], and the discovery of its adapters
   aican-tool-server-mcp/       presents the accepted commands of a tool to the assistant over MCP on stdio (MCP SDK), registered as `mcp`
   aican-tool-watch/            the contract of the tool watch port: its protocols, the key of [tool_watch], and the discovery of its adapters
-  aican-tool-watch-dbus/       follows the tools on the session bus (dbus-fast)
+  aican-tool-watch-dbus/       follows the tools on the session bus and what plays through MPRIS (dbus-fast)
   aican-grammar/               the contract of the grammar port: its protocols, its vocabulary, the key of [grammar], and the discovery of its adapters
   aican-grammar-hassil/        Home Assistant's sentences matched with hassil
   aican-speech/      the contract of the speech synthesis port: its protocols, the keys of [speech_synthesis], and the discovery of its adapters

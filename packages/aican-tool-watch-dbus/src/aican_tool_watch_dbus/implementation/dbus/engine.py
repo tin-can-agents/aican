@@ -2,12 +2,11 @@ import logging
 import math
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Final, cast, override
+from typing import TYPE_CHECKING, Final, Protocol, cast
 
 import anyio
 from aican_kernel.events import Failed
 from aican_kernel.problems import Category, Problem
-from aican_tool_watch.ports import ToolWatch
 from dbus_fast import DBusFastError, Message, MessageFlag, MessageType, Variant
 from dbus_fast.aio import MessageBus
 
@@ -18,13 +17,39 @@ if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable
 
     from aican_kernel.adapter import Context
-    from aican_tool_watch.ports import Read, Watching
     from anyio.abc import TaskStatus
     from anyio.streams.memory import MemoryObjectReceiveStream, MemoryObjectSendStream
 
 BUS_PATH: Final = "/org/freedesktop/DBus"
 
 logger = logging.getLogger(__name__)
+
+
+class Activity(Protocol):
+    @property
+    def interface(self) -> str: ...
+    @property
+    def member(self) -> str: ...
+
+
+class Read(Protocol):
+    @property
+    def name(self) -> str: ...
+    @property
+    def path(self) -> str: ...
+    @property
+    def activity(self) -> Activity: ...
+    @property
+    def fresh(self) -> bool: ...
+
+
+class Watching(Protocol):
+    def destinations(self) -> tuple[str, ...]: ...
+    def activities(self) -> tuple[Activity, ...]: ...
+    def watches(self, name: str, /) -> bool: ...
+    def owner_changed(self, name: str, owner: str, /, *, fresh: bool) -> tuple[Read, ...]: ...
+    def status_read(self, name: str, status: str, /, *, fresh: bool) -> None: ...
+    def status_changed(self, owner: str, path: str, interface: str, status: str, /) -> None: ...
 
 
 def _rules(watching: Watching) -> tuple[str, ...]:
@@ -113,11 +138,10 @@ async def _until_gone(bus: MessageBus) -> None:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class DbusToolWatch(ToolWatch):
+class Connection:
     bus: MessageBus
     context: Context
 
-    @override
     async def serve(self, watching: Watching, /, *, task_status: TaskStatus[None] = anyio.TASK_STATUS_IGNORED) -> None:
         sending, receiving = anyio.create_memory_object_stream[tuple[str, str]](math.inf)
         with sending, receiving:
@@ -135,12 +159,12 @@ class DbusToolWatch(ToolWatch):
 
 
 @asynccontextmanager
-async def opened_watch(address: str | None, context: Context) -> AsyncGenerator[DbusToolWatch]:
+async def opened_watch(address: str | None, context: Context) -> AsyncGenerator[Connection]:
     try:
         bus = await MessageBus(bus_address=address).connect()
     except (DBusFastError, ValueError) as error:
         raise OSError(str(error)) from error
     try:
-        yield DbusToolWatch(bus=bus, context=context)
+        yield Connection(bus=bus, context=context)
     finally:
         bus.disconnect()
