@@ -88,6 +88,8 @@ def bridge_of(
         new_session=language.new_session,
         unsaid=language.unsaid_reminder,
         foreground=language.foreground_refusal,
+        command_action=language.command_action,
+        search_action=language.search_action,
     )
     return ports.Bridge(
         words=words,
