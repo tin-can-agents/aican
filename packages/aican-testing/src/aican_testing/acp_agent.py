@@ -190,6 +190,7 @@ class Agent:
     reloaded: bool = False
     prompts: int = 0
     later: list[Mapping[str, str]] = field(default_factory=list)
+    session_meta: object = None
 
     def _opened(self, endpoint: Endpoint) -> str:
         if self.instructions is None:
@@ -271,6 +272,8 @@ class Agent:
             self._say(", ".join(self.servers))
         if "echo" in step:
             self._say(_echo(message))
+        if "meta" in step:
+            self._say(json.dumps(self.session_meta))
         if "cancelled" in step:
             self._say("cancelled" if self.cancelled else "running")
         if "update" in step:
@@ -336,6 +339,7 @@ class Agent:
         params = cast("Mapping[str, list[Mapping[str, object]]]", message["params"])
         declared = params.get("mcpServers", [])
         self.servers = [cast("str", server["name"]) for server in declared]
+        self.session_meta = cast("Mapping[str, object]", params).get("_meta")
         over_acp = [cast("str", server["serverId"]) for server in declared if server.get("type") == "acp"]
         self.voice = over_acp[0] if over_acp else None
         over_http = [

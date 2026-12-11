@@ -95,6 +95,7 @@ class LanguagePack(_Strict):
     refused_tool: str
     new_session: str
     unsaid_reminder: str
+    foreground_refusal: str
     voice_starting: str
     voice_ready: str
     confirmations: ConfirmationWording

@@ -56,6 +56,8 @@ def agent_of(settings: AcpSettings) -> Agent:
         directory=str(settings.directory),
         tool_title=settings.tool_title,
         tool_meta=dict(settings.tool_meta),
+        foreground_limit=settings.foreground_limit,
+        settings=dict(settings.settings),
     )
 
 

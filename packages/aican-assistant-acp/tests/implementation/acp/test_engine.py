@@ -249,8 +249,14 @@ def test_the_work_state_of_a_child_session_is_read() -> None:
 def test_a_request_whose_input_is_no_table_has_no_command() -> None:
     tool_call = ToolCallUpdate(tool_call_id="t1", kind="execute", raw_input="ls")
     options = [PermissionOption(option_id="no", name="No", kind="reject_once")]
-    assert request_of(tool_call, options) == Request(
-        title="", kind="execute", command=None, options=(Option(option_id="no", kind="reject_once"),)
+    assert request_of(tool_call, options, main=True) == Request(
+        title="",
+        kind="execute",
+        command=None,
+        options=(Option(option_id="no", kind="reject_once"),),
+        main=True,
+        background=False,
+        timeout=None,
     )
 
 
@@ -277,3 +283,80 @@ async def never() -> bool:
 async def test_a_new_session_is_not_told_before_the_voice_is_ready(tmp_path: Path) -> None:
     session = await held(section_of({"turn": [{"say": "Hi."}]}, tmp_path), prompted, bridged=never_voiced)
     assert (session.spoken, session.notices) == (["Hi."], 0)
+
+
+def asked_with(raw_input: dict[str, object]) -> Request:
+    return request_of(ToolCallUpdate(tool_call_id="t1", kind="execute", raw_input=raw_input), [], main=False)
+
+
+def test_the_timeout_of_a_command_is_read_in_seconds_from_its_milliseconds() -> None:
+    assert asked_with({"command": "ls", "timeout": 2500}).timeout == 2.5
+
+
+@pytest.mark.parametrize("timeout", ["2500", True, None])
+def test_a_timeout_that_is_no_number_is_no_timeout(timeout: object) -> None:
+    assert asked_with({"command": "ls", "timeout": timeout}).timeout is None
+
+
+def test_a_command_asked_to_run_in_the_background_is_read_as_such() -> None:
+    assert asked_with({"command": "ls", "run_in_background": True}).background
+
+
+def test_a_command_with_a_background_flag_that_is_not_true_runs_in_the_foreground() -> None:
+    assert not asked_with({"command": "ls", "run_in_background": "yes"}).background
+
+
+def test_whose_request_it_is_comes_from_its_caller() -> None:
+    assert not asked_with({"command": "ls"}).main
+
+
+def asking_to_run(raw_input: dict[str, object]) -> dict[str, object]:
+    asked = {"title": "`ls`", "kind": "execute", "rawInput": raw_input}
+    return {"turn": [{"ask": asked, "granted": "ran", "refused": "not run"}, {"echo": True}]}
+
+
+async def test_a_foreground_command_of_the_main_agent_without_a_timeout_is_refused_and_handed_out(
+    tmp_path: Path,
+) -> None:
+    session = await held(section_of(asking_to_run({"command": "ls"}), tmp_path), prompted)
+    assert session.spoken == [
+        "not run",
+        'Hello. {"interrupted": "true"}',
+        "not run",
+        "Hand it out within 3 s. {}",
+    ]
+
+
+async def test_a_foreground_command_of_the_main_agent_within_the_limit_runs(tmp_path: Path) -> None:
+    session = await held(section_of(asking_to_run({"command": "ls", "timeout": 2000}), tmp_path), prompted)
+    assert session.spoken == ["ran", 'Hello. {"interrupted": "true"}']
+
+
+SETTINGS: Final = {"autoCompactEnabled": True, "autoCompactWindow": 200000}
+META: Final = '{"claudeCode": {"options": {"settings": {"autoCompactEnabled": true, "autoCompactWindow": 200000}}}}'
+
+
+def with_settings(script: dict[str, object], saved: Path) -> Section:
+    return {**section_of(script, saved), "settings": SETTINGS}
+
+
+async def test_a_new_session_carries_the_settings_of_the_session(tmp_path: Path) -> None:
+    session = await held(with_settings({"turn": [{"meta": True}]}, tmp_path), prompted)
+    assert session.spoken == [META]
+
+
+async def test_a_loaded_session_carries_the_settings_of_the_session(tmp_path: Path) -> None:
+    _ = (tmp_path / "session").write_text(SESSION_ID, encoding="utf-8")
+    session = await held(with_settings({"loads": True, "turn": [{"meta": True}]}, tmp_path), prompted)
+    assert session.spoken == [META]
+
+
+async def test_a_resumed_session_carries_the_settings_of_the_session(tmp_path: Path) -> None:
+    _ = (tmp_path / "session").write_text(SESSION_ID, encoding="utf-8")
+    session = await held(with_settings({"resumes": True, "turn": [{"meta": True}]}, tmp_path), prompted)
+    assert session.spoken == [META]
+
+
+async def test_a_session_without_settings_carries_no_meta(tmp_path: Path) -> None:
+    session = await held(section_of({"turn": [{"meta": True}]}, tmp_path), prompted)
+    assert session.spoken == ["null"]

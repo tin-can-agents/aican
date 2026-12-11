@@ -14,6 +14,7 @@ from aican_assistant_acp.domain.session import (
     Said,
     Session,
     Spoke,
+    session_meta,
     step,
 )
 from hypothesis import given
@@ -102,3 +103,15 @@ def test_nothing_a_child_session_says_is_said_aloud(texts: list[str]) -> None:
     announced = [ChildChanged(session_id="c1", label="Explore", state="running")]
     _, told = played([*announced, *(ChildSaid(session_id="c1", text=text) for text in texts)])
     assert count(told, AgentMessageChunk) == 0
+
+
+JSON: Final = st.recursive(
+    st.none() | st.booleans() | st.integers() | st.text(),
+    lambda children: st.lists(children) | st.dictionaries(st.text(), children),
+    max_leaves=10,
+)
+
+
+@given(settings=st.dictionaries(st.text(), JSON, min_size=1))
+def test_the_settings_of_the_session_are_found_untouched_in_its_meta(settings: dict[str, object]) -> None:
+    assert session_meta(settings)["claudeCode"] == {"options": {"settings": settings}}

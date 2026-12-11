@@ -104,6 +104,7 @@ WORDS: Final = Words(
     refused_tool="{tool} is refused",
     new_session="A new conversation starts.",
     unsaid="Say it with reply.",
+    foreground="Hand it out within {seconds} s.",
 )
 ACCEPTED: Final = AcceptedTools(
     servers=(ToolServer(name=ACCEPTED_SERVER, command=sys.executable, args=("-c", "pass")),),

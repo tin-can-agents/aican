@@ -138,6 +138,11 @@ async def test_the_bridge_hands_the_reminder_of_a_text_left_unsaid_in_the_words_
     assert bridge.words.unsaid == language_pack("en").unsaid_reminder
 
 
+async def test_the_bridge_hands_the_refusal_of_a_foreground_command_in_the_words_of_the_language() -> None:
+    bridge, _ = await heard_through_the_bridge(ports.TurnStarted())
+    assert bridge.words.foreground == language_pack("en").foreground_refusal
+
+
 async def test_the_bridge_hands_the_wait_for_the_voice() -> None:
     bridge, _ = await heard_through_the_bridge(ports.TurnStarted())
     assert bridge.until_voice_ready is until_ready

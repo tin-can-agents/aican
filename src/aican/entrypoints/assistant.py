@@ -87,6 +87,7 @@ def bridge_of(
         refused_tool=language.refused_tool,
         new_session=language.new_session,
         unsaid=language.unsaid_reminder,
+        foreground=language.foreground_refusal,
     )
     return ports.Bridge(
         words=words,

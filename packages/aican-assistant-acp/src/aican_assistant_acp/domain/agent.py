@@ -10,6 +10,8 @@ class Agent:
     directory: str
     tool_title: str
     tool_meta: dict[str, object]
+    foreground_limit: float
+    settings: dict[str, object]
 
 
 class SessionStore(Protocol):

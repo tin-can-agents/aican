@@ -2,7 +2,7 @@ import logging
 from contextlib import AsyncExitStack
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import TYPE_CHECKING, Final, assert_never, cast
+from typing import TYPE_CHECKING, Final, TypedDict, assert_never, cast
 
 import anyio
 from acp import PROTOCOL_VERSION, Client, RequestError, spawn_agent_process
@@ -36,7 +36,15 @@ from acp.schema import (
 from aican_kernel.events import Failed, Ready
 from aican_kernel.problems import Category, Problem
 
-from aican_assistant_acp.domain.permission import Accepted, Option, Request, Selected, answer, refusal
+from aican_assistant_acp.domain.permission import (
+    Accepted,
+    Option,
+    Request,
+    Selected,
+    answer,
+    foreground_notice,
+    refusal,
+)
 from aican_assistant_acp.domain.reopening import Fresh, Load, Reopening, Resume, reopening
 from aican_assistant_acp.domain.servers import (
     OWN_AFTER_A_STOP,
@@ -50,9 +58,11 @@ from aican_assistant_acp.domain.servers import (
 from aican_assistant_acp.domain.session import (
     QUIET,
     Answered,
+    Blocked,
     ChildActed,
     ChildChanged,
     ChildSaid,
+    Delegate,
     Noticed,
     Prompted,
     Remind,
@@ -60,6 +70,7 @@ from aican_assistant_acp.domain.session import (
     Spoke,
     Told,
     prompt_meta,
+    session_meta,
     step,
 )
 from aican_assistant_acp.domain.transport import Transport, Unreachable, transport
@@ -84,6 +95,7 @@ if TYPE_CHECKING:
 CLIENT_NAME: Final = "aican"
 OWN_SERVER_ID: Final = "aican-voice"
 UNKNOWN_SERVER: Final = -32602
+MILLISECONDS: Final = 1000
 
 type Block = (
     TextContentBlock | ImageContentBlock | AudioContentBlock | ResourceContentBlock | EmbeddedResourceContentBlock
@@ -134,14 +146,23 @@ def heard_of(update: object, at: datetime, child: str | None) -> Heard | None:
             return _of_child(child, update, at)
 
 
-def request_of(tool_call: ToolCallUpdate, options: list[PermissionOption]) -> Request:
+def _seconds(milliseconds: object) -> float | None:
+    number = isinstance(milliseconds, int | float) and not isinstance(milliseconds, bool)
+    return cast("float", milliseconds) / MILLISECONDS if number else None
+
+
+def request_of(tool_call: ToolCallUpdate, options: list[PermissionOption], *, main: bool) -> Request:
     raw = cast("object", tool_call.raw_input)
-    command = cast("dict[str, object]", raw).get("command") if isinstance(raw, dict) else None
+    given = cast("dict[str, object]", raw) if isinstance(raw, dict) else {}
+    command = given.get("command")
     return Request(
         title=tool_call.title or "",
         kind=tool_call.kind,
         command=command if isinstance(command, str) else None,
         options=tuple(Option(option_id=option.option_id, kind=option.kind) for option in options),
+        main=main,
+        background=given.get("run_in_background") is True,
+        timeout=_seconds(given.get("timeout")),
     )
 
 
@@ -174,6 +195,7 @@ class _Client:
     replaying: bool = False
     relay: Relay | None = None
     reminders: list[Callable[[], None]] = field(default_factory=list)
+    delegations: list[Callable[[], None]] = field(default_factory=list)
 
     async def heard(self, event: Heard) -> None:
         async with self.lock:
@@ -183,6 +205,10 @@ class _Client:
                     logger.info("the agent wrote text it did not say: it is reminded to say it")
                     for remind in self.reminders:
                         remind()
+                elif isinstance(outcome, Delegate):
+                    logger.info("the agent is told to run its commands in the background or hand them out")
+                    for delegate in self.delegations:
+                        delegate()
                 else:
                     await self.bridge.heard(outcome)
 
@@ -209,8 +235,11 @@ class _Client:
     async def request_permission(
         self, session_id: str, tool_call: ToolCallUpdate, options: list[PermissionOption], **_kwargs: object
     ) -> RequestPermissionResponse:
-        del session_id
-        decided = answer(request_of(tool_call, options), self.accepted, stopped=self.stop.stopped)
+        request = request_of(tool_call, options, main=session_id == self.root)
+        decided = answer(request, self.accepted, stopped=self.stop.stopped)
+        if decided.blocking:
+            logger.info("a command the agent would run in the foreground was refused: %s", request.command)
+            await self.heard(Blocked())
         if decided.refused is not None:
             logger.info("tool refused to the agent: %s", decided.refused)
             await self.heard(Told(text=refusal(self.bridge.words.refused_tool, decided.refused)))
@@ -247,6 +276,10 @@ class _Agent:
 
     def remind(self) -> None:
         _ = self.tasks.start_soon(self._answered, self.client.bridge.words.unsaid, dict[str, str]())
+
+    def delegate(self) -> None:
+        notice = foreground_notice(self.client.bridge.words.foreground, self.client.accepted.foreground_limit)
+        _ = self.tasks.start_soon(self._turn, notice, dict[str, str]())
 
     async def prompt(self, prompt: ports.Prompt, /) -> None:
         _ = self.tasks.start_soon(self._turn, prompt.text, prompt_meta(prompt))
@@ -331,11 +364,22 @@ class _Starting:
     lasting: AsyncExitStack
 
 
+class _SessionMeta(TypedDict, total=False):
+    claudeCode: dict[str, object]
+
+
+def _meta_of(agent: Agent) -> _SessionMeta:
+    return cast("_SessionMeta", cast("object", session_meta(agent.settings)))
+
+
 async def _loaded(opening: _Opening, session_id: str) -> None:
     opening.client.replaying = True
     try:
         _ = await opening.connection.load_session(
-            cwd=opening.agent.directory, session_id=session_id, mcp_servers=opening.servers
+            cwd=opening.agent.directory,
+            session_id=session_id,
+            mcp_servers=opening.servers,
+            **_meta_of(opening.agent),
         )
     finally:
         opening.client.replaying = False
@@ -346,7 +390,10 @@ async def _reopened(opening: _Opening, plan: Reopening) -> str | None:
         match plan:
             case Resume(session_id=session_id):
                 _ = await opening.connection.resume_session(
-                    session_id=session_id, cwd=opening.agent.directory, mcp_servers=opening.servers
+                    session_id=session_id,
+                    cwd=opening.agent.directory,
+                    mcp_servers=opening.servers,
+                    **_meta_of(opening.agent),
                 )
                 return session_id
             case Load(session_id=session_id):
@@ -417,7 +464,9 @@ async def _session(starting: _Starting, bridge: ports.Bridge, saved: SessionStor
     if reopened is not None:
         logger.info("the agent reloaded its session %s", reopened)
         return _Opened(session_id=reopened, fresh=False)
-    created = await opening.connection.new_session(cwd=opening.agent.directory, mcp_servers=opening.servers)
+    created = await opening.connection.new_session(
+        cwd=opening.agent.directory, mcp_servers=opening.servers, **_meta_of(opening.agent)
+    )
     saved.write(created.session_id)
     logger.info("the agent started a new session %s", created.session_id)
     return _Opened(session_id=created.session_id, fresh=True)
@@ -449,6 +498,7 @@ async def _conversing(
         )
         stop.listeners.append(agent.interrupt)
         link.client.reminders.append(agent.remind)
+        link.client.delegations.append(agent.delegate)
         _ = tasks.start_soon(_watched, link.process, agent, context)
         if link.opened.fresh:
             _ = tasks.start_soon(_noticed, link.client, bridge)
@@ -468,6 +518,7 @@ async def served(launch: Launch, stop: Stop, context: Context, bridge: ports.Bri
         commands=frozenset(bridge.accepted.commands),
         own=title_prefix(agent.tool_title, OWN_SERVER),
         after_a_stop=OWN_AFTER_A_STOP,
+        foreground_limit=agent.foreground_limit,
     )
     client = _Client(bridge=bridge, accepted=accepted, stop=stop, lock=anyio.Lock())
     voice = Voice(bridge=bridge, spoke=client.spoke, meta=agent.tool_meta)

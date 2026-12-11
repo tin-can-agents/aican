@@ -24,6 +24,9 @@ REQUESTS: Final = st.builds(
     kind=st.sampled_from([None, "execute", "other", "read"]),
     command=st.none() | st.text(),
     options=OPTIONS,
+    main=st.booleans(),
+    background=st.booleans(),
+    timeout=st.none() | st.floats(min_value=0.0, max_value=1000.0),
 )
 TOOL_NAMES: Final = st.text(alphabet="abcXYZ019_-", min_size=1)
 ACCEPTED: Final = st.builds(
@@ -32,6 +35,7 @@ ACCEPTED: Final = st.builds(
     commands=st.frozensets(st.text(min_size=1)),
     own=st.just("mcp__voice__"),
     after_a_stop=st.frozensets(TOOL_NAMES),
+    foreground_limit=st.floats(min_value=0.0, max_value=1000.0),
 )
 
 
@@ -60,10 +64,26 @@ def test_after_a_stop_nothing_but_a_tool_of_the_bridge_or_of_an_accepted_server_
 @given(request=REQUESTS, accepted=ACCEPTED)
 def test_a_request_is_either_allowed_in_silence_or_refused_aloud(request: Request, accepted: Accepted) -> None:
     decided = answer(request, accepted, stopped=False)
-    assert (kind_chosen(request, decided.outcome) in {None, *REJECTING}) == (decided.refused is not None)
+    refused = decided.refused is not None or decided.blocking
+    assert (kind_chosen(request, decided.outcome) in {None, *REJECTING}) == refused
 
 
 @given(pattern=st.text(), name=TOOL_NAMES)
 def test_a_tool_titled_after_the_pattern_of_an_accepted_server_is_granted(pattern: str, name: str) -> None:
-    request = Request(title=f"{pattern}{name}", kind=None, command=None, options=())
-    assert granted(request, Accepted(prefixes=(pattern,), commands=frozenset(), own="", after_a_stop=frozenset()))
+    request = Request(
+        title=f"{pattern}{name}", kind=None, command=None, options=(), main=True, background=False, timeout=None
+    )
+    assert granted(
+        request,
+        Accepted(prefixes=(pattern,), commands=frozenset(), own="", after_a_stop=frozenset(), foreground_limit=0.0),
+    )
+
+
+@given(request=REQUESTS, accepted=ACCEPTED, stopped=st.booleans())
+def test_a_request_handed_out_is_a_foreground_command_of_the_main_agent_beyond_the_limit(
+    request: Request, accepted: Accepted, *, stopped: bool
+) -> None:
+    beyond = request.timeout is None or request.timeout > accepted.foreground_limit
+    foreground = request.kind == "execute" and request.main and not request.background
+    blocking = foreground and accepted.foreground_limit > 0 and beyond
+    assert (not answer(request, accepted, stopped=stopped).blocking) or (blocking and not stopped)

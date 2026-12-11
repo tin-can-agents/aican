@@ -50,6 +50,11 @@ def test_every_language_names_the_refused_tool(language: Language) -> None:
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
+def test_every_language_names_the_limit_of_a_foreground_command(language: Language) -> None:
+    assert "{seconds}" in language_pack(language).foreground_refusal
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
 def test_every_language_tells_claude_to_play_audio_files_with_the_play_tool(language: Language) -> None:
     assert " play " in language_pack(language).instructions
 
@@ -401,6 +406,7 @@ voice_lost = "No voice."
 refused_tool = "{tool} refused."
 new_session = "New."
 unsaid_reminder = "Say it."
+foreground_refusal = "Hand it out."
 voice_starting = "Starting."
 voice_ready = "Ready."
 reply_tool_description = "Speak"
