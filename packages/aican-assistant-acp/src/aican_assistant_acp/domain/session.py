@@ -1,4 +1,5 @@
 from dataclasses import dataclass, replace
+from enum import Enum
 from typing import TYPE_CHECKING, Final, assert_never
 
 from aican_assistant.ports import (
@@ -17,6 +18,10 @@ if TYPE_CHECKING:
 
 IDLE: Final = "idle"
 UNTITLED: Final = "agent"
+UNTITLED_COMMAND: Final = "command"
+COMMAND_TOOLS: Final = frozenset({"Bash", "PowerShell"})
+COMPLETED: Final = "completed"
+ENDED_CALLS: Final = frozenset({COMPLETED, "failed"})
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -27,6 +32,22 @@ class Child:
     message: str
 
 
+class Phase(Enum):
+    CALLED = "called"
+    RUNNING = "running"
+    EXITED = "exited"
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Call:
+    tool_call_id: str
+    title: str
+    description: str | None
+    tool: str | None
+    background: bool
+    phase: Phase
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Session:
     running: int
@@ -35,9 +56,10 @@ class Session:
     reminding: bool
     delegated: bool
     children: tuple[Child, ...]
+    calls: tuple[Call, ...]
 
 
-QUIET: Final = Session(running=0, wrote=False, spoke=False, reminding=False, delegated=False, children=())
+QUIET: Final = Session(running=0, wrote=False, spoke=False, reminding=False, delegated=False, children=(), calls=())
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -91,6 +113,27 @@ class ChildActed:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class Called:
+    tool_call_id: str
+    title: str | None
+    description: str | None
+    tool: str | None
+    background: bool
+    status: str | None
+    exited: bool
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Billed:
+    pass
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Closed:
+    pass
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Blocked:
     pass
 
@@ -105,7 +148,21 @@ class Delegate:
     pass
 
 
-type Heard = Prompted | Answered | Said | Spoke | Told | Noticed | Blocked | ChildChanged | ChildSaid | ChildActed
+type Heard = (
+    Prompted
+    | Answered
+    | Said
+    | Spoke
+    | Told
+    | Noticed
+    | Blocked
+    | ChildChanged
+    | ChildSaid
+    | ChildActed
+    | Called
+    | Billed
+    | Closed
+)
 type Outcome = Update | Remind | Delegate
 
 
@@ -185,6 +242,78 @@ def _for_child(session: Session, event: ChildChanged | ChildSaid | ChildActed) -
             return _child_acted(session, event)
 
 
+def _call(session: Session, tool_call_id: str) -> Call:
+    found = [call for call in session.calls if call.tool_call_id == tool_call_id]
+    unknown = Call(
+        tool_call_id=tool_call_id,
+        title=UNTITLED_COMMAND,
+        description=None,
+        tool=None,
+        background=False,
+        phase=Phase.CALLED,
+    )
+    return found[0] if found else unknown
+
+
+def _merged(call: Call, event: Called) -> Call:
+    return replace(
+        call,
+        title=event.title or call.title,
+        description=event.description or call.description,
+        tool=event.tool or call.tool,
+        background=call.background or event.background,
+    )
+
+
+def _others(session: Session, call: Call) -> tuple[Call, ...]:
+    return tuple(each for each in session.calls if each.tool_call_id != call.tool_call_id)
+
+
+def _kept_call(session: Session, call: Call) -> Session:
+    return replace(session, calls=(*_others(session, call), call))
+
+
+def _launched(call: Call, event: Called) -> bool:
+    return event.status == COMPLETED and not event.exited and call.background and call.tool in COMMAND_TOOLS
+
+
+def _called(session: Session, event: Called) -> tuple[Session, tuple[Update, ...]]:
+    call = _merged(_call(session, event.tool_call_id), event)
+    if call.phase is not Phase.CALLED:
+        return _kept_call(session, replace(call, phase=Phase.EXITED) if event.exited else call), ()
+    if _launched(call, event):
+        started = ToolCall(tool_call_id=call.tool_call_id, title=call.description or call.title)
+        return _kept_call(session, replace(call, phase=Phase.RUNNING)), (started,)
+    if event.status in ENDED_CALLS:
+        return replace(session, calls=_others(session, call)), ()
+    return _kept_call(session, call), ()
+
+
+def _finished(calls: tuple[Call, ...]) -> tuple[Update, ...]:
+    return tuple(ToolCallCompleted(tool_call_id=call.tool_call_id, content="", agents=None) for call in calls)
+
+
+def _billed(session: Session) -> tuple[Session, tuple[Update, ...]]:
+    running = tuple(call for call in session.calls if call.phase is Phase.RUNNING)
+    exited = tuple(call for call in session.calls if call.phase is Phase.EXITED)
+    return replace(session, calls=running), _finished(exited)
+
+
+def _closed(session: Session) -> tuple[Session, tuple[Update, ...]]:
+    counted = tuple(call for call in session.calls if call.phase is not Phase.CALLED)
+    return replace(session, calls=()), _finished(counted)
+
+
+def _for_calls(session: Session, event: Called | Billed | Closed) -> tuple[Session, tuple[Update, ...]]:
+    match event:
+        case Called():
+            return _called(session, event)
+        case Billed():
+            return _billed(session)
+        case _:
+            return _closed(session)
+
+
 def _for_root(session: Session, event: Said | Spoke | Told | Noticed) -> tuple[Session, tuple[Outcome, ...]]:
     match event:
         case Said(text=text):
@@ -219,6 +348,8 @@ def step(session: Session, event: Heard) -> tuple[Session, tuple[Outcome, ...]]:
             return _blocked(session)
         case ChildChanged() | ChildSaid() | ChildActed():
             return _for_child(session, event)
+        case Called() | Billed() | Closed():
+            return _for_calls(session, event)
         case _:
             return _for_root(session, event)
 
