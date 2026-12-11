@@ -37,6 +37,9 @@ class LocalServer:
             with anyio.CancelScope(shield=True):
                 return await self._run("start", "--no-block", "--owned")
 
+    async def up(self) -> str | None:
+        return await self._run("wait")
+
     async def _released(self) -> None:
         async with self._turn:
             if self._holders or not self._launched:

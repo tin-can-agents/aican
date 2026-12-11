@@ -25,7 +25,8 @@ logger = logging.getLogger(__name__)
 RATE_HEADER: Final = "X-Audio-Sample-Rate"
 SPEECH_ROUTE: Final = "/v1/audio/speech"
 ADAPTER: Final = "openai-compatible"
-LONGEST_WAIT_FOR_READINESS: Final = 0.5
+WHILE_STARTING: Final = 0.5
+ONCE_FAILED: Final = 30.0
 NOT_ANSWERING_YET: Final = "the speech server does not answer yet"
 NOT_VOICING: Final = "the speech server did not voice a sentence"
 
@@ -173,9 +174,9 @@ class OpenAICompatibleSpeech:
             return False
         return await self.stream(probe, _unheard) is None
 
-    async def announce(self, health: str, probe: str) -> None:
+    async def announce(self, health: str, probe: str, longest_wait: float, /) -> None:
         async for attempt in stamina.retry_context(
-            on=_NotReadyError, attempts=None, timeout=None, wait_max=LONGEST_WAIT_FOR_READINESS
+            on=_NotReadyError, attempts=None, timeout=None, wait_max=longest_wait
         ):
             with attempt:
                 if not await self._speaks(health, probe):

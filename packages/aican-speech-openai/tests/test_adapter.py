@@ -187,7 +187,7 @@ async def test_a_local_server_is_started_on_opening_and_released_on_leaving() ->
     async with OpenAISpeechAdapter(local=local).opened(LOCAL_AND_UNANSWERED, context(Told())):
         with anyio.fail_after(5.0):
             await local.started.wait()
-    assert local.asked == ["start", "release"]
+    assert (local.asked[0], local.asked[-1]) == ("start", "release")
 
 
 async def test_a_server_that_cannot_start_is_said_on_the_bus() -> None:
@@ -212,3 +212,41 @@ async def test_a_server_that_already_answers_is_not_started(monkeypatch: pytest.
     async with OpenAISpeechAdapter(local=local).opened(section, context(Told())):
         await probed.wait()
     assert local.asked == ["release"]
+
+
+class Failing(Recorded):
+    @override
+    async def up(self) -> str | None:
+        return "its unit has stopped"
+
+
+async def test_a_server_whose_unit_fails_is_said_on_the_bus_in_the_place_of_its_start() -> None:
+    told = UntilFailed()
+    async with OpenAISpeechAdapter(local=Failing()).opened(LOCAL_AND_UNANSWERED, context(told)):
+        with anyio.fail_after(5.0):
+            await told.failed.wait()
+    failures = [event.problem for event in told.events if isinstance(event, Failed)]
+    assert (failures[0].category, failures[0].detail) == (Category.COULD_NOT_START, "its unit has stopped")
+
+
+async def test_a_server_that_answers_after_its_unit_failed_is_still_found(monkeypatch: pytest.MonkeyPatch) -> None:
+    answers = iter((False, False))
+    ready = anyio.Event()
+
+    async def answering(*_asked: object) -> bool:
+        return next(answers, True)
+
+    class UntilReady(Told):
+        @override
+        async def __call__(self, event: Event, /) -> None:
+            if isinstance(event, Failed) and event.problem.category is Category.COULD_NOT_START:
+                ready.set()
+
+    monkeypatch.setattr("aican_speech_openai.adapter.health_answers", answering)
+    monkeypatch.setattr("aican_speech_openai.implementation.http.speech.health_answers", answering)
+    async with OpenAISpeechAdapter(local=Failing()).opened(
+        {**LOCAL_AND_UNANSWERED, "health": "/health"}, context(UntilReady())
+    ):
+        with anyio.fail_after(5.0):
+            await ready.wait()
+    assert next(answers, None) is None

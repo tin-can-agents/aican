@@ -15,6 +15,7 @@ from aican_speech.ports import Shape, Shaping, Synthesis, SynthesisFailed
 from aican_speech_openai.implementation.http.client import client
 from aican_speech_openai.implementation.http.speech import (
     NOT_ANSWERING_YET,
+    WHILE_STARTING,
     OpenAICompatibleSpeech,
     Unshaped,
     Voice,
@@ -397,34 +398,34 @@ def healthy_after(*statuses: int) -> httpx.MockTransport:
 
 async def test_an_engine_that_answers_at_start_says_it_is_ready() -> None:
     told = Told()
-    await engine(healthy_after(200, 200), told=told).announce("/health", "Hello.")
+    await engine(healthy_after(200, 200), told=told).announce("/health", "Hello.", WHILE_STARTING)
     assert told.said == ["ready"]
 
 
 async def test_an_engine_without_a_health_route_says_ready_at_once() -> None:
     told = Told()
-    await engine(healthy_after(200), told=told).announce("", "Hello.")
+    await engine(healthy_after(200), told=told).announce("", "Hello.", WHILE_STARTING)
     assert told.said == ["ready"]
 
 
 async def test_an_engine_that_does_not_answer_at_start_says_it_is_in_trouble_then_ready() -> None:
     told = Told()
     with stamina.set_testing(True, attempts=2):
-        await engine(healthy_after(503, 200, 200), told=told).announce("/health", "Hello.")
+        await engine(healthy_after(503, 200, 200), told=told).announce("/health", "Hello.", WHILE_STARTING)
     assert told.said == ["failed", "ready"]
 
 
 async def test_an_engine_not_answering_yet_names_the_health_route_it_asked() -> None:
     told = Told()
     with stamina.set_testing(True, attempts=2):
-        await engine(healthy_after(503, 200, 200), told=told).announce("/health", "Hello.")
+        await engine(healthy_after(503, 200, 200), told=told).announce("/health", "Hello.", WHILE_STARTING)
     assert told.failures == [(NOT_ANSWERING_YET, "/health")]
 
 
 async def test_an_engine_whose_server_answers_but_cannot_speak_is_not_ready_until_it_speaks() -> None:
     told = Told()
     with stamina.set_testing(True, attempts=2):
-        await engine(healthy_after(200, 500, 200, 200), told=told).announce("/health", "Hello.")
+        await engine(healthy_after(200, 500, 200, 200), told=told).announce("/health", "Hello.", WHILE_STARTING)
     assert told.said == ["failed", "ready"]
 
 

@@ -1,6 +1,6 @@
 # ADR-062 — Voxtral starts offline from a locked environment, and its unit fails when it dies
 
-**Date**: 2026-12-06, amended 2026-12-10
+**Date**: 2026-12-06, amended 2026-12-10 and 2026-12-11
 **Status**: proposed; amended on 2026-12-07 (#332): the script and its lock moved into the folder of the Voxtral adapter, which starts and stops the server itself; amended on 2026-12-08 (#397): the script and its locked project ship in the resources of the adapter's module, and the environment lives in the user's data folder; amends [ADR-033](ADR-033-the-voice-server-is-ready-when-its-health-answers-and-a-lost-voice-is-said.md) and [ADR-060](ADR-060-the-agent-starts-at-once-and-the-bridge-takes-nothing-heard-until-the-voice-is-ready.md): the unit's wait for the health stops as soon as vLLM's process ends, and Voxtral starts from a locked environment without the network
 
 ## Context
@@ -33,6 +33,8 @@ Marc decided on 2026-12-06 that the start of Voxtral must not depend on the netw
 - **The environment lives with the user's data.** `voxtral.sh` sets `UV_PROJECT_ENVIRONMENT` to `$XDG_DATA_HOME/aican/voxtral`, `~/.local/share/aican/voxtral` by default, for `install`, for the offline lookup of the model and for the unit, since the folder of an installed package may not be the user's to write and each update of the package replaces it.
 - **The network is used once, on purpose.** An `install` command of `voxtral.sh` syncs the locked environment and downloads the model, with the network, once after the installation and again when an update of Aican changes the lock.
 - **The unit fails as soon as vLLM's process ends.** `ExecStartPost` asks `/health` only while `$MAINPID`, which systemd sets for the control processes of a service, still lives, and fails when it no longer does; `TimeoutStartSec` still bounds a process that lives and never answers. Throwaway units of `systemd-run --user` checked the three cases: a server that answers, a main process that exits, and one that lives without answering.
+- **The start is checked first.** Before the unit exists, `start` fails with what to do when the environment or the model is missing from the caches, as above, or when no GPU has the free memory the model needs, as `nvidia-smi` tells; without `nvidia-smi`, nothing is checked. A unit still stopping is waited for, so that it has given its memory back.
+- **A server that crashes is started again, a few times at most.** The unit has `Restart=on-failure`, with a start limit: a vLLM that crashes during a session comes back, and one that cannot start stops for good after a few quick failures, which the bridge then says (#309).
 - **The lock is checked.** A commit hook and the CI check that the lock is in step with the project's `pyproject.toml`, and validate it as they do the root's.
 - **The lock is updated on purpose.** Renovate reads the `pyproject.toml` and the `uv.lock` of the folder like the root's once it is installed on the organisation (#270); until then, an update is a pull request that changes the versions and runs `uv lock`. The user manages nothing: an update of Aican brings its lock, and `install` fetches it.
 
@@ -42,7 +44,7 @@ Marc decided on 2026-12-06 that the start of Voxtral must not depend on the netw
 - A reload that points the adapter at a local server that does not answer yet is refused, as before, since the new voice is tried at once; the server it started is released.
 - Two bridges on one machine each count their own instances, so the end of one still stops the server the other uses.
 - A start no longer depends on PyPI, the DNS or a VPN, once `install` has run: a VPN that takes the DNS, a network that is down or slow, or a PyPI incident no longer stop the voice.
-- A vLLM that cannot start fails its unit within seconds, and `voxtral.sh logs` says why, instead of a silence as long as the start's timeout. The bridge still says nothing of it: it keeps playing its startup music, as ADR-060 says.
+- A vLLM that cannot start fails its unit within seconds, and `voxtral.sh logs` says why, instead of a silence as long as the start's timeout.
 - The versions of the voice change only through a commit, reviewed and checked, instead of at the first launch after an upstream release.
 - Installing takes one more command, and an update that changes the lock needs it again; without it, the start fails at once.
 - `uv audit` is not run on this lock: it finds known vulnerabilities in packages whose versions vLLM constrains. Checking it in CI would need a decision on these exceptions.
@@ -65,8 +67,4 @@ Marc decided on 2026-12-06 that the start of Voxtral must not depend on the netw
 - **vLLM's container image.** It pins everything too, but it adds a container runtime with GPU access to the requirements, and the systemd user unit of ADR-033 would have to drive it.
 - **Removing `--retry-all-errors` only.** curl would still retry refused connections, which is what a dead server gives, until `--retry-max-time`.
 - **A readiness notification of systemd.** vLLM does not send `sd_notify`, as ADR-033 found.
-- **`Restart=on-failure`.** It would restart a vLLM that crashed, but restarting a start that fails for a missing package or model only repeats the failure; it is left to study with the follow-ups below.
-
-## Follow-ups
-
-These are tracked on #282, not decided here: the bridge saying on the voice channel that Voxtral failed to start, with its own ADR; a check before the start that the caches hold the environment and the model and that the GPU has enough memory free; and `Restart=on-failure` for a vLLM that dies during a session.
+- **`Restart=on-failure` without a limit.** A start that fails for a missing package or model would be repeated for ever.
