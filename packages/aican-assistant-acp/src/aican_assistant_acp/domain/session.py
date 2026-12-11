@@ -102,6 +102,11 @@ class Answered:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class Rejected:
+    text: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Said:
     text: str
 
@@ -192,6 +197,7 @@ type Heard = (
     | Asked
     | UsedTool
     | Answered
+    | Rejected
     | Said
     | Spoke
     | Told
@@ -231,6 +237,10 @@ def _answered(session: Session, event: Answered) -> tuple[Session, tuple[Outcome
     if unheard is not None:
         reminded, remind = _reminded(replace(session, cancelling=False), unheard)
         return reminded, (remind,)
+    return _ended(session)
+
+
+def _ended(session: Session) -> tuple[Session, tuple[Outcome, ...]]:
     ended = replace(
         session,
         running=0,
@@ -245,6 +255,22 @@ def _answered(session: Session, event: Answered) -> tuple[Session, tuple[Outcome
         cancelling=False,
     )
     return ended, (TurnEnded(working=False),)
+
+
+def _rejected(session: Session, event: Rejected) -> tuple[Session, tuple[Outcome, ...]]:
+    running = max(session.running - 1, 0)
+    if running:
+        return replace(session, running=running, cancelling=False), (_spoken(event.text),)
+    ended, outcomes = _ended(session)
+    return ended, (_spoken(event.text), *outcomes)
+
+
+def _for_answer(session: Session, event: Answered | Rejected) -> tuple[Session, tuple[Outcome, ...]]:
+    match event:
+        case Answered():
+            return _answered(session, event)
+        case _:
+            return _rejected(session, event)
 
 
 def _child(session: Session, session_id: str) -> Child | None:
@@ -440,8 +466,8 @@ def step(session: Session, event: Heard) -> tuple[Session, tuple[Outcome, ...]]:
     match event:
         case Prompted() | Asked() | UsedTool():
             return _for_turn(session, event)
-        case Answered():
-            return _answered(session, event)
+        case Answered() | Rejected():
+            return _for_answer(session, event)
         case Blocked():
             return _blocked(session)
         case ChildChanged() | ChildSaid() | ChildActed():

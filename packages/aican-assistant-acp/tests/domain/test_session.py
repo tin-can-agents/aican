@@ -32,6 +32,7 @@ from aican_assistant_acp.domain.session import (
     Phase,
     Prompted,
     Refuse,
+    Rejected,
     Remind,
     Said,
     Session,
@@ -60,6 +61,7 @@ ASKED: Final = Asked(words=("Note.", "Hello."))
 BEFORE: Final = UsedTool(speaking=False)
 SPEAKING: Final = UsedTool(speaking=True)
 REFUSED: Final = Refuse(words=("Note.", "Hello."), told=True)
+REJECTED: Final = Rejected(text="The agent could not answer.")
 
 
 def heard(session: Session, *events: Heard) -> tuple[Outcome, ...]:
@@ -131,6 +133,26 @@ def test_a_turn_without_text_ends_in_silence() -> None:
 
 def test_a_stopped_turn_that_wrote_text_ends_without_a_reminder() -> None:
     assert heard(QUIET, Prompted(), Said(text="Stopping."), Answered(stopped=True)) == (TurnStarted(), ENDED)
+
+
+def test_a_prompt_the_agent_rejects_is_said_to_have_failed_and_ends_the_turn() -> None:
+    assert heard(QUIET, Prompted(), REJECTED) == (TurnStarted(), said("The agent could not answer."), ENDED)
+
+
+def test_a_rejected_prompt_after_text_written_reminds_of_nothing() -> None:
+    assert heard(QUIET, Prompted(), Said(text="Done."), REJECTED)[-1] == ENDED
+
+
+def test_a_rejected_prompt_after_a_background_work_reported_reminds_of_nothing() -> None:
+    assert heard(RUNNING, REPORTED, REJECTED)[-1] == ENDED
+
+
+def test_a_prompt_rejected_while_another_runs_is_said_without_ending_the_turn() -> None:
+    assert heard(replace(QUIET, running=2), REJECTED) == (said("The agent could not answer."),)
+
+
+def test_a_rejected_prompt_leaves_nothing_of_its_turn_behind() -> None:
+    assert after(RUNNING, REPORTED, Said(text="Done."), REJECTED) == QUIET
 
 
 def test_a_turn_answered_while_another_runs_does_not_end() -> None:

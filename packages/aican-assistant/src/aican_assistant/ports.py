@@ -90,6 +90,7 @@ class Words:
     control_listening: str
     refused_tool: str
     new_session: str
+    failed_prompt: str
     unsaid: str
     unreported: str
     foreground: str

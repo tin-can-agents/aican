@@ -7,6 +7,7 @@ refused_tool = "O assistente pediu para usar {tool}, que não está entre as fer
 waiting_tool = "Uma ferramenta espera sua aprovação no terminal: {tool}."
 waiting_tools = "Há ferramentas que esperam sua aprovação no terminal: {tools}."
 new_session = "É uma conversa nova: não consegui retomar a anterior."
+failed_prompt = "O agente não conseguiu responder: a solicitação falhou. O motivo está no registro da ponte."
 unsaid_reminder = "Este turno escreveu texto sem o dizer com reply: a pessoa não tem tela e não o ouviu. Diga-o agora com reply, escrito para o ouvido. Se você escolheu ficar em silêncio, termine o turno sem escrever nada."
 unreported_reminder = "Um trabalho em segundo plano acabou de terminar e você não disse nada: a pessoa não sabe disso. Se for um resultado que ela espera, diga-o agora com reply, escrito para o ouvido. Se for apenas uma etapa de um trabalho que continua, ou se você já o disse, termine o turno sem escrever nada."
 voice_back = "Estas não são palavras da pessoa: a voz tinha se perdido, porque o servidor de voz não respondia mais, e agora voltou. Talvez a pessoa não tenha ouvido a sua última resposta. Diga agora com reply o que ela não ouviu, escrito para o ouvido. Se ela não perdeu nada, termine o turno sem escrever nada."

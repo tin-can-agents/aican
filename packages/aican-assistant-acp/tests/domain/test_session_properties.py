@@ -15,6 +15,7 @@ from aican_assistant_acp.domain.session import (
     Outcome,
     Prompted,
     Refuse,
+    Rejected,
     Remind,
     Said,
     Session,
@@ -186,3 +187,14 @@ def test_a_turn_whose_tools_were_refused_ends_once_each_of_its_prompts_is_answer
     prompts = 1 + sum(refusal.told for refusal in refusals(told))
     ended, _ = played_from(session, [ANSWERED] * prompts)
     assert ended == QUIET
+
+
+def written_then_rejected(texts: list[str], *, reported: bool) -> list[Heard]:
+    background: list[Heard] = [Billed(reports=True)] if reported else []
+    return [Prompted(), *background, *(Said(text=text) for text in texts), Rejected(text="Failed.")]
+
+
+@given(texts=st.lists(WORDS), reported=st.booleans())
+def test_a_rejected_prompt_never_reminds_the_agent(texts: list[str], *, reported: bool) -> None:
+    _, told = played(written_then_rejected(texts, reported=reported))
+    assert count(told, Remind) == 0

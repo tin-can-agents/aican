@@ -7,6 +7,7 @@ refused_tool = "De assistent vroeg om {tool} te gebruiken, dat niet bij de geacc
 waiting_tool = "Een hulpmiddel wacht in de terminal op je goedkeuring: {tool}."
 waiting_tools = "Er wachten hulpmiddelen in de terminal op je goedkeuring: {tools}."
 new_session = "Dit is een nieuw gesprek: ik kon het vorige niet hervatten."
+failed_prompt = "De agent kon niet antwoorden: zijn verzoek is mislukt. De reden staat in het logboek van de brug."
 unsaid_reminder = "Deze beurt schreef tekst zonder die met reply te zeggen: de gebruiker heeft geen scherm en hoorde die niet. Zeg het nu met reply, geschreven voor het oor. Als je ervoor koos te zwijgen, beëindig de beurt zonder iets te schrijven."
 unreported_reminder = "Werk op de achtergrond is zojuist klaar en je hebt niets gezegd: de gebruiker weet het niet. Als het een resultaat is waarop die wacht, zeg het nu met reply, geschreven voor het oor. Als het slechts een stap is van werk dat doorgaat, of als je het al hebt gezegd, beëindig de beurt zonder iets te schrijven."
 voice_back = "Dit zijn niet de woorden van de gebruiker: de stem was weggevallen, omdat de spraakserver niet meer antwoordde, en is nu terug. De gebruiker heeft je laatste antwoord misschien niet gehoord. Zeg nu met reply wat die niet heeft gehoord, geschreven voor het oor. Als die niets heeft gemist, beëindig de beurt zonder iets te schrijven."

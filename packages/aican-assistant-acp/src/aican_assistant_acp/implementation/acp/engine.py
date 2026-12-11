@@ -81,6 +81,7 @@ from aican_assistant_acp.domain.session import (
     Noticed,
     Prompted,
     Refuse,
+    Rejected,
     Remind,
     Said,
     Spoke,
@@ -364,11 +365,13 @@ class _Client:
                 return RequestPermissionResponse(outcome=DeniedOutcome(outcome="cancelled"))
 
 
-async def _requested(request: Awaitable[object], what: str) -> None:
+async def _requested(request: Awaitable[object], what: str) -> bool:
     try:
         _ = await request
     except (RequestError, ConnectionError) as error:
         logger.warning("the agent did not answer %s: %s", what, error)
+        return False
+    return True
 
 
 @dataclass(slots=True, kw_only=True)
@@ -382,8 +385,9 @@ class _Agent:
 
     async def _answered(self, texts: tuple[str, ...]) -> None:
         prompt: list[Block] = [TextContentBlock(text=text, type="text") for text in texts]
-        await _requested(self.connection.prompt(session_id=self.session_id, prompt=prompt), "a prompt")
-        await self.client.heard(Answered(stopped=self.client.stop.stopped))
+        answered = await _requested(self.connection.prompt(session_id=self.session_id, prompt=prompt), "a prompt")
+        rejected = Rejected(text=self.client.bridge.words.failed_prompt)
+        await self.client.heard(Answered(stopped=self.client.stop.stopped) if answered else rejected)
 
     async def _turn(self, texts: tuple[str, ...]) -> None:
         await self.client.heard(Prompted())
@@ -419,7 +423,7 @@ class _Agent:
     async def close(self) -> None:
         self.watch.cancel()
         self.saved.forget()
-        await _requested(self.connection.close_session(session_id=self.session_id), "the close of its session")
+        _ = await _requested(self.connection.close_session(session_id=self.session_id), "the close of its session")
         await self.client.heard(Closed())
         logger.info("ending the agent")
         self.tasks.cancel_scope.cancel()

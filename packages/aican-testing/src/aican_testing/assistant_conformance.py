@@ -110,6 +110,7 @@ WORDS: Final = Words(
     control_listening="Control what is listened to",
     refused_tool="{tool} is refused",
     new_session="A new conversation starts.",
+    failed_prompt="The agent could not answer.",
     unsaid="Say it with reply.",
     unreported="Say the result with reply.",
     foreground="Hand it out within {seconds} s.",
