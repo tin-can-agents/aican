@@ -14,8 +14,8 @@ from aican_telemetry_sink.reports import (
     Span,
     Understood,
 )
-from aican_telemetry_sink_opentelemetry.engine import (
-    NANOSECONDS,
+from aican_telemetry_sink_opentelemetry.domain.moments import NANOSECONDS
+from aican_telemetry_sink_opentelemetry.implementation.opentelemetry.engine import (
     OpenTelemetry,
     epoch_of,
     opened_telemetry,

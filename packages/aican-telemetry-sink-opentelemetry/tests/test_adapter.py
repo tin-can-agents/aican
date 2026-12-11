@@ -4,7 +4,7 @@ import pytest
 from aican_kernel.adapter import Section
 from aican_telemetry_sink.reports import Acknowledged
 from aican_telemetry_sink_opentelemetry.adapter import OpenTelemetryAdapter
-from aican_testing.conformance import context
+from aican_testing.conformance import AdapterConformance, Settled, context, said_nothing
 from aican_testing.telemetry_sink_conformance import TelemetrySinkConformance
 
 pytestmark = pytest.mark.anyio
@@ -16,7 +16,7 @@ def without_export(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv(name, raising=False)
 
 
-class TestOpenTelemetrySinkConforms(TelemetrySinkConformance):
+class TestOpenTelemetrySinkConforms(TelemetrySinkConformance, AdapterConformance):
     @pytest.fixture
     def telemetry_sink_adapter(self) -> OpenTelemetryAdapter:
         return OpenTelemetryAdapter()
@@ -24,6 +24,18 @@ class TestOpenTelemetrySinkConforms(TelemetrySinkConformance):
     @pytest.fixture
     def telemetry_sink_section(self, tmp_path: Path) -> Section:
         return {"directory": str(tmp_path)}
+
+    @pytest.fixture
+    def adapter(self, telemetry_sink_adapter: OpenTelemetryAdapter) -> OpenTelemetryAdapter:
+        return telemetry_sink_adapter
+
+    @pytest.fixture
+    def section(self, telemetry_sink_section: Section) -> Section:
+        return telemetry_sink_section
+
+    @pytest.fixture
+    def settled(self) -> Settled:
+        return said_nothing
 
 
 async def written(directory: Path, retention: int | str) -> str:

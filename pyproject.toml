@@ -3772,6 +3772,7 @@ containers = [
     "aican_local_control_none",
     "aican_recording_files",
     "aican_speech_openai",
+    "aican_telemetry_sink_opentelemetry",
     "aican_tool_call_dbus",
     "aican_tool_server_mcp",
     "aican_tool_sound_none",
@@ -3806,6 +3807,7 @@ modules = [
     "aican_local_control_none.implementation.*",
     "aican_recording_files.implementation.*",
     "aican_speech_openai.implementation.*",
+    "aican_telemetry_sink_opentelemetry.implementation.*",
     "aican_tool_call_dbus.implementation.*",
     "aican_tool_server_mcp.implementation.*",
     "aican_tool_sound_none.implementation.*",
@@ -3834,6 +3836,7 @@ source_modules = [
     "aican_local_control_dbus.domain",
     "aican_recording_files.domain",
     "aican_speech_openai.domain",
+    "aican_telemetry_sink_opentelemetry.domain",
     "aican_tool_call_dbus.domain",
     "aican_tool_sound_pipewire.domain",
     "aican_tool_watch_dbus.domain",
@@ -4178,7 +4181,7 @@ allowed_importers = [
     "aican.entrypoints.reload",
     "aican_assistant_acp.settings",
     "aican_recording_files.implementation.disk.state",
-    "aican_telemetry_sink_opentelemetry.settings",
+    "aican_telemetry_sink_opentelemetry.implementation.disk.state",
 ]
 
 [[tool.importlinter.contracts]]
@@ -4225,7 +4228,7 @@ name = "Only the engine of the OpenTelemetry sink imports OpenTelemetry"
 type = "protected"
 protected_modules = ["opentelemetry"]
 allowed_importers = [
-    "aican_telemetry_sink_opentelemetry.engine",
+    "aican_telemetry_sink_opentelemetry.implementation.opentelemetry.engine",
 ]
 
 [[tool.importlinter.contracts]]
