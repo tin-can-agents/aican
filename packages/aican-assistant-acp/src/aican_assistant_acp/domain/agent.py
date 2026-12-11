@@ -7,6 +7,7 @@ class Agent:
     command: str
     args: tuple[str, ...]
     environment: dict[str, str]
+    inherited: tuple[str, ...]
     directory: str
     tool_title: str
     tool_meta: dict[str, object]

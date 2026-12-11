@@ -53,6 +53,7 @@ def agent_of(settings: AcpSettings) -> Agent:
         command=settings.command,
         args=settings.args,
         environment=dict(settings.environment),
+        inherited=settings.inherited,
         directory=str(settings.directory),
         tool_title=settings.tool_title,
         tool_meta=dict(settings.tool_meta),
