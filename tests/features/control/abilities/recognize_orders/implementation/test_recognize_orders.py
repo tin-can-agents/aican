@@ -46,6 +46,7 @@ TOOLS: Final = Repertoire(
 @dataclass(frozen=True, slots=True)
 class FixedGrammar:
     intent: Intent | None
+    sentences: tuple[str, ...] = ()
 
     def __call__(self, _text: str, /) -> Intent | None:
         return self.intent
@@ -91,6 +92,10 @@ def always_written() -> bool:
     return True
 
 
+def closeness_of_the_settings() -> float:
+    return 0.82
+
+
 def orders(intent: Intent | None, bus: Calls | None = None) -> DirectOrders:
     return DirectOrders(
         grammar=grammar_of(intent),
@@ -101,6 +106,7 @@ def orders(intent: Intent | None, bus: Calls | None = None) -> DirectOrders:
         levels=Levels(moves=True),
         resuming=Conversation().resume,
         written=always_written,
+        closeness=closeness_of_the_settings,
     )
 
 
@@ -169,6 +175,58 @@ def test_resuming_is_logged(caplog: pytest.LogCaptureFixture) -> None:
 
 def test_as_a_text_stage_words_that_are_no_order_pass_unchanged() -> None:
     assert orders(None)("hello") == "hello"
+
+
+PAUSE_THE_PLAYER: Final = Intent(channel=None, name="HassMediaPause", tool="Player", slots=())
+STOP_THE_PLAYER: Final = Intent(channel=None, name="stop", tool="Player", slots=())
+
+
+@dataclass(frozen=True, slots=True)
+class SpelledGrammar:
+    sentences: tuple[str, ...]
+    intent: Intent
+
+    def __call__(self, text: str, /) -> Intent | None:
+        return self.intent if text in self.sentences else None
+
+
+def approximating(intent: Intent) -> DirectOrders:
+    return replace(orders(None), grammar=SpelledGrammar(sentences=("pose the player",), intent=intent))
+
+
+def test_words_close_to_a_sentence_of_an_order_are_that_order() -> None:
+    assert approximating(PAUSE_THE_PLAYER).recognize("pause the player") == PAUSING
+
+
+def test_words_close_to_an_order_that_cannot_be_undone_are_no_order() -> None:
+    assert approximating(STOP_THE_PLAYER).recognize("pause the player") == NotAnOrder()
+
+
+def test_words_far_from_every_sentence_are_no_order() -> None:
+    assert approximating(PAUSE_THE_PLAYER).recognize("play the piano") == NotAnOrder()
+
+
+def test_words_below_the_closeness_of_the_settings_are_no_order() -> None:
+    assert replace(approximating(PAUSE_THE_PLAYER), closeness=lambda: 0.95).recognize("pause the player") == (
+        NotAnOrder()
+    )
+
+
+def test_an_order_recognised_by_approximation_is_logged(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO")
+    _ = approximating(PAUSE_THE_PLAYER).recognize("pause the player")
+    assert caplog.messages == [
+        "direct order: 'pause the player' recognised by approximation as 'pose the player' (score 0.89)",
+        f"direct order: 'pause the player' is {PLAYER}.Pause of Player",
+    ]
+
+
+def test_an_order_recognised_by_approximation_while_nothing_is_written_is_not_logged(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level("INFO")
+    _ = replace(approximating(PAUSE_THE_PLAYER), written=never_written).recognize("pause the player")
+    assert caplog.messages == []
 
 
 UNRUNNABLE_LOG: Final = (
@@ -243,6 +301,7 @@ def unnamed_orders(players: Players, bus: Calls) -> DirectOrders:
         levels=Levels(moves=True),
         resuming=Conversation().resume,
         written=always_written,
+        closeness=closeness_of_the_settings,
     )
 
 
@@ -427,6 +486,7 @@ def channel_orders(players: Players, bus: Calls) -> DirectOrders:
         levels=Levels(moves=True),
         resuming=Conversation().resume,
         written=always_written,
+        closeness=closeness_of_the_settings,
     )
 
 
@@ -479,6 +539,7 @@ def level_orders(levels: Levels, bus: Calls) -> DirectOrders:
         levels=levels,
         resuming=Conversation().resume,
         written=always_written,
+        closeness=closeness_of_the_settings,
     )
 
 

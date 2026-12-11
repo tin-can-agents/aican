@@ -6,7 +6,13 @@ if TYPE_CHECKING:
 
 
 class Grammar(Protocol):
+    @property
+    def sentences(self) -> tuple[str, ...]: ...
     def __call__(self, text: str, /) -> Intent | None: ...
+
+
+class Closeness(Protocol):
+    def __call__(self) -> float: ...
 
 
 class Players(Protocol):

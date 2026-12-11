@@ -342,7 +342,7 @@ async def _local(adapters: AsyncExitStack, events: MemoryObjectSendStream[Event]
 def _before(
     running: Running, local: Local, hearing: HearingPorts, scores: Switched[Scores], said: Switched[Acknowledgement]
 ) -> BeforeTheAgent:
-    orders = direct_orders_of(local, running.settings, Levels(player=None), unrung, running.writes_words)
+    orders = direct_orders_of(local, running.settings, Levels(player=None), unrung, running)
     understanding = Understanding(
         scores=Scoring(switch=scores), routes=routes_of(running.settings, language()), written=running.writes_words
     )

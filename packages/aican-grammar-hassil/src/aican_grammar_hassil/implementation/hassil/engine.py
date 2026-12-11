@@ -4,6 +4,8 @@ from typing import TYPE_CHECKING, Final, cast
 import home_assistant_intents
 from hassil import Intents, recognize_best
 from hassil.intents import SlotList, TextSlotList
+from hassil.parse_expression import parse_sentence
+from hassil.sample import sample_expression
 
 from aican_grammar_hassil.domain import sentences
 from aican_grammar_hassil.domain.intents import CHANNEL, NAME, heard_intent
@@ -11,6 +13,8 @@ from aican_grammar_hassil.domain.sentences import OWN
 from aican_grammar_hassil.domain.words import Word, channel_words, names
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from aican_grammar.vocabulary import Intent, Vocabulary
 
 AREA: Final = "area"
@@ -22,6 +26,7 @@ HERE: Final = {AREA: OWN}
 class HassilGrammar:
     intents: Intents
     slot_lists: dict[str, SlotList]
+    sentences: tuple[str, ...]
 
     def __call__(self, text: str, /) -> Intent | None:
         result = recognize_best(
@@ -37,6 +42,17 @@ def _listed(name: str, words: tuple[Word, ...]) -> TextSlotList:
     return TextSlotList.from_tuples(words, allow_template=False, name=name)
 
 
+def _spelled_out(sentences: Mapping[str, tuple[str, ...]], lists: dict[str, SlotList]) -> tuple[str, ...]:
+    return tuple(
+        dict.fromkeys(
+            " ".join(text.split())
+            for templates in sentences.values()
+            for template in templates
+            for text in sample_expression(parse_sentence(template).expression, lists)
+        )
+    )
+
+
 def hassil_grammar(vocabulary: Vocabulary) -> HassilGrammar:
     language, domains = vocabulary.language, vocabulary.domains
     shared = cast("dict[str, object]", home_assistant_intents.get_intents(language) or {"intents": {}})
@@ -48,7 +64,9 @@ def hassil_grammar(vocabulary: Vocabulary) -> HassilGrammar:
         CHANNEL: _listed(CHANNEL, channel_words(vocabulary.channels, domains)),
     }
     return HassilGrammar(
-        intents=Intents.from_dict({**shared, "language": language, "intents": intents}), slot_lists=lists
+        intents=Intents.from_dict({**shared, "language": language, "intents": intents}),
+        slot_lists=lists,
+        sentences=_spelled_out(vocabulary.sentences, lists),
     )
 
 

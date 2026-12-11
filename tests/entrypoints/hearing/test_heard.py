@@ -1,4 +1,6 @@
 import logging
+from dataclasses import dataclass
+from typing import Final
 
 import pytest
 
@@ -25,16 +27,18 @@ DISMISSED = Dismissed(voice=0.1, duration=0.3, pcm=b"\x01\x00", ended=2.0)
 EARLY = TurnChecked(probability=0.9, pause=0.2, finished=True)
 
 
-def louder(_text: str, /) -> Intent | None:
-    return Intent(name="speak_louder", tool=None, channel="voice", slots=())
+@dataclass(frozen=True, slots=True)
+class FixedGrammar:
+    intent: Intent | None
+    sentences: tuple[str, ...] = ()
+
+    def __call__(self, _text: str, /) -> Intent | None:
+        return self.intent
 
 
-def unheard(_text: str, /) -> Intent | None:
-    return None
-
-
-def resuming(_text: str, /) -> Intent | None:
-    return Intent(name="resume", tool=None, channel=None, slots=())
+louder: Final = FixedGrammar(Intent(name="speak_louder", tool=None, channel="voice", slots=()))
+unheard: Final = FixedGrammar(None)
+resuming: Final = FixedGrammar(Intent(name="resume", tool=None, channel=None, slots=()))
 
 
 async def heard(wire: Wire, each: Heard) -> tuple[list[Event], list[bytes | Dismissed]]:

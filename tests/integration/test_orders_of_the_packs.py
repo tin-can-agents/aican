@@ -7,9 +7,10 @@ from aican_grammar.vocabulary import Intent, Named, Vocabulary
 from aican_testing.conformance import context
 
 from aican.configuration.language import language_pack
-from aican.configuration.settings import Language, ToolCallsSettings
+from aican.configuration.settings import GrammarSettings, Language, ToolCallsSettings
 from aican.entrypoints.control.orders import standards_of
 from aican.entrypoints.control.tool_calls import tool_calls_of
+from aican.features.control.abilities.recognize_orders.domain.approximation import closest
 from aican.features.control.abilities.recognize_orders.domain.standards import standard_domains
 
 pytestmark = pytest.mark.anyio
@@ -180,3 +181,28 @@ async def test_every_language_pack_asks_the_bridge_to_resume_the_conversation_wi
     language: Language, text: str
 ) -> None:
     assert await heard(language, NAMED, text) == Intent(name="resume", tool=None, channel=None, slots=())
+
+
+async def closest_order(language: Language, text: str) -> Intent | None:
+    pack = language_pack(language)
+    vocabulary = Vocabulary(
+        language=language,
+        sentences=pack.orders,
+        domains=standard_domains(STANDARDS),
+        names=NAMED,
+        channels=pack.channels,
+    )
+    async with hassil().opened({}, context("grammar")) as grammar:
+        recognize = grammar.built(vocabulary)
+        close = closest(text, recognize.sentences, GrammarSettings().closeness)
+        return None if close is None else recognize(close.sentence)
+
+
+async def test_a_french_order_misheard_with_words_that_sound_alike_is_close_to_its_sentence() -> None:
+    assert await closest_order("fr", "mais la musique en pose.") == Intent(
+        name="HassMediaPause", tool=None, channel="programs", slots=()
+    )
+
+
+async def test_a_french_sentence_of_conversation_is_close_to_no_order() -> None:
+    assert await closest_order("fr", "Pas de musique.") is None

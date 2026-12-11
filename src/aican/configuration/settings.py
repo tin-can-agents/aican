@@ -664,6 +664,18 @@ class GrammarSettings(AdaptedSection):
     adapter: Annotated[str, Field(min_length=1)] = Field(
         default=GRAMMAR_DEFAULT_ADAPTER, description=_shared(GRAMMAR_SCHEMA, "adapter")
     )
+    closeness: Annotated[float, Field(ge=0.0, le=1.0)] = Field(
+        default=0.82,
+        description=(
+            "How close, from 0 to 1, words the grammar does not recognise must be to a sentence of an order, "
+            "with the same number of words, for the bridge to take them for that order: the lower of the "
+            "likeness of their letters and the mean likeness of their words, side by side. Only an order the "
+            "bridge can undo, such as a pause, and a change of the voice's level are taken so; never a stop, a "
+            "quit or a resume. 0.82 takes « mais la musique en pose » for « mets la musique en pause » (0.83) "
+            "and none of ten thousand sentences of conversation; 0.80 already took « met le lecteur en pause » "
+            "for the alarm. 1 keeps the exact words only. A reload applies it from the next sentence."
+        ),
+    )
 
 
 REMOVED_CLIP_KEYS: dict[str, str] = {

@@ -4,8 +4,8 @@ from typing import Final
 
 import pytest
 
-from aican.configuration.settings import Settings, ToolCallsSettings
-from aican.entrypoints.control.direct_orders import RunningOrders, direct_orders_of
+from aican.configuration.settings import GrammarSettings, Settings, ToolCallsSettings
+from aican.entrypoints.control.direct_orders import GrammarCloseness, RunningOrders, direct_orders_of
 from aican.entrypoints.control.orders import standards_of
 from aican.entrypoints.control.tool_calls import tool_calls_of
 from aican.entrypoints.control.tools import STATE_FILE, declared_tools
@@ -60,16 +60,26 @@ class Conversation:
         self.resumed += 1
 
 
+@dataclass(frozen=True, slots=True)
+class FixedGrammar:
+    intent: Intent | None
+    sentences: tuple[str, ...] = ()
+
+    def __call__(self, _text: str, /) -> Intent | None:
+        return self.intent
+
+
 def always_written() -> bool:
     return True
+
+
+def always_exact() -> float:
+    return 1.0
 
 
 async def ran(
     intent: Intent | None, *, outcome: Outcome = DONE, moves: bool = True, conversation: Conversation | None = None
 ) -> OrderDone | str:
-    def grammar(_text: str, /) -> Intent | None:
-        return intent
-
     def players() -> tuple[Running, ...]:
         return (Running(alias="player", name="the player", active=True, rank=0, main=True),)
 
@@ -77,7 +87,7 @@ async def ran(
         return moves and louder
 
     direct = DirectOrders(
-        grammar=grammar,
+        grammar=FixedGrammar(intent),
         repertoire=Repertoire(tools=(WIRED,), standards=STANDARDS),
         calls=Carried(outcome=outcome),
         players=players,
@@ -85,6 +95,7 @@ async def ran(
         levels=levels,
         resuming=(conversation or Conversation()).resume,
         written=always_written,
+        closeness=always_exact,
     )
     return await RunningOrders(direct=direct).run("do it")
 
@@ -148,7 +159,7 @@ async def test_the_orders_of_the_tools_are_reported_at_the_start(
         served = replace(local, repertoire=Repertoire(tools=tools, standards=()))
         caplog.clear()
         with caplog.at_level(logging.INFO):
-            _ = direct_orders_of(served, settings, Levels(player=None), Conversation().resume, always_written)
+            _ = direct_orders_of(served, settings, Levels(player=None), Conversation().resume, wired.tunable.running)
     assert [" ".join(message.split()[:4]) for message in caplog.messages] == [
         "direct orders: 2 tools",
         "direct orders: player serves",
@@ -162,5 +173,17 @@ async def test_the_direct_orders_resume_the_conversation_through_what_the_bridge
     conversation = Conversation()
     async with wire() as wired:
         local = wired.tunable.kit.sides.local
-        direct_orders_of(local, settings_of(), Levels(player=None), conversation.resume, always_written).resume()
+        direct_orders_of(local, settings_of(), Levels(player=None), conversation.resume, wired.tunable.running).resume()
     assert conversation.resumed == 1
+
+
+async def test_the_closeness_of_an_order_follows_the_settings_reloaded(wire: Wire, settings_of: SettingsOf) -> None:
+    async with wire() as wired:
+        running = wired.tunable.running
+        running.settings = settings_of(grammar={"closeness": 0.9})
+        closeness = GrammarCloseness(running)()
+    assert closeness == 0.9
+
+
+def test_the_closeness_of_an_order_is_0_82_by_default() -> None:
+    assert GrammarSettings().closeness == 0.82

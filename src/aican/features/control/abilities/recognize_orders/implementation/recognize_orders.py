@@ -2,6 +2,7 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, assert_never
 
+from aican.features.control.abilities.recognize_orders.domain.approximation import approximated, closest
 from aican.features.control.abilities.recognize_orders.domain.channel_orders import (
     aimed_on_channel,
     remembered_on_channel,
@@ -34,7 +35,13 @@ from aican.features.control.domain.ports import Done, Failed
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
-    from aican.features.control.abilities.recognize_orders.domain.ports import Grammar, Levels, Players, Resuming
+    from aican.features.control.abilities.recognize_orders.domain.ports import (
+        Closeness,
+        Grammar,
+        Levels,
+        Players,
+        Resuming,
+    )
     from aican.features.control.abilities.recognize_orders.domain.repertoire import Repertoire
     from aican.features.control.domain.calls import Call
     from aican.features.control.domain.ports import Calls, Outcome
@@ -70,6 +77,7 @@ class DirectOrders:
     levels: Levels
     resuming: Resuming
     written: Callable[[], bool]
+    closeness: Closeness
     paused: frozenset[str] = frozenset()
     hushed: frozenset[str] = frozenset()
 
@@ -79,8 +87,21 @@ class DirectOrders:
 
     def recognize(self, text: str) -> Recognition:
         recognition = recognized(text, self.grammar(text), self.repertoire)
+        if isinstance(recognition, NotAnOrder):
+            recognition = self._approximated(text)
         if self.written():
             _log(text, recognition)
+        return recognition
+
+    def _approximated(self, text: str) -> Recognition:
+        close = closest(text, self.grammar.sentences, self.closeness())
+        if close is None:
+            return NotAnOrder()
+        recognition = approximated(self.grammar(close.sentence), close.sentence, self.repertoire)
+        if self.written() and not isinstance(recognition, NotAnOrder):
+            logger.info(
+                "direct order: %r recognised by approximation as %r (score %.2f)", text, close.sentence, close.score
+            )
         return recognition
 
     def resume(self) -> None:

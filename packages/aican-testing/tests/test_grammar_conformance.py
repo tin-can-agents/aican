@@ -11,13 +11,19 @@ from aican_testing.grammar_conformance import (
     EXPECTED,
     OF_NO_DOMAIN,
     ON_A_CHANNEL,
+    SPELLED_OUT,
     GrammarConformance,
+    missing,
     unfilled,
     unlike,
 )
 
 
 class ThreeSentences:
+    @property
+    def sentences(self) -> tuple[str, ...]:
+        return SPELLED_OUT
+
     def __call__(self, text: str, /) -> Intent | None:
         return {"stop Player": EXPECTED, "stop the alarm": ON_A_CHANNEL, "speak louder": OF_NO_DOMAIN}.get(text)
 
@@ -63,3 +69,7 @@ def test_an_adapter_of_no_port_does_not_fill_it() -> None:
 
 def test_what_is_not_expected_is_told() -> None:
     assert unlike(None, EXPECTED) == [f"None was heard, not {EXPECTED}"]
+
+
+def test_a_sentence_left_out_is_told() -> None:
+    assert missing(SPELLED_OUT[1:]) == ["stop Player is not among the sentences"]
