@@ -16,6 +16,9 @@ from aican.features.conversation.domain.turn_taking import (
 from aican.features.speaking.domain.text import sentences_of
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+
+    from aican.entrypoints.lifecycle import Watch
     from aican.entrypoints.pipeline import Tunable
 
 logger = logging.getLogger(__name__)
@@ -50,6 +53,15 @@ async def call_started(tunable: Tunable) -> None:
     if not voices.ready:
         voices.ready = True
         _ = tunable.tasks.start_soon(kit.pipeline.after_the_agent.revoicing.taken)
+
+
+async def voice_followed(watch: Watch, tell: Callable[[str], Awaitable[None]], back: str) -> None:
+    while True:
+        await watch.until_lost()
+        logger.warning("the speech server no longer answers: the agent's replies are refused until it is back")
+        await watch.until_ready()
+        logger.info("the speech server is back: the agent is told")
+        await tell(back)
 
 
 async def call_ended(tunable: Tunable) -> None:

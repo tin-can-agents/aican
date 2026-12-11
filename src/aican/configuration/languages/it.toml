@@ -9,6 +9,7 @@ waiting_tools = "Alcuni strumenti attendono la tua approvazione nel terminale: {
 new_session = "È una nuova conversazione: non ho potuto riprendere quella precedente."
 unsaid_reminder = "Questo turno ha scritto del testo senza dirlo con reply: la persona non ha uno schermo e non l'ha sentito. Dillo ora con reply, scritto per l'orecchio. Se hai scelto di tacere, termina il turno senza scrivere nulla."
 unreported_reminder = "Un lavoro in background è appena terminato e non hai detto nulla: la persona non lo sa. Se è un risultato che aspetta, dillo ora con reply, scritto per l'orecchio. Se è solo una tappa di un lavoro che continua, o se l'hai già detto, termina il turno senza scrivere nulla."
+voice_back = "Queste non sono parole della persona: la voce era andata persa, perché il server vocale non rispondeva più, e ora è tornata. La persona forse non ha sentito la tua ultima risposta. Di' ora con reply ciò che non ha sentito, scritto per l'orecchio. Se non ha perso nulla, termina il turno senza scrivere nulla."
 order_ran = "Queste non sono parole della persona: alle {time}, il ponte ha già eseguito da solo l'ordine «{order}», che la persona aveva appena dato. È cosa fatta: non eseguirlo di nuovo e non rispondere, tienine soltanto conto."
 foreground_refusal = "In una sessione vocale un comando può bloccare la conversazione al massimo per {seconds} secondi, quindi questo è stato rifiutato: eseguilo in background o affidalo a un agente in background, termina subito il tuo turno e resta disponibile a parlare."
 command_action = "esegue un comando"

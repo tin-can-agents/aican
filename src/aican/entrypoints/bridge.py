@@ -35,6 +35,7 @@ from aican.entrypoints.conversation.assistant import (
     bridge_of,
     opened_assistant,
 )
+from aican.entrypoints.conversation.call import voice_followed
 from aican.entrypoints.conversation.updates import AssistantSide
 from aican.entrypoints.crashes import crash_file_of, watching_crashes, watching_hangs
 from aican.entrypoints.error_reporting import reporting_errors
@@ -304,7 +305,7 @@ class _Service:
                 try:
                     await (await self._conversing()).started()
                     greeted.set()
-                    await anyio.sleep_forever()
+                    await voice_followed(self.voice_watch, self.line.tell, self.language.voice_back)
                 finally:
                     self.line.free()
 
