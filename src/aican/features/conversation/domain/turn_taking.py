@@ -1071,7 +1071,7 @@ def _acknowledgement_ready(state: Conversation, event: AcknowledgementReady) -> 
         return _announce(waited, commands=())
     played = PlayAcknowledgement(sentence=event.sentence, words=event.words, pcm=event.pcm)
     if state.closing and not state.replied:
-        return _announce(replace(waited, discarding=True), (played, CancelTurn()))
+        return _announce(replace(waited, acknowledged=False, discarding=True), (played, CancelTurn()))
     return _announce(waited, (played,))
 
 

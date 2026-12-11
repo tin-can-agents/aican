@@ -738,6 +738,15 @@ Feature: Turn taking
       When the speaker stays silent
       Then the bridge acknowledges "And the logs too."
 
+    Scenario: Words answered by their acknowledgement alone let the next ones be acknowledged
+      Given the assistant is silent
+      And the speaker said "Can you hear me?", which its acknowledgement answers
+      And the speaker stayed silent
+      And the acknowledgement was ready
+      And the speaker said "And now?"
+      When the speaker stays silent
+      Then the bridge acknowledges "And now?"
+
   Rule: Words are not acknowledged while the assistant is already replying
 
     Scenario: Words said while a reply is being voiced are not acknowledged
