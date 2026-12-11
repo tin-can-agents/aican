@@ -95,6 +95,12 @@ HassMediaPause = ["pausiere [die |den |das ]{channel}"]
 HassMediaUnpause = ["setze [die |den |das ]{channel} fort"]
 speak_louder = ["sprich lauter", "sprich bitte lauter", "rede lauter"]
 speak_softer = ["sprich leiser", "sprich bitte leiser", "rede leiser"]
+resume = [
+  "lass uns (das Gespräch|die Unterhaltung|die Diskussion) (fortsetzen|wieder aufnehmen)",
+  "(setzen wir|setz) (das Gespräch|die Unterhaltung|die Diskussion) fort",
+  "(machen wir|mach) mit (dem Gespräch|der Unterhaltung|der Diskussion) weiter",
+  "(nehmen wir|nimm) (das Gespräch|die Unterhaltung|die Diskussion) wieder auf",
+]
 
 [confirmations]
 general = "Erledigt."
@@ -130,6 +136,9 @@ at_limit = "Die Stimme ist schon am lautesten."
 [confirmations.orders.speak_softer]
 sentence = "Stimme leiser."
 at_limit = "Die Stimme ist schon am leisesten."
+
+[confirmations.orders.resume]
+sentence = "Es geht weiter."
 
 [channels]
 programs = ["Musik"]

@@ -142,3 +142,41 @@ async def test_every_language_pack_asks_the_bridge_to_speak_louder_or_softer_wit
 async def test_turning_the_volume_up_is_no_order_to_the_voice(language: Language) -> None:
     said = {"fr": "monte le volume", "en": "turn the volume up"}[language]
     assert await heard(language, NAMED, said) is None
+
+
+TO_RESUME: Final[tuple[tuple[Language, str], ...]] = (
+    ("fr", "Reprenons la discussion."),
+    ("fr", "On reprend la discussion."),
+    ("fr", "Reprends la discussion."),
+    ("fr", "Reprends la conversation."),
+    ("fr", "On peut reprendre la conversation ?"),
+    ("en", "Let's resume the conversation."),
+    ("en", "Resume the conversation."),
+    ("en", "Let's get back to our discussion."),
+    ("de", "Lass uns das Gespräch fortsetzen."),
+    ("de", "Setzen wir die Unterhaltung fort."),
+    ("de", "Machen wir mit dem Gespräch weiter."),
+    ("es", "Retomemos la conversación."),
+    ("es", "Sigamos la conversación."),
+    ("es", "Vamos a retomar la charla."),
+    ("it", "Riprendiamo la conversazione."),
+    ("it", "Riprendi il discorso."),
+    ("it", "Torniamo alla discussione."),
+    ("nl", "Laten we het gesprek hervatten."),
+    ("nl", "Hervat het gesprek."),
+    ("nl", "We gaan verder met het gesprek."),
+    ("pt", "Vamos retomar a conversa."),
+    ("pt", "Retoma a conversa."),
+    ("pt", "Podemos continuar a conversa."),
+    ("ar", "لنستأنف المحادثة"),
+    ("ar", "دعنا نكمل الحديث"),
+    ("hi", "बातचीत फिर से शुरू करो"),
+    ("hi", "चलो बातचीत जारी रखते हैं"),
+)
+
+
+@pytest.mark.parametrize(("language", "text"), TO_RESUME)
+async def test_every_language_pack_asks_the_bridge_to_resume_the_conversation_without_a_tool(
+    language: Language, text: str
+) -> None:
+    assert await heard(language, NAMED, text) == Intent(name="resume", tool=None, channel=None, slots=())

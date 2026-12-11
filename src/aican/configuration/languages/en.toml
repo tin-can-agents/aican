@@ -103,6 +103,11 @@ HassMediaPause = ["pause [the] {channel}"]
 HassMediaUnpause = ["(resume|unpause) [the] {channel}"]
 speak_louder = ["speak louder", "speak up", "talk louder", "speak a bit louder"]
 speak_softer = ["speak softer", "speak more quietly", "talk softer", "speak a bit softer"]
+resume = [
+  "[let's |let us ](resume|continue) [the |our ](conversation|discussion)",
+  "(let's|let us) get back to [the |our ](conversation|discussion)",
+  "(let's|let us) pick up [the |our ](conversation|discussion) [again]",
+]
 
 [confirmations]
 general = "Done."
@@ -138,6 +143,9 @@ at_limit = "The voice is already at its loudest."
 [confirmations.orders.speak_softer]
 sentence = "Voice softer."
 at_limit = "The voice is already at its softest."
+
+[confirmations.orders.resume]
+sentence = "Resuming."
 
 [channels]
 programs = ["music"]

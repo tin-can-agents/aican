@@ -95,6 +95,11 @@ HassMediaPause = ["metti in pausa [il |la |le |l']{channel}"]
 HassMediaUnpause = ["riprendi [il |la |le |l']{channel}"]
 speak_louder = ["parla più forte", "parla più alto", "parli più forte"]
 speak_softer = ["parla più piano", "parla più basso", "parli più piano"]
+resume = [
+  "(riprendiamo|riprendi|continuiamo) (la conversazione|la discussione|il discorso)",
+  "(possiamo|vogliamo) riprendere (la conversazione|la discussione|il discorso)",
+  "torniamo (alla conversazione|alla discussione|al discorso)",
+]
 
 [confirmations]
 general = "Fatto."
@@ -130,6 +135,9 @@ at_limit = "La voce è già al massimo."
 [confirmations.orders.speak_softer]
 sentence = "Voce più bassa."
 at_limit = "La voce è già al minimo."
+
+[confirmations.orders.resume]
+sentence = "Riprendiamo."
 
 [channels]
 programs = ["musica"]

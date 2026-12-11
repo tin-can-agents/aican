@@ -88,6 +88,10 @@ HassMediaPause = ["{channel} (पॉज़ करो|पॉज़ करें)"
 HassMediaUnpause = ["{channel} (फिर से चलाओ|फिर से चलाएं)"]
 speak_louder = ["(ज़ोर|जोर) से (बोलो|बोलें)", "और (ज़ोर|जोर) से (बोलो|बोलें)"]
 speak_softer = ["धीरे (बोलो|बोलें)", "और धीरे (बोलो|बोलें)"]
+resume = [
+  "[चलो ](बातचीत|बात|चर्चा) फिर से शुरू (करो|करें|करते हैं)",
+  "[चलो ](बातचीत|बात|चर्चा) (जारी रखो|जारी रखें|जारी रखते हैं|आगे बढ़ाओ|आगे बढ़ाते हैं)",
+]
 
 [confirmations]
 general = "हो गया।"
@@ -123,6 +127,9 @@ at_limit = "आवाज़ पहले से सबसे तेज़ है
 [confirmations.orders.speak_softer]
 sentence = "आवाज़ धीमी की गई।"
 at_limit = "आवाज़ पहले से सबसे धीमी है।"
+
+[confirmations.orders.resume]
+sentence = "फिर से शुरू करते हैं।"
 
 [channels]
 programs = ["संगीत"]
