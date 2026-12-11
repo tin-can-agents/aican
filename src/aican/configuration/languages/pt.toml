@@ -22,7 +22,7 @@ voice_failed = "O sintetizador de voz não conseguiu arrancar: é preciso ver no
 voice_ready = "Pronto para começar."
 reply_tool_description = "Dizer uma resposta em voz alta no fone de ouvido do usuário"
 reply_text_description = "O texto a ser dito, escrito para o ouvido"
-end_tool_description = "Despedir-se em voz alta e depois encerrar toda a sessão de voz: a ponte e esta sessão do Claude Code"
+end_tool_description = "Despedir-se em voz alta e depois encerrar toda a sessão de voz, a ponte e esta sessão do Claude Code, assim que o usuário confirmar com um sim"
 end_text_description = "A breve despedida dita antes do fim da sessão"
 board_tool_description = "Ler o quadro dos agentes trabalhando e dos que terminaram: o tipo, desde quando trabalham, a última ação e quando a fizeram, e a última mensagem de cada um que terminou. Use-o para dizer o que está rodando e o que cada tarefa está fazendo agora, mesmo depois que a conversa foi resumida"
 play_tool_description = "Tocar um arquivo de áudio no fone do usuário, como uma gravação, um trecho ou amostras para comparar, depois do que ainda falta dizer; se o usuário falar por cima, ele pausa enquanto lhe respondem e depois continua"
@@ -165,6 +165,24 @@ at_work = [
   "Dez tarefas em andamento.",
 ]
 many_at_work = "Mais de dez tarefas em andamento."
+
+[ending]
+question = "Encerro a sessão? Diga sim para confirmar."
+yes = [
+  "sim",
+  "claro",
+  "confirmo",
+  "confirmado",
+  "pode",
+  "pode encerrar",
+  "isso",
+  "isso mesmo",
+  "exato",
+  "certo",
+  "com certeza",
+  "por favor",
+  "encerra",
+]
 
 [local_control]
 cut_while_talking = "Não são palavras da pessoa: um programa da pessoa cortou a ponte, e ela não ouviu o fim da sua resposta. Todas as ferramentas exceto reply, TaskStop, ToolSearch, SubagentHandback e as dos aplicativos da pessoa, cujo nome começa com mcp__tool-, ficam recusadas até a próxima mensagem dela: interrompa o trabalho em andamento, interrompa as tarefas dele em segundo plano com TaskStop, carregada com ToolSearch se estiver adiada, e espere a próxima mensagem dela sem chamar reply."

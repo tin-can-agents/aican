@@ -7,7 +7,7 @@ import anyio
 import pytest
 from anyio import wait_all_tasks_blocked
 from anyio.abc import ObjectReceiveStream
-from anyio.streams.memory import MemoryObjectSendStream
+from anyio.streams.memory import MemoryObjectReceiveStream, MemoryObjectSendStream
 
 from aican.features.conversation.abilities.hold_conversation.domain.assistant import Prompt
 from aican.features.conversation.abilities.hold_conversation.domain.news import NewsWording
@@ -65,7 +65,9 @@ from aican.features.conversation.domain.turn_trace import (
 
 
 def plain_words(text: str, *, at: float) -> Transcribed:
-    return Transcribed(ordered=None, text=text, at=at, noise=False, stops=False, answered=False, approving=False)
+    return Transcribed(
+        ordered=None, text=text, at=at, noise=False, stops=False, answered=False, approving=False, confirming=False
+    )
 
 
 pytestmark = pytest.mark.anyio
@@ -83,6 +85,7 @@ RECORDED = b"\x07\x00" * 4800
 WARNING_CLIP = b"\x08\x00" * 480
 SOUND_DURATION = 0.1
 HORIZON = 1.0
+END_QUESTION = "Shall I end the session?"
 REBUILT_SOUND = b"\x09\x00" * 4800
 LATEST_SOUND = b"\x0a\x00" * 4800
 
@@ -410,7 +413,7 @@ class Talk:
     played: ObjectReceiveStream[bytes]
     clips: ObjectReceiveStream[bytes]
     forwarded: ObjectReceiveStream[Prompt]
-    left: ObjectReceiveStream[float]
+    left: MemoryObjectReceiveStream[float]
     reports: list[Report]
     told: ObjectReceiveStream[str]
     refused: ObjectReceiveStream[str]
@@ -420,6 +423,16 @@ class Talk:
     waits: Waits
 
 
+@dataclass(frozen=True)
+class Waiting:
+    unanswered: tuple[str, ...] = ()
+    confirm_within: float = 60.0
+
+
+PATIENT = Waiting()
+IMPATIENT = Waiting(confirm_within=0.0)
+
+
 @asynccontextmanager
 async def talking(
     acknowledgement: Acknowledgement = READY,
@@ -427,7 +440,7 @@ async def talking(
     music: bool = True,
     settle: float = 0.0,
     voices: Voices = SPOKEN,
-    unanswered: tuple[str, ...] = (),
+    waiting: Waiting = PATIENT,
 ) -> AsyncGenerator[Talk]:
     say, events = anyio.create_memory_object_stream[Event](100)
     played_in, played_out = anyio.create_memory_object_stream[bytes](100)
@@ -460,10 +473,12 @@ async def talking(
         end_of_turn=EndOfTurn(rules=(), combine=Combination.FIRST_WINS, settle=settle),
         hold_music=hold_music if music else None,
         hold_music_delay=0.0,
-        unanswered=unanswered,
+        unanswered=waiting.unanswered,
         work_running=("Stop everything?",),
         unanswered_after=0.0,
         answered_most_words=5,
+        end_question=(END_QUESTION,),
+        confirm_within=waiting.confirm_within,
         telemetry=reports.append,
         refuse_tools=Refusals(refused_in),
         news=NEWS,
@@ -546,7 +561,9 @@ async def test_a_recording_is_played_as_its_file_is_read() -> None:
 SAMPLE = Recording(name="sample.wav", path="/clips/sample.wav")
 SET_ASIDE = b"aside"
 BROUGHT_BACK = b"back"
-NOISE = Transcribed(ordered=None, text="", at=0.0, noise=True, stops=False, answered=False, approving=False)
+NOISE = Transcribed(
+    ordered=None, text="", at=0.0, noise=True, stops=False, answered=False, approving=False, confirming=False
+)
 
 
 async def test_a_clip_the_speaker_talks_over_is_set_aside_then_brought_back() -> None:
@@ -649,6 +666,7 @@ async def test_words_the_acknowledgement_answers_cancel_the_assistants_turn_once
                 stops=False,
                 answered=True,
                 approving=False,
+                confirming=False,
                 ordered=None,
             )
         )
@@ -658,7 +676,14 @@ async def test_words_the_acknowledgement_answers_cancel_the_assistants_turn_once
 
 def order(text: str) -> Transcribed:
     return Transcribed(
-        text=text, at=LATER, noise=False, stops=False, answered=False, approving=False, ordered=Ordering.NAMED
+        text=text,
+        at=LATER,
+        noise=False,
+        stops=False,
+        answered=False,
+        approving=False,
+        confirming=False,
+        ordered=Ordering.NAMED,
     )
 
 
@@ -814,7 +839,7 @@ async def test_an_assistant_done_fades_the_hold_music_out() -> None:
 
 
 async def test_words_claude_code_never_answered_are_told_it_does_not_answer() -> None:
-    async with talking(NOT_READY, music=False, unanswered=("Claude Code is not answering.",)) as talk:
+    async with talking(NOT_READY, music=False, waiting=Waiting(unanswered=("Claude Code is not answering.",))) as talk:
         await talk.say.send(plain_words("How far along are you?", at=LATER))
         await talk.say.send(SilenceLasted(ticket=0, at=0.0))
         played = await talk.played.receive()
@@ -864,12 +889,96 @@ async def test_without_hold_music_claude_at_work_stays_silent() -> None:
     assert played == SOUND
 
 
-async def test_a_goodbye_closes_the_session_once_its_voice_has_played() -> None:
-    async with talking() as talk:
+async def asked_to_confirm(talk: Talk) -> None:
+    await talk.say.send(Asked(sentences=("See you tomorrow.",), ending=True))
+    _ = await talk.played.receive()
+    _ = await talk.played.receive()
+    await wait_all_tasks_blocked()
+
+
+def yes() -> Transcribed:
+    return Transcribed(
+        text="Yes.",
+        at=0.0,
+        noise=False,
+        stops=False,
+        answered=False,
+        approving=True,
+        confirming=True,
+        ordered=None,
+    )
+
+
+async def test_a_goodbye_asks_the_speaker_whether_to_end_the_session() -> None:
+    async with talking(voices=Voices(voice=voiced_in_pieces)) as talk:
         await talk.say.send(Asked(sentences=("See you tomorrow.",), ending=True))
-        played = await talk.played.receive()
+        heard = [await talk.played.receive() for _ in range(4)]
+    assert heard[-1] == END_QUESTION.encode()
+
+
+async def test_a_goodbye_alone_never_closes_the_session() -> None:
+    async with talking(waiting=IMPATIENT) as talk:
+        await asked_to_confirm(talk)
+        with pytest.raises(anyio.WouldBlock):
+            _ = talk.left.receive_nowait()
+
+
+async def test_a_yes_after_the_goodbye_closes_the_session() -> None:
+    async with talking() as talk:
+        await asked_to_confirm(talk)
+        await talk.say.send(yes())
+        with anyio.fail_after(1):
+            closed = await talk.left.receive()
+    assert closed >= 0.0
+
+
+async def test_the_question_is_logged(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO")
+    async with talking() as talk:
+        await asked_to_confirm(talk)
+    assert "asked whether to end the session: waiting 60 s for the speaker's yes" in caplog.text
+
+
+async def test_a_confirmed_end_is_logged(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO")
+    async with talking() as talk:
+        await asked_to_confirm(talk)
+        await talk.say.send(yes())
         _ = await talk.left.receive()
-    assert (played, SOUND_DURATION in talk.waits.asked) == (SOUND, True)
+    assert "leaving: the speaker confirmed the end of the session" in caplog.text
+
+
+async def test_an_end_the_person_asks_for_is_logged(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO")
+    async with talking() as talk:
+        await talk.say.send(LeaveAsked(at=0.0))
+        _ = await talk.left.receive()
+    assert "leaving: the person asked to end the session" in caplog.text
+
+
+async def test_a_declined_end_is_logged(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO")
+    async with talking() as talk:
+        await asked_to_confirm(talk)
+        await talk.say.send(plain_words("No, one more thing.", at=LATER))
+        _ = await talk.forwarded.receive()
+    assert "the session goes on: the speaker did not confirm its end" in caplog.text
+
+
+async def test_an_end_left_unconfirmed_is_logged(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO")
+    async with talking(waiting=IMPATIENT) as talk:
+        await asked_to_confirm(talk)
+    assert "the session goes on: no yes came in time to end it" in caplog.text
+
+
+async def test_an_end_dropped_by_a_reply_is_logged(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO")
+    async with talking() as talk:
+        await asked_to_confirm(talk)
+        await talk.say.send(Asked(sentences=("One more thing.",), ending=False))
+        _ = await talk.played.receive()
+    assert "the session goes on: the assistant spoke again before the speaker confirmed its end" in caplog.text
 
 
 async def test_the_silence_already_kept_since_the_end_of_the_voice_is_not_waited_again() -> None:

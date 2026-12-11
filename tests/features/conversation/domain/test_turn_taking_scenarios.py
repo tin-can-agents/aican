@@ -17,6 +17,7 @@ from aican.features.conversation.domain.turn_taking import (
     AssistantIdle,
     AwaitAnswer,
     AwaitClipBack,
+    AwaitConfirmation,
     AwaitExpiry,
     AwaitHold,
     AwaitSilence,
@@ -26,17 +27,21 @@ from aican.features.conversation.domain.turn_taking import (
     ClipBackDue,
     ClipStopAsked,
     Command,
+    ConfirmationLasted,
     ConfirmOrder,
     Conversation,
     ConversationEnded,
     CutAsked,
     CutOff,
     Dropped,
+    Ending,
     EndingHeld,
     Event,
     Forward,
     HoldLasted,
     Interjected,
+    KeepSession,
+    Kept,
     Leave,
     LeaveAsked,
     NotificationAsked,
@@ -111,12 +116,21 @@ AT_ONCE = settled(0.0)
 
 def order(text: str, *, stops: bool, ordering: Ordering = Ordering.NAMED) -> Transcribed:
     return Transcribed(
-        text=text, at=SILENT_AT, noise=False, stops=stops, answered=False, approving=False, ordered=ordering
+        text=text,
+        at=SILENT_AT,
+        noise=False,
+        stops=stops,
+        answered=False,
+        approving=False,
+        confirming=False,
+        ordered=ordering,
     )
 
 
 def plain_words(text: str, *, at: float) -> Transcribed:
-    return Transcribed(ordered=None, text=text, at=at, noise=False, stops=False, answered=False, approving=False)
+    return Transcribed(
+        ordered=None, text=text, at=at, noise=False, stops=False, answered=False, approving=False, confirming=False
+    )
 
 
 scenarios("turn_taking.feature")
@@ -126,6 +140,7 @@ SILENT_AT = 5.0
 NO_SILENCE = -1
 RECORDED = b"recorded"
 UNANSWERED = "The assistant waits for a confirmation on its screen."
+QUESTION = "Shall I end the session?"
 FIRST_TICKET = 0
 OVER_THE_ACKNOWLEDGEMENT = SILENT_AT + 1.0
 CUT_AT = 2.0
@@ -146,6 +161,7 @@ class Turn:
     answers: tuple[int, ...] = ()
     notifications: tuple[tuple[str, int], ...] = ()
     asked: tuple[Acknowledge, ...] = ()
+    confirmations: tuple[int, ...] = ()
 
 
 def kinds(commands: tuple[Command, ...]) -> tuple[type[Command], ...]:
@@ -172,6 +188,10 @@ def after(turn: Turn, event: Event) -> Turn:
         answers=(*turn.answers, *answers),
         notifications=(*turn.notifications, *notifications),
         asked=(*turn.asked, *acknowledgements(commands)),
+        confirmations=(
+            *turn.confirmations,
+            *(command.ticket for command in commands if isinstance(command, AwaitConfirmation)),
+        ),
     )
 
 
@@ -209,6 +229,7 @@ def claude_is_silent() -> Turn:
             settings=TurnSettings(
                 end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered_after=0.0, answered_most_words=5
             ),
+            ending=Ending(question=(QUESTION,), within=10.0),
         )
     )
 
@@ -222,6 +243,7 @@ def claude_code_has_not_answered() -> Turn:
             settings=TurnSettings(
                 end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered_after=10.0, answered_most_words=5
             ),
+            ending=Ending(question=(), within=0.0),
         )
     )
 
@@ -243,6 +265,7 @@ def words_reached_a_claude_code_that_never_answered() -> Turn:
             settings=TurnSettings(
                 end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered_after=10.0, answered_most_words=5
             ),
+            ending=Ending(question=(), within=0.0),
         )
     )
 
@@ -259,6 +282,7 @@ def words_reached_a_claude_code_that_never_answered_with_a_long_wait() -> Turn:
             settings=TurnSettings(
                 end_of_turn=AT_ONCE, hold_music_delay=60.0, unanswered_after=10.0, answered_most_words=5
             ),
+            ending=Ending(question=(), within=0.0),
         )
     )
 
@@ -293,6 +317,7 @@ def claude_is_replying(first: str, second: str) -> Turn:
                 settings=TurnSettings(
                     end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered_after=0.0, answered_most_words=5
                 ),
+                ending=Ending(question=(), within=0.0),
             )
         ),
         Asked(sentences=(first, second), ending=False),
@@ -315,6 +340,7 @@ def the_speaker_is_talking() -> Turn:
                 settings=TurnSettings(
                     end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered_after=0.0, answered_most_words=5
                 ),
+                ending=Ending(question=(), within=0.0),
             )
         ),
         VoiceDetected(at=SPEAKING_AT),
@@ -361,6 +387,7 @@ def working_on(words: str) -> Turn:
                 settings=TurnSettings(
                     end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered_after=0.0, answered_most_words=5
                 ),
+                ending=Ending(question=(), within=0.0),
             )
         ),
         plain_words(words, at=SILENT_AT),
@@ -403,6 +430,7 @@ def claude_started_working_on_its_own() -> Turn:
                 settings=TurnSettings(
                     end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered_after=0.0, answered_most_words=5
                 ),
+                ending=Ending(question=(), within=0.0),
             )
         ),
         AssistantBusy(at=SILENT_AT),
@@ -440,17 +468,82 @@ def the_bridge_holds_the_end_of_the_session(turn: Turn) -> None:
     assert turn.commands == (WarnWorkRunning(), Tell(news=EndingHeld()))
 
 
+@given(parsers.parse('the assistant said a goodbye in two sentences, "{first}" and "{second}"'), target_fixture="turn")
+def claude_said_a_goodbye_of_two_sentences(turn: Turn, first: str, second: str) -> Turn:
+    return after(turn, Asked(sentences=(first, second), ending=True))
+
+
+@then(parsers.parse('the assistant has only "{sentence}" left to say'))
+def claude_has_only_left_to_say(turn: Turn, sentence: str) -> None:
+    assert unspoken(turn.state) == (sentence,)
+
+
 @given(parsers.parse('the assistant is saying goodbye with "{sentence}"'), target_fixture="turn")
 def claude_is_saying_goodbye(turn: Turn, sentence: str) -> Turn:
     asked = after(turn, Asked(sentences=(sentence,), ending=True))
     return whole_voice(asked, ticket=synthesizing_ticket(asked), pcm=b"", duration=3.0, at=0.0)
 
 
+@given("the bridge asked whether to end the session", target_fixture="turn")
+def the_bridge_asked_whether_to_end_the_session(turn: Turn) -> Turn:
+    goodbye = claude_said_goodbye(turn, "See you tomorrow.")
+    said = whole_voice(goodbye, ticket=synthesizing_ticket(goodbye), pcm=b"voice", duration=1.0, at=0.0)
+    return whole_voice(said, ticket=synthesizing_ticket(said), pcm=b"voice", duration=1.0, at=0.0)
+
+
+@given("the bridge is asking whether to end the session", target_fixture="turn")
+def the_bridge_is_asking_whether_to_end_the_session(turn: Turn) -> Turn:
+    said = claudes_voice_is_ready(claude_said_goodbye(turn, "See you tomorrow."), "See you tomorrow.")
+    return claudes_voice_is_ready(said, QUESTION)
+
+
+def yes(words: str) -> Transcribed:
+    return Transcribed(
+        ordered=None,
+        text=words,
+        at=SILENT_AT,
+        noise=False,
+        stops=False,
+        answered=False,
+        approving=False,
+        confirming=True,
+    )
+
+
+@given(parsers.parse('the speaker said yes with "{words}"'), target_fixture="turn")
+def the_speaker_said_yes(turn: Turn, words: str) -> Turn:
+    return after(turn, yes(words))
+
+
+@when(parsers.parse('the speaker says yes with "{words}"'), target_fixture="turn")
+def the_speaker_says_yes(turn: Turn, words: str) -> Turn:
+    return after(turn, yes(words))
+
+
+@given("the wait for the speaker's yes ended", target_fixture="turn")
+def the_wait_for_the_yes_ended(turn: Turn) -> Turn:
+    return after(turn, ConfirmationLasted(ticket=turn.confirmations[-1]))
+
+
+@when("the wait for the speaker's yes ends", target_fixture="turn")
+def the_wait_for_the_yes_ends(turn: Turn) -> Turn:
+    return after(turn, ConfirmationLasted(ticket=turn.confirmations[-1]))
+
+
 @given("the speaker only made a noise", target_fixture="turn")
 def the_speaker_made_a_noise(turn: Turn) -> Turn:
     return after(
         turn,
-        Transcribed(ordered=None, text="", at=SILENT_AT, noise=True, stops=False, answered=False, approving=False),
+        Transcribed(
+            ordered=None,
+            text="",
+            at=SILENT_AT,
+            noise=True,
+            stops=False,
+            answered=False,
+            approving=False,
+            confirming=False,
+        ),
     )
 
 
@@ -586,7 +679,16 @@ def the_speaker_said(turn: Turn, words: str) -> Turn:
 def the_speaker_said_words_the_acknowledgement_answers(turn: Turn, words: str) -> Turn:
     return after(
         turn,
-        Transcribed(ordered=None, text=words, at=SILENT_AT, answered=True, noise=False, stops=False, approving=False),
+        Transcribed(
+            ordered=None,
+            text=words,
+            at=SILENT_AT,
+            answered=True,
+            noise=False,
+            stops=False,
+            approving=False,
+            confirming=False,
+        ),
     )
 
 
@@ -604,7 +706,16 @@ def the_speaker_asked_to_stop(turn: Turn, words: str) -> Turn:
 def the_speaker_asks_to_stop(turn: Turn, words: str) -> Turn:
     return after(
         turn,
-        Transcribed(ordered=None, text=words, at=SILENT_AT, stops=True, noise=False, answered=False, approving=False),
+        Transcribed(
+            ordered=None,
+            text=words,
+            at=SILENT_AT,
+            stops=True,
+            noise=False,
+            answered=False,
+            approving=False,
+            confirming=False,
+        ),
     )
 
 
@@ -837,7 +948,16 @@ def the_speaker_starts_talking(turn: Turn) -> Turn:
 def the_speaker_makes_a_noise(turn: Turn) -> Turn:
     return after(
         turn,
-        Transcribed(ordered=None, text="", at=SILENT_AT, noise=True, stops=False, answered=False, approving=False),
+        Transcribed(
+            ordered=None,
+            text="",
+            at=SILENT_AT,
+            noise=True,
+            stops=False,
+            answered=False,
+            approving=False,
+            confirming=False,
+        ),
     )
 
 
@@ -1065,19 +1185,38 @@ def leaves(turn: Turn) -> tuple[Leave, ...]:
     return tuple(command for command in turn.commands if isinstance(command, Leave))
 
 
-@then("the bridge leaves when that voice ends")
-def the_bridge_leaves_when_that_voice_ends(turn: Turn) -> None:
-    assert leaves(turn) == (Leave(until=SILENT_AT + 1.0),)
+@then("the bridge leaves once the yes is heard")
+def the_bridge_leaves_once_the_yes_is_heard(turn: Turn) -> None:
+    assert leaves(turn) == (Leave(until=SILENT_AT, confirmed=True),)
 
 
-@then("the bridge leaves at once")
-def the_bridge_leaves_at_once(turn: Turn) -> None:
-    assert leaves(turn) == (Leave(until=0.0),)
+@then(parsers.parse("the bridge waits for the speaker's yes until {until:f} s"))
+def the_bridge_waits_for_the_yes(turn: Turn, until: float) -> None:
+    assert [command.until for command in turn.commands if isinstance(command, AwaitConfirmation)] == [until]
+
+
+def kept(turn: Turn) -> tuple[KeepSession, ...]:
+    return tuple(command for command in turn.commands if isinstance(command, KeepSession))
+
+
+@then("the bridge keeps the session, since the speaker declined")
+def the_bridge_keeps_the_session_declined(turn: Turn) -> None:
+    assert kept(turn) == (KeepSession(kept=Kept.DECLINED),)
+
+
+@then("the bridge keeps the session, since no yes came in time")
+def the_bridge_keeps_the_session_expired(turn: Turn) -> None:
+    assert kept(turn) == (KeepSession(kept=Kept.EXPIRED),)
+
+
+@then("the bridge keeps the session, since the assistant spoke again")
+def the_bridge_keeps_the_session_replied(turn: Turn) -> None:
+    assert kept(turn) == (KeepSession(kept=Kept.REPLIED),)
 
 
 @then("the bridge leaves as soon as asked")
 def the_bridge_leaves_as_soon_as_asked(turn: Turn) -> None:
-    assert leaves(turn) == (Leave(until=SILENT_AT),)
+    assert leaves(turn) == (Leave(until=SILENT_AT, confirmed=False),)
 
 
 @then("the bridge does not leave yet")
@@ -1087,7 +1226,7 @@ def the_bridge_does_not_leave_yet(turn: Turn) -> None:
 
 @then("the session goes on")
 def the_session_goes_on(turn: Turn) -> None:
-    assert not turn.state.ending
+    assert (turn.state.ending, turn.state.confirmation) == (False, None)
 
 
 def announcements(commands: tuple[Command, ...]) -> tuple[Announce, ...]:
@@ -1158,6 +1297,7 @@ def claude_is_playing_the_recording(name: str) -> Turn:
                 settings=TurnSettings(
                     end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered_after=0.0, answered_most_words=5
                 ),
+                ending=Ending(question=(), within=0.0),
             )
         ),
         Asked(sentences=(recording(name),), ending=False),
@@ -1175,6 +1315,7 @@ def claude_is_playing_the_recording_for(name: str, seconds: float) -> Turn:
                 settings=TurnSettings(
                     end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered_after=0.0, answered_most_words=5
                 ),
+                ending=Ending(question=(), within=0.0),
             )
         ),
         Asked(sentences=(recording(name),), ending=False),
@@ -1192,6 +1333,7 @@ def claude_is_replying_then_the_recording(sentence: str, name: str) -> Turn:
                 settings=TurnSettings(
                     end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered_after=0.0, answered_most_words=5
                 ),
+                ending=Ending(question=(), within=0.0),
             )
         ),
         Asked(sentences=(sentence, recording(name)), ending=False),
@@ -1258,7 +1400,10 @@ def claude_still_has_to_say_then_the_recording(turn: Turn, first: str, second: s
 
 def approving(turn: Turn, words: str, at: float) -> Turn:
     return after(
-        turn, Transcribed(ordered=None, text=words, at=at, approving=True, noise=False, stops=False, answered=False)
+        turn,
+        Transcribed(
+            ordered=None, text=words, at=at, approving=True, confirming=False, noise=False, stops=False, answered=False
+        ),
     )
 
 
@@ -1647,6 +1792,7 @@ def the_bridge_started_before_the_voice() -> Turn:
             settings=TurnSettings(
                 end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered_after=0.0, answered_most_words=5
             ),
+            ending=Ending(question=(), within=0.0),
         )
     )
 
@@ -1755,6 +1901,7 @@ def claude_is_playing_the_recording_then(name: str, seconds: float, sentence: st
                 settings=TurnSettings(
                     end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered_after=0.0, answered_most_words=5
                 ),
+                ending=Ending(question=(), within=0.0),
             )
         ),
         Asked(sentences=(recording(name), sentence), ending=False),
@@ -1777,6 +1924,7 @@ def claude_is_playing_the_recording_then_a_silent_sentence(name: str, seconds: f
                 settings=TurnSettings(
                     end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered_after=0.0, answered_most_words=5
                 ),
+                ending=Ending(question=(), within=0.0),
             )
         ),
         Asked(sentences=(recording(name), "...", sentence), ending=False),
@@ -1800,6 +1948,7 @@ def claude_is_replying_then_a_silent_recording(first: str, seconds: float, name:
                 settings=TurnSettings(
                     end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered_after=0.0, answered_most_words=5
                 ),
+                ending=Ending(question=(), within=0.0),
             )
         ),
         Asked(sentences=(first, recording(name), sentence), ending=False),

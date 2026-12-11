@@ -144,6 +144,7 @@ class HearingSide:
         stops = meaning is not None and meaning.stops
         answered = meaning is not None and meaning.answers
         approving = not noise and approves(text, self.language.approvals)
+        confirming = not noise and approves(text, self.language.ending.yes)
         if not noise and ordered in {None, Ordering.RESUME} and self.running.takes_words:
             request = request_of(text, self.before.route_of, self.voices.engine.fingerprint)
             self.before.acknowledging.current.anticipate(request)
@@ -156,5 +157,6 @@ class HearingSide:
                 stops=stops,
                 answered=answered,
                 approving=approving,
+                confirming=confirming,
             )
         )

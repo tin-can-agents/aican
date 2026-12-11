@@ -12,6 +12,7 @@ from aican.features.conversation.domain.turn_taking import (
     AssistantIdle,
     AwaitAnswer,
     AwaitClipBack,
+    AwaitConfirmation,
     AwaitExpiry,
     AwaitHold,
     AwaitSilence,
@@ -22,6 +23,7 @@ from aican.features.conversation.domain.turn_taking import (
     Conversation,
     ConversationEnded,
     CutAsked,
+    Ending,
     Event,
     Forward,
     HoldLasted,
@@ -84,7 +86,9 @@ AT_ONCE = settled(0.0)
 
 
 def plain_words(text: str, *, at: float) -> Transcribed:
-    return Transcribed(ordered=None, text=text, at=at, noise=False, stops=False, answered=False, approving=False)
+    return Transcribed(
+        ordered=None, text=text, at=at, noise=False, stops=False, answered=False, approving=False, confirming=False
+    )
 
 
 LATER = 100.0
@@ -119,6 +123,7 @@ def converse(*events: Event) -> History:
                 settings=TurnSettings(
                     end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered_after=0.0, answered_most_words=5
                 ),
+                ending=Ending(question=(), within=0.0),
             ),
             (),
         ),
@@ -166,7 +171,14 @@ def test_noise_after_an_interruption_only_resumes_speaking() -> None:
         *HEARD,
         VoiceDetected(at=1.0),
         Transcribed(
-            ordered=None, text="Thank you.", at=LATER, noise=True, stops=False, answered=False, approving=False
+            ordered=None,
+            text="Thank you.",
+            at=LATER,
+            noise=True,
+            stops=False,
+            answered=False,
+            approving=False,
+            confirming=False,
         ),
     ) == (Synthesize(ticket=1, sentence=FIRST),)
 
@@ -179,7 +191,14 @@ def test_repeated_interruptions_keep_the_first_saved_sentences() -> None:
             VoiceDetected(at=1.0),
             VoiceDetected(at=1.1),
             Transcribed(
-                ordered=None, text="Thank you.", at=LATER, noise=True, stops=False, answered=False, approving=False
+                ordered=None,
+                text="Thank you.",
+                at=LATER,
+                noise=True,
+                stops=False,
+                answered=False,
+                approving=False,
+                confirming=False,
             ),
         )
     ) == (FIRST,)
@@ -191,7 +210,16 @@ def test_interrupting_mid_playback_resumes_the_sentence_being_played() -> None:
             Asked(sentences=(FIRST,), ending=False),
             *voice(ticket=0, pcm=SOUND, duration=2.0, at=100.0),
             VoiceDetected(at=101.0),
-            Transcribed(ordered=None, text="", at=LATER, noise=True, stops=False, answered=False, approving=False),
+            Transcribed(
+                ordered=None,
+                text="",
+                at=LATER,
+                noise=True,
+                stops=False,
+                answered=False,
+                approving=False,
+                confirming=False,
+            ),
         )
     ) == (FIRST,)
 
@@ -203,7 +231,16 @@ def test_finished_sentences_are_not_resumed() -> None:
                 Asked(sentences=(FIRST,), ending=False),
                 *voice(ticket=0, pcm=SOUND, duration=1.0, at=100.0),
                 VoiceDetected(at=105.0),
-                Transcribed(ordered=None, text="", at=LATER, noise=True, stops=False, answered=False, approving=False),
+                Transcribed(
+                    ordered=None,
+                    text="",
+                    at=LATER,
+                    noise=True,
+                    stops=False,
+                    answered=False,
+                    approving=False,
+                    confirming=False,
+                ),
             )
         )
         == ()
@@ -219,7 +256,14 @@ def test_a_reply_asked_during_an_interruption_waits_behind_the_reply_it_cut() ->
             Asked(sentences=(SECOND,), ending=False),
             VoiceDetected(at=1.5),
             Transcribed(
-                ordered=None, text="Thank you.", at=LATER, noise=True, stops=False, answered=False, approving=False
+                ordered=None,
+                text="Thank you.",
+                at=LATER,
+                noise=True,
+                stops=False,
+                answered=False,
+                approving=False,
+                confirming=False,
             ),
         )
     ) == (FIRST, SECOND)
@@ -232,7 +276,16 @@ def test_repeated_interruptions_do_not_duplicate_the_sentence_being_synthesized(
             *HEARD,
             VoiceDetected(at=1.0),
             VoiceDetected(at=1.1),
-            Transcribed(ordered=None, text="", at=LATER, noise=True, stops=False, answered=False, approving=False),
+            Transcribed(
+                ordered=None,
+                text="",
+                at=LATER,
+                noise=True,
+                stops=False,
+                answered=False,
+                approving=False,
+                confirming=False,
+            ),
         )
     ) == (FIRST,)
 
@@ -273,7 +326,16 @@ def test_a_late_synthesis_is_not_played_while_another_one_is_under_way() -> None
             Asked(sentences=(FIRST,), ending=False),
             *HEARD,
             VoiceDetected(at=1.0),
-            Transcribed(ordered=None, text="", at=LATER, noise=True, stops=False, answered=False, approving=False),
+            Transcribed(
+                ordered=None,
+                text="",
+                at=LATER,
+                noise=True,
+                stops=False,
+                answered=False,
+                approving=False,
+                confirming=False,
+            ),
             Voiced(ticket=0, pcm=SOUND, duration=1.0, at=2.0),
         )
         == ()
@@ -286,7 +348,16 @@ def test_a_sentence_ending_exactly_at_an_interruption_is_not_saved() -> None:
             Asked(sentences=(FIRST, SECOND), ending=False),
             *voice(ticket=0, pcm=SOUND, duration=1.0, at=100.0),
             VoiceDetected(at=101.0),
-            Transcribed(ordered=None, text="", at=LATER, noise=True, stops=False, answered=False, approving=False),
+            Transcribed(
+                ordered=None,
+                text="",
+                at=LATER,
+                noise=True,
+                stops=False,
+                answered=False,
+                approving=False,
+                confirming=False,
+            ),
         )
     ) == (SECOND,)
 
@@ -298,7 +369,16 @@ def test_a_sentence_playing_at_an_interruption_is_saved_only_once() -> None:
             *voice(ticket=0, pcm=SOUND, duration=2.0, at=100.0),
             VoiceDetected(at=101.0),
             VoiceDetected(at=101.5),
-            Transcribed(ordered=None, text="", at=LATER, noise=True, stops=False, answered=False, approving=False),
+            Transcribed(
+                ordered=None,
+                text="",
+                at=LATER,
+                noise=True,
+                stops=False,
+                answered=False,
+                approving=False,
+                confirming=False,
+            ),
         )
     ) == (FIRST,)
 
@@ -320,8 +400,19 @@ def test_speech_after_a_resumed_reply_is_not_marked_as_an_interruption() -> None
         Asked(sentences=(FIRST,), ending=False),
         *HEARD,
         VoiceDetected(at=1.0),
-        Transcribed(ordered=None, text="", at=LATER, noise=True, stops=False, answered=False, approving=False),
-        Transcribed(ordered=None, text="Yes.", at=LATER, approving=True, noise=False, stops=False, answered=False),
+        Transcribed(
+            ordered=None, text="", at=LATER, noise=True, stops=False, answered=False, approving=False, confirming=False
+        ),
+        Transcribed(
+            ordered=None,
+            text="Yes.",
+            at=LATER,
+            approving=True,
+            confirming=False,
+            noise=False,
+            stops=False,
+            answered=False,
+        ),
         SilenceLasted(ticket=0, at=2.0),
     ) == [False]
 
@@ -332,8 +423,26 @@ def test_a_resumed_reply_is_not_resumed_twice() -> None:
             Asked(sentences=(FIRST,), ending=False),
             *HEARD,
             VoiceDetected(at=1.0),
-            Transcribed(ordered=None, text="", at=LATER, noise=True, stops=False, answered=False, approving=False),
-            Transcribed(ordered=None, text="", at=LATER, noise=True, stops=False, answered=False, approving=False),
+            Transcribed(
+                ordered=None,
+                text="",
+                at=LATER,
+                noise=True,
+                stops=False,
+                answered=False,
+                approving=False,
+                confirming=False,
+            ),
+            Transcribed(
+                ordered=None,
+                text="",
+                at=LATER,
+                noise=True,
+                stops=False,
+                answered=False,
+                approving=False,
+                confirming=False,
+            ),
         )
     ) == (FIRST,)
 
@@ -379,7 +488,16 @@ def test_a_reply_dropped_by_speech_never_comes_back() -> None:
                 *HEARD,
                 VoiceDetected(at=1.0),
                 plain_words("Wait.", at=LATER),
-                Transcribed(ordered=None, text="", at=LATER, noise=True, stops=False, answered=False, approving=False),
+                Transcribed(
+                    ordered=None,
+                    text="",
+                    at=LATER,
+                    noise=True,
+                    stops=False,
+                    answered=False,
+                    approving=False,
+                    confirming=False,
+                ),
             )
         )
         == ()
@@ -396,7 +514,16 @@ def test_a_reply_dropped_by_speech_does_not_come_back_after_a_later_noise() -> N
                 plain_words("Wait.", at=LATER),
                 SilenceLasted(ticket=0, at=2.0),
                 VoiceDetected(at=3.0),
-                Transcribed(ordered=None, text="", at=LATER, noise=True, stops=False, answered=False, approving=False),
+                Transcribed(
+                    ordered=None,
+                    text="",
+                    at=LATER,
+                    noise=True,
+                    stops=False,
+                    answered=False,
+                    approving=False,
+                    confirming=False,
+                ),
             )
         )
         == ()
@@ -564,6 +691,7 @@ PATIENT = new_conversation(
     voice_ready=True,
     unanswered=(),
     settings=TurnSettings(end_of_turn=settled(1.25), hold_music_delay=2.0, unanswered_after=0.0, answered_most_words=5),
+    ending=Ending(question=(), within=0.0),
 )
 
 
@@ -598,7 +726,14 @@ def test_a_stop_drops_the_sentences_still_waiting_for_their_voice() -> None:
                 Asked(sentences=(FIRST, SECOND, "Third."), ending=False),
                 *HEARD,
                 Transcribed(
-                    ordered=None, text="Stop.", at=1.0, stops=True, noise=False, answered=False, approving=False
+                    ordered=None,
+                    text="Stop.",
+                    at=1.0,
+                    stops=True,
+                    noise=False,
+                    answered=False,
+                    approving=False,
+                    confirming=False,
                 ),
             )
         )
@@ -690,7 +825,16 @@ def test_an_interruption_saves_the_sentence_whose_voice_was_still_arriving() -> 
             Asked(sentences=(FIRST, SECOND), ending=False),
             piece(0, at=0.5),
             VoiceDetected(at=1.0),
-            Transcribed(ordered=None, text="", at=LATER, noise=True, stops=False, answered=False, approving=False),
+            Transcribed(
+                ordered=None,
+                text="",
+                at=LATER,
+                noise=True,
+                stops=False,
+                answered=False,
+                approving=False,
+                confirming=False,
+            ),
         )
     ) == (FIRST, SECOND)
 
@@ -699,7 +843,16 @@ def test_a_stop_cancels_the_synthesis_under_way() -> None:
     assert CancelSynthesis(ticket=0) in last_commands(
         Asked(sentences=(FIRST,), ending=False),
         piece(0, at=0.5),
-        Transcribed(ordered=None, text="Stop.", at=1.0, stops=True, noise=False, answered=False, approving=False),
+        Transcribed(
+            ordered=None,
+            text="Stop.",
+            at=1.0,
+            stops=True,
+            noise=False,
+            answered=False,
+            approving=False,
+            confirming=False,
+        ),
     )
 
 
@@ -713,15 +866,24 @@ def test_a_later_piece_plays_while_words_of_approval_heard_over_it_are_transcrib
     assert last_commands(
         Asked(sentences=(FIRST,), ending=False),
         piece(0, at=0.0),
-        Transcribed(ordered=None, text="Yes.", at=LATER, approving=True, noise=False, stops=False, answered=False),
+        Transcribed(
+            ordered=None,
+            text="Yes.",
+            at=LATER,
+            approving=True,
+            confirming=False,
+            noise=False,
+            stops=False,
+            answered=False,
+        ),
         piece(0, at=0.5),
     ) == (Play(pcm=SOUND, clip=False),)
 
 
-def test_a_goodbye_failing_partway_leaves_once_what_was_voiced_has_played() -> None:
+def test_a_goodbye_failing_partway_asks_to_confirm_once_what_was_voiced_has_played() -> None:
     assert last_commands(Asked(sentences=(FIRST,), ending=True), piece(0, at=10.0), SynthesisFailed(ticket=0)) == (
         WarnVoiceLost(),
-        Leave(until=11.0),
+        AwaitConfirmation(ticket=0, until=11.0),
     )
 
 
@@ -754,6 +916,7 @@ UNANSWERED = new_conversation(
     voice_ready=True,
     unanswered=("Claude is not answering.",),
     settings=TurnSettings(end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered_after=10.0, answered_most_words=5),
+    ending=Ending(question=(), within=0.0),
 )
 
 
@@ -803,7 +966,14 @@ def test_noise_after_an_interruption_leaves_the_bridge_no_longer_hearing() -> No
             *HEARD,
             VoiceDetected(at=1.0),
             Transcribed(
-                ordered=None, text="Thank you.", at=LATER, noise=True, stops=False, answered=False, approving=False
+                ordered=None,
+                text="Thank you.",
+                at=LATER,
+                noise=True,
+                stops=False,
+                answered=False,
+                approving=False,
+                confirming=False,
             ),
         ).hearing
         is False
@@ -814,7 +984,16 @@ def test_speaking_after_a_word_of_approval_cuts_a_voice_still_arriving() -> None
     assert StopPlaying(heard_at=LATER) in last_commands(
         Asked(sentences=(FIRST,), ending=False),
         piece(0, at=0.0),
-        Transcribed(ordered=None, text="Yes.", at=0.5, approving=True, noise=False, stops=False, answered=False),
+        Transcribed(
+            ordered=None,
+            text="Yes.",
+            at=0.5,
+            approving=True,
+            confirming=False,
+            noise=False,
+            stops=False,
+            answered=False,
+        ),
         VoiceDetected(at=LATER),
     )
 
@@ -826,6 +1005,7 @@ def test_a_conversation_starts_silent_idle_and_with_the_rules_it_is_given() -> N
         settings=TurnSettings(
             end_of_turn=settled(1.25), hold_music_delay=2.0, unanswered_after=10.0, answered_most_words=5
         ),
+        ending=Ending(question=("Shall I end the session?",), within=8.0),
     ) == Conversation(
         waiting=(),
         synthesizing=None,
@@ -858,6 +1038,9 @@ def test_a_conversation_starts_silent_idle_and_with_the_rules_it_is_given() -> N
         heard_from_claude_code=False,
         awaiting_answer=None,
         ending=False,
+        confirmation=None,
+        end_question=("Shall I end the session?",),
+        confirm_within=8.0,
         announcing=None,
         voice_lost=False,
         end_of_turn=settled(1.25),
@@ -905,6 +1088,16 @@ def test_notifications_asked_one_after_the_other_get_tickets_that_follow() -> No
     ) == [0, 1]
 
 
+def hold_tickets(commands: tuple[Command, ...]) -> list[int]:
+    return [command.ticket for command in commands if isinstance(command, AwaitHold)]
+
+
+def test_the_wait_after_a_wait_for_a_yes_takes_the_next_ticket() -> None:
+    assert hold_tickets(
+        last_commands(Asked(sentences=(FIRST,), ending=True), *HEARD, AgentsChanged(at_work=1, at=2.0))
+    ) == [1]
+
+
 def test_a_cut_during_a_goodbye_leaves_the_conversation_no_longer_ending() -> None:
     assert state_after(Asked(sentences=(FIRST,), ending=True), CutAsked(at=1.0)).ending is False
 
@@ -940,7 +1133,9 @@ def test_a_pause_of_the_mix_while_a_clip_is_set_aside_moves_nothing() -> None:
 
 
 def test_a_wait_for_the_clip_that_is_no_longer_awaited_does_nothing() -> None:
-    noise = Transcribed(ordered=None, text="", at=1.5, noise=True, stops=False, answered=False, approving=False)
+    noise = Transcribed(
+        ordered=None, text="", at=1.5, noise=True, stops=False, answered=False, approving=False, confirming=False
+    )
     assert last_commands(*ARRIVING, noise, ClipBackDue(ticket=99, at=2.0)) == ()
 
 
@@ -977,7 +1172,14 @@ def test_a_sentence_already_arriving_after_a_clip_set_aside_goes_on_arriving_in_
 
 def ordered(text: str, *, at: float) -> Transcribed:
     return Transcribed(
-        ordered=Ordering.NAMED, text=text, at=at, noise=False, stops=False, answered=False, approving=False
+        ordered=Ordering.NAMED,
+        text=text,
+        at=at,
+        noise=False,
+        stops=False,
+        answered=False,
+        approving=False,
+        confirming=False,
     )
 
 
@@ -1036,6 +1238,7 @@ def test_a_failed_order_reaches_the_assistant_and_waits_for_its_answer() -> None
             settings=TurnSettings(
                 end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered_after=10.0, answered_most_words=5
             ),
+            ending=Ending(question=(), within=0.0),
         ),
         OrderFailed(text="Pause the music.", reason="no player", at=5.0),
     )[1] == (
@@ -1063,6 +1266,7 @@ def test_a_voice_ready_is_no_longer_loading() -> None:
             settings=TurnSettings(
                 end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered_after=0.0, answered_most_words=5
             ),
+            ending=Ending(question=(), within=0.0),
         ),
         VoiceLoading(said=False),
     )[0]
@@ -1099,6 +1303,7 @@ def unanswered_over_a_clip() -> Conversation:
         voice_ready=True,
         unanswered=(SECOND,),
         settings=TurnSettings(end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered_after=10.0, answered_most_words=5),
+        ending=Ending(question=(), within=0.0),
     )
     return reduce(lambda state, event: step(state, event)[0], (*A_CLIP_PLAYS, *WORDS_OVER_THE_CLIP), start)
 
@@ -1110,7 +1315,9 @@ def test_a_clip_set_aside_waits_no_longer_for_an_assistant_that_does_not_answer(
 
 
 def test_a_stop_said_over_a_clip_set_aside_leaves_nothing_to_bring_back() -> None:
-    stop = Transcribed(ordered=None, text="Stop.", at=5.0, noise=False, stops=True, answered=False, approving=False)
+    stop = Transcribed(
+        ordered=None, text="Stop.", at=5.0, noise=False, stops=True, answered=False, approving=False, confirming=False
+    )
     assert state_after(*A_CLIP_PLAYS, VoiceDetected(at=1.0), stop).aside is None
 
 
@@ -1119,7 +1326,9 @@ def test_a_cut_by_a_program_leaves_no_clip_to_bring_back() -> None:
 
 
 def test_a_stop_said_over_a_clip_set_aside_still_arriving_abandons_its_reading() -> None:
-    stop = Transcribed(ordered=None, text="Stop.", at=5.0, noise=False, stops=True, answered=False, approving=False)
+    stop = Transcribed(
+        ordered=None, text="Stop.", at=5.0, noise=False, stops=True, answered=False, approving=False, confirming=False
+    )
     assert CancelSynthesis(ticket=0) in last_commands(*ARRIVING, stop)
 
 
@@ -1135,7 +1344,9 @@ def heard_whole(ticket: int, duration: float, at: float) -> tuple[Event, Event]:
 
 
 def test_a_clip_paused_before_the_speaker_talks_over_it_comes_back_from_its_pause() -> None:
-    noise = Transcribed(ordered=None, text="", at=5.0, noise=True, stops=False, answered=False, approving=False)
+    noise = Transcribed(
+        ordered=None, text="", at=5.0, noise=True, stops=False, answered=False, approving=False, confirming=False
+    )
     assert last_commands(*A_CLIP_PLAYS, PlaybackPaused(at=1.0), VoiceDetected(at=3.0), noise) == (
         AwaitClipBack(ticket=0, until=1.0),
     )
@@ -1208,7 +1419,9 @@ def test_a_clip_brought_back_still_arriving_goes_on_arriving_moved_by_its_wait()
 
 
 def test_a_clip_brought_back_moves_with_the_pause_of_the_mix_until_it_resumes() -> None:
-    stop = Transcribed(ordered=None, text="Stop.", at=16.0, noise=False, stops=True, answered=False, approving=False)
+    stop = Transcribed(
+        ordered=None, text="Stop.", at=16.0, noise=False, stops=True, answered=False, approving=False, confirming=False
+    )
     assert StopPlaying(heard_at=16.0) in last_commands(
         *A_CLIP_PLAYS, *ANSWERED_OVER_THE_CLIP, ClipBackDue(ticket=3, at=6.0), PlaybackResumed(at=8.0), stop
     )
@@ -1442,6 +1655,7 @@ SILENT = new_conversation(
     voice_ready=True,
     unanswered=(),
     settings=TurnSettings(end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered_after=0.0, answered_most_words=5),
+    ending=Ending(question=(), within=0.0),
 )
 IN_A_TURN = replace(
     SILENT,
@@ -1507,6 +1721,7 @@ CARRIED = replace(
         voice_ready=False,
         unanswered=(FIRST,),
         settings=TurnSettings(end_of_turn=AT_ONCE, hold_music_delay=3.0, unanswered_after=4.0, answered_most_words=5),
+        ending=Ending(question=(), within=0.0),
     ),
     next_ticket=1,
     next_acknowledgement=2,
@@ -1537,7 +1752,14 @@ def test_a_conversation_that_ends_while_listening_resumes_nothing() -> None:
 
 def asked_to_resume(text: str) -> Transcribed:
     return Transcribed(
-        ordered=Ordering.RESUME, text=text, at=5.0, noise=False, stops=False, answered=False, approving=False
+        ordered=Ordering.RESUME,
+        text=text,
+        at=5.0,
+        noise=False,
+        stops=False,
+        answered=False,
+        approving=False,
+        confirming=False,
     )
 
 

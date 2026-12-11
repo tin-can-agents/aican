@@ -22,7 +22,7 @@ voice_failed = "El sintetizador de voz no ha podido arrancar: hay que mirarlo en
 voice_ready = "Listo para empezar."
 reply_tool_description = "Decir una respuesta en voz alta en los auriculares del usuario"
 reply_text_description = "El texto que se va a decir, escrito para el oído"
-end_tool_description = "Despedirse en voz alta y luego terminar toda la sesión de voz: el puente y esta sesión de Claude Code"
+end_tool_description = "Despedirse en voz alta y luego terminar toda la sesión de voz, el puente y esta sesión de Claude Code, una vez que el usuario lo confirme con un sí"
 end_text_description = "La breve despedida que se dice antes de terminar la sesión"
 board_tool_description = "Leer el tablero de los agentes trabajando y de los que terminaron: su tipo, desde cuándo trabajan, su última acción y cuándo la hicieron, y el último mensaje de cada uno que terminó. Úsalo para decir qué está en marcha y qué hace cada tarea en este momento, incluso después de resumir la conversación"
 play_tool_description = "Reproducir un archivo de audio en los auriculares del usuario, como una grabación, un fragmento o muestras para comparar, después de lo que queda por decir; si el usuario habla encima, se pausa mientras se le responde y luego continúa"
@@ -167,6 +167,24 @@ at_work = [
   "Diez tareas en curso.",
 ]
 many_at_work = "Más de diez tareas en curso."
+
+[ending]
+question = "¿Termino la sesión? Di sí para confirmarlo."
+yes = [
+  "sí",
+  "si",
+  "claro",
+  "vale",
+  "confirmo",
+  "confirmado",
+  "adelante",
+  "por favor",
+  "exacto",
+  "correcto",
+  "por supuesto",
+  "termínala",
+  "eso es",
+]
 
 [local_control]
 cut_while_talking = "No son palabras de la persona: un programa de la persona cortó el puente, y no oyó el final de tu respuesta. Todas las herramientas salvo reply, TaskStop, ToolSearch, SubagentHandback y las de las aplicaciones de la persona, cuyo nombre empieza por mcp__tool-, quedan rechazadas hasta su próximo mensaje: detén el trabajo en curso, detén sus tareas en segundo plano con TaskStop, cargada con ToolSearch si está diferida, y espera su próximo mensaje sin llamar a reply."

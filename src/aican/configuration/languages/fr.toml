@@ -22,7 +22,7 @@ voice_failed = "Le synthétiseur vocal n'a pas pu démarrer : il faut aller voir
 voice_ready = "Prêt à démarrer."
 reply_tool_description = "Dire une réponse à voix haute dans le casque de l'utilisateur"
 reply_text_description = "Le texte à prononcer, rédigé pour l'oreille"
-end_tool_description = "Dire au revoir à voix haute, puis terminer toute la session vocale : le pont et cette session Claude Code"
+end_tool_description = "Dire au revoir à voix haute, puis terminer toute la session vocale, le pont et cette session Claude Code, une fois que l'utilisateur l'a confirmé par un oui"
 end_text_description = "Le court au revoir à prononcer avant la fin de la session"
 board_tool_description = "Lire le tableau des agents au travail et de ceux qui ont terminé : leur type, depuis quand ils travaillent, leur dernière action et quand ils l'ont faite, et le dernier message de chacun de ceux qui ont fini. S'en servir pour dire ce qui tourne et ce que fait chaque tâche en ce moment, même après le résumé de la conversation"
 play_tool_description = "Faire écouter un fichier audio dans le casque de l'utilisateur, comme un enregistrement, un extrait ou des échantillons à comparer, après ce qui reste à dire ; si l'utilisateur parle par-dessus, il se met en pause le temps de lui répondre, puis reprend"
@@ -193,6 +193,23 @@ at_work = [
   "Dix tâches en cours.",
 ]
 many_at_work = "Plus de dix tâches en cours."
+
+[ending]
+question = "Je ferme la session ? Dis oui pour confirmer."
+yes = [
+  "oui",
+  "ouais",
+  "ouaip",
+  "d'accord",
+  "vas-y",
+  "ferme",
+  "je confirme",
+  "confirmé",
+  "exactement",
+  "c'est ça",
+  "bien sûr",
+  "tout à fait",
+]
 
 [local_control]
 cut_while_talking = "Ce ne sont pas les mots de l'utilisateur : un programme de l'utilisateur a coupé le pont, et l'utilisateur n'a pas entendu la fin de ta réponse. Tous les outils sauf reply, TaskStop, ToolSearch, SubagentHandback et ceux des applications de l'utilisateur, dont le nom commence par mcp__tool-, sont refusés jusqu'à son prochain message : arrête le travail en cours, arrête ses tâches en arrière-plan avec TaskStop, chargé par ToolSearch s'il est différé, puis attends son prochain message sans appeler reply."

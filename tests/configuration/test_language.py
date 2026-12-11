@@ -15,7 +15,9 @@ from aican.configuration.language import (
 from aican.configuration.settings import Language, ToolCallsSettings, UnderstandingSettings
 from aican.entrypoints.control.tool_calls import tool_calls_of
 from aican.features.control.abilities.recognize_orders.domain.direct_orders import RESUME, bridge_intents, level_intents
+from aican.features.hearing.domain.approval import approves
 from aican.features.speaking.abilities.mix.domain.channels import Kind
+from aican.features.speaking.domain.text import sentences_of
 
 LANGUAGES: Final[tuple[Language, ...]] = ("ar", "de", "en", "es", "fr", "hi", "it", "nl", "pt")
 ANNOUNCED_COUNTS: Final = 9
@@ -546,6 +548,10 @@ none_at_work = "None at work."
 at_work = ["Two at work."]
 many_at_work = "Many at work."
 
+[ending]
+question = "Shall I end the session?"
+yes = ["yes", "yes please"]
+
 [local_control]
 cut_while_talking = "Cut while talking."
 cut_while_silent = "Cut while silent."
@@ -585,6 +591,30 @@ def test_the_hallucinations_of_a_language_file_are_a_set() -> None:
 
 def test_the_words_of_approval_of_a_language_file_are_a_set() -> None:
     assert parse_language_pack(MINIMAL_PACK, instructions="").approvals == frozenset({"yes", "mm-hmm"})
+
+
+def test_the_words_that_confirm_the_end_of_a_session_are_a_set() -> None:
+    assert parse_language_pack(MINIMAL_PACK, instructions="").ending.yes == frozenset({"yes", "yes please"})
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_every_language_asks_whether_to_end_the_session(language: Language) -> None:
+    assert sentences_of(language_pack(language).ending.question)
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_every_language_lists_the_words_that_confirm_the_end_of_a_session(language: Language) -> None:
+    assert language_pack(language).ending.yes
+
+
+def confirmations_of_a_mere_murmur(language: Language) -> list[str]:
+    murmurs = ("hm", "hmm", "mm", "mh", "mhm", "mmh", "uh-huh", "mm-hmm")
+    return [murmur for murmur in murmurs if approves(murmur, language_pack(language).ending.yes)]
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_no_murmur_confirms_the_end_of_a_session(language: Language) -> None:
+    assert confirmations_of_a_mere_murmur(language) == []
 
 
 @pytest.mark.parametrize("language", LANGUAGES)

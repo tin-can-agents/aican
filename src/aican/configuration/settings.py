@@ -1216,6 +1216,13 @@ class Settings(BaseSettings):
         ),
         json_schema_extra=_without_default,
     )
+    confirm_end_within: PositiveFloat = Field(
+        default=10.0,
+        description=(
+            "Seconds the bridge waits for your yes once it has asked, after a goodbye, whether to end the session: "
+            "only a yes said in time ends it, and anything else keeps the session going. A change needs a restart."
+        ),
+    )
     hang_after: PositiveFloat = Field(
         default=30.0,
         description=(

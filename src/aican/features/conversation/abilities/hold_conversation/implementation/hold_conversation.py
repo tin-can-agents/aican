@@ -1,7 +1,7 @@
 import logging
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, assert_never
+from typing import TYPE_CHECKING, Final, assert_never
 
 import anyio
 from aican_audio.pcm import SAMPLE_BYTES, duration
@@ -17,6 +17,7 @@ from aican.features.conversation.domain.turn_taking import (
     Asked,
     AwaitAnswer,
     AwaitClipBack,
+    AwaitConfirmation,
     AwaitExpiry,
     AwaitHold,
     AwaitSilence,
@@ -24,13 +25,17 @@ from aican.features.conversation.domain.turn_taking import (
     CancelTurn,
     ClipBackDue,
     Command,
+    ConfirmationLasted,
     ConfirmOrder,
     CutOff,
     Dropped,
+    Ending,
     Event,
     Forward,
     HoldLasted,
     Interjected,
+    KeepSession,
+    Kept,
     Leave,
     NotificationExpired,
     NotificationUnvoiced,
@@ -139,6 +144,8 @@ class Mouth:
     work_running: tuple[str, ...]
     unanswered_after: float
     answered_most_words: int
+    end_question: tuple[str, ...]
+    confirm_within: float
     telemetry: Telemetry
     refuse_tools: ToolsRefusal
     news: NewsWording
@@ -417,10 +424,27 @@ def _set_clip_aside(mouth: Mouth, command: SetClipAside | StopClip) -> None:
             assert_never(command)
 
 
+async def _await_confirmation(mouth: Mouth, emit: ObjectSendStream[Event], order: AwaitConfirmation) -> None:
+    waited = max(0.0, order.until - mouth.clock())
+    logger.info("asked whether to end the session: waiting %.0f s for the speaker's yes", waited)
+    await mouth.sleep(waited)
+    await emit.send(ConfirmationLasted(ticket=order.ticket))
+
+
 async def _leave(mouth: Mouth, order: Leave) -> None:
     await mouth.sleep(max(0.0, order.until - mouth.clock()))
-    logger.info("leaving: the goodbye has been said")
+    if order.confirmed:
+        logger.info("leaving: the speaker confirmed the end of the session")
+    else:
+        logger.info("leaving: the person asked to end the session")
     await mouth.assistant.close()
+
+
+KEPT_BECAUSE: Final = {
+    Kept.DECLINED: "the speaker did not confirm its end",
+    Kept.EXPIRED: "no yes came in time to end it",
+    Kept.REPLIED: "the assistant spoke again before the speaker confirmed its end",
+}
 
 
 async def _play_music(music: HoldMusic, scopes: list[anyio.CancelScope], *, task_status: TaskStatus[None]) -> None:
@@ -467,9 +491,18 @@ async def _music(
 async def _later(
     mouth: Mouth,
     emit: ObjectSendStream[Event],
-    command: AwaitSilence | AwaitHold | AwaitAnswer | AwaitExpiry | AwaitClipBack | Leave | WarnWorkRunning,
+    command: AwaitSilence
+    | AwaitHold
+    | AwaitAnswer
+    | AwaitExpiry
+    | AwaitClipBack
+    | AwaitConfirmation
+    | Leave
+    | WarnWorkRunning,
 ) -> None:
     match command:
+        case AwaitConfirmation():
+            await _await_confirmation(mouth, emit, command)
         case AwaitClipBack():
             await _await_clip_back(mouth, emit, command)
         case AwaitSilence():
@@ -580,13 +613,23 @@ def _switch_listening(mouth: Mouth, command: PauseListening | ResumeListening) -
 
 
 async def _local(
-    mouth: Mouth, command: CutOff | RefuseTools | StopRequestedMusic | Tell | Dropped | PauseListening | ResumeListening
+    mouth: Mouth,
+    command: CutOff
+    | RefuseTools
+    | StopRequestedMusic
+    | Tell
+    | Dropped
+    | KeepSession
+    | PauseListening
+    | ResumeListening,
 ) -> None:
     match command:
         case PauseListening() | ResumeListening():
             _switch_listening(mouth, command)
         case Dropped():
             logger.info("dropped while the bridge takes nothing it hears")
+        case KeepSession(kept=kept):
+            logger.info("the session goes on: %s", KEPT_BECAUSE[kept])
         case CutOff():
             _cut_off(mouth)
         case RefuseTools():
@@ -628,7 +671,14 @@ async def _execute(
         case Synthesize() | CancelSynthesis() | Play() | StopPlaying() | SetClipAside() | StopClip():
             _voice(mouth, emit, tasks, shell, command)
         case (
-            AwaitSilence() | AwaitHold() | AwaitAnswer() | AwaitExpiry() | AwaitClipBack() | Leave() | WarnWorkRunning()
+            AwaitSilence()
+            | AwaitHold()
+            | AwaitAnswer()
+            | AwaitExpiry()
+            | AwaitClipBack()
+            | AwaitConfirmation()
+            | Leave()
+            | WarnWorkRunning()
         ):
             _ = tasks.start_soon(_later, mouth, emit, command)
         case VoiceNotification():
@@ -650,7 +700,14 @@ async def _execute(
         case Acknowledge() | RunOrder():
             _ = tasks.start_soon(_aside, mouth, emit, command)
         case (
-            CutOff() | RefuseTools() | StopRequestedMusic() | Tell() | Dropped() | PauseListening() | ResumeListening()
+            CutOff()
+            | RefuseTools()
+            | StopRequestedMusic()
+            | Tell()
+            | Dropped()
+            | KeepSession()
+            | PauseListening()
+            | ResumeListening()
         ):
             await _local(mouth, command)
         case TakeRebuilt():
@@ -711,6 +768,7 @@ async def hold_conversation(
             unanswered_after=mouth.unanswered_after,
             answered_most_words=mouth.answered_most_words,
         ),
+        ending=Ending(question=mouth.end_question, within=mouth.confirm_within),
     )
     shell = _Shell(rebuilds)
     ran = _Ran(mouth=mouth, interjections=())

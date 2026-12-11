@@ -19,19 +19,25 @@ from aican.features.conversation.domain.turn_taking import (
     AssistantBusy,
     AssistantIdle,
     AwaitAnswer,
+    AwaitConfirmation,
     AwaitHold,
     AwaitSilence,
     CancelSynthesis,
     ClipBackDue,
     ClipStopAsked,
     Command,
+    Confirmation,
+    ConfirmationLasted,
     Conversation,
     ConversationEnded,
     CutAsked,
+    Ending,
     Event,
     Forward,
     HoldLasted,
     Interjected,
+    KeepSession,
+    Leave,
     LeaveAsked,
     NotificationAsked,
     NotificationExpired,
@@ -117,6 +123,7 @@ EVENTS: st.SearchStrategy[Event] = st.one_of(
         stops=st.booleans(),
         answered=st.booleans(),
         approving=st.booleans(),
+        confirming=st.booleans(),
         ordered=st.none() | st.sampled_from(Ordering),
     ),
     st.builds(PauseAsked, spoken=st.booleans()),
@@ -129,6 +136,7 @@ EVENTS: st.SearchStrategy[Event] = st.one_of(
     st.builds(SilenceLasted, ticket=TICKETS, at=MOMENTS),
     st.builds(HoldLasted, ticket=TICKETS),
     st.builds(AnswerLasted, ticket=TICKETS),
+    st.builds(ConfirmationLasted, ticket=TICKETS),
     st.builds(AgentsChanged, at_work=st.integers(min_value=0, max_value=8), at=MOMENTS),
     st.builds(
         Interjected,
@@ -173,6 +181,7 @@ START = new_conversation(
     voice_ready=True,
     unanswered=("Claude Code does not answer.",),
     settings=TurnSettings(end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered_after=0.0, answered_most_words=5),
+    ending=Ending(question=("Shall I end the session?",), within=10.0),
 )
 LOADING = replace(START, voice_ready=False)
 FLAGS = [field.name for field in fields(Conversation) if field.type is bool]
@@ -238,7 +247,11 @@ def not_booleans(states: list[Conversation]) -> list[tuple[str, object]]:
 
 
 def wait_tickets(commands: tuple[Command, ...]) -> list[int]:
-    return [command.ticket for command in commands if isinstance(command, AwaitSilence | AwaitHold | AwaitAnswer)]
+    return [
+        command.ticket
+        for command in commands
+        if isinstance(command, AwaitSilence | AwaitHold | AwaitAnswer | AwaitConfirmation)
+    ]
 
 
 def test_the_flags_of_the_conversation_are_its_boolean_fields() -> None:
@@ -621,7 +634,9 @@ def phrase(most: int, least: int) -> st.SearchStrategy[str]:
 
 
 def answered_after(text: str) -> bool:
-    words = Transcribed(ordered=None, text=text, at=0.0, noise=False, stops=False, answered=True, approving=False)
+    words = Transcribed(
+        ordered=None, text=text, at=0.0, noise=False, stops=False, answered=True, approving=False, confirming=False
+    )
     return step(START, words)[0].answered
 
 
@@ -638,3 +653,72 @@ def test_words_within_the_limit_of_a_route_that_answers_are_answered(text: str) 
 @given(phrase(most=START.answered_most_words, least=1), st.sampled_from(("?", "!", "…", "-")))
 def test_a_mark_standing_alone_is_no_word(text: str, mark: str) -> None:
     assert answered_after(f"{text} {mark}")
+
+
+def goodbye_heard(start: Conversation) -> Conversation:
+    return reduce(
+        lambda state, event: step(state, event)[0],
+        (
+            Asked(sentences=("See you tomorrow.",), ending=True),
+            Voiced(ticket=0, pcm=b"", duration=1.0, at=0.0),
+            Synthesized(ticket=0, at=0.0),
+            Voiced(ticket=1, pcm=b"", duration=1.0, at=0.0),
+            Synthesized(ticket=1, at=0.0),
+        ),
+        start,
+    )
+
+
+def leaves(commands: tuple[Command, ...]) -> int:
+    return sum(1 for command in commands if isinstance(command, Leave) and command.confirmed)
+
+
+def yeses(events: list[Event]) -> int:
+    return sum(1 for event in events if isinstance(event, Transcribed) and event.confirming and not event.noise)
+
+
+def test_a_goodbye_heard_through_waits_for_the_speakers_yes() -> None:
+    assert goodbye_heard(START).confirmation == Confirmation(awaited=0)
+
+
+@given(st.lists(EVENTS, max_size=50))
+def test_every_flag_stays_a_boolean_through_a_goodbye(events: list[Event]) -> None:
+    assert not_booleans(states_from(goodbye_heard(START), events)) == []
+
+
+@given(st.lists(EVENTS, max_size=50))
+def test_a_wait_ticket_is_never_reused_after_a_goodbye(events: list[Event]) -> None:
+    tickets = wait_tickets(commands_from(goodbye_heard(START), events))
+    assert len(tickets) == len(set(tickets))
+
+
+@given(st.lists(EVENTS, max_size=50))
+def test_the_bridge_never_leaves_without_a_yes_the_speaker_said(events: list[Event]) -> None:
+    assert leaves(commands_of(events)) <= yeses(events)
+
+
+@given(st.lists(EVENTS, max_size=50))
+def test_a_wait_for_a_yes_never_leaves_without_a_yes_the_speaker_said(events: list[Event]) -> None:
+    assert leaves(commands_from(goodbye_heard(START), events)) <= yeses(events)
+
+
+def settled_waits(commands: tuple[Command, ...]) -> int:
+    return leaves(commands) + sum(1 for command in commands if isinstance(command, KeepSession))
+
+
+def waits(commands: tuple[Command, ...]) -> int:
+    return sum(1 for command in commands if isinstance(command, AwaitConfirmation))
+
+
+def goodbyes_said(events: list[Event]) -> int:
+    return sum(1 for event in events if isinstance(event, Asked) and event.ending)
+
+
+@given(st.lists(EVENTS, max_size=50))
+def test_each_goodbye_ends_the_session_or_keeps_it_at_most_once(events: list[Event]) -> None:
+    assert settled_waits(commands_of(events)) <= goodbyes_said(events)
+
+
+@given(st.lists(EVENTS, max_size=50))
+def test_a_wait_for_a_yes_is_asked_only_after_a_goodbye(events: list[Event]) -> None:
+    assert waits(commands_of(events)) <= goodbyes_said(events)

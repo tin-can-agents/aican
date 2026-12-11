@@ -734,6 +734,16 @@ def test_a_hang_delay_must_be_positive(config_file: Path) -> None:
         _ = load_settings(config_file)
 
 
+def test_the_bridge_waits_ten_seconds_for_the_yes_that_ends_a_session_by_default(config_file: Path) -> None:
+    assert load_settings(config_file).confirm_end_within == 10.0
+
+
+def test_the_wait_for_the_yes_that_ends_a_session_must_be_positive(config_file: Path) -> None:
+    _ = config_file.write_text(f"confirm_end_within = 0\n{MINIMAL}", encoding="utf-8")
+    with pytest.raises(SystemExit, match="confirm_end_within"):
+        _ = load_settings(config_file)
+
+
 def test_a_replaced_adapter_drains_for_thirty_seconds_by_default(config_file: Path) -> None:
     assert load_settings(config_file).drain_after == 30.0
 
