@@ -34,7 +34,8 @@ flowchart LR
     ears -->|"voice detected"| turns
     ears -->|"voice started, sentence ended"| player
     output["Aican outputs<br/>PipeWire, one per entry"] -->|"raw PCM, one stream per entry"| relay -->|"programs, alarm or notification channel"| player
-    programs["Your programs"] -->|"Cut, Announce"| orders -->|"cut, notification of a known kind"| turns
+    programs["Your programs"] -->|"Cut, Announce, Resume"| orders -->|"cut, notification of a known kind"| turns
+    orders -->|"resume: a new agent after a hang up"| assistant
     turns -->|"what a program did, in fixed sentences"| assistant
     player -->|"live channels hushed or heard again"| stages
     whisper -->|"text"| stages -->|"words, an order, or noise"| turns

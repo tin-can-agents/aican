@@ -4,10 +4,12 @@ from typing import Final
 import pytest
 from aican_kernel.bus import Bus
 from anyio import create_memory_object_stream
+from anyio.streams.memory import MemoryObjectSendStream
 
 from aican.configuration.language import LanguagePack, language_pack
 from aican.configuration.settings import Settings
 from aican.entrypoints.control.local import Local, entered_local, open_listeners, rebuilt_local
+from aican.entrypoints.control.orders import AskedOfTheConversation
 from aican.entrypoints.control.tools import STATE_FILE, declared_tools
 from aican.entrypoints.running import Running
 from aican.entrypoints.side_channels import RunTold
@@ -69,11 +71,18 @@ def accepted(settings: Settings) -> Settings:
     return settings
 
 
+def unrung() -> None: ...
+
+
+def asked_of(sending: MemoryObjectSendStream[Event]) -> AskedOfTheConversation:
+    return AskedOfTheConversation(events=sending, called=unrung)
+
+
 async def notified(settings: Settings, kind: str) -> tuple[Refused | None, list[Event]]:
     sending, receiving = create_memory_object_stream[Event](4)
     with sending, receiving:
         async with AsyncExitStack() as adapters:
-            local = await entered_local(adapters, sending, running(settings), english(), Bus(buffer=16))
+            local = await entered_local(adapters, asked_of(sending), running(settings), english(), Bus(buffer=16))
             refused = local.orders.notify("Tea is ready.", kind)
             return refused, [receiving.receive_nowait() for _ in range(receiving.statistics().current_buffer_used)]
 
@@ -107,7 +116,7 @@ async def reloaded(
     bus = Bus(buffer=16)
     with sending, receiving:
         async with AsyncExitStack() as adapters:
-            local = await entered_local(adapters, sending, running(running_settings), language, bus)
+            local = await entered_local(adapters, asked_of(sending), running(running_settings), language, bus)
             if listening:
                 await open_listeners(local, running_settings, bus)
             return await rebuilt_local(local, language, running_settings, loaded, bus), local
@@ -153,7 +162,7 @@ async def reloaded_once_closed(before: Settings, after: Settings) -> Settings:
     bus = Bus(buffer=16)
     with sending, receiving:
         async with AsyncExitStack() as adapters:
-            local = await entered_local(adapters, sending, running(before), english(), bus)
+            local = await entered_local(adapters, asked_of(sending), running(before), english(), bus)
         return await rebuilt_local(local, english(), before, after, bus)
 
 

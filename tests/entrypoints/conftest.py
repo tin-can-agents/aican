@@ -321,6 +321,9 @@ async def _entered[P](adapters: AsyncExitStack, port: P) -> Switched[P]:
     return await adapters.enter_async_context(switched(nullcontext(port), DRAINING))
 
 
+def unrung() -> None: ...
+
+
 async def _local(adapters: AsyncExitStack, events: MemoryObjectSendStream[Event]) -> Local:
     def terms() -> Mapping[str, Terms]:
         return {}
@@ -331,7 +334,7 @@ async def _local(adapters: AsyncExitStack, events: MemoryObjectSendStream[Event]
         watch=await _entered(adapters, None),
         grammar=await adapters.enter_async_context(switched(no_grammar(), DRAINING)),
         calls=await _entered(adapters, NoCalls()),
-        orders=TakenOrders(bridge=AskedOfTheConversation(events=events), terms=terms),
+        orders=TakenOrders(bridge=AskedOfTheConversation(events=events, called=unrung), terms=terms),
     )
 
 

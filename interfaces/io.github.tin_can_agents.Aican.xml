@@ -30,5 +30,11 @@
         <tp:docstring>The kind of notification, such as timer or task.</tp:docstring>
       </arg>
     </method>
+    <method name="Resume">
+      <tp:docstring>
+        Bring the bridge back after its agent has hung up: the bridge launches a new agent and the conversation
+        resumes, as when the speaker joins the call again. Does nothing while an agent is on the line.
+      </tp:docstring>
+    </method>
   </interface>
 </node>

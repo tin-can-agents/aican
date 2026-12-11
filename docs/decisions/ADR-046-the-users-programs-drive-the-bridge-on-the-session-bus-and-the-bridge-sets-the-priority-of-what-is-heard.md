@@ -1,7 +1,7 @@
 # ADR-046 — The user's programs drive the bridge on the session bus, and the bridge sets the priority of what is heard
 
-**Date**: 2026-11-30, amended 2026-12-10
-**Status**: accepted; amended on 2026-12-09 (#234): the three priorities of what is heard become the six channels of the mix, whose priorities the bridge still fixes
+**Date**: 2026-11-30, amended 2026-12-10 and 2026-12-11
+**Status**: accepted; amended on 2026-12-09 (#234): the three priorities of what is heard become the six channels of the mix, whose priorities the bridge still fixes; amended on 2026-12-11: a third method, `Resume`, brings the bridge back after a goodbye, and `aican service resume` calls it
 
 ## Context
 
@@ -16,20 +16,24 @@ The maintainer decided on 2026-11-30:
 - Priorities of what is heard, fixed by the bridge from the kind of sound, never by the program that asks, so that no program can declare itself above a voice. Decided first as three, the voices high, the notifications medium, the sound of the user's tools and the hold music low; amended by the maintainer on 2026-11-30 and 2026-12-08 on #234 into six channels of the mix, in this order: the voice, the speaker's and the bridge's, with the notifications said; an alarm; a notification's sound; a clip; the sound of the user's programs; the hold music. Each goes down under those above it, as [ADR-035](ADR-035-the-sound-of-the-users-tools-comes-back-through-an-output-the-bridge-creates-and-goes-down-under-every-voice.md) does for the programs' sound.
 - Starting or stopping a recording, by voice or by this interface, is a tool call, out of scope.
 
+After a goodbye, the bridge stays in the call and waits for a new one ([ADR-011](ADR-011-a-goodbye-ends-the-agents-session.md)), which only the transport could ring: the speaker had to leave the Mumble room and come back, and a PipeWire transport, where nobody arrives or leaves, could not be called again without restarting the bridge. The maintainer decided on 2026-12-11 that what a person can do by voice or from a program can also be done from the command line.
+
 The [D-Bus specification](https://dbus.freedesktop.org/doc/dbus-specification.html#message-protocol-names-bus) asks for a well-known name in reverse domain order of a domain the author controls, with a dash turned into an underscore; for a project on GitHub, the common practice is `io.github.<user>.<Project>`, as Flatpak's [application IDs](https://docs.flatpak.org/en/latest/conventions.html#application-ids) recommend. The session bus's own configuration, `session.conf`, admits only connections authenticated as the user who owns it, with `EXTERNAL`.
 
 ## Decision
 
-- **A name and an object of the bridge's own on the session bus.** The `take_orders` ability of the control feature owns a well-known name after the GitHub convention above, without queueing behind another owner, and serves one interface with two methods, a cut and an announcement. No signal nor property: nothing in #124 or #126 needs one. A dbus-fast message handler answers the methods and the introspection, so that the code needs no class. Local control is optional: when the bus or the name cannot be had, it stays off and the bridge runs on.
+- **A name and an object of the bridge's own on the session bus.** The `take_orders` ability of the control feature owns a well-known name after the GitHub convention above, without queueing behind another owner, and serves one interface with three methods, a cut, an announcement and a resume. No signal nor property: nothing in #124 or #126 needs one. A dbus-fast message handler answers the methods and the introspection, so that the code needs no class. Local control is optional: when the bus or the name cannot be had, it stays off and the bridge runs on.
 - **The description is published.** The introspection XML lives in `interfaces/`, so that a `[[tools]]` entry can link it with `dbus_description` as ADR-040 wants; a test compares it with what the bridge serves. `docs` holds the decisions only, so `interfaces` is a root entry of its own.
 - **The bridge, not the program, sets the priority.** A program names a kind among those the settings declare, each with how long it may wait for a pause; it cannot pass a priority, a delay nor a channel. The priority of every channel is a line of the bridge's own table, which no setting moves; a program's sound reaches the alarm or the notification channel only when the user's settings declare it there.
 - **A cut is an event of turn taking.** It is its own command, `CutOff`, so that the log and the telemetry never count it as the speaker cutting in, and it hoists the tool refusal of the assistant's adapter of [ADR-010](ADR-010-semantic-routing-chooses-the-acknowledgement-and-detects-a-stop.md), as a spoken stop does.
 - **A notification is said on the voice, voiced at once, at the first pause.** Its sentence keeps the voice's channel, so a reply waits for its end, as the maintainer decided again on 2026-12-08 when the notification's sound got a channel of its own. Turn taking holds each notification asked and has it voiced at once, so it is ready when the pause comes, and says it when the agents' announcement would be said. It plays as a clip of [ADR-037](ADR-037-a-short-word-cuts-what-the-bridge-plays-unless-it-approves.md), so only the speaker's words cut it.
+- **A resume is a call of the line.** `Resume` rings the bridge as a speaker joining the call does: after a goodbye, the bridge launches a new agent and greets the speaker; while an agent is on the line, the call is forgotten when that agent hangs up, so it has no lasting effect. It is not an event of turn taking, since nothing is playing or heard while the bridge waits.
+- **A typed verb besides the D-Bus tools.** `aican service resume` calls `Resume` on the running bridge, so that a person reaches it from the command line without writing a `busctl` call. The local control port, not the core, makes the call: the port gains `resume_bridge`, which the D-Bus adapter carries out with dbus-fast, that only it declares and imports ([ADR-041](ADR-041-only-the-adapters-that-declare-a-tool-import-it.md)), and which the `none` adapter refuses, since it takes no order. The bridge is reached on the session bus, not through the PID file and the SIGHUP of `aican settings reload`: a signal carries no answer, and the bus says when no bridge owns the name.
 - **The assistant is told, from fixed sentences only.** The assistant port gains `tell`, a prompt that is not the speaker's words, so it neither lowers the tool refusal nor counts as words forwarded. What it says comes from the language packs; the program's sentence never reaches the assistant.
 
 ## Consequences
 
-- Any program of the user drives the bridge with tools already installed, such as `busctl` or `gdbus`, from a systemd timer or a script; no client of the bridge is needed.
+- Any program of the user drives the bridge with tools already installed, such as `busctl` or `gdbus`, from a systemd timer or a script; no client of the bridge is needed, though a person may type `aican service resume` rather than its `busctl` call.
 - Another user's programs cannot reach the session bus, so they cannot reach the bridge; the bridge adds no check of its own.
 - A notification asked during a long exchange may expire before a pause comes: the assistant is then told its kind, so it can say that something came.
 - Telling the assistant starts a prompt turn of the agent, which turn taking counts as work, so the hold music may come while it reads the message, as after the speaker's words.
@@ -40,7 +44,9 @@ The [D-Bus specification](https://dbus.freedesktop.org/doc/dbus-specification.ht
 ## Alternatives considered
 
 - **JSON-RPC on a Unix socket of the bridge's own.** It needs its own framing and client, a same-user check from the peer's credentials, and a format no tool of the system speaks.
-- **A client command of the bridge**, `aican-control`, as the issue first proposed: `busctl` and `gdbus` already call any method of the session bus.
+- **A client command of the bridge**, `aican-control`, as the issue first proposed: `busctl` and `gdbus` already call any method of the session bus. `aican service resume` is not that client: it adds no executable, since every typed command became a verb of the one `aican` command, and it covers one order a person, not a program, gives, beside the commands that already start and stop the service.
+- **`aican service resume` importing dbus-fast in the core.** The core would import a tool it does not declare, against ADR-041, and would reach the bridge whatever local control the settings choose.
+- **A `Resume` order through SIGHUP or another signal.** A signal is already the reload's, says nothing back, and needs the PID file; the session bus answers and names the caller in the log.
 - **dbus-fast's `ServiceInterface`.** It needs a class, and its signatures as annotations Ruff and basedpyright read as unknown names or imports needed only for typing; a message handler answers the same methods.
 - **Mixing a notification over the speaker's voice**, as the issue asked about: a voice of lower priority would cover a higher one, which the priorities forbid.
 - **Synthesizing the notification when the pause comes**, as a sentence of a reply: it would arrive a synthesis later, past the second the real trial of #124 allows, and the speaker's voice alone would cut it on its own echo.

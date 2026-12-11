@@ -2,7 +2,7 @@ from typing import TYPE_CHECKING, ClassVar, Final
 
 import anyio
 import pytest
-from aican_local_control.ports import LocalControlAdapter
+from aican_local_control.ports import LocalControlAdapter, Unreached
 
 from aican_testing.conformance import context, nothing_wrong, problems, undescribed
 
@@ -23,6 +23,13 @@ class Unasked:
     def notify(self, sentence: str, _kind: str, /) -> Refused | None:
         self.asked.append(f"a notification nobody asked for: {sentence}")
         return None
+
+    def resume(self) -> None:
+        self.asked.append("a resume nobody asked for")
+
+
+def reached(resumed: Unreached | None) -> list[str]:
+    return [] if isinstance(resumed, Unreached) else ["a resume reached a bridge nobody runs"]
 
 
 def unfilled(adapter: object) -> list[str]:
@@ -56,3 +63,10 @@ class LocalControlConformance:
             await tasks.start(control.serve, orders)
             tasks.cancel_scope.cancel()
         nothing_wrong(orders.asked)
+
+    async def test_without_a_bridge_serving_a_resume_reaches_nothing(
+        self, local_control_adapter: LocalControlAdapter, local_control_section: Section
+    ) -> None:
+        async with local_control_adapter.opened(local_control_section, context(BRICK)) as control:
+            resumed = await control.resume_bridge()
+        nothing_wrong(reached(resumed))

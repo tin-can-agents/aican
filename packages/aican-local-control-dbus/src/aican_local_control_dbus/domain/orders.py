@@ -10,6 +10,7 @@ INTROSPECTABLE: Final = "org.freedesktop.DBus.Introspectable"
 class Order(Enum):
     CUT = "cut"
     ANNOUNCE = "announce"
+    RESUME = "resume"
     DESCRIBE = "describe"
     UNKNOWN = "unknown"
 
@@ -17,6 +18,7 @@ class Order(Enum):
 ORDERS: Final[dict[tuple[str | None, str | None, str], Order]] = {
     (INTERFACE, "Cut", ""): Order.CUT,
     (INTERFACE, "Announce", "ss"): Order.ANNOUNCE,
+    (INTERFACE, "Resume", ""): Order.RESUME,
     (INTROSPECTABLE, "Introspect", ""): Order.DESCRIBE,
 }
 

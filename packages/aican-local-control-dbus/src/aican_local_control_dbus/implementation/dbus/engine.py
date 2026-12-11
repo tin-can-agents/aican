@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Final, cast, override
 import anyio
 from aican_kernel.events import Failed
 from aican_kernel.problems import Category, Problem
-from aican_local_control.ports import LocalControl
+from aican_local_control.ports import LocalControl, Unreached
 from dbus_fast import ArgDirection, DBusFastError, ErrorType, Message, MessageType, NameFlag, RequestNameReply
 from dbus_fast.aio import MessageBus
 from dbus_fast.introspection import Arg, Interface, Method, Node
@@ -39,6 +39,7 @@ def interface() -> Interface:
         methods=[
             Method("Cut"),
             Method("Announce", in_args=[Arg("s", ArgDirection.IN, "sentence"), Arg("s", ArgDirection.IN, "kind")]),
+            Method("Resume"),
         ],
     )
 
@@ -61,6 +62,12 @@ def _cut(orders: Orders, message: Message) -> Message:
     return Message.new_method_return(message)
 
 
+def _resume(orders: Orders, message: Message) -> Message:
+    orders.resume()
+    logger.info("local control: the conversation resumed, as %s asked", message.sender)
+    return Message.new_method_return(message)
+
+
 def _announce(orders: Orders, message: Message) -> Message:
     sentence, kind = cast("list[str]", message.body)
     refused = orders.notify(sentence, kind)
@@ -77,6 +84,8 @@ def _answer(orders: Orders, message: Message) -> Message | None:
             return _cut(orders, message)
         case Order.ANNOUNCE:
             return _announce(orders, message)
+        case Order.RESUME:
+            return _resume(orders, message)
         case Order.DESCRIBE:
             return Message.new_method_return(message, "s", [description()])
         case Order.UNKNOWN:
@@ -123,6 +132,13 @@ class DbusLocalControl(LocalControl):
         task_status.started()
         await _until_gone(self.bus)
         await self._failed(Category.STOPPED_WHILE_RUNNING, "the session bus went away")
+
+    @override
+    async def resume_bridge(self) -> Unreached | None:
+        reply = await self.bus.call(Message(destination=NAME, path=PATH, interface=INTERFACE, member="Resume"))
+        if reply.message_type is MessageType.ERROR:
+            return Unreached(reason=f"no bridge answers as {NAME}: {reply.error_name}")
+        return None
 
 
 @asynccontextmanager

@@ -11,7 +11,7 @@ from aican_grammar.vocabulary import Vocabulary
 from aican_kernel.adapter import Context, Schema, Section
 from aican_kernel.events import Event, Ready, Starting, Stopped
 from aican_kernel.problems import Problem
-from aican_local_control.ports import LocalControl, LocalControlAdapter, Orders
+from aican_local_control.ports import LocalControl, LocalControlAdapter, Orders, Unreached
 from aican_tool_call import ports
 from aican_tool_watch.ports import ToolWatch as ToolWatchPort
 from aican_tool_watch.ports import ToolWatchAdapter, Watching
@@ -129,6 +129,9 @@ class Control:
         finally:
             self.log.entries.append("served")
 
+    async def resume_bridge(self) -> Unreached | None:
+        return Unreached(reason="this fake serves only")
+
 
 @dataclass(frozen=True, slots=True)
 class ControlAdapter(Described, LocalControlAdapter):
@@ -206,6 +209,31 @@ def watchable() -> tuple[WatchedTool, ...]:
 class NoOrder:
     def cut(self) -> None: ...
     def notify(self, _sentence: str, _kind: str, /) -> None: ...
+    def resume(self) -> None: ...
+
+
+def uncalled() -> None:
+    pytest.fail("the line was called")
+
+
+@dataclass(slots=True)
+class Rings:
+    count: int = 0
+
+    def __call__(self) -> None:
+        self.count += 1
+
+
+def resumed() -> int:
+    sending, receiving = anyio.create_memory_object_stream[TurnEvent](1)
+    rings = Rings()
+    with sending, receiving:
+        AskedOfTheConversation(events=sending, called=rings).resume()
+    return rings.count
+
+
+def test_a_resume_calls_the_line() -> None:
+    assert resumed() == 1
 
 
 TEA: Final = Terms(expires_after=60.0, uninterruptible_for=3.0)
@@ -214,7 +242,7 @@ TEA: Final = Terms(expires_after=60.0, uninterruptible_for=3.0)
 async def asked() -> list[TurnEvent]:
     sending, receiving = anyio.create_memory_object_stream[TurnEvent](2)
     with sending, receiving:
-        bridge = AskedOfTheConversation(events=sending)
+        bridge = AskedOfTheConversation(events=sending, called=uncalled)
         bridge.cut()
         bridge.notify(Notification(sentence="Tea.", kind="timer", terms=TEA))
         return [await receiving.receive(), await receiving.receive()]

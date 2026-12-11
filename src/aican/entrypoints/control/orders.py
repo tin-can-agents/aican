@@ -34,12 +34,13 @@ from aican.features.control.domain.ports import Done, Failed
 from aican.features.conversation.domain.turn_taking import CutAsked, NotificationAsked
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Mapping
+    from collections.abc import AsyncGenerator, Callable, Mapping
     from contextlib import AbstractAsyncContextManager
 
     from aican_grammar.ports import GrammarAdapter, Recognizer
     from aican_kernel.adapter import Publish, Section
-    from aican_local_control.ports import LocalControlAdapter, Orders
+    from aican_kernel.events import Event as KernelEvent
+    from aican_local_control.ports import LocalControlAdapter, Orders, Unreached
     from aican_tool_watch.ports import ToolWatchAdapter
     from anyio.streams.memory import MemoryObjectSendStream
 
@@ -62,6 +63,7 @@ logger = logging.getLogger(__name__)
 @dataclass(frozen=True, slots=True, kw_only=True)
 class AskedOfTheConversation:
     events: MemoryObjectSendStream[Event]
+    called: Callable[[], None]
 
     def cut(self) -> None:
         self.events.send_nowait(CutAsked(at=anyio.current_time()))
@@ -76,6 +78,9 @@ class AskedOfTheConversation:
             )
         )
 
+    def resume(self) -> None:
+        self.called()
+
 
 @asynccontextmanager
 async def controlled(
@@ -86,6 +91,15 @@ async def controlled(
         await tasks.start(control.serve, orders)
         yield
         tasks.cancel_scope.cancel()
+
+
+async def _unpublished(_event: KernelEvent, /) -> None: ...
+
+
+async def resumed_bridge(settings: AdaptedSection) -> Unreached | None:
+    adapter = adapter_of(local_control_adapter, settings, "local control")
+    async with adapter.opened(section_of(settings), context_of(LOCAL_CONTROL, _unpublished)) as control:
+        return await control.resume_bridge()
 
 
 def watched_tools(settings: ToolWatchSettings, tools: tuple[ToolCommands, ...]) -> tuple[WatchedTool, ...]:

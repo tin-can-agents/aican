@@ -6,14 +6,17 @@ import anyio
 import pytest
 from aican_kernel.adapter import Context, Schema, Section
 from aican_kernel.problems import Problem
-from aican_local_control.ports import LocalControl, LocalControlAdapter, Orders
-from aican_testing.local_control_conformance import LocalControlConformance, Unasked, unfilled
+from aican_local_control.ports import LocalControl, LocalControlAdapter, Orders, Unreached
+from aican_testing.local_control_conformance import LocalControlConformance, Unasked, reached, unfilled
 from anyio.abc import TaskStatus
 
 
 class Silent:
     async def serve(self, _orders: Orders, /, *, task_status: TaskStatus[None] = anyio.TASK_STATUS_IGNORED) -> None:
         task_status.started()
+
+    async def resume_bridge(self) -> Unreached | None:
+        return Unreached(reason="no bridge runs")
 
 
 class FakeAdapter(LocalControlAdapter):
@@ -54,4 +57,13 @@ def test_what_nobody_asked_for_is_told() -> None:
     orders = Unasked()
     orders.cut()
     _ = orders.notify("Tea.", "timer")
-    assert orders.asked == ["a cut nobody asked for", "a notification nobody asked for: Tea."]
+    orders.resume()
+    assert orders.asked == [
+        "a cut nobody asked for",
+        "a notification nobody asked for: Tea.",
+        "a resume nobody asked for",
+    ]
+
+
+def test_a_resume_that_reaches_a_bridge_nobody_runs_is_told() -> None:
+    assert reached(None) == ["a resume reached a bridge nobody runs"]

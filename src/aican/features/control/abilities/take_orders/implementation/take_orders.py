@@ -18,6 +18,9 @@ class TakenOrders:
     def cut(self) -> None:
         self.bridge.cut()
 
+    def resume(self) -> None:
+        self.bridge.resume()
+
     def notify(self, sentence: str, kind: str, /) -> Refused | None:
         match notification_of(sentence, kind, self.terms()):
             case Notification() as notification:
