@@ -232,6 +232,18 @@ def test_the_fake_agent_says_the_meta_of_the_session_it_was_given() -> None:
     assert spoken(sent) == json.dumps(meta)
 
 
+def test_the_fake_agent_says_the_meta_of_the_capabilities_of_its_client() -> None:
+    meta = {"terminal_output": True}
+    initialized = {**INITIALIZE, "params": {"protocolVersion": 1, "clientCapabilities": {"_meta": meta}}}
+    _, sent = played({"turn": [{"client_meta": True}]}, initialized, PROMPT)
+    assert spoken(sent) == json.dumps(meta)
+
+
+def test_the_fake_agent_says_no_meta_of_a_client_that_declares_none() -> None:
+    _, sent = played({"turn": [{"client_meta": True}]}, INITIALIZE, PROMPT)
+    assert spoken(sent) == "null"
+
+
 def test_the_fake_agent_says_whether_it_was_cancelled() -> None:
     _, sent = played({"turn": [{"cancelled": True}]}, PROMPT, CANCEL, PROMPT)
     assert spoken(sent) == "runningcancelled"

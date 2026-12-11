@@ -10,6 +10,7 @@ import pytest
 from acp.schema import (
     AgentMessageChunk,
     AgentThoughtChunk,
+    Cost,
     ImageContentBlock,
     PermissionOption,
     SessionUpdateSubagentUpdate,
@@ -17,12 +18,21 @@ from acp.schema import (
     ToolCallProgress,
     ToolCallStart,
     ToolCallUpdate,
+    UsageUpdate,
 )
-from aican_assistant.ports import AcceptedTools, Assistant, Bridge, Prompt, ToolServer
+from aican_assistant.ports import (
+    AcceptedTools,
+    Assistant,
+    Bridge,
+    Prompt,
+    ToolCall,
+    ToolCallCompleted,
+    ToolServer,
+)
 from aican_assistant_acp.adapter import AcpAssistantAdapter
 from aican_assistant_acp.domain.action import Hidden
 from aican_assistant_acp.domain.permission import Option, Request
-from aican_assistant_acp.domain.session import ChildActed, ChildChanged, ChildSaid, Said
+from aican_assistant_acp.domain.session import Billed, Called, ChildActed, ChildChanged, ChildSaid, Said
 from aican_assistant_acp.implementation.acp.engine import heard_of, request_of
 from aican_kernel.adapter import Context, Section
 from aican_kernel.events import Ready
@@ -222,10 +232,107 @@ def test_a_chunk_that_is_not_text_says_nothing() -> None:
     assert heard_of(chunk, MORNING, None, HIDDEN) == Said(text="")
 
 
-def test_a_tool_call_of_the_assistant_itself_is_nothing_heard() -> None:
-    assert (
-        heard_of(ToolCallProgress(tool_call_id="t1", session_update="tool_call_update"), MORNING, None, HIDDEN) is None
+def test_a_bare_change_of_a_tool_call_of_the_assistant_itself_tells_only_its_id() -> None:
+    assert heard_of(
+        ToolCallProgress(tool_call_id="t1", session_update="tool_call_update"), MORNING, None, HIDDEN
+    ) == Called(tool_call_id="t1", title=None, description=None, tool=None, background=False, status=None, exited=False)
+
+
+BACKGROUND_CALL: Final = {
+    "sessionUpdate": "tool_call_update",
+    "toolCallId": "b1",
+    "title": "`sleep 60`",
+    "status": "completed",
+    "rawInput": {"command": "sleep 60", "description": "Wait", "run_in_background": True},
+    "_meta": {"claudeCode": {"toolName": "Bash"}},
+}
+
+
+def test_a_command_of_the_assistant_itself_tells_its_tool_its_description_and_its_background() -> None:
+    assert heard_of(ToolCallProgress.model_validate(BACKGROUND_CALL), MORNING, None, HIDDEN) == Called(
+        tool_call_id="b1",
+        title=WORDS.command_action,
+        description="Wait",
+        tool="Bash",
+        background=True,
+        status="completed",
+        exited=False,
     )
+
+
+def test_the_end_of_a_command_s_terminal_is_its_exit() -> None:
+    update = {
+        "sessionUpdate": "tool_call_update",
+        "toolCallId": "b1",
+        "_meta": {"terminal_exit": {"terminal_id": "b1"}},
+    }
+    assert heard_of(ToolCallProgress.model_validate(update), MORNING, None, HIDDEN) == Called(
+        tool_call_id="b1", title=None, description=None, tool=None, background=False, status=None, exited=True
+    )
+
+
+def test_a_tool_call_started_by_the_assistant_itself_is_called() -> None:
+    started = ToolCallStart(tool_call_id="t1", title="Read notes.md", session_update="tool_call")
+    assert heard_of(started, MORNING, None, HIDDEN) == Called(
+        tool_call_id="t1",
+        title="Read notes.md",
+        description=None,
+        tool=None,
+        background=False,
+        status=None,
+        exited=False,
+    )
+
+
+@pytest.mark.parametrize("meta", [{"claudeCode": "Bash"}, {"claudeCode": {"toolName": 1}}])
+def test_a_tool_name_that_is_no_text_is_no_tool(meta: dict[str, object]) -> None:
+    update = {"sessionUpdate": "tool_call_update", "toolCallId": "b1", "_meta": meta}
+    assert heard_of(ToolCallProgress.model_validate(update), MORNING, None, HIDDEN) == Called(
+        tool_call_id="b1", title=None, description=None, tool=None, background=False, status=None, exited=False
+    )
+
+
+def test_a_description_that_is_no_text_is_no_description() -> None:
+    update = {"sessionUpdate": "tool_call_update", "toolCallId": "b1", "rawInput": {"description": 1}}
+    assert heard_of(ToolCallProgress.model_validate(update), MORNING, None, HIDDEN) == Called(
+        tool_call_id="b1", title=None, description=None, tool=None, background=False, status=None, exited=False
+    )
+
+
+def test_the_usage_of_a_turn_that_ends_with_its_cost_bills_it() -> None:
+    usage = UsageUpdate(used=1, size=2, cost=Cost(amount=0.1, currency="USD"), session_update="usage_update")
+    assert heard_of(usage, MORNING, None, HIDDEN) == Billed()
+
+
+def test_a_usage_without_a_cost_bills_nothing() -> None:
+    assert heard_of(UsageUpdate(used=1, size=2, session_update="usage_update"), MORNING, None, HIDDEN) is None
+
+
+def counted_work(session: Session) -> list[object]:
+    return [update for update in session.updates if isinstance(update, ToolCall | ToolCallCompleted)]
+
+
+@given(before=st.text(), after=st.text(), started=st.booleans())
+def test_no_part_of_a_shell_command_of_the_assistant_itself_leaves_the_adapter(
+    before: str, after: str, *, started: bool
+) -> None:
+    assert MARKER not in repr(heard_of(shell_call(f"{before}{MARKER}{after}", started=started), MORNING, None, HIDDEN))
+
+
+async def test_a_command_the_agent_leaves_in_the_background_is_at_work_until_its_session_closes(
+    tmp_path: Path,
+) -> None:
+    launched: list[object] = [{"update": {**BACKGROUND_CALL, "status": "pending"}}, {"update": BACKGROUND_CALL}]
+    session = await held(section_of({"turn": launched}, tmp_path), prompted)
+    assert counted_work(session) == [
+        ToolCall(tool_call_id="b1", title="Wait"),
+        ToolCallCompleted(tool_call_id="b1", content="", agents=None),
+    ]
+
+
+async def test_the_agent_is_asked_for_the_end_of_the_terminals_of_its_commands(tmp_path: Path) -> None:
+    session = await held(section_of({"turn": [{"client_meta": True}]}, tmp_path), prompted)
+    assert session.spoken == ['{"terminal_output": true}']
 
 
 def test_what_a_child_session_says_is_its_own() -> None:
