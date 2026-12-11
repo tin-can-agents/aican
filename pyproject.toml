@@ -4135,6 +4135,7 @@ containers = [
     "aican_error_reporter_sentry",
     "aican_grammar_hassil",
     "aican_input_processor_livekit",
+    "aican_input_processor_none",
     "aican_local_control_dbus",
     "aican_local_control_none",
     "aican_recording_files",

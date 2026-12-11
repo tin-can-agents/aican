@@ -695,15 +695,11 @@ name = "aican-input-processor-none"
 version = "0.1.0"
 source = { editable = "packages/aican-input-processor-none" }
 dependencies = [
-    { name = "aican-input-processor" },
     { name = "aican-kernel" },
 ]
 
 [package.metadata]
-requires-dist = [
-    { name = "aican-input-processor", editable = "packages/aican-input-processor" },
-    { name = "aican-kernel", editable = "packages/aican-kernel" },
-]
+requires-dist = [{ name = "aican-kernel", editable = "packages/aican-kernel" }]
 
 [[package]]
 name = "aican-kernel"
