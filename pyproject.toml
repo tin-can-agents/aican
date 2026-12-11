@@ -3538,6 +3538,7 @@ containers = [
     "aican_transcriber_faster_whisper",
     "aican_transport_pipewire",
     "aican_turn_detector_silence",
+    "aican_voice_detector_silero",
 ]
 layers = [
     "adapter | (commands)",
@@ -3561,6 +3562,7 @@ modules = [
     "aican_transcriber_faster_whisper.implementation.*",
     "aican_transport_pipewire.implementation.*",
     "aican_turn_detector_silence.implementation.*",
+    "aican_voice_detector_silero.implementation.*",
 ]
 
 [[tool.importlinter.contracts]]
@@ -3578,6 +3580,7 @@ source_modules = [
     "aican_tool_watch_dbus.domain",
     "aican_transcriber_faster_whisper.domain",
     "aican_transport_pipewire.domain",
+    "aican_voice_detector_silero.domain",
 ]
 forbidden_modules = [
     "acp",
@@ -3732,7 +3735,7 @@ type = "protected"
 protected_modules = ["onnxruntime"]
 allowed_importers = [
     "aican_turn_detector_smart_turn.engine",
-    "aican_voice_detector_silero.engine",
+    "aican_voice_detector_silero.implementation.onnx.engine",
     "aican_encoder_onnx.engine",
 ]
 
@@ -3766,7 +3769,7 @@ name = "Only the Silero adapter imports pooch"
 type = "protected"
 protected_modules = ["pooch"]
 allowed_importers = [
-    "aican_voice_detector_silero.engine",
+    "aican_voice_detector_silero.implementation.onnx.engine",
 ]
 
 [[tool.importlinter.contracts]]
@@ -3823,7 +3826,7 @@ allowed_importers = [
     "aican_input_processor_livekit.delay",
     "aican_transcriber_faster_whisper.implementation.whisper.engine",
     "aican_turn_detector_smart_turn.engine",
-    "aican_voice_detector_silero.engine",
+    "aican_voice_detector_silero.implementation.onnx.engine",
 ]
 
 [[tool.importlinter.contracts]]
@@ -3834,7 +3837,7 @@ allowed_importers = [
     "aican_audio",
     "aican_input_processor_livekit.delay",
     "aican_turn_detector_smart_turn.engine",
-    "aican_voice_detector_silero.engine",
+    "aican_voice_detector_silero.implementation.onnx.engine",
 ]
 
 [[tool.importlinter.contracts]]
