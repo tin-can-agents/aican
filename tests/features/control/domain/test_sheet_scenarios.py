@@ -1,7 +1,6 @@
 import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
 
-from aican.features.control.domain.action import Argv
 from aican.features.control.domain.sheet import (
     NO_HINTS,
     NO_INPUT,
@@ -22,7 +21,12 @@ def _names(text: str) -> tuple[str, ...]:
 
 def _command(name: str) -> Command:
     return Command(
-        name=name, title=name, action=Argv(argv=("tool", name)), description="", input_schema=NO_INPUT, hints=NO_HINTS
+        name=name,
+        title=name,
+        action={"kind": "argv", "argv": ["tool", name]},
+        description="",
+        input_schema=NO_INPUT,
+        hints=NO_HINTS,
     )
 
 

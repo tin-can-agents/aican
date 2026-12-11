@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, Literal
 
 from aican.features.control.abilities.describe_tools.domain.dbus_signature import MalformedSignature, schema_of
-from aican.features.control.domain.action import DbusMethod, DbusProperty
+from aican.features.control.domain.action import DbusMethod, DbusProperty, document_of
 from aican.features.control.domain.sheet import NO_HINTS, NO_INPUT, Command, Hints, Json
 
 if TYPE_CHECKING:
@@ -81,13 +81,15 @@ def _method(place: _Place, method: Method) -> Command | None:
         title=method.name,
         description=method.description,
         input_schema=_input(properties),
-        action=DbusMethod(
-            destination=place.destination,
-            path=place.path,
-            interface=place.interface,
-            member=method.name,
-            signature="".join(argument.signature for argument in method.arguments),
-            returns="".join(method.returns),
+        action=document_of(
+            DbusMethod(
+                destination=place.destination,
+                path=place.path,
+                interface=place.interface,
+                member=method.name,
+                signature="".join(argument.signature for argument in method.arguments),
+                returns="".join(method.returns),
+            )
         ),
         hints=NO_HINTS,
     )
@@ -114,7 +116,7 @@ def _property(place: _Place, prop: Property) -> Iterator[Command]:
             title=prop.name,
             description=prop.description,
             hints=Hints(read_only=True, destructive=None, idempotent=None, open_world=None),
-            action=action("get"),
+            action=document_of(action("get")),
             input_schema=NO_INPUT,
         )
     if "write" in prop.access:
@@ -123,7 +125,7 @@ def _property(place: _Place, prop: Property) -> Iterator[Command]:
             title=prop.name,
             description=prop.description,
             input_schema=_input({"value": schema}),
-            action=action("set"),
+            action=document_of(action("set")),
             hints=NO_HINTS,
         )
 

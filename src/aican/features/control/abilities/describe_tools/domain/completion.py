@@ -2,7 +2,7 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
-from aican.features.control.domain.action import Argv
+from aican.features.control.domain.action import Argv, document_of
 from aican.features.control.domain.sheet import NO_HINTS, NO_INPUT, Command
 
 if TYPE_CHECKING:
@@ -99,7 +99,7 @@ def cli_command(executable: str, words: Sequence[str], description: str) -> Comm
         name=".".join(words),
         title=" ".join(words),
         description=description,
-        action=Argv(argv=(executable, *words)),
+        action=document_of(Argv(argv=(executable, *words))),
         input_schema=NO_INPUT,
         hints=NO_HINTS,
     )

@@ -9,24 +9,23 @@ from aican.features.control.abilities.recognize_orders.domain.channel_orders imp
     remembered_on_channel,
 )
 from aican.features.control.abilities.recognize_orders.domain.direct_orders import (
-    Command,
     Intent,
     OnChannel,
     Recognition,
+    Repertoire,
     ToolCommands,
     recognized,
 )
 from aican.features.control.abilities.recognize_orders.domain.unnamed_orders import Aimed, Unaimed
-from aican.features.control.domain.action import DbusMethod
 from aican.features.control.domain.running import Running
+from tests.features.control.abilities.recognize_orders.domain.test_standards import STANDARDS, player
 
 scenarios("channel_orders.feature")
 
-PLAYER: Final = "org.mpris.MediaPlayer2.Player"
 NAMES: Final = {
-    "radio": "org.mpris.MediaPlayer2.radio",
-    "podcasts": "org.mpris.MediaPlayer2.podcasts",
-    "clock": "org.mpris.MediaPlayer2.clock",
+    "radio": "org.example.Media.radio",
+    "podcasts": "org.example.Media.podcasts",
+    "clock": "org.example.Media.clock",
 }
 CHANNELS: Final = {"programs": frozenset({"radio", "podcasts"}), "alarm": frozenset({"clock"})}
 WORDS: Final = {"music": "programs", "alarm": "alarm", "notifications": "notification"}
@@ -40,20 +39,8 @@ INTENTS: Final = {
 MEMBERS: Final = {"paused": "Pause", "stopped": "Stop", "resumed": "Play", "skip to the next": "Next"}
 
 
-def commands(alias: str) -> tuple[Command, ...]:
-    return tuple(
-        Command(
-            name=f"{PLAYER}.{member}",
-            title=member,
-            action=DbusMethod(
-                destination=NAMES[alias], path="/", interface=PLAYER, member=member, signature="", returns=""
-            ),
-        )
-        for member in MEMBERS.values()
-    )
-
-
-TOOLS: Final = tuple(ToolCommands(alias=alias, commands=commands(alias), auto={}) for alias in NAMES)
+TOOLS: Final = tuple(player(alias, *MEMBERS.values()) for alias in NAMES)
+REPERTOIRE: Final = Repertoire(tools=TOOLS, standards=STANDARDS)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -65,7 +52,9 @@ class Scene:
 
 def playing(*aliases: str) -> Scene:
     return Scene(
-        running=tuple(Running(alias=alias, name=NAMES[alias], active=alias in aliases, rank=None) for alias in NAMES),
+        running=tuple(
+            Running(alias=alias, name=NAMES[alias], active=alias in aliases, rank=None, main=True) for alias in NAMES
+        ),
         paused=frozenset(),
         aimed=None,
     )
@@ -73,21 +62,21 @@ def playing(*aliases: str) -> Scene:
 
 def destinations(aimed: Aimed | Unaimed) -> frozenset[str]:
     orders = aimed.orders if isinstance(aimed, Aimed) else ()
-    return frozenset(each.call.action.destination for each in orders)
+    return frozenset(each.call.instance for each in orders if each.call.instance is not None)
 
 
 def order(scene: Scene, intent: str, word: str) -> Scene:
     on = OnChannel(intent=INTENTS[intent], channel=WORDS[word], slots=())
-    aimed = aimed_on_channel(on, scene.running, scene.paused, TOOLS, CHANNELS)
+    aimed = aimed_on_channel(on, scene.running, scene.paused, REPERTOIRE, CHANNELS)
     done = destinations(aimed)
     stopped = tuple(replace(each, active=each.active and each.name not in done) for each in scene.running)
-    return Scene(running=stopped, paused=remembered_on_channel(on, scene.paused, done), aimed=aimed)
+    return Scene(running=stopped, paused=remembered_on_channel(on, scene.paused, done, STANDARDS), aimed=aimed)
 
 
 def reached(scene: Scene) -> list[tuple[str, str]]:
     aimed = scene.aimed
     orders = aimed.orders if isinstance(aimed, Aimed) else ()
-    return sorted((each.alias, each.call.action.member) for each in orders if isinstance(each.call.action, DbusMethod))
+    return sorted((each.alias, each.command.rpartition(".")[2]) for each in orders)
 
 
 @pytest.fixture
@@ -119,7 +108,8 @@ def radio_plays() -> Scene:
 def started_in_turn() -> Scene:
     ranks = {"radio": 1, "podcasts": 2, "clock": 3}
     return replace(
-        playing(), running=tuple(Running(alias=a, name=NAMES[a], active=True, rank=r) for a, r in ranks.items())
+        playing(),
+        running=tuple(Running(alias=a, name=NAMES[a], active=True, rank=r, main=True) for a, r in ranks.items()),
     )
 
 
@@ -162,7 +152,11 @@ SAID = {"speak_louder": "speak louder", "speak_softer": "speak softer"}
 
 
 def heard(intent: str, tools: tuple[ToolCommands, ...]) -> Recognition:
-    return recognized(SAID[intent], Intent(name=intent, tool=None, channel=None, slots=()), tools)
+    return recognized(
+        SAID[intent],
+        Intent(name=intent, tool=None, channel=None, slots=()),
+        Repertoire(tools=tools, standards=STANDARDS),
+    )
 
 
 @pytest.fixture

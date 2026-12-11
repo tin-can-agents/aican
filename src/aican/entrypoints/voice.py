@@ -42,7 +42,10 @@ from aican.entrypoints.orders import (
     opened_local_control,
     opened_tool_calls,
     opened_tool_watch,
+    runnable_with,
+    standards_of,
     switched_to,
+    tool_calls_of,
     vocabulary_of,
     watched_tools,
 )
@@ -70,11 +73,12 @@ from aican.features.control.abilities.recognize_orders.domain.direct_orders impo
     NotAnOrder,
     OnChannel,
     Order,
+    Repertoire,
     ToolCommands,
     Unnamed,
     Unrunnable,
-    standard_intent,
 )
+from aican.features.control.abilities.recognize_orders.domain.standards import standard_intent
 from aican.features.control.abilities.recognize_orders.implementation.follow_hushes import follow_hushes
 from aican.features.control.abilities.recognize_orders.implementation.recognize_orders import DirectOrders
 from aican.features.control.abilities.take_orders.domain.orders import Terms
@@ -520,7 +524,7 @@ class AssistantSide:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class _Local:
-    tools: tuple[ToolCommands, ...]
+    repertoire: Repertoire
     control: Switched[None]
     watch: Switched[ToolWatch | None]
     grammar: Switched[Recognizer]
@@ -1032,22 +1036,30 @@ def _ordering(reply: _Reply) -> Ordering:
             return Ordering.UNNAMED
 
 
-def _tool_commands(settings: Settings) -> tuple[ToolCommands, ...]:
-    return tuple(
+def _repertoire(settings: Settings) -> Repertoire:
+    adapter = tool_calls_of(settings.tool_calls)
+    tools = tuple(
         ToolCommands(
             alias=tool.alias,
             commands=tuple(
-                Command(name=each.name, title=each.title, action=each.action)
-                for each in accepted_commands(settings.command_sheets, tool)
+                Command(
+                    name=each.name,
+                    title=each.title,
+                    action=each.action,
+                    parameters=each.input_schema,
+                    orderable=adapter.runs(each.action) and not adapter.answers(each.action),
+                )
+                for each in accepted_commands(settings.command_sheets, tool, runnable_with(adapter))
             ),
             auto=declared.auto,
         )
         for declared, tool in zip(settings.tools, declared_tools(settings), strict=True)
     )
+    return Repertoire(tools=tools, standards=standards_of(adapter))
 
 
 def _tool_calls_opened(settings: Settings, bus: Bus) -> AbstractAsyncContextManager[ToolCalls]:
-    return opened_tool_calls(settings.tool_calls, settings.command_sheets.dbus.timeout, bus.publish)
+    return opened_tool_calls(settings.tool_calls, bus.publish)
 
 
 async def _entered_local(
@@ -1068,7 +1080,7 @@ async def _entered_local(
         }
 
     local = _Local(
-        tools=_tool_commands(running.settings),
+        repertoire=_repertoire(running.settings),
         control=await adapters.enter_async_context(
             switched(nullcontext(None), _draining(running.settings, "local_control"))
         ),
@@ -1093,7 +1105,7 @@ async def _open_local_control(local: _Local, settings: Settings, bus: Bus) -> bo
 
 
 async def _open_tool_watch(local: _Local, settings: Settings, bus: Bus) -> bool:
-    watch = watched_tools(local.tools)
+    watch = watched_tools(local.repertoire.tools)
     if watch is None:
         return True
     opening = opened_tool_watch(settings.tool_watch, watch, bus.publish)
@@ -1106,7 +1118,7 @@ async def _open_listeners(local: _Local, settings: Settings, bus: Bus) -> None:
 
 
 async def _open_grammar(local: _Local, settings: Settings, language: LanguagePack, bus: Bus) -> bool:
-    vocabulary = vocabulary_of(language.code, language.orders, language.channels, local.tools)
+    vocabulary = vocabulary_of(language.code, language.orders, language.channels, local.repertoire)
     if vocabulary is None:
         return True
     opening = opened_grammar(settings.grammar, vocabulary, bus.publish)
@@ -1135,12 +1147,11 @@ def _report_sheets(tools: tuple[ToolCommands, ...], settings: Settings) -> None:
 
 
 def _direct_orders(local: _Local, settings: Settings, levels: _Levels) -> DirectOrders:
-    tools = local.tools
-    _report_sheets(tools, settings)
+    _report_sheets(local.repertoire.tools, settings)
     return DirectOrders(
         grammar=RecognizingOrders(switch=local.grammar),
-        tools=tools,
-        bus=Calling(local.calls),
+        repertoire=local.repertoire,
+        calls=Calling(local.calls),
         players=Players(switch=local.watch),
         channels=channel_aliases(settings.tools),
         levels=levels,
@@ -1178,7 +1189,9 @@ class _RunningOrders:
     async def _outcome(self, order: Order) -> OrderDone | str:
         match await self.direct.run_named(order):
             case Done():
-                return OrderDone(order=standard_intent(order.command), channel=None, at_limit=False)
+                return OrderDone(
+                    order=standard_intent(self.direct.repertoire.standards, order.command), channel=None, at_limit=False
+                )
             case Failed(reason=reason):
                 return reason
 

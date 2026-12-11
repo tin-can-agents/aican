@@ -14,7 +14,7 @@ from aican.features.control.abilities.describe_tools.domain.completion import (
     python_interpreter,
     speaks_cobra,
 )
-from aican.features.control.domain.action import Argv
+from aican.features.control.domain.action import Argv, document_of
 from aican.features.control.domain.sheet import NO_HINTS, NO_INPUT, Command
 
 GH_ROOT = (
@@ -189,7 +189,7 @@ def test_a_command_line_command_runs_its_words_after_the_executable() -> None:
         name="pr.create",
         title="pr create",
         description="Create a pull request",
-        action=Argv(argv=("/usr/bin/gh", "pr", "create")),
+        action=document_of(Argv(argv=("/usr/bin/gh", "pr", "create"))),
         input_schema=NO_INPUT,
         hints=NO_HINTS,
     )

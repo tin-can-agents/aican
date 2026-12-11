@@ -1,62 +1,29 @@
 from hypothesis import given
 from hypothesis import strategies as st
 
-from aican.features.control.abilities.serve_tools.domain.one_instance import (
-    LAUNCHING,
-    Launching,
-    Opening,
-    Unopened,
-    next_step,
-    presence_of,
+from aican.features.control.abilities.serve_tools.domain.one_instance import Presence, Step, next_step, told
+from aican.features.control.domain.ports import Done, Failed
+
+STRAYS = st.lists(st.text(min_size=1), max_size=3).map(tuple[str, ...])
+PRESENCES = st.builds(Presence, name=st.text(), running=st.booleans(), strays=STRAYS)
+TARGETS = st.lists(st.text(), max_size=3).map(tuple[str, ...])
+OUTCOMES = st.one_of(
+    st.builds(Done, value=st.none() | st.text()),
+    st.builds(Failed, reason=st.text()),
 )
-from aican.features.control.domain.action import Action, Argv, DbusMethod
-
-NAME = "org.mpris.MediaPlayer2.vlc"
-URIS = st.lists(st.sampled_from(["https://radio.example/fip", "file:///home/me/song.ogg", "a:b"]), max_size=3)
-ACTIONS = st.lists(
-    st.one_of(
-        st.builds(Argv, argv=st.just(("vlc",))),
-        st.builds(
-            DbusMethod,
-            destination=st.sampled_from([NAME, "org.example.other"]),
-            path=st.just("/org/mpris/MediaPlayer2"),
-            interface=st.sampled_from(["org.mpris.MediaPlayer2.Player", "org.freedesktop.Application"]),
-            member=st.sampled_from(["OpenUri", "Open", "Play"]),
-            signature=st.sampled_from(["s", "asa{sv}", ""]),
-            returns=st.sampled_from(["", "b"]),
-        ),
-    ),
-    max_size=4,
-).map(tuple[Action, ...])
-OWNER = ":1.4"
-OWNERS = st.dictionaries(
-    st.sampled_from([f"{NAME}.instance1", f"{NAME}.instance2", f"{NAME}.instance3"]), st.sampled_from([OWNER, ":1.9"])
-).map(lambda owners: tuple(owners.items()))
 
 
-@given(ACTIONS, URIS)
-def test_a_tool_whose_name_is_free_is_always_launched(actions: tuple[Action, ...], uris: list[str]) -> None:
-    assert next_step(NAME, owned=False, actions=actions, uris=tuple(uris)) == LAUNCHING
+@given(PRESENCES, TARGETS)
+def test_a_tool_is_launched_exactly_when_it_does_not_run(presence: Presence, targets: tuple[str, ...]) -> None:
+    assert (next_step(presence, targets) is Step.LAUNCH) == (not presence.running)
 
 
-@given(ACTIONS, URIS)
-def test_a_running_tool_is_never_launched_again(actions: tuple[Action, ...], uris: list[str]) -> None:
-    assert not isinstance(next_step(NAME, owned=True, actions=actions, uris=tuple(uris)), Launching)
+@given(OUTCOMES, STRAYS)
+def test_strays_never_change_a_success_into_a_failure(outcome: Done | Failed, strays: tuple[str, ...]) -> None:
+    assert type(told(outcome, strays)) is type(outcome)
 
 
-@given(ACTIONS, URIS)
-def test_an_opening_calls_an_accepted_method_of_the_tool(actions: tuple[Action, ...], uris: list[str]) -> None:
-    step = next_step(NAME, owned=True, actions=actions, uris=tuple(uris))
-    assert not isinstance(step, Opening) or (step.call.action in actions and step.call.action.destination == NAME)
-
-
-@given(ACTIONS, URIS)
-def test_unopened_targets_are_the_ones_given(actions: tuple[Action, ...], uris: list[str]) -> None:
-    step = next_step(NAME, owned=True, actions=actions, uris=tuple(uris))
-    assert not isinstance(step, Unopened) or step.uris == tuple(uris)
-
-
-@given(OWNERS)
-def test_a_name_held_by_the_owner_of_the_tool_is_never_a_stray(owners: tuple[tuple[str, str], ...]) -> None:
-    strays = presence_of(owners, owner=OWNER).strays
-    assert not set(strays) & {name for name, owner in owners if owner == OWNER}
+@given(OUTCOMES, STRAYS)
+def test_every_stray_is_told(outcome: Done | Failed, strays: tuple[str, ...]) -> None:
+    said = str(told(outcome, strays))
+    assert all(repr(stray)[1:-1] in said or stray in said for stray in strays)

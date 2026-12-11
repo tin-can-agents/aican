@@ -1,8 +1,8 @@
 from hypothesis import given
 from hypothesis import strategies as st
 
-from aican.features.control.domain.action import DesktopLaunch, ProgramLaunch
-from aican.features.control.domain.calls import Launch, Start, call_of, target_refusal
+from aican.features.control.domain.action import DesktopLaunch, ProgramLaunch, document_of
+from aican.features.control.domain.calls import Launch, Start, launch_call, target_refusal
 
 WITHOUT_NUL = st.text().filter(lambda text: "\0" not in text)
 SCHEMES = st.from_regex(r"[A-Za-z][A-Za-z0-9+.-]{0,8}", fullmatch=True)
@@ -26,13 +26,13 @@ def uri(scheme: str, rest: str) -> str:
 
 
 def options_passed(targets: list[str]) -> list[str]:
-    call = call_of(LAUNCH, {}, {"targets": targets})
+    call = launch_call(document_of(LAUNCH), {"targets": targets})
     passed = call.targets if isinstance(call, Launch) else ()
     return [each for each in passed if each.startswith("-")]
 
 
 def options_started(targets: list[str]) -> list[str]:
-    call = call_of(PROGRAM, {}, {"targets": targets})
+    call = launch_call(document_of(PROGRAM), {"targets": targets})
     passed = call.targets if isinstance(call, Start) else ()
     return [each for each in passed if each.startswith("-")]
 

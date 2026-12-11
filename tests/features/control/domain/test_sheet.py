@@ -1,4 +1,3 @@
-from aican.features.control.domain.action import Argv
 from aican.features.control.domain.sheet import (
     NO_HINTS,
     NO_INPUT,
@@ -12,7 +11,12 @@ from aican.features.control.domain.sheet import (
 
 def command(name: str) -> Command:
     return Command(
-        name=name, title=name, action=Argv(argv=("tool", name)), description="", input_schema=NO_INPUT, hints=NO_HINTS
+        name=name,
+        title=name,
+        action={"kind": "argv", "argv": ["tool", name]},
+        description="",
+        input_schema=NO_INPUT,
+        hints=NO_HINTS,
     )
 
 
@@ -62,10 +66,20 @@ def test_a_name_with_a_space_is_left_out() -> None:
 
 def test_the_first_of_two_commands_with_one_name_is_kept() -> None:
     first = Command(
-        name="play", title="first", action=Argv(argv=("a",)), description="", input_schema=NO_INPUT, hints=NO_HINTS
+        name="play",
+        title="first",
+        action={"kind": "argv", "argv": ["a"]},
+        description="",
+        input_schema=NO_INPUT,
+        hints=NO_HINTS,
     )
     second = Command(
-        name="play", title="second", action=Argv(argv=("b",)), description="", input_schema=NO_INPUT, hints=NO_HINTS
+        name="play",
+        title="second",
+        action={"kind": "argv", "argv": ["b"]},
+        description="",
+        input_schema=NO_INPUT,
+        hints=NO_HINTS,
     )
     assert listed("dbus", (first, second, STOP)).commands == (first, STOP)
 

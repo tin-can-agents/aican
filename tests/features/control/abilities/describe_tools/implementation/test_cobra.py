@@ -7,7 +7,7 @@ import anyio
 import pytest
 
 from aican.features.control.abilities.describe_tools.implementation.cobra import Cobra
-from aican.features.control.domain.action import Argv
+from aican.features.control.domain.action import Argv, document_of
 from aican.features.control.domain.sheet import failed
 from aican.features.control.domain.tool import Tool
 
@@ -56,8 +56,8 @@ async def test_a_cobra_tool_lists_its_commands_and_subcommands(tmp_path: Path, m
     source, _ = cobra({("",): ROOT, ("pr", ""): PR})
     attempt = await source.commands(GH)
     assert tuple((command.name, command.description, command.action) for command in attempt.commands) == (
-        ("pr", "Manage pull requests", Argv(argv=(str(path), "pr"))),
-        ("pr.create", "Create a pull request", Argv(argv=(str(path), "pr", "create"))),
+        ("pr", "Manage pull requests", document_of(Argv(argv=(str(path), "pr")))),
+        ("pr.create", "Create a pull request", document_of(Argv(argv=(str(path), "pr", "create")))),
     )
 
 

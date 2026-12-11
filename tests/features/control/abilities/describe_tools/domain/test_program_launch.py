@@ -1,6 +1,6 @@
 from aican.features.control.abilities.describe_tools.domain.desktop_entry import URIS
 from aican.features.control.abilities.describe_tools.domain.program_launch import program_launch_command
-from aican.features.control.domain.action import ProgramLaunch
+from aican.features.control.domain.action import ProgramLaunch, document_of
 from aican.features.control.domain.sheet import NO_HINTS, Command
 
 
@@ -9,7 +9,7 @@ def test_a_declared_launch_command_starts_its_program_with_any_number_of_address
         name="launch",
         title="Launch VLC",
         description="Starts cvlc --control dbus, followed by the paths or addresses given.",
-        action=ProgramLaunch(argv=("cvlc", "--control", "dbus")),
+        action=document_of(ProgramLaunch(argv=("cvlc", "--control", "dbus"))),
         input_schema={
             "type": "object",
             "properties": {"targets": {"type": "array", "items": {"type": "string"}, "description": URIS}},

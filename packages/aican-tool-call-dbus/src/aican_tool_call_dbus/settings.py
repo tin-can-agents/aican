@@ -1,19 +1,14 @@
-from typing import TYPE_CHECKING, Final
+from typing import ClassVar
 
-from aican_tool_call.settings import HANDED
-
-if TYPE_CHECKING:
-    from collections.abc import Mapping
-
-SCHEMA: Final[Mapping[str, object]] = {
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "title": "dbus",
-    "description": "The settings of the tool calls on the session bus: it has none.",
-    "type": "object",
-    "properties": {},
-    "additionalProperties": False,
-}
+from pydantic import BaseModel, ConfigDict, Field, PositiveFloat
 
 
-def unknown(section: Mapping[str, object]) -> list[str]:
-    return sorted(section.keys() - HANDED)
+class DbusSettings(BaseModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(strict=True, frozen=True, extra="forbid")
+
+    timeout: PositiveFloat = Field(
+        default=5.0,
+        description=(
+            "Seconds an application on the session bus has to answer a call, and, once launched, to take its name."
+        ),
+    )

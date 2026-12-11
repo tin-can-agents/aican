@@ -3,47 +3,44 @@ from functools import partial
 from typing import TYPE_CHECKING, assert_never
 
 from aican.features.control.abilities.serve_tools.domain.answer import Answer, answer_of, failure
-from aican.features.control.domain.calls import (
-    Launch,
-    MethodCall,
-    PropertyRead,
-    PropertyWrite,
-    Refused,
-    Start,
-    call_of,
-)
+from aican.features.control.domain.calls import Call, Launch, Refused, Start, launch_call
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from aican.features.control.abilities.serve_tools.domain.ports import Instance, Launcher, Starter
-    from aican.features.control.domain.calls import Call
-    from aican.features.control.domain.ports import Bus, Outcome
+    from aican.features.control.domain.ports import Calls, Outcome
     from aican.features.control.domain.sheet import Command
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Runners:
-    bus: Bus
+    calls: Calls
     launcher: Launcher
     starter: Starter
     instance: Instance
 
 
-async def _run(call: Call, runners: Runners) -> Outcome:
-    match call:
-        case MethodCall():
-            return await runners.bus.call(call)
-        case PropertyRead():
-            return await runners.bus.read(call)
-        case PropertyWrite():
-            return await runners.bus.write(call)
+async def _launched(launch: Launch | Start, runners: Runners) -> Outcome:
+    match launch:
         case Launch():
-            return await runners.instance.launch(call.targets, partial(runners.launcher.launch, call))
+            return await runners.instance.launch(launch.targets, partial(runners.launcher.launch, launch))
         case Start():
-            return await runners.instance.launch(call.targets, partial(runners.starter.start, call))
+            return await runners.instance.launch(launch.targets, partial(runners.starter.start, launch))
         case _:
-            assert_never(call)
+            assert_never(launch)
+
+
+async def _run(command: Command, arguments: Mapping[str, object], runners: Runners) -> Outcome | Refused:
+    launch = launch_call(command.action, arguments)
+    match launch:
+        case None:
+            call = Call(action=command.action, parameters=command.input_schema, arguments=arguments, instance=None)
+            return await runners.calls.call(call)
+        case Refused():
+            return launch
+        case _:
+            return await _launched(launch, runners)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -56,7 +53,5 @@ class ServedTool:
         command = next((each for each in self.commands if each.name == name), None)
         if command is None:
             return failure(f"{self.alias} has no accepted command {name}")
-        call = call_of(command.action, command.input_schema, arguments)
-        if isinstance(call, Refused):
-            return failure(call.reason)
-        return answer_of(await _run(call, self.runners))
+        outcome = await _run(command, arguments, self.runners)
+        return failure(outcome.reason) if isinstance(outcome, Refused) else answer_of(outcome)

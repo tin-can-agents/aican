@@ -31,7 +31,10 @@ from aican.entrypoints.orders import (
     opened_tool_calls,
     opened_tool_watch,
     recognizing,
+    runnable_with,
+    standards_of,
     switched_to,
+    tool_calls_of,
     vocabulary_of,
     watched,
     watched_tools,
@@ -39,14 +42,16 @@ from aican.entrypoints.orders import (
 from aican.features.control.abilities.recognize_orders.domain.direct_orders import (
     Command,
     Intent,
+    Repertoire,
     ToolCommands,
-    standard_domains,
 )
+from aican.features.control.abilities.recognize_orders.domain.standards import Aim, Level, standard_domains
+from aican.features.control.abilities.serve_tools.domain.one_instance import Presence
+from aican.features.control.abilities.serve_tools.domain.ports import NoOpening
 from aican.features.control.abilities.take_orders.domain.orders import Notification, Terms
 from aican.features.control.abilities.watch_tools.implementation.tool_watch import ToolWatch
-from aican.features.control.domain.action import DbusMethod, DbusProperty
-from aican.features.control.domain.calls import MethodCall, PropertyRead, PropertyWrite
-from aican.features.control.domain.ports import Done, Failed, Outcome
+from aican.features.control.domain.calls import Call
+from aican.features.control.domain.ports import Done, Failed
 from aican.features.control.domain.running import Running
 from aican.features.conversation.domain.turn_taking import CutAsked, NotificationAsked
 from aican.features.conversation.domain.turn_taking import Event as TurnEvent
@@ -57,26 +62,34 @@ DRAINING = Draining(port="tool_calls", after=60.0)
 
 
 PLAYER = "org.mpris.MediaPlayer2.Player"
-PAUSE = DbusMethod(
-    destination="org.mpris.MediaPlayer2.player",
-    path="/org/mpris/MediaPlayer2",
-    interface=PLAYER,
-    member="Pause",
-    signature="",
-    returns="",
-)
+PAUSE: Final[dict[str, object]] = {
+    "kind": "dbus-method",
+    "destination": "org.mpris.MediaPlayer2.player",
+    "path": "/org/mpris/MediaPlayer2",
+    "interface": PLAYER,
+    "member": "Pause",
+    "signature": "",
+    "returns": "",
+}
 
 
 TOOLS = (
     ToolCommands(
         alias="Player",
-        commands=(Command(name=f"{PLAYER}.Pause", title="Pause", action=PAUSE),),
+        commands=(
+            Command(name=f"{PLAYER}.Pause", title="Pause", action=PAUSE, parameters={"type": "object"}, orderable=True),
+        ),
         auto={},
     ),
 )
 
 
 BARE = (ToolCommands(alias="Notes", commands=(), auto={}),)
+STANDARDS = standards_of(tool_calls_of(ToolCallsSettings()))
+
+
+def repertoire(*tools: ToolCommands) -> Repertoire:
+    return Repertoire(tools=tools, standards=STANDARDS)
 
 
 @dataclass(slots=True)
@@ -170,7 +183,7 @@ CHANNEL_WORDS: Final = {"programs": ("music",), "alarm": ("alarm",)}
 
 
 def vocabulary() -> Vocabulary:
-    found = vocabulary_of("en", {}, CHANNEL_WORDS, TOOLS)
+    found = vocabulary_of("en", {}, CHANNEL_WORDS, repertoire(*TOOLS))
     assert found is not None
     return found
 
@@ -227,25 +240,28 @@ def test_tools_with_no_command_on_the_bus_are_not_watched() -> None:
 
 
 def test_no_vocabulary_is_made_when_no_tool_follows_a_standard_and_no_order_of_level_is_worded() -> None:
-    assert (vocabulary_of("en", {}, CHANNEL_WORDS, ()), vocabulary_of("en", {}, CHANNEL_WORDS, BARE)) == (None, None)
+    assert (
+        vocabulary_of("en", {}, CHANNEL_WORDS, repertoire()),
+        vocabulary_of("en", {}, CHANNEL_WORDS, repertoire(*BARE)),
+    ) == (None, None)
 
 
 def test_a_vocabulary_is_made_for_the_orders_of_level_even_without_a_tool() -> None:
-    assert vocabulary_of("en", {"speak_louder": ("speak louder",)}, CHANNEL_WORDS, ()) == Vocabulary(
+    assert vocabulary_of("en", {"speak_louder": ("speak louder",)}, CHANNEL_WORDS, repertoire()) == Vocabulary(
         language="en",
         sentences={"speak_louder": ("speak louder",)},
-        domains=standard_domains(),
+        domains=standard_domains(STANDARDS),
         names=(),
         channels=CHANNEL_WORDS,
     )
 
 
 def test_an_order_of_level_with_no_sentence_makes_no_vocabulary_without_a_tool() -> None:
-    assert vocabulary_of("en", {"speak_louder": ()}, CHANNEL_WORDS, ()) is None
+    assert vocabulary_of("en", {"speak_louder": ()}, CHANNEL_WORDS, repertoire()) is None
 
 
 def test_a_sentence_of_a_tool_order_makes_no_vocabulary_without_a_tool() -> None:
-    assert vocabulary_of("en", {"stop": ("stop {name}",)}, CHANNEL_WORDS, ()) is None
+    assert vocabulary_of("en", {"stop": ("stop {name}",)}, CHANNEL_WORDS, repertoire()) is None
 
 
 def test_the_vocabulary_names_the_channels_in_the_words_of_the_language() -> None:
@@ -264,7 +280,7 @@ async def test_the_players_are_those_the_watch_in_place_sees() -> None:
         after = players()
     assert (before, after) == (
         (),
-        (Running(alias="Player", name="org.mpris.MediaPlayer2.player", active=False, rank=None),),
+        (Running(alias="Player", name="org.mpris.MediaPlayer2.player", active=False, rank=None, main=True),),
     )
 
 
@@ -301,36 +317,37 @@ async def test_a_grammar_that_is_not_installed_cannot_be_opened() -> None:
         _ = opened_grammar(GrammarSettings(adapter="rasa"), vocabulary(), Published())
 
 
-SEEK = DbusMethod(destination="org.vlc", path="/player", interface="Player", member="Seek", signature="x", returns="")
-
-
-VOLUME = DbusProperty(
-    destination="org.vlc", path="/player", interface="Player", property="Volume", signature="d", operation="get"
-)
-
-
-CARRIED = ports.Property(destination="org.vlc", path="/player", interface="Player", name="Volume", signature="d")
+SEEK = Call(action={"kind": "seek"}, parameters={"required": ["Offset"]}, arguments={"Offset": 5}, instance="vlc")
+ACTIONS: Final = (SEEK.action,)
 
 
 @dataclass(slots=True)
 class Calls:
     outcome: ports.Outcome
+    seen: ports.Presence | ports.Failed = field(default_factory=lambda: ports.Failed(reason="unreachable"))
+    opening: ports.Outcome | ports.NoOpening = field(default_factory=ports.NoOpening)
     asked: list[object] = field(default_factory=list[object])
 
-    async def call(self, method: ports.Method, values: tuple[object, ...], /) -> ports.Outcome:
-        self.asked.append((method, values))
+    async def call(self, call: ports.Call, /) -> ports.Outcome:
+        self.asked.append(call)
         return self.outcome
 
-    async def read(self, read: ports.Property, /) -> ports.Outcome:
-        self.asked.append(read)
+    async def presence(self, actions: tuple[ports.Action, ...], /) -> ports.Presence | ports.Failed:
+        self.asked.append(actions)
+        return self.seen
+
+    async def taken(self, name: str, /) -> ports.Outcome:
+        self.asked.append(name)
         return self.outcome
 
-    async def write(self, written: ports.Property, value: object, /) -> ports.Outcome:
-        self.asked.append((written, value))
-        return self.outcome
+    async def open_targets(
+        self, actions: tuple[ports.Action, ...], targets: tuple[str, ...], /
+    ) -> ports.Outcome | ports.NoOpening:
+        self.asked.append((actions, targets))
+        return self.opening
 
 
-async def carried_by(calls: ports.ToolCalls, asked: Callable[[Calling], Awaitable[Outcome]]) -> Outcome:
+async def carried_by[T](calls: ports.ToolCalls, asked: Callable[[Calling], Awaitable[T]]) -> T:
     async with switched(nullcontext(calls), DRAINING) as switch:
         return await asked(Calling(switch))
 
@@ -340,20 +357,38 @@ class Hanging(Calls):
     reached: anyio.Event = field(default_factory=anyio.Event)
 
     @override
-    async def call(self, method: ports.Method, values: tuple[object, ...], /) -> ports.Outcome:
+    async def call(self, call: ports.Call, /) -> ports.Outcome:
+        return await self._hung(call)
+
+    @override
+    async def presence(self, actions: tuple[ports.Action, ...], /) -> ports.Presence | ports.Failed:
+        return await self._hung(actions)
+
+    @override
+    async def taken(self, name: str, /) -> ports.Outcome:
+        return await self._hung(name)
+
+    @override
+    async def open_targets(
+        self, actions: tuple[ports.Action, ...], targets: tuple[str, ...], /
+    ) -> ports.Outcome | ports.NoOpening:
+        return await self._hung((actions, targets))
+
+    async def _hung(self, asked: object) -> ports.Failed:
+        self.asked.append(asked)
         self.reached.set()
         await anyio.sleep_forever()
-        return await super().call(method, values)
+        return ports.Failed(reason="never")
 
 
-async def called_while_replaced() -> list[Outcome]:
-    outcomes: list[Outcome] = []
+async def replaced_during(asked: Callable[[Calling], Awaitable[object]]) -> list[object]:
+    outcomes: list[object] = []
     hurried = Draining(port="tool_calls", after=0.01)
     hanging = Hanging(ports.Done(value=None))
     async with switched(nullcontext[ports.ToolCalls](hanging), hurried) as switch, anyio.create_task_group() as tasks:
 
         async def called() -> None:
-            outcomes.append(await Calling(switch).call(MethodCall(action=SEEK, values=(5,))))
+            outcomes.append(await asked(Calling(switch)))
 
         _ = tasks.start_soon(called)
         await hanging.reached.wait()
@@ -361,29 +396,61 @@ async def called_while_replaced() -> list[Outcome]:
     return outcomes
 
 
-async def test_a_call_cut_by_a_reload_past_the_delay_fails_and_says_why() -> None:
-    assert await called_while_replaced() == [Failed(reason="cut: the tool_calls was replaced by a reload")]
+CUTTING: Final[Mapping[str, Callable[[Calling], Awaitable[object]]]] = {
+    "a call": lambda calling: calling.call(SEEK),
+    "a look": lambda calling: calling.presence(ACTIONS),
+    "a wait": lambda calling: calling.taken("vlc"),
+    "an opening": lambda calling: calling.open_targets(ACTIONS, ("/a.ogg",)),
+}
 
 
-async def test_a_method_of_the_bridge_is_carried_with_its_values() -> None:
-    calls = Calls(ports.Done(value=None))
-    outcome = await carried_by(calls, lambda bus: bus.call(MethodCall(action=SEEK, values=(5,))))
-    method = ports.Method(
-        destination="org.vlc", path="/player", interface="Player", member="Seek", signature="x", returns=""
-    )
-    assert (outcome, calls.asked) == (Done(value=None), [(method, (5,))])
+@pytest.mark.parametrize("asked", CUTTING.values(), ids=CUTTING.keys())
+async def test_what_a_reload_cuts_past_the_delay_fails_and_says_why(
+    asked: Callable[[Calling], Awaitable[object]],
+) -> None:
+    assert await replaced_during(asked) == [Failed(reason="cut: the tool_calls was replaced by a reload")]
 
 
-async def test_a_property_read_comes_back_with_its_value() -> None:
+async def test_a_call_is_carried_as_it_is() -> None:
     calls = Calls(ports.Done(value=0.5))
-    outcome = await carried_by(calls, lambda bus: bus.read(PropertyRead(action=VOLUME)))
-    assert (outcome, calls.asked) == (Done(value=0.5), [CARRIED])
+    outcome = await carried_by(calls, lambda calling: calling.call(SEEK))
+    carried = ports.Call(
+        action=SEEK.action, parameters=SEEK.parameters, arguments=SEEK.arguments, instance=SEEK.instance
+    )
+    assert (outcome, calls.asked) == (Done(value=0.5), [carried])
 
 
-async def test_a_write_that_fails_says_why() -> None:
+async def test_a_call_that_fails_says_why() -> None:
     calls = Calls(ports.Failed(reason="not running"))
-    outcome = await carried_by(calls, lambda bus: bus.write(PropertyWrite(action=VOLUME, value=1.0)))
-    assert (outcome, calls.asked) == (Failed(reason="not running"), [(CARRIED, 1.0)])
+    assert await carried_by(calls, lambda calling: calling.call(SEEK)) == Failed(reason="not running")
+
+
+async def test_a_tool_is_looked_for_by_its_commands() -> None:
+    calls = Calls(ports.Done(value=None), seen=ports.Presence(name="vlc", running=True, strays=("vlc2",)))
+    presence = await carried_by(calls, lambda calling: calling.presence(ACTIONS))
+    assert (presence, calls.asked) == (Presence(name="vlc", running=True, strays=("vlc2",)), [ACTIONS])
+
+
+async def test_a_tool_that_cannot_be_looked_for_says_why() -> None:
+    calls = Calls(ports.Done(value=None))
+    assert await carried_by(calls, lambda calling: calling.presence(ACTIONS)) == Failed(reason="unreachable")
+
+
+async def test_a_tool_is_waited_for_by_its_name() -> None:
+    calls = Calls(ports.Done(value=None))
+    outcome = await carried_by(calls, lambda calling: calling.taken("vlc"))
+    assert (outcome, calls.asked) == (Done(value=None), ["vlc"])
+
+
+async def test_targets_are_opened_through_the_commands_of_the_tool() -> None:
+    calls = Calls(ports.Done(value=None), opening=ports.Done(value=None))
+    outcome = await carried_by(calls, lambda calling: calling.open_targets(ACTIONS, ("/a.ogg",)))
+    assert (outcome, calls.asked) == (Done(value=None), [(ACTIONS, ("/a.ogg",))])
+
+
+async def test_targets_no_command_opens_are_told_so() -> None:
+    calls = Calls(ports.Done(value=None))
+    assert await carried_by(calls, lambda calling: calling.open_targets(ACTIONS, ("/a.ogg",))) == NoOpening()
 
 
 async def unheard(_event: Event, /) -> None:
@@ -391,5 +458,27 @@ async def unheard(_event: Event, /) -> None:
 
 
 async def test_the_adapter_the_settings_name_is_opened() -> None:
-    async with opened_tool_calls(ToolCallsSettings(), 5.0, unheard) as calls:
+    async with opened_tool_calls(ToolCallsSettings(), unheard) as calls:
         assert isinstance(calls, ports.ToolCalls)
+
+
+def test_the_standards_of_the_adapter_become_those_of_the_core() -> None:
+    orders = {f"{each.prefix}.{order.command}": order for each in STANDARDS for order in each.orders}
+    volume = orders[f"{PLAYER}.Volume.Set"]
+    assert (volume.aim, volume.level) == (
+        Aim.LATEST_ACTIVE,
+        Level(slot="volume_level", scale=0.01, parameter="value"),
+    )
+
+
+def test_an_order_without_a_level_has_none() -> None:
+    assert STANDARDS[0].orders[0].level is None
+
+
+@pytest.mark.parametrize("action", [PAUSE, {"kind": "program-launch", "argv": ["cvlc"]}])
+def test_a_command_the_adapter_runs_or_that_launches_is_runnable(action: dict[str, object]) -> None:
+    assert runnable_with(tool_calls_of(ToolCallsSettings()))(action)
+
+
+def test_any_other_command_is_not_runnable() -> None:
+    assert not runnable_with(tool_calls_of(ToolCallsSettings()))({"kind": "argv", "argv": ["gh"]})

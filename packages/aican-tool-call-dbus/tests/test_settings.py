@@ -1,13 +1,12 @@
-from aican_tool_call_dbus.settings import SCHEMA, unknown
+import pytest
+from aican_tool_call_dbus.settings import DbusSettings
+from pydantic import ValidationError
 
 
-def test_it_has_no_setting_to_describe() -> None:
-    assert SCHEMA["properties"] == {}
+def test_an_application_has_five_seconds_to_answer_unless_set() -> None:
+    assert DbusSettings().timeout == 5.0
 
 
-def test_what_the_bridge_hands_over_is_not_unknown() -> None:
-    assert unknown({"timeout": 1.0}) == []
-
-
-def test_the_keys_it_does_not_know_are_told_in_order() -> None:
-    assert unknown({"volume": 1, "address": "", "timeout": 1.0}) == ["address", "volume"]
+def test_no_time_to_answer_is_refused() -> None:
+    with pytest.raises(ValidationError):
+        _ = DbusSettings(timeout=0.0)

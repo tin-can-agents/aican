@@ -4,7 +4,7 @@ from functools import reduce
 from itertools import takewhile
 from typing import TYPE_CHECKING, Final
 
-from aican.features.control.domain.action import DesktopLaunch, Targets
+from aican.features.control.domain.action import DesktopLaunch, Targets, document_of
 from aican.features.control.domain.sheet import NO_HINTS, NO_INPUT, Command, Json
 
 if TYPE_CHECKING:
@@ -156,6 +156,6 @@ def launch_command(entry: DesktopEntry, path: str) -> Command:
         title=f"Launch {entry.name}",
         description=entry.comment,
         input_schema=targets_input(targets),
-        action=DesktopLaunch(entry=path, targets=targets),
+        action=document_of(DesktopLaunch(entry=path, targets=targets)),
         hints=NO_HINTS,
     )

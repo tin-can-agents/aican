@@ -12,7 +12,6 @@ from aican.entrypoints.tools import (
 )
 from aican.features.control.abilities.authorize_tools.domain.authorization import acceptance, refusal
 from aican.features.control.abilities.authorize_tools.implementation.ledger_file import LedgerFile
-from aican.features.control.domain.action import Argv
 from aican.features.control.domain.sheet import NO_HINTS, NO_INPUT, Command, Sheet
 from aican.features.control.domain.tool import McpServer, Tool
 from aican.features.control.implementation.sheet_document import StaleSheet, sheet_document
@@ -39,7 +38,7 @@ READABLE: Final = sheet_document(
                 description="",
                 input_schema=NO_INPUT,
                 hints=NO_HINTS,
-                action=Argv(argv=("gh", "pr", "create")),
+                action={"kind": "argv", "argv": ["gh", "pr", "create"]},
             ),
         ),
     )

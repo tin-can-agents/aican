@@ -1,7 +1,7 @@
 from typing import TYPE_CHECKING, ClassVar, Final
 
 import pytest
-from aican_tool_call.ports import Failed, Method, Property, ToolCallAdapter
+from aican_tool_call.ports import Call, Failed, ToolCallAdapter
 
 from aican_testing.conformance import context, cut_short, nothing_wrong, problems, undescribed
 
@@ -10,22 +10,29 @@ if TYPE_CHECKING:
     from aican_tool_call.ports import Outcome
 
 BRICK: Final = "tool_calls"
-NOBODY: Final = "org.example.Nobody"
-METHOD: Final = Method(
-    destination=NOBODY, path="/org/example", interface=NOBODY, member="Ping", signature="", returns=""
-)
-PROPERTY: Final = Property(destination=NOBODY, path="/org/example", interface=NOBODY, name="Volume", signature="d")
+UNKNOWN: Final = Call(action={"kind": "nothing-any-adapter-runs"}, parameters={}, arguments={}, instance=None)
 
 
 def unfilled(adapter: object) -> list[str]:
     return [] if isinstance(adapter, ToolCallAdapter) else ["the adapter does not fill the port"]
 
 
-def unrefused(outcomes: tuple[Outcome, ...]) -> list[str]:
+def unrefused(outcome: Outcome) -> list[str]:
+    return (
+        [] if isinstance(outcome, Failed) else [f"a command the adapter does not run is not told as failed: {outcome}"]
+    )
+
+
+def claimed(adapter: ToolCallAdapter) -> list[str]:
+    return ["the adapter says it runs a command of no known kind"] * adapter.runs(UNKNOWN.action)
+
+
+def unnamed(adapter: ToolCallAdapter) -> list[str]:
     return [
-        f"a call to an application that is not there is not told as failed: {outcome}"
-        for outcome in outcomes
-        if not isinstance(outcome, Failed)
+        f"an order of the standard {standard.prefix} runs no command"
+        for standard in adapter.standards
+        for order in standard.orders
+        if not order.command
     ]
 
 
@@ -43,17 +50,19 @@ class ToolCallConformance:
     ) -> None:
         nothing_wrong(problems(tool_call_adapter, tool_call_section))
 
-    async def test_calling_what_is_not_there_is_told_as_a_value(
+    async def test_a_command_of_no_known_kind_is_not_run(self, tool_call_adapter: ToolCallAdapter) -> None:
+        nothing_wrong(claimed(tool_call_adapter))
+
+    async def test_every_order_of_a_standard_names_its_command(self, tool_call_adapter: ToolCallAdapter) -> None:
+        nothing_wrong(unnamed(tool_call_adapter))
+
+    async def test_a_command_that_cannot_run_is_told_as_a_value(
         self, tool_call_adapter: ToolCallAdapter, tool_call_section: Section
     ) -> None:
         async with tool_call_adapter.opened(tool_call_section, context(BRICK)) as calls:
-            nothing_wrong(
-                unrefused((await calls.call(METHOD, ()), await calls.read(PROPERTY), await calls.write(PROPERTY, 1.0)))
-            )
+            nothing_wrong(unrefused(await calls.call(UNKNOWN)))
 
     async def test_an_adapter_whose_call_is_cut_short_still_closes(
         self, tool_call_adapter: ToolCallAdapter, tool_call_section: Section
     ) -> None:
-        await cut_short(
-            tool_call_adapter.opened(tool_call_section, context(BRICK)), lambda calls: calls.call(METHOD, ())
-        )
+        await cut_short(tool_call_adapter.opened(tool_call_section, context(BRICK)), lambda calls: calls.presence(()))

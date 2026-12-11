@@ -54,4 +54,4 @@ def test_the_assembly_of_the_pipeline_builds_no_adapter_of_a_tool_itself() -> No
 
 
 def test_a_module_that_imports_the_library_of_a_tool_is_seen_to_reach_it() -> None:
-    assert _reaches_a_tool("aican.features.control.abilities.serve_tools.implementation.bus_names")
+    assert _reaches_a_tool("aican.entrypoints.command_line")

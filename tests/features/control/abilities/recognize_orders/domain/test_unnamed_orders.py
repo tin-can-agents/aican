@@ -1,49 +1,38 @@
 from dataclasses import replace
 from typing import Final
 
+from aican.features.control.abilities.recognize_orders.domain import unnamed_orders
 from aican.features.control.abilities.recognize_orders.domain.direct_orders import (
-    Command,
     Order,
+    Repertoire,
     ToolCommands,
     Unnamed,
     Unrunnable,
 )
-from aican.features.control.abilities.recognize_orders.domain.unnamed_orders import (
-    Aimed,
-    Unaimed,
-    aimed,
-    remembered,
-    remembered_named,
-)
-from aican.features.control.domain.action import DbusMethod, DbusProperty
-from aican.features.control.domain.calls import MethodCall, PropertyWrite
+from aican.features.control.abilities.recognize_orders.domain.unnamed_orders import Aimed, Unaimed
 from aican.features.control.domain.running import Running
+from tests.features.control.abilities.recognize_orders.domain.test_standards import (
+    PLAYER,
+    STANDARDS,
+    call,
+    command,
+    player,
+    volume,
+)
+from tests.features.control.abilities.recognize_orders.domain.test_standards import order as named
 
-PLAYER: Final = "org.mpris.MediaPlayer2.Player"
-ONE: Final = "org.mpris.MediaPlayer2.one"
-TWO: Final = "org.mpris.MediaPlayer2.two"
-PATH: Final = "/org/mpris/MediaPlayer2"
-
-
-def method(destination: str, member: str) -> DbusMethod:
-    return DbusMethod(destination=destination, path=PATH, interface=PLAYER, member=member, signature="", returns="")
-
-
-def volume(destination: str) -> DbusProperty:
-    return DbusProperty(
-        destination=destination, path=PATH, interface=PLAYER, property="Volume", signature="d", operation="set"
-    )
+ONE: Final = "org.example.Media.one"
+TWO: Final = "org.example.Media.two"
 
 
-def player(alias: str, destination: str, *members: str) -> ToolCommands:
-    commands = tuple(
-        Command(name=f"{PLAYER}.{member}", title=member, action=method(destination, member)) for member in members
-    )
-    level = Command(name=f"{PLAYER}.Volume.Set", title="Volume", action=volume(destination))
-    return ToolCommands(alias=alias, commands=(*commands, level), auto={})
+def with_a_volume(tool: ToolCommands) -> ToolCommands:
+    return replace(tool, commands=(*tool.commands, volume()))
 
 
-TOOLS: Final = (player("One", ONE, "Pause", "Play", "Next"), player("Two", TWO, "Pause", "Play"))
+TOOLS: Final = (
+    with_a_volume(player("One", "Pause", "Play", "Next")),
+    with_a_volume(player("Two", "Pause", "Play")),
+)
 PAUSE: Final = Unnamed(intent="HassMediaPause", slots=())
 RESUME: Final = Unnamed(intent="HassMediaUnpause", slots=())
 NEXT: Final = Unnamed(intent="HassMediaNext", slots=())
@@ -52,17 +41,30 @@ STOP: Final = Unnamed(intent="stop", slots=())
 NOTHING: Final = frozenset[str]()
 
 
-def running(alias: str, name: str, *, active: bool, rank: int | None) -> Running:
-    return Running(alias=alias, name=name, active=active, rank=rank)
+def running(alias: str, name: str, *, active: bool, rank: int | None, main: bool = True) -> Running:
+    return Running(alias=alias, name=name, active=active, rank=rank, main=main)
+
+
+def on(order: Order, name: str) -> Order:
+    return replace(order, call=replace(order.call, instance=name))
 
 
 def order(alias: str, name: str, member: str) -> Order:
-    return Order(
-        alias=alias,
-        command=f"{PLAYER}.{member}",
-        call=MethodCall(action=method(name, member), values=()),
-        undoable=True,
-    )
+    return on(named(alias, command(f"{PLAYER}.{member}")), name)
+
+
+def aimed(
+    unnamed: Unnamed, running: tuple[Running, ...], paused: frozenset[str], tools: tuple[ToolCommands, ...]
+) -> Aimed | Unaimed:
+    return unnamed_orders.aimed(unnamed, running, paused, Repertoire(tools=tools, standards=STANDARDS))
+
+
+def remembered(unnamed: Unnamed, paused: frozenset[str], done: frozenset[str]) -> frozenset[str]:
+    return unnamed_orders.remembered(unnamed, paused, done, STANDARDS)
+
+
+def remembered_named(member: str, running: tuple[Running, ...], paused: frozenset[str]) -> frozenset[str]:
+    return unnamed_orders.remembered_named(named("One", command(f"{PLAYER}.{member}")), running, paused, STANDARDS)
 
 
 ONE_PLAYING: Final = running("One", ONE, active=True, rank=None)
@@ -151,7 +153,7 @@ def test_next_with_nothing_active_reaches_no_tool() -> None:
 
 
 def test_the_volume_reaches_the_latest_active_tool_with_its_level() -> None:
-    write = PropertyWrite(action=volume(TWO), value=0.4)
+    write = call(volume(), {"value": 0.4}, TWO)
     assert aimed(LOUDER, (TWO_PLAYING,), NOTHING, TOOLS) == Aimed(
         orders=(Order(alias="Two", command=f"{PLAYER}.Volume.Set", call=write, undoable=True),), refusals=()
     )
@@ -185,37 +187,36 @@ def test_other_orders_change_nothing_the_bridge_remembers() -> None:
 ONE_INSTANCE: Final = f"{ONE}.instance2"
 ONE_INSTANCE_PLAYING: Final = running("One", ONE_INSTANCE, active=True, rank=None)
 ONE_INSTANCE_PAUSED: Final = running("One", ONE_INSTANCE, active=False, rank=None)
+ONE_INSTANCE_BESIDE: Final = running("One", ONE_INSTANCE, active=False, rank=None, main=False)
 
 
 def test_the_bridge_remembers_a_tool_it_paused_by_name() -> None:
-    assert remembered_named(order("One", ONE, "Pause"), (ONE_PLAYING, TWO_PLAYING), NOTHING) == {ONE}
+    assert remembered_named("Pause", (ONE_PLAYING, TWO_PLAYING), NOTHING) == {ONE}
 
 
 def test_the_bridge_remembers_the_instance_of_a_tool_it_paused_by_name() -> None:
-    assert remembered_named(order("One", ONE, "Pause"), (ONE_INSTANCE_PLAYING,), NOTHING) == {ONE_INSTANCE}
+    assert remembered_named("Pause", (ONE_INSTANCE_PLAYING,), NOTHING) == {ONE_INSTANCE}
 
 
-def test_the_bridge_remembers_only_the_destination_it_paused_by_name_when_an_instance_runs_too() -> None:
-    assert remembered_named(order("One", ONE, "Pause"), (ONE_PLAYING, ONE_INSTANCE_PAUSED), NOTHING) == {ONE}
+def test_the_bridge_remembers_only_the_name_it_paused_when_another_instance_runs_too() -> None:
+    assert remembered_named("Pause", (ONE_PLAYING, ONE_INSTANCE_BESIDE), NOTHING) == {ONE}
 
 
 def test_the_bridge_forgets_a_tool_it_played_by_name() -> None:
-    assert remembered_named(
-        order("One", ONE, "Play"), (ONE_INSTANCE_PAUSED, TWO_PAUSED), frozenset({ONE_INSTANCE, TWO})
-    ) == {TWO}
+    assert remembered_named("Play", (ONE_INSTANCE_PAUSED, TWO_PAUSED), frozenset({ONE_INSTANCE, TWO})) == {TWO}
 
 
-def test_a_name_that_only_starts_like_the_destination_is_another_tool() -> None:
-    other = running("Other", f"{ONE}two", active=True, rank=None)
-    assert remembered_named(order("One", ONE, "Pause"), (other,), NOTHING) == NOTHING
+def test_the_bridge_leaves_another_tool_out_of_what_it_paused_by_name() -> None:
+    other = running("Other", TWO, active=True, rank=None)
+    assert remembered_named("Pause", (other,), NOTHING) == NOTHING
 
 
 def test_other_named_orders_change_nothing_the_bridge_remembers() -> None:
-    assert remembered_named(order("One", ONE, "Next"), (ONE_PLAYING,), frozenset({TWO})) == {TWO}
+    assert remembered_named("Next", (ONE_PLAYING,), frozenset({TWO})) == {TWO}
 
 
 def test_a_named_order_outside_the_standard_intents_changes_nothing_the_bridge_remembers() -> None:
-    assert remembered_named(order("One", ONE, "PlayPause"), (ONE_PLAYING,), frozenset({TWO})) == {TWO}
+    assert remembered_named("PlayPause", (ONE_PLAYING,), frozenset({TWO})) == {TWO}
 
 
 def test_a_pause_does_not_run_on_a_tool_whose_pause_is_not_auto() -> None:

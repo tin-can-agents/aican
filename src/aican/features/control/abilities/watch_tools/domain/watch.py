@@ -1,9 +1,12 @@
 from dataclasses import dataclass, replace
 from functools import reduce
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
-from aican.features.control.domain.action import Action, DbusMethod, DbusProperty
+from aican.features.control.domain.action import DbusMethod, DbusProperty, action_of
 from aican.features.control.domain.running import Running
+
+if TYPE_CHECKING:
+    from aican.features.control.domain.calls import Action
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -51,7 +54,7 @@ class ReadStatus:
 
 
 def watched_of(alias: str, actions: tuple[Action, ...]) -> Watched | None:
-    calls = tuple(action for action in actions if isinstance(action, DbusMethod | DbusProperty))
+    calls = tuple(call for call in map(action_of, actions) if isinstance(call, DbusMethod | DbusProperty))
     if not calls:
         return None
     standard = next(
@@ -114,7 +117,13 @@ def status_changed(watch: Watch, owner: str, path: str, interface: str, status: 
     return reduce(lambda changed, seen: _status(changed, seen, status, ranked=True), signalled, watch)
 
 
+def _main(watch: Watch, seen: Seen) -> bool:
+    named = any(each.name == seen.tool.destination for each in watch.seen)
+    return seen.name == seen.tool.destination or not named
+
+
 def running(watch: Watch) -> tuple[Running, ...]:
     return tuple(
-        Running(alias=seen.tool.alias, name=seen.name, active=_active(seen), rank=seen.rank) for seen in watch.seen
+        Running(alias=seen.tool.alias, name=seen.name, active=_active(seen), rank=seen.rank, main=_main(watch, seen))
+        for seen in watch.seen
     )

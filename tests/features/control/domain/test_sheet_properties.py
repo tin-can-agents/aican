@@ -1,7 +1,6 @@
 from hypothesis import given
 from hypothesis import strategies as st
 
-from aican.features.control.domain.action import Argv
 from aican.features.control.domain.sheet import (
     COMMAND_NAME,
     NO_HINTS,
@@ -16,7 +15,12 @@ from aican.features.control.domain.sheet import (
 
 def command(name: str) -> Command:
     return Command(
-        name=name, title=name, action=Argv(argv=("t", name)), description="", input_schema=NO_INPUT, hints=NO_HINTS
+        name=name,
+        title=name,
+        action={"kind": "argv", "argv": ["t", name]},
+        description="",
+        input_schema=NO_INPUT,
+        hints=NO_HINTS,
     )
 
 

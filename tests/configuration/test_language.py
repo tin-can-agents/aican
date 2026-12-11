@@ -11,8 +11,9 @@ from aican.configuration.language import (
     language_pack,
     parse_language_pack,
 )
-from aican.configuration.settings import Language, UnderstandingSettings
-from aican.features.control.abilities.recognize_orders.domain.direct_orders import level_intents, standard_domains
+from aican.configuration.settings import Language, ToolCallsSettings, UnderstandingSettings
+from aican.entrypoints.orders import tool_calls_of
+from aican.features.control.abilities.recognize_orders.domain.direct_orders import level_intents
 from aican.features.speaking.abilities.mix.domain.channels import Kind
 
 LANGUAGES: Final[tuple[Language, ...]] = ("ar", "de", "en", "es", "fr", "hi", "it", "nl", "pt")
@@ -128,9 +129,14 @@ def test_every_language_confirms_an_order_of_no_known_type(language: Language) -
     assert language_pack(language).confirmations.general
 
 
+def standard_intents() -> frozenset[str]:
+    standards = tool_calls_of(ToolCallsSettings()).standards
+    return frozenset(order.intent for standard in standards for order in standard.orders if order.intent)
+
+
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_every_language_confirms_each_standard_order_and_order_of_level_by_what_it_did(language: Language) -> None:
-    assert sorted(language_pack(language).confirmations.orders) == sorted({*standard_domains(), *level_intents()})
+    assert sorted(language_pack(language).confirmations.orders) == sorted({*standard_intents(), *level_intents()})
 
 
 @pytest.mark.parametrize("language", LANGUAGES)

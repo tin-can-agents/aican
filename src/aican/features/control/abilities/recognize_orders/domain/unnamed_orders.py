@@ -2,18 +2,17 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from aican.features.control.abilities.recognize_orders.domain.direct_orders import (
-    Aim,
     Intent,
     Order,
-    ToolCommands,
+    Repertoire,
     Unnamed,
     Unrunnable,
     named_order,
-    standard_intent,
-    standard_order,
 )
+from aican.features.control.abilities.recognize_orders.domain.standards import Aim, aim_of, standard_intent
 
 if TYPE_CHECKING:
+    from aican.features.control.abilities.recognize_orders.domain.standards import Standards
     from aican.features.control.domain.running import Running
 
 
@@ -27,11 +26,6 @@ class Aimed:
 class Unaimed:
     intent: str
     reason: str
-
-
-def _aim(intent: str | None) -> Aim:
-    order = standard_order(intent)
-    return Aim.NAMED if order is None else order.aim
 
 
 def _latest(active: tuple[Running, ...]) -> tuple[Running, ...] | str:
@@ -59,31 +53,31 @@ def _targets(aim: Aim, running: tuple[Running, ...], paused: frozenset[str]) -> 
 
 
 def _on(order: Order, name: str) -> Order:
-    return replace(order, call=replace(order.call, action=replace(order.call.action, destination=name)))
+    return replace(order, call=replace(order.call, instance=name))
 
 
 def aimed(
-    unnamed: Unnamed, running: tuple[Running, ...], paused: frozenset[str], tools: tuple[ToolCommands, ...]
+    unnamed: Unnamed, running: tuple[Running, ...], paused: frozenset[str], repertoire: Repertoire
 ) -> Aimed | Unaimed:
-    return aimed_as(unnamed, _aim(unnamed.intent), running, paused, tools)
+    return aimed_as(unnamed, aim_of(repertoire.standards, unnamed.intent), running, paused, repertoire)
 
 
 def aimed_as(
-    unnamed: Unnamed, aim: Aim, running: tuple[Running, ...], paused: frozenset[str], tools: tuple[ToolCommands, ...]
+    unnamed: Unnamed, aim: Aim, running: tuple[Running, ...], paused: frozenset[str], repertoire: Repertoire
 ) -> Aimed | Unaimed:
     targets = _targets(aim, running, paused)
     if isinstance(targets, str):
         return Unaimed(intent=unnamed.intent, reason=targets)
     intent = Intent(channel=None, name=unnamed.intent, tool=None, slots=unnamed.slots)
-    found = tuple((target, named_order(intent, target.alias, tools)) for target in targets)
+    found = tuple((target, named_order(intent, target.alias, repertoire)) for target in targets)
     return Aimed(
         orders=tuple(_on(order, target.name) for target, order in found if isinstance(order, Order)),
         refusals=tuple(order for _, order in found if isinstance(order, Unrunnable)),
     )
 
 
-def remembered(unnamed: Unnamed, paused: frozenset[str], done: frozenset[str]) -> frozenset[str]:
-    return remembered_as(_aim(unnamed.intent), paused, done)
+def remembered(unnamed: Unnamed, paused: frozenset[str], done: frozenset[str], standards: Standards) -> frozenset[str]:
+    return remembered_as(aim_of(standards, unnamed.intent), paused, done)
 
 
 def remembered_as(aim: Aim, paused: frozenset[str], done: frozenset[str]) -> frozenset[str]:
@@ -96,13 +90,8 @@ def remembered_as(aim: Aim, paused: frozenset[str], done: frozenset[str]) -> fro
             return paused
 
 
-def _reached_by_name(destination: str, running: tuple[Running, ...]) -> frozenset[str]:
-    names = frozenset(each.name for each in running)
-    if destination in names:
-        return frozenset({destination})
-    return frozenset(name for name in names if name.startswith(f"{destination}."))
-
-
-def remembered_named(order: Order, running: tuple[Running, ...], paused: frozenset[str]) -> frozenset[str]:
-    done = _reached_by_name(order.call.action.destination, running)
-    return remembered_as(_aim(standard_intent(order.command)), paused, done)
+def remembered_named(
+    order: Order, running: tuple[Running, ...], paused: frozenset[str], standards: Standards
+) -> frozenset[str]:
+    done = frozenset(each.name for each in running if each.alias == order.alias and each.main)
+    return remembered_as(aim_of(standards, standard_intent(standards, order.command)), paused, done)

@@ -12,7 +12,7 @@ from aican.features.control.abilities.recognize_orders.domain.direct_orders impo
     OnChannel,
     Order,
     Recognition,
-    ToolCommands,
+    Repertoire,
     Unnamed,
     Unrunnable,
     level_order,
@@ -26,14 +26,13 @@ from aican.features.control.abilities.recognize_orders.domain.unnamed_orders imp
     remembered,
     remembered_named,
 )
-from aican.features.control.domain.calls import MethodCall, PropertyWrite
 from aican.features.control.domain.ports import Done, Failed
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from aican.features.control.abilities.recognize_orders.domain.ports import Grammar, Levels, Players
-    from aican.features.control.domain.ports import Bus, Outcome
+    from aican.features.control.domain.ports import Calls, Outcome
     from aican.features.control.domain.running import Running
 
 logger = logging.getLogger(__name__)
@@ -42,8 +41,8 @@ logger = logging.getLogger(__name__)
 @dataclass(slots=True, kw_only=True)
 class DirectOrders:
     grammar: Grammar
-    tools: tuple[ToolCommands, ...]
-    bus: Bus
+    repertoire: Repertoire
+    calls: Calls
     players: Players
     channels: Mapping[str, frozenset[str]]
     levels: Levels
@@ -55,7 +54,7 @@ class DirectOrders:
         return words if isinstance(recognition, NotAnOrder) else recognition
 
     def recognize(self, text: str) -> Recognition:
-        recognition = recognized(text, self.grammar(text), self.tools)
+        recognition = recognized(text, self.grammar(text), self.repertoire)
         match recognition:
             case Order(alias=alias, command=command):
                 logger.info("direct order: %r is %s of %s", text, command, alias)
@@ -72,24 +71,22 @@ class DirectOrders:
         return recognition
 
     async def run(self, order: Order) -> Outcome:
-        match order.call:
-            case MethodCall():
-                return await self.bus.call(order.call)
-            case PropertyWrite():
-                return await self.bus.write(order.call)
-            case _:
-                assert_never(order.call)
+        return await self.calls.call(order.call)
 
     async def run_named(self, order: Order) -> Outcome:
         running = self.players()
         outcome = await self.run(order)
         if isinstance(outcome, Done):
-            self.paused = remembered_named(order, running, self.paused)
+            self.paused = remembered_named(order, running, self.paused, self.repertoire.standards)
         return outcome
 
     async def _reached(self, aim: Aimed) -> tuple[frozenset[str], str | None]:
         outcomes = [(order, await self.run(order)) for order in aim.orders]
-        done = frozenset(order.call.action.destination for order, outcome in outcomes if isinstance(outcome, Done))
+        done = frozenset(
+            order.call.instance
+            for order, outcome in outcomes
+            if order.call.instance is not None and isinstance(outcome, Done)
+        )
         failures = [
             *(f"{refusal.alias}: {refusal.reason}" for refusal in aim.refusals),
             *(f"{order.alias}: {outcome.reason}" for order, outcome in outcomes if isinstance(outcome, Failed)),
@@ -99,7 +96,7 @@ class DirectOrders:
     async def _aimed(
         self, unnamed: Unnamed, running: tuple[Running, ...], paused: frozenset[str], told: str
     ) -> tuple[frozenset[str], str | None]:
-        aim = aimed(unnamed, running, paused, self.tools)
+        aim = aimed(unnamed, running, paused, self.repertoire)
         if isinstance(aim, Unaimed):
             logger.info("%s: %s reaches no tool: %s", told, unnamed.intent, aim.reason)
             return paused, aim.reason
@@ -107,7 +104,7 @@ class DirectOrders:
         logger.info("%s: %s reached %s", told, unnamed.intent, ", ".join(sorted(done)) or "no tool")
         if failure is not None:
             logger.info("%s: %s failed: %s", told, unnamed.intent, failure)
-        return remembered(unnamed, paused, done), failure
+        return remembered(unnamed, paused, done, self.repertoire.standards), failure
 
     async def run_unnamed(self, unnamed: Unnamed) -> str | None:
         self.paused, failure = await self._aimed(unnamed, self.players(), self.paused, "direct order")
@@ -117,7 +114,7 @@ class DirectOrders:
         level = level_order(order.intent)
         if level is not None:
             return self._leveled(order, louder=level.louder)
-        aim = aimed_on_channel(order, self.players(), self.paused, self.tools, self.channels)
+        aim = aimed_on_channel(order, self.players(), self.paused, self.repertoire, self.channels)
         if isinstance(aim, Unaimed):
             logger.info(
                 "direct order: %s on the %s channel reaches no tool: %s", order.intent, order.channel, aim.reason
@@ -130,7 +127,7 @@ class DirectOrders:
             order.channel,
             ", ".join(sorted(done)) or "no tool",
         )
-        self.paused = remembered_on_channel(order, self.paused, done)
+        self.paused = remembered_on_channel(order, self.paused, done, self.repertoire.standards)
         return failure
 
     def _leveled(self, order: OnChannel, *, louder: bool) -> LimitReached | None:

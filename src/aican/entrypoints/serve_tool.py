@@ -12,10 +12,9 @@ from aican.configuration.sections import load_settings
 from aican.entrypoints.adapters import adapter_of, context_of, section_of
 from aican.entrypoints.arguments import serve_tool_options
 from aican.entrypoints.lifecycle import Draining, published, switched
-from aican.entrypoints.orders import TOOL_CALLS, Calling, opened_tool_calls
+from aican.entrypoints.orders import TOOL_CALLS, Calling, opened_tool_calls, runnable_with, tool_calls_of
 from aican.entrypoints.tool_sound import entry_of, sound_output
 from aican.entrypoints.tools import accepted_commands, declared_tool
-from aican.features.control.abilities.serve_tools.implementation.bus_names import BusNames
 from aican.features.control.abilities.serve_tools.implementation.gio_launch import GioLaunch
 from aican.features.control.abilities.serve_tools.implementation.one_instance import OneInstance
 from aican.features.control.abilities.serve_tools.implementation.program_start import ProgramStart
@@ -86,25 +85,24 @@ class ToolCatalogue:
 
 
 @asynccontextmanager
-async def catalogue_for(settings: Settings, tool: Tool, dbus: str) -> AsyncGenerator[ToolCatalogue]:
+async def catalogue_for(settings: Settings, tool: Tool) -> AsyncGenerator[ToolCatalogue]:
     timeout = settings.command_sheets.dbus.timeout
     environment = environment_for(sound_output(settings.tool_sound, entry_of(settings.tools, tool.alias)))
-    commands = accepted_commands(settings.command_sheets, tool)
+    runnable = runnable_with(tool_calls_of(settings.tool_calls))
+    commands = accepted_commands(settings.command_sheets, tool, runnable)
     async with switched(
-        opened_tool_calls(settings.tool_calls, timeout, _unheard),
+        opened_tool_calls(settings.tool_calls, _unheard),
         Draining(port=TOOL_CALLS, after=settings.drain_after),
     ) as calls:
-        bus = Calling(calls)
+        calling = Calling(calls)
         runners = Runners(
-            bus=bus,
+            calls=calling,
             launcher=GioLaunch(timeout=timeout, environment=environment),
             starter=ProgramStart(timeout=timeout, environment=environment),
             instance=OneInstance(
                 alias=tool.alias,
-                name=dbus,
                 actions=tuple(command.action for command in commands),
-                names=BusNames(timeout=timeout),
-                bus=bus,
+                application=calling,
             ),
         )
         yield ToolCatalogue(tool=ServedTool(alias=tool.alias, commands=commands, runners=runners))
@@ -124,7 +122,7 @@ async def _serve(arguments: list[str] | None, find: Find) -> None:
     if tool.dbus is None:
         sys.exit(f"{tool.alias} has no dbus name: aican-serve-tool serves only an application on D-Bus")
     async with (
-        catalogue_for(settings, tool, tool.dbus) as catalogue,
+        catalogue_for(settings, tool) as catalogue,
         opened_tool_server(settings.tool_server, find) as server,
     ):
         await server.serve(catalogue)

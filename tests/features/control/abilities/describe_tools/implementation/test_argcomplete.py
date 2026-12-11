@@ -7,7 +7,7 @@ from typing import Final
 import pytest
 
 from aican.features.control.abilities.describe_tools.implementation.argcomplete import Argcomplete
-from aican.features.control.domain.action import Argv
+from aican.features.control.domain.action import Argv, document_of
 from aican.features.control.domain.sheet import failed
 from aican.features.control.domain.tool import Tool
 
@@ -69,9 +69,9 @@ async def test_a_marked_script_lists_its_commands_and_subcommands(
     path = installed(tmp_path, script(tmp_path, mark=MARK), monkeypatch)
     attempt = await SOURCE.commands(TOOL)
     assert tuple((command.name, command.description, command.action) for command in attempt.commands) == (
-        ("serve", "Run the server", Argv(argv=(str(path), "serve"))),
-        ("serve.now", "", Argv(argv=(str(path), "serve", "now"))),
-        ("stop", "", Argv(argv=(str(path), "stop"))),
+        ("serve", "Run the server", document_of(Argv(argv=(str(path), "serve")))),
+        ("serve.now", "", document_of(Argv(argv=(str(path), "serve", "now")))),
+        ("stop", "", document_of(Argv(argv=(str(path), "stop")))),
     )
 
 

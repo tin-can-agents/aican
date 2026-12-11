@@ -1,77 +1,57 @@
-from dataclasses import dataclass
-from typing import Final
+from dataclasses import dataclass, replace
+from enum import Enum
+from typing import assert_never
 
-from aican.features.control.domain.action import Action, DbusMethod
-from aican.features.control.domain.calls import MethodCall
-
-OPEN_URI: Final = ("org.mpris.MediaPlayer2.Player", "OpenUri", "s")
-OPEN: Final = ("org.freedesktop.Application", "Open", "asa{sv}")
+from aican.features.control.domain.ports import Done, Failed, Outcome
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Presence:
-    owned: bool
+    name: str
+    running: bool
     strays: tuple[str, ...]
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
-class Launching:
-    pass
+class Step(Enum):
+    LAUNCH = "launch"
+    LEAVE = "leave it running"
+    OPEN = "open in it"
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
-class AlreadyRunning:
-    pass
+def next_step(presence: Presence, targets: tuple[str, ...]) -> Step:
+    if not presence.running:
+        return Step.LAUNCH
+    return Step.OPEN if targets else Step.LEAVE
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
-class Opening:
-    call: MethodCall
+def _running(alias: str, presence: Presence) -> str:
+    return f"{alias} already runs under {presence.name}"
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
-class Unopened:
-    uris: tuple[str, ...]
+def left(alias: str, presence: Presence) -> Done:
+    return Done(value=f"{_running(alias, presence)}: nothing started")
 
 
-type Step = Launching | AlreadyRunning | Opening | Unopened
-
-LAUNCHING: Final = Launching()
-ALREADY_RUNNING: Final = AlreadyRunning()
+def opened(alias: str, presence: Presence, targets: tuple[str, ...]) -> Done:
+    return Done(value=f"{_running(alias, presence)}: opened {', '.join(targets)} in it, nothing started")
 
 
-def _opener(name: str, actions: tuple[Action, ...], standard: tuple[str, str, str]) -> DbusMethod | None:
-    wanted = (name, *standard, "")
-    found = (
-        action
-        for action in actions
-        if isinstance(action, DbusMethod)
-        and (action.destination, action.interface, action.member, action.signature, action.returns) == wanted
-    )
-    return next(found, None)
+def unopened(alias: str, presence: Presence, targets: tuple[str, ...]) -> Failed:
+    listed = ", ".join(targets)
+    reason = f"{_running(alias, presence)} and none of its accepted commands opens {listed}: nothing started"
+    return Failed(reason=reason)
 
 
-def _opening(name: str, actions: tuple[Action, ...], uris: tuple[str, ...]) -> MethodCall | None:
-    open_uri = _opener(name, actions, OPEN_URI)
-    if open_uri is not None and len(uris) == 1:
-        return MethodCall(action=open_uri, values=uris)
-    open_all = _opener(name, actions, OPEN)
-    return None if open_all is None else MethodCall(action=open_all, values=(list(uris), {}))
-
-
-def next_step(name: str, *, owned: bool, actions: tuple[Action, ...], uris: tuple[str, ...]) -> Step:
-    if not owned:
-        return LAUNCHING
-    if not uris:
-        return ALREADY_RUNNING
-    call = _opening(name, actions, uris)
-    return Unopened(uris=uris) if call is None else Opening(call=call)
-
-
-def instances_of(name: str, names: tuple[str, ...]) -> tuple[str, ...]:
-    instance = f"{name}.instance"
-    return tuple(sorted(each for each in names if each.startswith(instance)))
-
-
-def presence_of(owners: tuple[tuple[str, str], ...], *, owner: str | None) -> Presence:
-    return Presence(owned=owner is not None, strays=tuple(name for name, its in owners if its != owner))
+def told(outcome: Outcome, strays: tuple[str, ...]) -> Outcome:
+    if not strays:
+        return outcome
+    note = f"also running under {', '.join(strays)}, which the bridge does not drive"
+    match outcome:
+        case Failed(reason=reason):
+            return replace(outcome, reason=f"{reason}; {note}")
+        case Done(value=None):
+            return Done(value=f"done; {note}")
+        case Done(value=value):
+            return Done(value=f"{value}; {note}")
+        case _:
+            assert_never(outcome)

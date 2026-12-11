@@ -1,25 +1,21 @@
 from typing import Final
 
-from aican.features.control.abilities.recognize_orders.domain.direct_orders import Aim, standard_order
 from aican.features.control.abilities.recognize_orders.domain.hushes import HUSH, UNHUSH, Hush, changes, on_channel
+from aican.features.control.abilities.recognize_orders.domain.standards import Aim, aim_of
 from aican.features.control.domain.running import Running
+from tests.features.control.abilities.recognize_orders.domain.test_standards import STANDARDS
 
-ONE: Final = Running(alias="One", name="org.mpris.MediaPlayer2.one", active=True, rank=None)
-TWO: Final = Running(alias="Two", name="org.mpris.MediaPlayer2.two", active=True, rank=None)
+ONE: Final = Running(alias="One", name="org.example.Media.one", active=True, rank=None, main=True)
+TWO: Final = Running(alias="Two", name="org.example.Media.two", active=True, rank=None, main=True)
 CHANNELS: Final = {"programs": frozenset({"One"}), "alarm": frozenset({"Two"})}
 
 
-def aim_of(intent: str) -> Aim | None:
-    order = standard_order(intent)
-    return None if order is None else order.aim
-
-
 def test_a_hush_pauses_every_tool_that_plays() -> None:
-    assert aim_of(HUSH.intent) is Aim.EVERY_ACTIVE
+    assert aim_of(STANDARDS, HUSH.intent) is Aim.EVERY_ACTIVE
 
 
 def test_the_end_of_a_hush_resumes_what_the_bridge_paused() -> None:
-    assert aim_of(UNHUSH.intent) is Aim.PAUSED_BY_THE_BRIDGE
+    assert aim_of(STANDARDS, UNHUSH.intent) is Aim.PAUSED_BY_THE_BRIDGE
 
 
 def test_the_tools_of_a_channel_are_those_declared_on_it() -> None:

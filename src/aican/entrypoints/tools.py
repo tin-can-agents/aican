@@ -25,7 +25,7 @@ from aican.features.control.implementation.documents import HttpsFetch, LinkedDo
 from aican.features.control.implementation.sheet_document import StaleSheet, served_commands, stale_sheet
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Sequence
     from pathlib import Path
 
     from aican.configuration.language import LanguagePack
@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from aican.features.control.abilities.authorize_tools.domain.authorization import Signature
     from aican.features.control.abilities.authorize_tools.domain.ports import Consent
     from aican.features.control.abilities.describe_tools.domain.ports import CommandSource
+    from aican.features.control.domain.calls import Action
     from aican.features.control.domain.sheet import Attempt, Command, Sheet
 
 STATE_FILE: Final = "authorizations.state.json"
@@ -90,12 +91,14 @@ def _sheet_document(settings: CommandSheetsSettings, alias: str) -> str | None:
     return path.read_text(encoding="utf-8") if path.is_file() else None
 
 
-def accepted_commands(settings: CommandSheetsSettings, tool: Tool) -> tuple[Command, ...]:
+def accepted_commands(
+    settings: CommandSheetsSettings, tool: Tool, runs: Callable[[Action], bool]
+) -> tuple[Command, ...]:
     choice = ledger(settings).load().get(tool.alias)
     accepted = frozenset(choice.commands if choice is not None and holds(tool, choice) else ())
 
-    def accepts(name: str, schema: Mapping[str, object]) -> bool:
-        return signature(name, schema) in accepted
+    def accepts(command: Command) -> bool:
+        return signature(command.name, command.input_schema) in accepted and runs(command.action)
 
     return served_commands(_sheet_document(settings, tool.alias), accepts)
 
