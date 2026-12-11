@@ -134,6 +134,7 @@ class ToolServer:
 class AcceptedTools:
     servers: tuple[ToolServer, ...]
     commands: tuple[str, ...]
+    secrets: tuple[str, ...]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

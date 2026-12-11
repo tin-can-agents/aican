@@ -11,7 +11,9 @@ from aican.features.control.domain.tool import Tool
 
 
 def declared(alias: str, command: str | None, *ways: str, drawing: str | None = None) -> Tool:
-    return Tool(alias=alias, command=command, declared={}, ways=ways, drawing=drawing, server=None, served=False)
+    return Tool(
+        alias=alias, command=command, declared={}, ways=ways, drawing=drawing, server=None, served=False, variables=()
+    )
 
 
 FIRST = Question(tool=declared("chrono", "chrono", "the MCP server chrono mcp"), commands=())

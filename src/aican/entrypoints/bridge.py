@@ -22,12 +22,15 @@ from aican.configuration.sections import Refused, report, validated
 from aican.configuration.settings import Settings, default_config_file, history_directory, read_config
 from aican.entrypoints.commands.running_bridge import pid_file as bridge_pid_file
 from aican.entrypoints.commands.session import START, STOP
+from aican.entrypoints.control.relay import relaying
+from aican.entrypoints.control.tools import Serving
 from aican.entrypoints.conversation.agent_output import opened_agent_output
 from aican.entrypoints.conversation.assistant import (
     ASSISTANT,
     Asking,
     Line,
     Spoken,
+    accepted_relays,
     accepted_tools,
     bridge_of,
     opened_assistant,
@@ -252,7 +255,14 @@ class _Service:
                 output=self.output,
             ),
             self.updates_in.send,
-            accepted_tools(settings, scripts=Path(sysconfig.get_path("scripts")), config=self.configuration.path),
+            accepted_tools(settings, self._serving_tools()),
+        )
+
+    def _serving_tools(self) -> Serving:
+        return Serving(
+            scripts=Path(sysconfig.get_path("scripts")),
+            config=self.configuration.path,
+            sockets=bridge_pid_file().with_name("tools"),
         )
 
     async def _load(self, peer: ports.AssistantPeer, wiring: Wiring, tasks: TaskGroup) -> None:
@@ -298,7 +308,8 @@ class _Service:
                 finally:
                     self.line.free()
 
-            await peer.serve(self._bridge(wiring, greeted), talk_to)
+            async with relaying(accepted_relays(self.serving.settings, self._serving_tools())):
+                await peer.serve(self._bridge(wiring, greeted), talk_to)
             loading.cancel_scope.cancel()
         if self.conversing is not None:
             await self.conversing.ended()

@@ -50,7 +50,7 @@ class MuteAdapter:
         return Presented(ways=(), drawing=None) if self.reading else None
 
     def access(self, _tool: Tool, /) -> Access | None:
-        return ServedByTheBridge() if self.reading else None
+        return ServedByTheBridge(variables=()) if self.reading else None
 
     @asynccontextmanager
     async def opened(self, _section: Section, _context: Context, /) -> AsyncGenerator[ToolDescription]:

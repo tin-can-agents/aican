@@ -14,6 +14,7 @@ from aican.configuration.sections import load_settings
 from aican.configuration.settings import default_config_file
 from aican.entrypoints.adapters import adapter_of, context_of, section_of
 from aican.entrypoints.control.orders import Calling
+from aican.entrypoints.control.relay import through
 from aican.entrypoints.control.tool_calls import TOOL_CALLS, opened_tool_calls, tool_calls_of
 from aican.entrypoints.control.tool_launch import opened_launchers, runnable_with
 from aican.entrypoints.control.tools import accepted_commands, declared_tool
@@ -36,6 +37,7 @@ if TYPE_CHECKING:
     type Find = Callable[[str], ports.ToolServerAdapter | Unknown | Unfit]
 
 TOOL_SERVER: Final = "tool_server"
+STDIN: Final = 0
 
 
 def _presented(command: Command) -> ports.Command:
@@ -117,6 +119,7 @@ class ServeToolOptions(Namespace):
         super().__init__()
         self.config: Path = default_config_file()
         self.alias: str = ""
+        self.through: Path | None = None
 
 
 def serve_tool_options(arguments: list[str] | None) -> ServeToolOptions:
@@ -124,12 +127,17 @@ def serve_tool_options(arguments: list[str] | None) -> ServeToolOptions:
         description="Serve the assistant the commands of an accepted tool that the bridge runs itself."
     )
     _ = parser.add_argument("--config", type=Path, help="the TOML settings file")
-    _ = parser.add_argument("--alias", required=True, help="the declared tool whose accepted commands are served")
+    served = parser.add_mutually_exclusive_group(required=True)
+    _ = served.add_argument("--alias", help="the declared tool whose accepted commands are served")
+    _ = served.add_argument("--through", type=Path, help="the socket where the running bridge serves the tool")
     return parser.parse_args(arguments, namespace=ServeToolOptions())
 
 
-async def _serve(arguments: list[str] | None, find: Find) -> None:
+async def _serve(arguments: list[str] | None, find: Find, incoming: int) -> None:
     options = serve_tool_options(arguments)
+    if options.through is not None:
+        await through(options.through, incoming, sys.stdout.buffer)
+        return
     settings = load_settings(options.config)
     tool = declared_tool(settings, options.alias)
     if tool is None:
@@ -143,5 +151,5 @@ async def _serve(arguments: list[str] | None, find: Find) -> None:
         await server.serve(catalogue)
 
 
-def main(arguments: list[str] | None = None, *, find: Find = tool_server_adapter) -> None:
-    anyio.run(_serve, arguments, find)
+def main(arguments: list[str] | None = None, *, find: Find = tool_server_adapter, incoming: int = STDIN) -> None:
+    anyio.run(_serve, arguments, find, incoming)

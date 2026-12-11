@@ -153,6 +153,7 @@ packages/
   aican-tool-call-mcp/         calls the tools of an MCP server on stdio (MCP SDK), registered as `mcp`
   aican-tool-description/      the contract of the tool description port: its protocols, what a source lists and says of a tool, the keys of [command_sheets], and the discovery of its adapters
   aican-tool-description-mcp/  the tools of an MCP server on stdio (MCP SDK), registered as `mcp`
+  aican-tool-description-openapi/  the operations of a web service, from its OpenAPI description (FastMCP, HTTPX 2), and the MCP server that calls them, registered as `openapi`
   aican-tool-description-dbus/ what an application publishes on D-Bus, its linked descriptions (httpx) or its introspection (dbus-fast), and its launch, registered as `dbus`
   aican-tool-description-cobra/, -argcomplete/  the completion of a program built with cobra or argcomplete, registered as `cobra` and `argcomplete`
   aican-tool-launch/           the contract of the tool launch port: its protocols, the rule on targets, the key of [tool_launch], and the discovery of its adapters

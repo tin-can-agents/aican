@@ -7,6 +7,7 @@ import click
 from aican.configuration.declarations import described_by
 from aican.configuration.sections import Refused, report, validated
 from aican.configuration.settings import read_config
+from aican.entrypoints.control.relay import Relay
 from aican.entrypoints.control.tool_description import opened_sources, tool_of
 from aican.entrypoints.lifecycle import unheard
 from aican.features.control.abilities.authorize_tools.domain.authorization import holds, reachable, signature, waiting
@@ -19,11 +20,12 @@ from aican.features.control.domain.sheet import sheet_of
 from aican.features.control.implementation.sheet_document import StaleSheet, served_commands, stale_sheet
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Callable, Sequence
+    from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
     from pathlib import Path
 
     from aican.configuration.language import LanguagePack
     from aican.configuration.settings import CommandSheetsSettings, Settings
+    from aican.entrypoints.control.relay import Launch
     from aican.features.control.abilities.authorize_tools.domain.authorization import Signature
     from aican.features.control.abilities.authorize_tools.domain.ports import Consent
     from aican.features.control.abilities.describe_tools.domain.ports import CommandSource
@@ -33,8 +35,6 @@ if TYPE_CHECKING:
 
 STATE_FILE: Final = "authorizations.state.json"
 SERVE_TOOL: Final = "aican-serve-tool"
-
-type Launch = tuple[str, tuple[str, ...]]
 
 
 def loaded(config: Path) -> Settings:
@@ -159,19 +159,47 @@ async def authorization(settings: CommandSheetsSettings, consent: Consent) -> As
         )
 
 
-def _served(tool: Tool, serve: Launch) -> Launch:
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Serving:
+    scripts: Path
+    config: Path
+    sockets: Path
+
+    @property
+    def _command(self) -> str:
+        return str(self.scripts / SERVE_TOOL)
+
+    def by_the_agent(self, tool: Tool) -> Launch:
+        return self._command, ("--config", str(self.config), "--alias", tool.alias)
+
+    def through_the_bridge(self, socket: Path) -> Launch:
+        return self._command, ("--through", str(socket))
+
+
+def _needing_a_secret(accepted: Sequence[Tool], serving: Serving) -> dict[str, Path]:
+    tools = (tool for tool in accepted if tool.server is None and tool.served and tool.variables)
+    return {tool.alias: serving.sockets / f"{index}.sock" for index, tool in enumerate(tools)}
+
+
+def relays(accepted: Sequence[Tool], serving: Serving) -> tuple[Relay, ...]:
+    sockets = _needing_a_secret(accepted, serving)
+    return tuple(
+        Relay(socket=sockets[tool.alias], launch=serving.by_the_agent(tool))
+        for tool in accepted
+        if tool.alias in sockets
+    )
+
+
+def _server(tool: Tool, serving: Serving, sockets: Mapping[str, Path]) -> Launch:
     if tool.server is not None:
         return tool.server.command, tool.server.args
-    command, args = serve
-    return command, (*args, "--alias", tool.alias)
+    socket = sockets.get(tool.alias)
+    return serving.by_the_agent(tool) if socket is None else serving.through_the_bridge(socket)
 
 
-def _servers(accepted: Sequence[Tool], serve: Launch) -> dict[str, Launch]:
-    return {tool.alias: _served(tool, serve) for tool in accepted if tool.server is not None or tool.served}
-
-
-def own_tool_servers(accepted: Sequence[Tool], *, scripts: Path, config: Path) -> dict[str, Launch]:
-    return _servers(accepted, (str(scripts / SERVE_TOOL), ("--config", str(config))))
+def own_tool_servers(accepted: Sequence[Tool], serving: Serving) -> dict[str, Launch]:
+    sockets = _needing_a_secret(accepted, serving)
+    return {tool.alias: _server(tool, serving, sockets) for tool in accepted if tool.server is not None or tool.served}
 
 
 def sheet_file(settings: CommandSheetsSettings, alias: str) -> Path:

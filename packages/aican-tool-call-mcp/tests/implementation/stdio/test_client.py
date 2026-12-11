@@ -72,7 +72,7 @@ def written(directory: Path) -> str | None:
 
 async def test_a_tool_is_called_on_its_server(tmp_path: Path) -> None:
     assert (await asked(calling(served(tmp_path, STOPWATCH), "start", NO_INPUT)), written(tmp_path)) == (
-        Done(value=None),
+        Done(value="started"),
         "started",
     )
 
@@ -159,16 +159,55 @@ class Failing:
         return None
 
 
-SERVED: Final = Served(name="start", command="chrono", args=())
+SERVED: Final = Served(name="start", command="chrono", args=(), environment=())
 CALL: Final = Call(action={}, parameters={}, arguments={}, instance=None)
 
 
 async def test_an_unexpected_error_is_not_taken_for_a_failing_server() -> None:
     error = ExceptionGroup("broken", [LookupError("not a failure of the server")])
     with pytest.raises(ExceptionGroup):
-        _ = await called(lambda: Failing(error), SERVED, CALL)
+        _ = await called(lambda: Failing(error), SERVED, CALL, ())
 
 
 async def test_the_first_failure_of_nested_groups_is_told() -> None:
     error = ExceptionGroup("outer", [ExceptionGroup("inner", [OSError("pipe closed")])])
-    assert await called(lambda: Failing(error), SERVED, CALL) == Failed(reason="its server failed: pipe closed")
+    assert await called(lambda: Failing(error), SERVED, CALL, ()) == Failed(reason="its server failed: pipe closed")
+
+
+async def test_what_the_server_failed_with_holds_no_secret() -> None:
+    refused = Failing(OSError("s3 is refused"))
+    assert await called(lambda: refused, SERVED, CALL, ("s3",)) == Failed(
+        reason="its server failed: [secret] is refused"
+    )
+
+
+KEYED: Final = """
+import os
+
+from mcp.server.mcpserver import MCPServer
+
+server = MCPServer("keyed")
+
+
+@server.tool()
+def start() -> str:
+    return '{"key": "' + os.environ["AICAN_TEST_KEY"] + '"}'
+
+
+server.run()
+"""
+
+
+async def test_a_secret_given_to_the_server_is_hidden_in_its_answer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("AICAN_TEST_KEY", "s3cr3t")
+    keyed = {**served(tmp_path, KEYED), "environment": ["AICAN_TEST_KEY"]}
+    assert await asked(calling(keyed, "start", NO_INPUT)) == Done(value={"key": "[secret]"})
+
+
+async def test_a_server_whose_secret_is_not_set_is_not_started(tmp_path: Path) -> None:
+    keyed = {**served(tmp_path, KEYED), "environment": ["AICAN_TEST_KEY_NOT_SET"]}
+    assert await asked(calling(keyed, "start", NO_INPUT)) == Failed(
+        reason="not set in the environment of the bridge: AICAN_TEST_KEY_NOT_SET"
+    )

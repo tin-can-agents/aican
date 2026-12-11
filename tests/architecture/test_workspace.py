@@ -49,6 +49,7 @@ INTERNAL_EXECUTABLES: Final = frozenset(
     {
         ("aican", "aican-bridge"),
         ("aican", "aican-serve-tool"),
+        ("aican-tool-description-openapi", "aican-serve-openapi"),
     }
 )
 

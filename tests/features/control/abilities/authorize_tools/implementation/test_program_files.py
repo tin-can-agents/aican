@@ -30,7 +30,9 @@ class Unread:
 
 
 def tool(command: str | None) -> Tool:
-    return Tool(alias="chrono", command=command, declared={}, ways=(), drawing=None, server=None, served=False)
+    return Tool(
+        alias="chrono", command=command, declared={}, ways=(), drawing=None, server=None, served=False, variables=()
+    )
 
 
 async def fingerprint(command: str | None, *publishers: Published | Unread) -> str | Unreadable | None:

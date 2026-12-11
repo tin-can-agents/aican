@@ -7,7 +7,7 @@ VLC: Final[dict[str, object]] = {"dbus": "org.mpris.MediaPlayer2.vlc", "mcp": {"
 
 
 def test_the_sources_listed_come_first_then_every_other_installed() -> None:
-    assert list(ADAPTERS) == ["dbus", "argcomplete", "cobra", "mcp"]
+    assert list(ADAPTERS) == ["dbus", "argcomplete", "cobra", "mcp", "openapi"]
 
 
 def test_each_source_says_the_keys_it_reads() -> None:
@@ -16,6 +16,7 @@ def test_each_source_says_the_keys_it_reads() -> None:
         "argcomplete": [],
         "cobra": [],
         "mcp": ["mcp"],
+        "openapi": ["openapi"],
     }
 
 

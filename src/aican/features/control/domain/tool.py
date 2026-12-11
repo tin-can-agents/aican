@@ -20,3 +20,4 @@ class Tool:
     drawing: str | None
     server: Server | None
     served: bool
+    variables: tuple[str, ...]

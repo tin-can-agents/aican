@@ -120,7 +120,8 @@ def test_a_tool_chosen_before_is_not_asked_about_again(tmp_path: Path, capsys: p
 def test_an_accepted_tool_no_source_describes_has_no_sheet(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     settled(configured(tmp_path, absent("grep")), "y\n")
     assert capsys.readouterr().out == (
-        "grep: accepted, no sheet, so no direct orders (mcp: no MCP server declared; dbus: no D-Bus name declared; "
+        "grep: accepted, no sheet, so no direct orders (mcp: no MCP server declared; "
+        "openapi: no web service declared; dbus: no D-Bus name declared; "
         "cobra: command not found; argcomplete: command not found)\n"
     )
 

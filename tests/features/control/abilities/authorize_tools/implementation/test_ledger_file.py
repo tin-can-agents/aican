@@ -12,7 +12,9 @@ from aican.features.control.domain.tool import Tool
 
 
 def tool(alias: str, command: str | None, declared: dict[str, object]) -> Tool:
-    return Tool(alias=alias, command=command, declared=declared, ways=(), drawing=None, server=None, served=False)
+    return Tool(
+        alias=alias, command=command, declared=declared, ways=(), drawing=None, server=None, served=False, variables=()
+    )
 
 
 CHRONO = tool("chrono", None, {"mcp": {"command": "chrono", "args": ["mcp"]}})

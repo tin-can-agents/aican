@@ -159,7 +159,7 @@ mcp = { command = "stopwatchctl", args = ["mcp"] }
 
 [command_sheets]
 directory = "~/.local/share/aican/sheets"
-sources = ["mcp", "dbus", "cobra", "argcomplete"]
+sources = ["mcp", "openapi", "dbus", "cobra", "argcomplete"]
 
 [command_sheets.cobra]
 timeout = 5.0

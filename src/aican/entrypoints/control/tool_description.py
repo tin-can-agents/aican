@@ -31,6 +31,7 @@ def tool_of(settings: ToolSettings, adapters: Mapping[str, ports.ToolDescription
     presented = [each for each in found if each is not None]
     drawings = [each.drawing for each in presented]
     accesses = [adapter.access(tool) for adapter in adapters.values()]
+    served = [each for each in accesses if isinstance(each, tools.ServedByTheBridge)]
     server = next((each for each in accesses if isinstance(each, tools.Server)), None)
     return Tool(
         alias=tool.alias,
@@ -39,7 +40,8 @@ def tool_of(settings: ToolSettings, adapters: Mapping[str, ports.ToolDescription
         ways=tuple(way for each in presented for way in each.ways),
         drawing=None if not drawings or None in drawings else drawings[0],
         server=None if server is None else Server(command=server.command, args=server.args),
-        served=any(isinstance(each, tools.ServedByTheBridge) for each in accesses),
+        served=bool(served),
+        variables=tuple(variable for each in served for variable in each.variables),
     )
 
 

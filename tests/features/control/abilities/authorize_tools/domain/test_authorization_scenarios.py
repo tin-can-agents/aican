@@ -29,7 +29,9 @@ ONE_INPUT: dict[str, object] = {"type": "object", "properties": {"at": {"type": 
 
 
 def tool(alias: str, command: str | None, declared: dict[str, object]) -> Tool:
-    return Tool(alias=alias, command=command, declared=declared, ways=(), drawing=None, server=None, served=False)
+    return Tool(
+        alias=alias, command=command, declared=declared, ways=(), drawing=None, server=None, served=False, variables=()
+    )
 
 
 @dataclass(slots=True)

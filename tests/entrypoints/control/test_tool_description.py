@@ -14,7 +14,9 @@ from aican.features.control.domain.tool import Server, Tool
 
 pytestmark = pytest.mark.anyio
 
-GH: Final = Tool(alias="gh", command="gh", declared={"key": 1}, ways=(), drawing=None, server=None, served=False)
+GH: Final = Tool(
+    alias="gh", command="gh", declared={"key": 1}, ways=(), drawing=None, server=None, served=False, variables=()
+)
 PR: Final = commands.Command(
     name="pr",
     title="Pull requests",
@@ -103,7 +105,7 @@ async def test_every_installed_source_is_opened_those_the_settings_list_first() 
     published = Published()
     async with opened_sources(CommandSheetsSettings(sources=("cobra",)), published) as sources:
         names = list(sources)
-    assert names == ["cobra", "argcomplete", "dbus", "mcp"]
+    assert names == ["cobra", "argcomplete", "dbus", "mcp", "openapi"]
     assert {type(event) for event in published.events} == {Starting, Ready, Stopped}
 
 
@@ -144,3 +146,17 @@ def test_a_tool_is_presented_in_the_words_of_its_sources() -> None:
 
 def test_a_tool_no_source_runs_says_how_its_sheet_is_drawn() -> None:
     assert declared(dbus="org.example.Chrono").drawing == "from its D-Bus introspection, without starting it"
+
+
+WEATHER: Final = {
+    "description": "/weather.json",
+    "address": "https://api.example.org",
+    "operations": ["GET /forecast"],
+    "secret": {"scheme": "Key", "variable": "WEATHER_KEY"},
+}
+
+
+def test_a_tool_tells_the_variables_the_bridge_serves_it_with() -> None:
+    declared = ToolSettings.model_validate({"alias": "weather", "openapi": WEATHER})
+    tool = tool_of(declared, described_by(("openapi",)))
+    assert (tool.served, tool.variables) == (True, ("WEATHER_KEY",))

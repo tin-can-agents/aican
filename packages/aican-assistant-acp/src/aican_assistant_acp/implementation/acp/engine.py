@@ -42,7 +42,7 @@ from aican_kernel.events import Failed, Ready
 from aican_kernel.problems import Category, Problem
 
 from aican_assistant_acp.domain.action import OTHER, Hidden, shown_action
-from aican_assistant_acp.domain.environment import environment_of
+from aican_assistant_acp.domain.environment import environment_of, without
 from aican_assistant_acp.domain.output import session_of, updates_of
 from aican_assistant_acp.domain.permission import (
     Accepted,
@@ -628,7 +628,9 @@ async def served(launch: Launch, stop: Stop, context: Context, bridge: ports.Bri
                     cast("Client", cast("object", client)),
                     agent.command,
                     *agent.args,
-                    env=environment_of(agent.inherited, os.environ, agent.environment),
+                    env=environment_of(
+                        without(agent.inherited, bridge.accepted.secrets), os.environ, agent.environment
+                    ),
                     cwd=agent.directory,
                     transport_kwargs={"stderr": None},
                     use_unstable_protocol=True,

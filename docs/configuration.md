@@ -259,6 +259,35 @@ dbus_description = [
 - The sheet holds a command for each method, a `Get` for each readable property and a `Set` for each writable one, and `launch`. It never changes while the bridge runs.
 - In a voice session, `aican-serve-tool --alias <alias>` serves over MCP on stdio, through the adapter named in `[tool_server]`, `aican-tool-server-mcp` by default, the accepted commands of that sheet, and only those whose name and parameters `authorizations.state.json` attests; a tool refused, never chosen or declared another way serves nothing. A method or property is called on the session bus through a [dbus-fast](https://github.com/Bluetooth-Devices/dbus-fast) proxy built from the sheet, never by introspecting the application and never starting it through D-Bus activation, with each JSON value checked against its D-Bus type first. `launch` goes through the adapters listed in `[tool_launch]`: it runs `gio launch <entry> <targets>`, through `aican-tool-launch-gio`, or, for a declared `launch`, `setsid --fork` from util-linux, through `aican-tool-launch-setsid`, with the command followed by the targets, so that the program runs in a session of its own and outlives the service; both run without a shell and with their output kept off the MCP stream, each target an absolute path or an absolute URI with its scheme, never one starting with a dash; anything else is refused before anything runs. The call returns once the program is started, without waiting for it to end; a declared program not found on the `PATH` is refused first. Either way, the launch is given `PULSE_SINK`, the variable PulseAudio clients and PipeWire's PulseAudio server read for the output to play to, set to the output of the tool's `channel`, `tool_sound.pipewire.sink` followed by the channel, such as `aican.programs`, or the entry of `tool_sound.pipewire.targets` for that channel when there is one, so that the application's sound reaches the call on its channel; with `tool_sound.adapter = "none"` it is not set. An application started through D-Bus activation, or one already running that `gio launch` only asks to open the targets, keeps its own output. A tool runs once, under its declared `dbus` name ([ADR-056](decisions/ADR-056-a-tool-runs-once-and-a-launch-opens-its-targets-in-the-running-instance.md)): before either launch, the service asks the bus whether that name has an owner. If it has, nothing starts: the targets are opened in the running tool through MPRIS's `OpenUri` for one target, or `org.freedesktop.Application.Open`, when the accepted sheet holds it; without such a command, or without targets, `launch` answers that the tool already runs. After a start, `launch` answers `done` only once the name is taken, within `tool_calls.dbus.timeout`, and fails otherwise. Any `<name>.instance…` found on the bus is named in the answer, as running without the bridge driving it.
 
+## A web service
+
+A web service that publishes an OpenAPI description is a tool like the others, one `[[tools]]` table per service ([ADR-083](decisions/ADR-083-a-web-service-is-a-tool-served-by-fastmcp-from-its-openapi-description-and-its-secret-stays-in-the-bridge.md)):
+
+```toml
+[[tools]]
+alias = "weather"
+
+[tools.openapi]
+description = "https://api.example.org/openapi.json"
+address = "https://api.example.org/v1"
+operations = ["GET /forecast/{city}", "POST /alerts"]
+secret = { scheme = "ApiKey", variable = "WEATHER_KEY" }
+```
+
+- `description` is the OpenAPI 3 description, in JSON: an https link or a local path. It must give `address` among its servers, and each of `operations`, a method and a path written as it writes them. A declaration that does not fit draws up no sheet, and `aican tools allow` says what the description has instead.
+- Claude is offered those operations and no other, and the service is called at that address only, following no redirection. Changing any of these asks you again in the terminal.
+- `secret` names the variable that holds the service's key or token and the entry of `components.securitySchemes` it goes to, which must be an API key in a header or an HTTP bearer token. Never write the secret itself in the settings. Give it to the bridge's service, not to the agent, in a file only you can read:
+
+```bash
+install -m 600 /dev/null ~/.config/aican/secrets.env
+$EDITOR ~/.config/aican/secrets.env
+systemctl --user edit aican.service
+```
+
+with `WEATHER_KEY=…` in the file and, in the editor of the last command, `[Service]` then `EnvironmentFile=%h/.config/aican/secrets.env`; then restart the bridge. Claude reaches such a tool through the bridge, which alone holds the secret: it is in no sheet, log or command line, and a service that repeats it has it hidden from its answer. A missing variable makes the call fail with its name.
+
+An operation that reads, a `GET`, always goes through Claude. Another may be a [direct order](#direct-orders) once `auto` sets its command to `true`, by the name it has in the sheet, such as `post_alerts`, and is said by the summary the description gives it.
+
 ## Direct orders
 
 An order to one of your tools, such as « pause VLC », runs without a turn of Claude's ([ADR-054](decisions/ADR-054-the-bridge-runs-an-order-that-names-a-tool-from-its-accepted-sheet-recognised-with-hassil.md)). The bridge recognises:

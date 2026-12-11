@@ -1,11 +1,15 @@
+from dataclasses import replace
 from pathlib import Path
 from typing import Final
 
 from aican.configuration.language import language_pack
 from aican.configuration.settings import CommandSheetsSettings
+from aican.entrypoints.control.relay import Relay
 from aican.entrypoints.control.tools import (
     STATE_FILE,
+    Serving,
     own_tool_servers,
+    relays,
     stale_sheet_warning,
     stale_sheets,
     waiting_notice,
@@ -20,8 +24,14 @@ SCRIPTS: Final = Path("/venv/bin")
 CONFIG: Final = Path("/home/me/.config/aican/config.toml")
 
 
+def keyed(alias: str) -> Tool:
+    return replace(tool(alias, None, served=True), variables=("KEY",))
+
+
 def tool(alias: str, command: str | None, server: Server | None = None, *, served: bool = False) -> Tool:
-    return Tool(alias=alias, command=command, declared={}, ways=(), drawing=None, server=server, served=served)
+    return Tool(
+        alias=alias, command=command, declared={}, ways=(), drawing=None, server=server, served=served, variables=()
+    )
 
 
 def command_line_tool(alias: str) -> Tool:
@@ -105,8 +115,11 @@ def test_without_a_tool_that_waits_there_is_no_notice(tmp_path: Path) -> None:
     assert notice_of(tmp_path) == ""
 
 
+SERVING: Final = Serving(scripts=SCRIPTS, config=CONFIG, sockets=Path("/run/aican/tools"))
+
+
 def servers(*accepted: Tool) -> dict[str, tuple[str, tuple[str, ...]]]:
-    return own_tool_servers(accepted, scripts=SCRIPTS, config=CONFIG)
+    return own_tool_servers(accepted, SERVING)
 
 
 def test_a_tool_with_its_own_server_is_reached_through_it() -> None:
@@ -122,3 +135,25 @@ def test_a_tool_the_bridge_serves_is_reached_through_the_service_of_the_bridges_
     assert servers(tool("VLC", None, served=True)) == {
         "VLC": ("/venv/bin/aican-serve-tool", ("--config", str(CONFIG), "--alias", "VLC"))
     }
+
+
+def test_a_tool_that_needs_a_secret_is_reached_through_the_running_bridge() -> None:
+    assert servers(tool("VLC", None, served=True), keyed("weather"), keyed("mail")) == {
+        "VLC": ("/venv/bin/aican-serve-tool", ("--config", str(CONFIG), "--alias", "VLC")),
+        "weather": ("/venv/bin/aican-serve-tool", ("--through", "/run/aican/tools/0.sock")),
+        "mail": ("/venv/bin/aican-serve-tool", ("--through", "/run/aican/tools/1.sock")),
+    }
+
+
+def test_the_bridge_serves_itself_a_tool_that_needs_a_secret() -> None:
+    chrono = replace(keyed("chrono"), server=Server(command="stopwatchctl", args=()))
+    assert relays((tool("VLC", None, served=True), chrono, keyed("weather")), SERVING) == (
+        Relay(
+            socket=Path("/run/aican/tools/0.sock"),
+            launch=("/venv/bin/aican-serve-tool", ("--config", str(CONFIG), "--alias", "weather")),
+        ),
+    )
+
+
+def test_a_variable_the_bridge_does_not_serve_the_tool_with_needs_no_relay() -> None:
+    assert relays((replace(keyed("weather"), served=False),), SERVING) == ()
