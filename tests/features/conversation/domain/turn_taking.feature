@@ -564,6 +564,45 @@ Feature: Turn taking
       When the speaker resumes the listening
       Then the bridge announces nothing
 
+    Scenario: A notification is not said while the listening is paused
+      Given the assistant is silent
+      And the speaker paused the listening
+      And a program asked to say "Your tea is ready." as a timer
+      When the voice of the notification "Your tea is ready." is ready
+      Then the bridge says no notification
+
+    Scenario: A notification that came while the listening is paused is said once it resumes
+      Given the assistant is silent
+      And the speaker paused the listening
+      And a program asked to say "Your tea is ready." as a timer
+      And the voice of the notification "Your tea is ready." was ready
+      And the notification "Your tea is ready." expired
+      When the speaker resumes the listening
+      Then the bridge says the notification "Your tea is ready."
+
+    Scenario: A clip set aside by the words that pause the listening waits for it to resume
+      Given the assistant is playing the recording "sample.wav" for 10 s
+      And the speaker started talking
+      When the speaker pauses the listening
+      Then the clip does not come back yet
+
+    Scenario: A clip set aside by the words that pause the listening comes back once it resumes
+      Given the assistant is playing the recording "sample.wav" for 10 s
+      And the speaker started talking
+      And the speaker paused the listening
+      When the speaker resumes the listening
+      Then the clip comes back at 1 s
+
+    Scenario: The end of the last work announced before the resume is not announced again after it
+      Given the assistant is silent
+      And the speaker paused the listening
+      And an agent started and 1 is at work
+      And an agent finished and 0 are left at work
+      And the assistant is done
+      And the speaker resumed the listening
+      When the assistant is done
+      Then the bridge announces nothing
+
     Scenario: A call that ends resumes the listening for the next one
       Given the assistant is silent
       And the speaker paused the listening

@@ -24,6 +24,7 @@ FRAME: Final = 4
 FRAMES: Final = 8
 RULES: Final = DuckingRules(lowered=0.3, drop=1, fade=10**9, quiet=0, rise=1)
 TREATMENTS: Final = {
+    Kind.SIGNAL: Treatment(gain=1.0, pausing=Pausing.PASSES, trim=FIXED),
     Kind.VOICE: Treatment(gain=1.0, pausing=Pausing.WAITS, trim=FIXED),
     Kind.ALARM: Treatment(gain=1.0, pausing=Pausing.PASSES, trim=FIXED),
     Kind.NOTIFICATION: Treatment(gain=1.0, pausing=Pausing.WAITS, trim=FIXED),

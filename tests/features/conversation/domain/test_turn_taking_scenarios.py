@@ -684,6 +684,11 @@ def the_speaker_pauses_the_listening(turn: Turn) -> Turn:
     return the_speaker_paused_the_listening(turn)
 
 
+@given("the speaker resumed the listening", target_fixture="turn")
+def the_speaker_resumed_the_listening(turn: Turn) -> Turn:
+    return the_speaker_resumes_the_listening(turn)
+
+
 @when("the speaker resumes the listening", target_fixture="turn")
 def the_speaker_resumes_the_listening(turn: Turn) -> Turn:
     return after_all(turn, SpeechStarted(at=SPEAKING_AT), ResumeAsked(spoken=True, at=SILENT_AT))
