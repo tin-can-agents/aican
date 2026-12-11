@@ -52,11 +52,14 @@ from aican_assistant_acp.domain.permission import (
     answer,
     foreground_notice,
     refusal,
+    refused_name,
+    speaks,
 )
 from aican_assistant_acp.domain.reopening import Fresh, Load, Reopening, Resume, reopening
 from aican_assistant_acp.domain.servers import (
     OWN_AFTER_A_STOP,
     OWN_SERVER,
+    OWN_SPEAKING,
     Named,
     Shared,
     Unnamed,
@@ -66,6 +69,7 @@ from aican_assistant_acp.domain.servers import (
 from aican_assistant_acp.domain.session import (
     QUIET,
     Answered,
+    Asked,
     Billed,
     Blocked,
     Called,
@@ -76,11 +80,13 @@ from aican_assistant_acp.domain.session import (
     Delegate,
     Noticed,
     Prompted,
+    Refuse,
     Remind,
     Said,
     Spoke,
     Told,
     Unheard,
+    UsedTool,
     session_meta,
     step,
 )
@@ -123,6 +129,20 @@ type Block = (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def _log_announcement(before: Session, after: Session) -> None:
+    if after.unannounced and not before.unannounced:
+        logger.info("the user's words start a turn: the agent's tools are refused until it speaks")
+    elif before.unannounced and not after.unannounced and after.running:
+        logger.info("the agent spoke: its tools are allowed again")
+
+
+def _log_refusal(outcome: Refuse) -> None:
+    if outcome.told:
+        logger.info("the agent used a tool before speaking: its turn is cancelled and it is told to speak first")
+    else:
+        logger.info("the agent used a tool before speaking again: its turn is cancelled")
 
 
 def now() -> datetime:
@@ -258,10 +278,16 @@ class _Client:
     relay: Relay | None = None
     reminders: list[Callable[[Unheard], None]] = field(default_factory=list)
     delegations: list[Callable[[], None]] = field(default_factory=list)
+    refusals: list[Callable[[Refuse], None]] = field(default_factory=list)
+
+    def unannounced(self) -> bool:
+        return self.session.unannounced
 
     async def heard(self, event: Heard) -> None:
         async with self.lock:
+            before = self.session
             self.session, outcomes = step(self.session, event)
+            _log_announcement(before, self.session)
             for outcome in outcomes:
                 if isinstance(outcome, Remind):
                     logger.info(REMINDED[outcome.unheard])
@@ -271,6 +297,10 @@ class _Client:
                     logger.info("the agent is told to run its commands in the background or hand them out")
                     for delegate in self.delegations:
                         delegate()
+                elif isinstance(outcome, Refuse):
+                    _log_refusal(outcome)
+                    for refuse in self.refusals:
+                        refuse(outcome)
                 else:
                     await self.bridge.heard(outcome)
 
@@ -302,6 +332,8 @@ class _Client:
         child = None if self.root in {None, session_id} else session_id
         words = self.bridge.words
         hidden = Hidden(command=words.command_action, search=words.search_action, web=words.web_action)
+        if child is None and isinstance(update, ToolCallStart):
+            await self.heard(UsedTool(speaking=speaks(update.title, update.kind, self.accepted)))
         event = heard_of(update, now(), child, hidden)
         if isinstance(event, Billed):
             logger.debug("the agent's work was billed, reporting a background work: %s", event.reports)
@@ -313,7 +345,12 @@ class _Client:
         self, session_id: str, tool_call: ToolCallUpdate, options: list[PermissionOption], **_kwargs: object
     ) -> RequestPermissionResponse:
         request = request_of(tool_call, options, main=session_id == self.root)
-        decided = answer(request, self.accepted, stopped=self.stop.stopped)
+        if request.main:
+            await self.heard(UsedTool(speaking=speaks(request.title, request.kind, self.accepted)))
+        unannounced = request.main and self.session.unannounced
+        decided = answer(request, self.accepted, stopped=self.stop.stopped, unannounced=unannounced)
+        if unannounced:
+            logger.info("a tool the agent asked for before speaking was refused: %s", refused_name(request))
         if decided.blocking:
             logger.info("a command the agent would run in the foreground was refused")
             await self.heard(Blocked())
@@ -361,8 +398,20 @@ class _Agent:
         notice = foreground_notice(self.client.bridge.words.foreground, self.client.accepted.foreground_limit)
         _ = self.tasks.start_soon(self._turn, (notice,))
 
+    def refuse(self, refused: Refuse) -> None:
+        _ = self.tasks.start_soon(self._refused, refused)
+
+    async def _refused(self, refused: Refuse) -> None:
+        await self.connection.cancel(session_id=self.session_id)
+        if refused.told:
+            await self._answered((self.client.bridge.words.unannounced, *refused.words))
+
+    async def _asked(self, texts: tuple[str, ...]) -> None:
+        await self.client.heard(Asked(words=texts))
+        await self._answered(texts)
+
     async def prompt(self, prompt: ports.Prompt, /) -> None:
-        _ = self.tasks.start_soon(self._turn, (*prompt.notes, prompt.text))
+        _ = self.tasks.start_soon(self._asked, (*prompt.notes, prompt.text))
 
     async def tell(self, text: str, /) -> None:
         _ = self.tasks.start_soon(self._turn, (text,))
@@ -586,6 +635,7 @@ async def _conversing(
         stop.listeners.append(agent.interrupt)
         link.client.reminders.append(agent.remind)
         link.client.delegations.append(agent.delegate)
+        link.client.refusals.append(agent.refuse)
         _ = tasks.start_soon(_watched, link.process, agent, context)
         if link.opened.lost_the_previous:
             _ = tasks.start_soon(_noticed, link.client, bridge)
@@ -615,10 +665,11 @@ async def served(launch: Launch, stop: Stop, context: Context, bridge: ports.Bri
         commands=frozenset(bridge.accepted.commands),
         own=title_prefix(agent.tool_title, OWN_SERVER),
         after_a_stop=OWN_AFTER_A_STOP,
+        speaking=OWN_SPEAKING,
         foreground_limit=agent.foreground_limit,
     )
     client = _Client(bridge=bridge, directory=agent.directory, accepted=accepted, stop=stop, lock=anyio.Lock())
-    voice = Voice(bridge=bridge, spoke=client.spoke, meta=agent.tool_meta)
+    voice = Voice(bridge=bridge, spoke=client.spoke, meta=agent.tool_meta, unannounced=client.unannounced)
     try:
         async with (
             AsyncExitStack() as lasting,

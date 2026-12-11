@@ -42,8 +42,16 @@ async def silent() -> bool:
     return False
 
 
+def announced() -> bool:
+    return False
+
+
+def unannounced() -> bool:
+    return True
+
+
 def voice_of(bridge: Bridge, heard: Heard) -> Voice:
-    return Voice(bridge=bridge, spoke=heard.spoke, meta=HINT)
+    return Voice(bridge=bridge, spoke=heard.spoke, meta=HINT, unannounced=announced)
 
 
 async def text_of(name: str, arguments: dict[str, object], bridge: Bridge | None = None) -> tuple[str, bool]:
@@ -154,3 +162,16 @@ async def test_the_bridge_sends_the_agent_no_request() -> None:
 
 async def test_a_notification_of_the_agent_changes_nothing() -> None:
     assert await ignored_notification(None, "notifications/cancelled", None) is None
+
+
+async def test_a_tool_of_the_bridge_called_before_the_agent_speaks_is_refused_with_the_reason() -> None:
+    voice = replace(voice_of(bridge_of(Session()), Heard()), unannounced=unannounced)
+    result = await called(voice, "board", {})
+    assert [block.text for block in result.content if block.type == "text"] == [WORDS.unannounced]
+
+
+async def test_a_reply_before_the_agent_has_spoken_is_said() -> None:
+    heard = Heard()
+    voice = replace(voice_of(bridge_of(Session()), heard), unannounced=unannounced)
+    _ = await called(voice, "reply", {"text": "Let me look."})
+    assert heard.chunks == [AgentMessageChunk(text="Let me look.", recording=None, closing=False)]

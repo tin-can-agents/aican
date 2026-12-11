@@ -127,6 +127,7 @@ class LanguagePack(_Strict):
     order_failed: str
     cut_off: str
     foreground_refusal: str
+    unannounced_refusal: str
     command_action: str
     search_action: str
     web_action: str

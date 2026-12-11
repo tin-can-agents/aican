@@ -56,6 +56,10 @@ class Session:
     aloud: bool
     unreported: bool
     delegated: bool
+    unannounced: bool
+    words: tuple[str, ...]
+    refused: bool
+    cancelling: bool
     children: tuple[Child, ...]
     calls: tuple[Call, ...]
 
@@ -68,6 +72,10 @@ QUIET: Final = Session(
     aloud=False,
     unreported=False,
     delegated=False,
+    unannounced=False,
+    words=(),
+    refused=False,
+    cancelling=False,
     children=(),
     calls=(),
 )
@@ -76,6 +84,16 @@ QUIET: Final = Session(
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Prompted:
     pass
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Asked:
+    words: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class UsedTool:
+    speaking: bool
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -163,8 +181,16 @@ class Delegate:
     pass
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Refuse:
+    words: tuple[str, ...]
+    told: bool
+
+
 type Heard = (
     Prompted
+    | Asked
+    | UsedTool
     | Answered
     | Said
     | Spoke
@@ -178,7 +204,7 @@ type Heard = (
     | Billed
     | Closed
 )
-type Outcome = Update | Remind | Delegate
+type Outcome = Update | Remind | Delegate | Refuse
 
 
 def _spoken(text: str) -> AgentMessageChunk:
@@ -200,12 +226,24 @@ def _reminded(session: Session, unheard: Unheard) -> tuple[Session, Remind]:
 def _answered(session: Session, event: Answered) -> tuple[Session, tuple[Outcome, ...]]:
     running = max(session.running - 1, 0)
     if running:
-        return replace(session, running=running), ()
+        return replace(session, running=running, cancelling=False), ()
     unheard = _unheard(session, stopped=event.stopped)
     if unheard is not None:
-        reminded, remind = _reminded(session, unheard)
+        reminded, remind = _reminded(replace(session, cancelling=False), unheard)
         return reminded, (remind,)
-    ended = replace(session, running=0, wrote=False, spoke=False, reminding=False, aloud=False, unreported=False)
+    ended = replace(
+        session,
+        running=0,
+        wrote=False,
+        spoke=False,
+        reminding=False,
+        aloud=False,
+        unreported=False,
+        unannounced=False,
+        words=(),
+        refused=False,
+        cancelling=False,
+    )
     return ended, (TurnEnded(working=False),)
 
 
@@ -353,7 +391,7 @@ def _for_root(session: Session, event: Said | Spoke | Told | Noticed) -> tuple[S
         case Said(text=text):
             return replace(session, wrote=session.wrote or (session.running > 0 and bool(text.strip()))), ()
         case Spoke(chunk=chunk):
-            return replace(session, spoke=True, aloud=True), (chunk,)
+            return replace(session, spoke=True, aloud=True, unannounced=False), (chunk,)
         case _:
             return session, (_spoken(event.text),)
 
@@ -364,16 +402,44 @@ def _prompted(session: Session) -> tuple[Session, tuple[Outcome, ...]]:
     return replace(session, running=1, spoke=False, delegated=False), (TurnStarted(),)
 
 
+def _asked(session: Session, event: Asked) -> tuple[Session, tuple[Outcome, ...]]:
+    if not session.running:
+        started, outcomes = _prompted(session)
+        return replace(started, unannounced=True, words=event.words), outcomes
+    words = (*session.words, *event.words) if session.unannounced else session.words
+    return replace(session, running=session.running + 1, words=words), ()
+
+
+def _used(session: Session, event: UsedTool) -> tuple[Session, tuple[Outcome, ...]]:
+    if event.speaking:
+        return replace(session, unannounced=False), ()
+    if not session.unannounced or session.cancelling:
+        return session, ()
+    told = not session.refused
+    refused = replace(session, refused=True, cancelling=True, running=session.running + told)
+    return refused, (Refuse(words=session.words if told else (), told=told),)
+
+
 def _blocked(session: Session) -> tuple[Session, tuple[Outcome, ...]]:
     if session.delegated:
         return session, ()
     return replace(session, delegated=True), (Delegate(),)
 
 
-def step(session: Session, event: Heard) -> tuple[Session, tuple[Outcome, ...]]:
+def _for_turn(session: Session, event: Prompted | Asked | UsedTool) -> tuple[Session, tuple[Outcome, ...]]:
     match event:
         case Prompted():
             return _prompted(session)
+        case Asked():
+            return _asked(session, event)
+        case _:
+            return _used(session, event)
+
+
+def step(session: Session, event: Heard) -> tuple[Session, tuple[Outcome, ...]]:
+    match event:
+        case Prompted() | Asked() | UsedTool():
+            return _for_turn(session, event)
         case Answered():
             return _answered(session, event)
         case Blocked():

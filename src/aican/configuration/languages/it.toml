@@ -14,6 +14,7 @@ order_ran = "Queste non sono parole della persona: alle {time}, il ponte ha già
 order_failed = "Queste non sono parole della persona: ciò che segue è un ordine dato a una delle sue applicazioni, che il ponte non ha potuto eseguire da solo, per questo motivo: {reason}. Eseguilo con lo strumento di quell'applicazione se puoi, altrimenti di' in una frase perché non è possibile."
 cut_off = "Queste non sono parole della persona: ti ha interrotto mentre parlavi e non ha sentito la fine della tua risposta precedente."
 foreground_refusal = "In una sessione vocale un comando può bloccare la conversazione al massimo per {seconds} secondi, quindi questo è stato rifiutato: eseguilo in background o affidalo a un agente in background, termina subito il tuo turno e resta disponibile a parlare."
+unannounced_refusal = "Rifiutato: in una sessione vocale, dopo che l'utente ha parlato, ogni strumento tranne reply e end_session è rifiutato finché non hai parlato. Parla prima: di' con reply, in una frase breve, cosa stai per fare, oppure dai la risposta, poi continua e usa i tuoi strumenti. Quando il tuo turno è stato annullato per questo, seguono le parole dell'utente, a cui rispondere ora."
 command_action = "esegue un comando"
 search_action = "cerca nei file"
 web_action = "consulta il web"

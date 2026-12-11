@@ -13,6 +13,8 @@ from mcp.shared.direct_dispatcher import create_direct_dispatcher_pair
 from mcp.shared.exceptions import MCPError
 from pydantic import BaseModel, ValidationError
 
+from aican_assistant_acp.domain.servers import OWN_SPEAKING
+
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
 
@@ -54,6 +56,7 @@ class Voice:
     bridge: ports.Bridge
     spoke: Callable[[AgentMessageChunk], Awaitable[None]]
     meta: Mapping[str, object]
+    unannounced: Callable[[], bool]
 
 
 class _Text(BaseModel):
@@ -215,6 +218,9 @@ TOOLS: Final[Mapping[str, Tool]] = {
 async def called(voice: Voice, name: str, arguments: Mapping[str, object]) -> types.CallToolResult:
     if name not in TOOLS:
         return _error(f"unknown tool: {name}")
+    if name not in OWN_SPEAKING and voice.unannounced():
+        logger.info("a tool of the bridge the agent called before speaking was refused: %s", name)
+        return _error(voice.bridge.words.unannounced)
     return await TOOLS[name](voice, arguments)
 
 

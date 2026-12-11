@@ -74,6 +74,11 @@ def test_every_language_names_the_limit_of_a_foreground_command(language: Langua
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
+def test_every_language_names_the_reply_tool_in_the_refusal_of_a_tool_used_before_speaking(language: Language) -> None:
+    assert "reply" in language_pack(language).unannounced_refusal
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
 def test_every_language_tells_claude_to_play_audio_files_with_the_play_tool(language: Language) -> None:
     assert " play " in language_pack(language).instructions
 
@@ -499,6 +504,7 @@ order_ran = "{order} ran at {time}."
 order_failed = "Not run: {reason}."
 cut_off = "Cut off."
 foreground_refusal = "Hand it out."
+unannounced_refusal = "Speak first."
 command_action = "runs a command"
 search_action = "searches the files"
 web_action = "browses the web"

@@ -14,6 +14,7 @@ order_ran = "Das sind nicht die Worte des Nutzers: Um {time} hat die Brücke den
 order_failed = "Das sind nicht die Worte des Nutzers: Was folgt, ist ein Befehl des Nutzers an eine seiner Anwendungen, den die Brücke nicht selbst ausführen konnte, aus diesem Grund: {reason}. Führe ihn mit dem Werkzeug dieser Anwendung aus, wenn du kannst, sonst sage in einem Satz, warum es nicht geht."
 cut_off = "Das sind nicht die Worte des Nutzers: Der Nutzer hat dich beim Sprechen unterbrochen und das Ende deiner vorigen Antwort nicht gehört."
 foreground_refusal = "In einer Sprachsitzung darf ein Befehl das Gespräch höchstens {seconds} Sekunden aufhalten, deshalb wurde dieser abgelehnt: Führe ihn im Hintergrund aus oder übergib ihn einem Hintergrund-Agenten, beende deinen Zug sofort und bleib ansprechbar."
+unannounced_refusal = "Abgelehnt: In einer Sprachsitzung wird nach den Worten des Nutzers jedes Werkzeug außer reply und end_session abgelehnt, bis du gesprochen hast. Sprich zuerst: Sag mit reply in einem kurzen Satz, was du tun wirst, oder gib die Antwort, und mach dann mit deinen Werkzeugen weiter. Wurde dein Zug deshalb abgebrochen, folgen die Worte des Nutzers, um sie jetzt zu beantworten."
 command_action = "führt einen Befehl aus"
 search_action = "durchsucht die Dateien"
 web_action = "schaut im Web nach"

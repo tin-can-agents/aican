@@ -220,6 +220,20 @@ def test_the_fake_agent_says_the_servers_it_was_given() -> None:
     assert spoken(sent) == "voice, tool-notes"
 
 
+def branching(starts: str) -> Message:
+    return {"turn": [{"when": {"starts": starts, "then": [{"say": "then"}], "otherwise": [{"say": "otherwise"}]}}]}
+
+
+def test_the_fake_agent_takes_the_steps_of_a_prompt_that_starts_with_the_words_named() -> None:
+    _, sent = played(branching("Hi"), NEW_SESSION, PROMPT)
+    assert spoken(sent) == "then"
+
+
+def test_the_fake_agent_takes_the_other_steps_of_a_prompt_that_does_not() -> None:
+    _, sent = played(branching("Bye"), NEW_SESSION, PROMPT)
+    assert spoken(sent) == "otherwise"
+
+
 def test_the_fake_agent_echoes_a_prompt_and_its_meta() -> None:
     _, sent = played({"turn": [{"echo": True}]}, PROMPT)
     assert spoken(sent) == 'Hi. {"interrupted": "true"}'
