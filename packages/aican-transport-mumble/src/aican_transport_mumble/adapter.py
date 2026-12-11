@@ -9,9 +9,9 @@ import anyio
 from aican_kernel.problems import Category, Problem
 from pydantic import ValidationError
 
-from aican_transport_mumble.connection import Access, stay_connected
+from aican_transport_mumble.implementation.mumble.connection import Access, stay_connected
+from aican_transport_mumble.implementation.mumble.transport import Client, Mumble
 from aican_transport_mumble.settings import MumbleSettings
-from aican_transport_mumble.transport import Client, Mumble
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator

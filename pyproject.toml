@@ -386,7 +386,7 @@ source = [
 omit = [
     "*/aican/entrypoints/logs.py",
     "*/aican/entrypoints/voice.py",
-    "*/aican_transport_mumble/connection.py",
+    "*/aican_transport_mumble/implementation/mumble/connection.py",
 ]
 
 [tool.coverage.report]
@@ -3779,6 +3779,7 @@ containers = [
     "aican_tool_sound_pipewire",
     "aican_tool_watch_dbus",
     "aican_transcriber_faster_whisper",
+    "aican_transport_mumble",
     "aican_transport_pipewire",
     "aican_turn_detector_silence",
     "aican_turn_detector_smart_turn",
@@ -3814,6 +3815,7 @@ modules = [
     "aican_tool_sound_pipewire.implementation.*",
     "aican_tool_watch_dbus.implementation.*",
     "aican_transcriber_faster_whisper.implementation.*",
+    "aican_transport_mumble.implementation.*",
     "aican_transport_pipewire.implementation.*",
     "aican_turn_detector_silence.implementation.*",
     "aican_turn_detector_smart_turn.implementation.*",
@@ -3841,6 +3843,7 @@ source_modules = [
     "aican_tool_sound_pipewire.domain",
     "aican_tool_watch_dbus.domain",
     "aican_transcriber_faster_whisper.domain",
+    "aican_transport_mumble.domain",
     "aican_transport_pipewire.domain",
     "aican_turn_detector_smart_turn.domain",
     "aican_voice_detector_silero.domain",
@@ -3961,8 +3964,8 @@ name = "Only the Mumble adapter imports pymumble-rev and its Opus codec"
 type = "protected"
 protected_modules = ["pymumble_rev"]
 allowed_importers = [
-    "aican_transport_mumble.transport",
-    "aican_transport_mumble.connection",
+    "aican_transport_mumble.implementation.mumble.transport",
+    "aican_transport_mumble.implementation.mumble.connection",
 ]
 
 [[tool.importlinter.contracts]]
@@ -4245,7 +4248,7 @@ type = "protected"
 protected_modules = ["stamina"]
 allowed_importers = [
     "aican_speech_openai.implementation.http.speech",
-    "aican_transport_mumble.connection",
+    "aican_transport_mumble.implementation.mumble.connection",
 ]
 
 [[tool.importlinter.contracts]]

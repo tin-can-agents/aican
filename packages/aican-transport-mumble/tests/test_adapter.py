@@ -7,10 +7,11 @@ import anyio
 import pytest
 from aican_kernel.adapter import Section
 from aican_kernel.problems import Category
+from aican_testing.conformance import AdapterConformance, Settled, said_its_first_word
 from aican_testing.transport_conformance import TransportConformance, context
 from aican_transport_mumble.adapter import MumbleTransportAdapter
-from aican_transport_mumble.connection import Access
-from aican_transport_mumble.transport import Client, Mumble
+from aican_transport_mumble.implementation.mumble.connection import Access
+from aican_transport_mumble.implementation.mumble.transport import Client, Mumble
 from pymumble_rev import ServerState, User, events, opus
 from pymumble_rev.audio import AudioSource
 
@@ -59,7 +60,7 @@ async def endless_connection(_access: Access, session: Callable[[Client], Awaita
     await session(EndlessClient())
 
 
-class TestTheMumbleTransportConforms(TransportConformance):
+class TestTheMumbleTransportConforms(TransportConformance, AdapterConformance):
     @pytest.fixture
     def transport_adapter(self) -> MumbleTransportAdapter:
         return MumbleTransportAdapter(connecting=endless_connection)
@@ -67,6 +68,18 @@ class TestTheMumbleTransportConforms(TransportConformance):
     @pytest.fixture
     def transport_section(self) -> Section:
         return SECTION
+
+    @pytest.fixture
+    def adapter(self, transport_adapter: MumbleTransportAdapter) -> MumbleTransportAdapter:
+        return transport_adapter
+
+    @pytest.fixture
+    def section(self, transport_section: Section) -> Section:
+        return transport_section
+
+    @pytest.fixture
+    def settled(self) -> Settled:
+        return said_its_first_word
 
 
 def test_the_settings_given_raise_no_problem() -> None:

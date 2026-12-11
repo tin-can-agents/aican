@@ -1,7 +1,7 @@
 import anyio
 import pytest
 from aican_transport.received import Frame, Overrun, Received, Speaker, SpeakerJoined
-from aican_transport_mumble.inbox import Inbox
+from aican_transport_mumble.implementation.mumble.inbox import Inbox
 
 pytestmark = pytest.mark.anyio
 
