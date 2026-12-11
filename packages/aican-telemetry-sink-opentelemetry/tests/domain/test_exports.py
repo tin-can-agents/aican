@@ -1,4 +1,4 @@
-from aican_telemetry_sink_opentelemetry.exports import exports_telemetry
+from aican_telemetry_sink_opentelemetry.domain.exports import exports_telemetry
 
 
 def test_no_endpoint_exports_nothing() -> None:

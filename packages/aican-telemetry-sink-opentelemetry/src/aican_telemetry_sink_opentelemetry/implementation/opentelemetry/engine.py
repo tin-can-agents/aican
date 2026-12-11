@@ -26,8 +26,15 @@ from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 
-from aican_telemetry_sink_opentelemetry.exports import exports_telemetry
-from aican_telemetry_sink_opentelemetry.text import RotatingText
+from aican_telemetry_sink_opentelemetry.domain.attributes import (
+    chosen_attributes,
+    forwarded_attributes,
+    played_attributes,
+    turn_attributes,
+)
+from aican_telemetry_sink_opentelemetry.domain.exports import exports_telemetry
+from aican_telemetry_sink_opentelemetry.domain.moments import nanoseconds
+from aican_telemetry_sink_opentelemetry.implementation.opentelemetry.text import RotatingText
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Mapping
@@ -46,15 +53,14 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 NAME: Final = "aican"
-NANOSECONDS: Final = 1_000_000_000
 FILES: Final = ("traces.jsonl", "metrics.jsonl", "logs.jsonl")
 
 
 def epoch_of(clock: Callable[[], float]) -> Callable[[float], int]:
-    offset = time.time_ns() - round(clock() * NANOSECONDS)
+    offset = time.time_ns() - nanoseconds(clock())
 
     def to_epoch(at: float) -> int:
-        return round(at * NANOSECONDS) + offset
+        return nanoseconds(at) + offset
 
     return to_epoch
 
@@ -73,35 +79,6 @@ def writing_to(
     loggers = LoggerProvider(resource=resource, shutdown_on_exit=False)
     loggers.add_log_record_processor(BatchLogRecordProcessor(FileLogExporter(stream=logs)))
     return tracers, meters, loggers
-
-
-def _forwarded_attributes(report: Forwarded, to_epoch: Callable[[float], int]) -> dict[str, AttributeValue]:
-    understood = report.understood
-    route = {} if understood.route is None else {"aican.route.name": understood.route}
-    fallback = {} if understood.fallback is None else {"aican.route.fallback": understood.fallback}
-    return {
-        "aican.utterance.text": report.text,
-        "aican.utterance.interrupted": report.interrupted,
-        "aican.voice.end_time_unix_nano": to_epoch(report.voice_end),
-        **route,
-        **fallback,
-        "aican.route.ranking": [{"route": name, "score": score} for name, score in understood.ranking],
-    }
-
-
-def _chosen_attributes(report: AcknowledgementChosen) -> dict[str, AttributeValue]:
-    optional = {
-        "aican.acknowledgement.sentence": report.sentence,
-        "aican.acknowledgement.reason": report.reason,
-        "aican.acknowledgement.phrasing.duration": report.phrasing,
-        "aican.acknowledgement.voicing.duration": report.voicing,
-    }
-    return {
-        "aican.utterance.text": report.words,
-        "aican.acknowledgement.source": report.source,
-        "aican.acknowledgement.wait.duration": report.waited,
-        **{key: value for key, value in optional.items() if value is not None},
-    }
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -162,10 +139,7 @@ class OpenTelemetry:
         )
 
     def _trace(self, turn: FinishedTurn) -> None:
-        response = {} if turn.response is None else {"response.latency": turn.response}
-        root = self.tracer.start_span(
-            "turn", start_time=self.to_epoch(turn.start), attributes={"interrupted": turn.interrupted, **response}
-        )
+        root = self.tracer.start_span("turn", start_time=self.to_epoch(turn.start), attributes=turn_attributes(turn))
         context = trace.set_span_in_context(root)
         for each in turn.steps:
             span = self.tracer.start_span(
@@ -184,16 +158,16 @@ class OpenTelemetry:
                 self._trace(report)
             case Counted(name=name):
                 self.events.add(1, {"event": name})
-            case Forwarded(at=at):
-                self._event(f"{NAME}.utterance.forwarded", at, _forwarded_attributes(report, self.to_epoch))
-            case Acknowledged(sentence=sentence, words=words, at=at):
+            case Forwarded(at=at, voice_end=voice_end):
+                self._event(f"{NAME}.utterance.forwarded", at, forwarded_attributes(report, self.to_epoch(voice_end)))
+            case Acknowledged(at=at):
                 self._event(
                     f"{NAME}.acknowledgement.played",
                     at,
-                    {"aican.acknowledgement.sentence": sentence, "aican.utterance.text": words},
+                    played_attributes(report),
                 )
             case AcknowledgementChosen(at=at):
-                self._event(f"{NAME}.acknowledgement.chosen", at, _chosen_attributes(report))
+                self._event(f"{NAME}.acknowledgement.chosen", at, chosen_attributes(report))
             case AudioStalled(waited=waited):
                 self.stalls.record(waited)
             case _:

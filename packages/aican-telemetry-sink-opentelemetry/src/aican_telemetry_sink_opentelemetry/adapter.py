@@ -1,12 +1,13 @@
 from contextlib import asynccontextmanager
-from typing import TYPE_CHECKING, Final, cast, override
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Final, cast
 
 import anyio
 from aican_kernel.discovery import deferred
 from aican_kernel.problems import Category, Problem
-from aican_telemetry_sink.ports import TelemetrySinkAdapter
 from pydantic import ValidationError
 
+from aican_telemetry_sink_opentelemetry.implementation.disk.state import directory_of
 from aican_telemetry_sink_opentelemetry.settings import HandedSettings, OpenTelemetrySettings
 
 if TYPE_CHECKING:
@@ -17,24 +18,22 @@ if TYPE_CHECKING:
     from aican_kernel.adapter import Context, Schema, Section
     from aican_telemetry_sink.ports import Telemetry
 
-ENGINE: Final = "aican_telemetry_sink_opentelemetry.engine:opened_telemetry"
+ENGINE: Final = "aican_telemetry_sink_opentelemetry.implementation.opentelemetry.engine:opened_telemetry"
 
 type _Opening = Callable[
     [Callable[[], float], Path, int, Mapping[str, str | float | bool]], AbstractContextManager[Telemetry]
 ]
 
 
-class OpenTelemetryAdapter(TelemetrySinkAdapter):
+@dataclass(frozen=True, slots=True)
+class OpenTelemetryAdapter:
     @property
-    @override
     def schema(self) -> Schema:
         return OpenTelemetrySettings.model_json_schema()
 
-    @override
     def available(self) -> bool:
         return True
 
-    @override
     def problems(self, section: Section, /) -> list[Problem]:
         try:
             _ = OpenTelemetrySettings.model_validate(dict(section))
@@ -49,11 +48,10 @@ class OpenTelemetryAdapter(TelemetrySinkAdapter):
             ]
         return []
 
-    @override
     @asynccontextmanager
     async def opened(self, section: Section, context: Context, /) -> AsyncGenerator[Telemetry]:
         settings = HandedSettings.model_validate(dict(section))
         opening = cast("_Opening", await anyio.to_thread.run_sync(deferred, ENGINE))
-        kept = 0 if settings.retention == "forever" else settings.retention
-        with opening(context.clock, settings.directory, kept, settings.attributes) as telemetry:
+        directory = directory_of(settings.chosen_directory)
+        with opening(context.clock, directory, settings.days, settings.attributes) as telemetry:
             yield telemetry
