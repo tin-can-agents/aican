@@ -1,7 +1,6 @@
 import numpy as np
 import pytest
 from aican_audio.pcm import (
-    boost,
     duration,
     from_float,
     level,
@@ -39,18 +38,6 @@ def test_level_is_the_root_mean_square_of_the_samples() -> None:
 
 def test_level_of_nothing_is_zero() -> None:
     assert level(b"") == 0.0
-
-
-def test_boost_raises_quiet_samples() -> None:
-    assert level(boost(pcm_of(1000), gain=2.5)) > 2400
-
-
-def test_boost_never_clips_loud_samples() -> None:
-    assert boost(pcm_of(30000, -30000), gain=2.5) == pcm_of(32100, -32100)
-
-
-def test_boost_keeps_silence() -> None:
-    assert boost(pcm_of(0, 0), gain=2.5) == pcm_of(0, 0)
 
 
 def test_resample_divides_the_sample_count_by_the_rate_ratio() -> None:

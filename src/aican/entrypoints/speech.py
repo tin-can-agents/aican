@@ -7,7 +7,7 @@ from aican_effect.discovery import effect_adapter
 from aican_kernel.discovery import Unfit, Unknown
 from aican_speech.discovery import speech_adapter
 from aican_speech.ports import SynthesisFailed
-from aican_speech.settings import CACHE_DIRECTORY, GAIN, LANGUAGE_VOICE, PROBE_SENTENCE
+from aican_speech.settings import CACHE_DIRECTORY, LANGUAGE_VOICE, PROBE_SENTENCE
 
 from aican.entrypoints.adapters import adapter_of as effects_of
 from aican.entrypoints.adapters import context_of
@@ -46,7 +46,6 @@ def section_of(settings: Settings, language: LanguagePack) -> Mapping[str, objec
     own = cast("Mapping[str, object]", synthesis.tables().get(synthesis.adapter, {}))
     return {
         **own,
-        GAIN: synthesis.gain,
         CACHE_DIRECTORY: str(synthesis.cache_directory),
         LANGUAGE_VOICE: language.voice,
         PROBE_SENTENCE: language.voice_lost,

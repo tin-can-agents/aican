@@ -2,11 +2,31 @@ from typing import Annotated, ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from aican_effect_ffmpeg.domain.chain import Compression, Link, Speed
+from aican_effect_ffmpeg.domain.chain import Compression, Link, Loudness, Speed
 
 
 class _Table(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(strict=True, frozen=True, extra="forbid")
+
+
+class LoudnessSettings(_Table):
+    effect: Literal["loudness"] = Field(
+        description=(
+            "One loudness for every sound, measured as EBU R128 says, by FFmpeg's `ebur128`: a whole clip by itself, "
+            "a sound heard as it arrives by all that came before it. The first one is heard once it is whole."
+        )
+    )
+    target: Annotated[float, Field(ge=-40.0, le=-10.0)] = Field(
+        default=-23.0,
+        description=(
+            "The integrated loudness, in LUFS from -40 to -10: -23, EBU R128's, leaves the peaks the room they "
+            "need. Louder is the gain of the channel, which clips nothing."
+        ),
+    )
+
+    @property
+    def link(self) -> Link:
+        return Loudness(target=self.target)
 
 
 class SpeedSettings(_Table):
@@ -56,7 +76,7 @@ class CompressorSettings(_Table):
         )
 
 
-type EffectSettings = Annotated[SpeedSettings | CompressorSettings, Field(discriminator="effect")]
+type EffectSettings = Annotated[LoudnessSettings | SpeedSettings | CompressorSettings, Field(discriminator="effect")]
 
 
 class FfmpegSettings(_Table):
@@ -64,7 +84,7 @@ class FfmpegSettings(_Table):
         default=(),
         strict=False,
         description=(
-            "The effects, applied in the order they are written, each a table naming its `effect`: `speed` or "
-            "`compressor`. Empty, the sound goes through as it is."
+            "The effects, applied in the order they are written, each a table naming its `effect`: "
+            "`loudness`, `speed` or `compressor`. Empty, the sound goes through as it is."
         ),
     )

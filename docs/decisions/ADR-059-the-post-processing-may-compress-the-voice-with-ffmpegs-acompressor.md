@@ -20,5 +20,5 @@ The speech server's voice keeps the dynamics of each sentence: a soft word or th
 ## Alternatives considered
 
 - **FFmpeg's `dynaudnorm` or `speechnorm`**: they even out the level over seconds rather than within a word, with settings further from those of a compressor that a person knows; `acompressor` is the textbook tool and leaves room for a normaliser later.
-- **`loudnorm`**: it targets an integrated loudness over the whole programme and needs two passes for its precise mode, which a voice streamed sentence by sentence does not allow.
+- **`loudnorm`**: it targets an integrated loudness over the whole programme and needs two passes for its precise mode, which a voice streamed sentence by sentence does not allow; it evens out the loudness of the sentences, which is the normaliser of [ADR-039](ADR-039-the-voice-goes-through-a-post-processing-port-and-its-speed-is-one-of-its-effects.md), not the dynamics within one.
 - **Threshold and makeup as FFmpeg's linear values**: exact to the tool, but no one sets a compressor in amplitudes, and the settings would speak the adapter's language rather than the need's.

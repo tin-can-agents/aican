@@ -120,7 +120,6 @@ class OpenAISettings(BaseModel):
 class Handed(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(strict=True, frozen=True, extra="forbid")
 
-    gain: float
     cache_directory: Path = Field(strict=False)
     language_voice: str
     probe_sentence: str

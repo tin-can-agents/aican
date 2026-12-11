@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Final, Protocol
 import anyio
 import httpx
 import stamina
-from aican_audio.pcm import boost, resample, resampling
+from aican_audio.pcm import resample, resampling
 from aican_audio.wav import read
 from aican_speech.ports import SynthesisFailed
 
@@ -70,13 +70,12 @@ class _NotReadyError(Exception):
 class _Shaping:
     resampling: Resampling | Unresampled
     shape: Shape
-    gain: float
 
     def push(self, pcm: bytes) -> bytes:
-        return boost(self.shape.push(self.resampling.push(pcm)), self.gain)
+        return self.shape.push(self.resampling.push(pcm))
 
     def end(self) -> bytes:
-        return boost(self.shape.push(self.resampling.end()) + self.shape.end(), self.gain)
+        return self.shape.push(self.resampling.end()) + self.shape.end()
 
 
 async def _unheard(_pcm: bytes) -> None:
@@ -97,7 +96,6 @@ class OpenAICompatibleSpeech:
     client: httpx.AsyncClient
     model: str
     voice: str
-    gain: float
     shaping: Shaping
     rate: int
     first_audio_timeout: float
@@ -106,7 +104,7 @@ class OpenAICompatibleSpeech:
 
     @property
     def fingerprint(self) -> str:
-        return f"{ADAPTER} {self.model} {self.voice} {self.gain} {self.rate} {self.shaping.fingerprint}"
+        return f"{ADAPTER} {self.model} {self.voice} {self.rate} {self.shaping.fingerprint}"
 
     @property
     def attributes(self) -> Mapping[str, str]:
@@ -120,7 +118,7 @@ class OpenAICompatibleSpeech:
         return {"model": self.model, "input": sentence, "voice": self.voice, "response_format": response_format}
 
     def _shaping(self, rate: int) -> _Shaping:
-        return _Shaping(resampling=resampling(rate, self.rate), shape=self.shaping.started(), gain=self.gain)
+        return _Shaping(resampling=resampling(rate, self.rate), shape=self.shaping.started())
 
     async def _refused(self, sentence: str, error: Exception) -> SynthesisFailed:
         failed = _failed(sentence, error)
@@ -131,7 +129,7 @@ class OpenAICompatibleSpeech:
         try:
             response = (await self.client.post(SPEECH_ROUTE, json=self._payload(sentence, "wav"))).raise_for_status()
             pcm, rate = read(response.content)
-            voiced = boost(self.shaping.whole(resample(pcm, from_rate=rate, to_rate=self.rate)), self.gain)
+            voiced = self.shaping.whole(resample(pcm, from_rate=rate, to_rate=self.rate))
         except (httpx.HTTPError, wave.Error, ValueError) as error:
             return await self._refused(sentence, error)
         await self.readiness.succeeded()

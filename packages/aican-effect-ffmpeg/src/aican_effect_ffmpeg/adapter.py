@@ -5,7 +5,7 @@ from aican_effect.audio import RATE
 from aican_kernel.problems import Category, Problem
 from pydantic import ValidationError
 
-from aican_effect_ffmpeg.implementation.ffmpeg.effects import FfmpegEffects
+from aican_effect_ffmpeg.implementation.ffmpeg.effects import ffmpeg_effects
 from aican_effect_ffmpeg.settings import FfmpegSettings
 
 if TYPE_CHECKING:
@@ -40,4 +40,4 @@ class FfmpegEffectAdapter:
     @asynccontextmanager
     async def opened(self, section: Section, _context: Context, /) -> AsyncGenerator[Effects]:
         settings = FfmpegSettings.model_validate(section)
-        yield FfmpegEffects(chain=tuple(each.link for each in settings.chain), rate=RATE)
+        yield ffmpeg_effects(tuple(each.link for each in settings.chain), rate=RATE)

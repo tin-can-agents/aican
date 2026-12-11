@@ -252,12 +252,25 @@ def test_the_settings_of_the_speech_adapter_stay_in_its_table(tmp_path: Path) ->
     assert load_settings(path).speech_synthesis.tables() == {"openai": {"timeout": 30.0}}
 
 
-def test_the_gain_is_neutral_by_default(config_file: Path) -> None:
-    assert load_settings(config_file).speech_synthesis.gain == 1.0
+def test_the_former_gain_of_the_speech_synthesis_says_what_replaced_it(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    _ = path.write_text(MINIMAL + "[speech_synthesis]\ngain = 3.0\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match=r"speech_synthesis\.gain became channels\.voice\.gain"):
+        _ = load_settings(path)
 
 
 def test_the_voice_goes_through_the_effects_of_ffmpeg_by_default(config_file: Path) -> None:
     assert load_settings(config_file).channels.voice.effects.adapter == "ffmpeg"
+
+
+def test_the_loudness_of_the_voice_is_normalized_by_default(config_file: Path) -> None:
+    assert load_settings(config_file).channels.voice.effects.tables() == {"ffmpeg": {"chain": [{"effect": "loudness"}]}}
+
+
+def test_a_gain_given_to_the_channel_of_the_voice_leaves_its_loudness_normalized(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    _ = path.write_text(MINIMAL + "[channels.voice]\ngain = 2.0\n", encoding="utf-8")
+    assert load_settings(path).channels.voice.effects.tables() == {"ffmpeg": {"chain": [{"effect": "loudness"}]}}
 
 
 def test_the_effects_of_the_voice_come_from_the_table_of_their_adapter(tmp_path: Path) -> None:

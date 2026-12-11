@@ -129,9 +129,14 @@ class AdaptedSection(Section):
 
 
 SPEED_AS_AN_EFFECT = (
-    '[channels.voice.effects.ffmpeg] chain = [{ effect = "speed", factor = 1.2 }], in place of speed = 1.2'
+    '[channels.voice.effects.ffmpeg] chain = [{ effect = "loudness" }, { effect = "speed", factor = 1.2 }], '
+    "in place of speed = 1.2"
 )
 REMOVED_SPEECH_SYNTHESIS_KEYS: dict[str, str] = {
+    "gain": (
+        "speech_synthesis.gain became channels.voice.gain, over a voice brought to -23 LUFS: start from 1, and 2 "
+        "where it was 3"
+    ),
     "speed": "speech_synthesis.speed became an effect of the voice's channel: " + SPEED_AS_AN_EFFECT,
 }
 
@@ -147,12 +152,11 @@ REMOVED_ROOT_KEYS: dict[str, str] = {
 
 
 class SpeechSynthesisSettings(AdaptedSection):
-    reloadable: ClassVar[frozenset[str]] = frozenset({"gain", "cache_directory"})
+    reloadable: ClassVar[frozenset[str]] = frozenset({"cache_directory"})
     reloads_tables: ClassVar[bool] = True
     adapter: Annotated[str, Field(min_length=1)] = Field(
         default=SPEECH_DEFAULT_ADAPTER, description=_shared(SPEECH_SCHEMA, "adapter")
     )
-    gain: float = Field(default=1.0, description=_shared(SPEECH_SCHEMA, "gain"))
     cache_directory: Path = Field(
         default=user_cache_path(APP_NAME),
         description=_shared(SPEECH_SCHEMA, "cache_directory"),
@@ -408,17 +412,25 @@ class VoiceChannelSettings(ChannelSettings):
         ),
     )
     effects: EffectsSettings = Field(
-        default=EffectsSettings(),
         description=(
             "The effects the assistant's voice goes through, live for the replies and once for the "
-            "acknowledgements and announcements kept, which a change voices again."
+            "acknowledgements and announcements kept, which a change voices again. By default, its loudness is "
+            "normalized; a list of effects given here takes the place of the default one."
         ),
-        json_schema_extra=_without_default,
     )
 
 
+VOICE_EFFECTS: dict[str, object] = {EFFECT_DEFAULT_ADAPTER: {"chain": [{"effect": "loudness"}]}}
+
 CHANNEL_DEFAULTS: dict[str, dict[str, object]] = {
-    "voice": {"gain": 1.0, "during_pause": "waits", "step": 3.0, "ceiling": 6.0, "floor": -12.0},
+    "voice": {
+        "gain": 1.0,
+        "during_pause": "waits",
+        "step": 3.0,
+        "ceiling": 6.0,
+        "floor": -12.0,
+        "effects": VOICE_EFFECTS,
+    },
     "alarm": {"gain": 1.0, "during_pause": "passes"},
     "notification": {"gain": 1.0, "during_pause": "waits"},
     "clip": {"gain": 1.0, "during_pause": "waits"},

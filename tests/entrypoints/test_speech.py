@@ -209,12 +209,11 @@ def test_the_adapter_chosen_by_the_settings_is_the_one_found(monkeypatch: pytest
 
 def test_the_section_handed_over_holds_the_table_of_the_adapter_the_shared_keys_and_the_voice_of_the_language() -> None:
     settings = settings_of(
-        {"gain": 1.5, "cache_directory": "/var/cache/aican", "openai": {"model": "other"}},
+        {"cache_directory": "/var/cache/aican", "openai": {"model": "other"}},
     )
     section = section_of(settings, FRENCH)
-    assert (section["model"], section["gain"], section["cache_directory"], section["language_voice"]) == (
+    assert (section["model"], section["cache_directory"], section["language_voice"]) == (
         "other",
-        1.5,
         "/var/cache/aican",
         FRENCH.voice,
     )
