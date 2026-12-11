@@ -33,7 +33,7 @@ class EchoingRecognizer:
 
 
 def transcription_by(recognizer: SpeechRecognizer) -> Transcription:
-    return Transcription(recognizer=recognizer, rate=48000, language="fr")
+    return Transcription(recognizer=recognizer, rate=48000, language="fr", written=lambda: True)
 
 
 async def one_utterance() -> AsyncIterator[bytes]:
@@ -124,3 +124,21 @@ async def test_what_is_heard_in_a_dismissed_sound_is_logged(caplog: pytest.LogCa
     caplog.set_level("INFO")
     _ = await told_by(transcription_by(SayingRecognizer("Stop.")), "Stop.")
     assert "heard 'Stop.' in a dismissed sound, scores: 4800 bytes at 48000 Hz in fr" in caplog.text
+
+
+def unwritten(words: str) -> Transcription:
+    return Transcription(recognizer=SayingRecognizer(words), rate=48000, language="fr", written=lambda: False)
+
+
+async def test_words_heard_while_nothing_is_written_are_logged_without_them(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO")
+    _ = await reported_by(unwritten("Pause."))
+    assert caplog.messages == ["heard words, kept out of the log while the listening is paused"]
+
+
+async def test_a_dismissed_sound_heard_while_nothing_is_written_is_logged_without_its_words(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level("INFO")
+    _ = await told_by(unwritten("Stop."), "Stop.")
+    assert caplog.messages == ["heard words in a dismissed sound, kept out of the log while the listening is paused"]

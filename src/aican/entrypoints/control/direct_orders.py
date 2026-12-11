@@ -21,6 +21,8 @@ from aican.features.control.domain.ports import Done, Failed
 from aican.features.conversation.domain.turn_taking import OrderDone
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from aican.configuration.settings import Settings
     from aican.entrypoints.control.local import Local
     from aican.entrypoints.speaking.mixing import Levels
@@ -40,7 +42,7 @@ def _report_sheets(tools: tuple[ToolCommands, ...], settings: Settings) -> None:
         logger.warning("%s", stale_sheet_warning(stale))
 
 
-def direct_orders_of(local: Local, settings: Settings, levels: Levels) -> DirectOrders:
+def direct_orders_of(local: Local, settings: Settings, levels: Levels, written: Callable[[], bool]) -> DirectOrders:
     _report_sheets(local.repertoire.tools, settings)
     return DirectOrders(
         grammar=RecognizingOrders(switch=local.grammar),
@@ -50,6 +52,7 @@ def direct_orders_of(local: Local, settings: Settings, levels: Levels) -> Direct
         channels=channel_aliases(settings.tools),
         levels=levels,
         conversation=local.orders,
+        written=written,
     )
 
 

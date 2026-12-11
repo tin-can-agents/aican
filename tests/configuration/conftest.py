@@ -51,7 +51,7 @@ def route_of(encoder: Encoder) -> Callable[[Language, str], str]:
 
     def route(language: Language, words: str) -> str:
         scores, routes = routing(language)
-        meaning = Understanding(scores=scores, routes=routes)(words)
+        meaning = Understanding(scores=scores, routes=routes, written=lambda: True)(words)
         return fallback(words) if meaning.route is None else routes[meaning.route].name
 
     return route

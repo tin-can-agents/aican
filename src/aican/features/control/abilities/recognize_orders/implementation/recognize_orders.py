@@ -32,7 +32,7 @@ from aican.features.control.abilities.recognize_orders.domain.unnamed_orders imp
 from aican.features.control.domain.ports import Done, Failed
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
 
     from aican.features.control.abilities.recognize_orders.domain.ports import Grammar, Levels, Players, Resuming
     from aican.features.control.abilities.recognize_orders.domain.repertoire import Repertoire
@@ -40,6 +40,24 @@ if TYPE_CHECKING:
     from aican.features.control.domain.ports import Calls, Outcome
 
 logger = logging.getLogger(__name__)
+
+
+def _log(text: str, recognition: Recognition) -> None:
+    match recognition:
+        case Order(alias=alias, command=command):
+            logger.info("direct order: %r is %s of %s", text, command, alias)
+        case Unrunnable(alias=alias, intent=intent, reason=reason):
+            logger.info("direct order: %r asks %s of %s, which cannot run: %s", text, intent, alias, reason)
+        case Unnamed(intent=intent):
+            logger.info("direct order: %r is %s without the name of a tool", text, intent)
+        case OnChannel(intent=intent, channel=channel):
+            logger.info("direct order: %r is %s aimed at the %s channel", text, intent, channel)
+        case Resume():
+            logger.info("direct order: %r asks to resume the conversation", text)
+        case NotAnOrder():
+            pass
+        case _:
+            assert_never(recognition)
 
 
 @dataclass(slots=True, kw_only=True)
@@ -51,6 +69,7 @@ class DirectOrders:
     channels: Mapping[str, frozenset[str]]
     levels: Levels
     conversation: Resuming
+    written: Callable[[], bool]
     paused: frozenset[str] = frozenset()
     hushed: frozenset[str] = frozenset()
 
@@ -60,21 +79,8 @@ class DirectOrders:
 
     def recognize(self, text: str) -> Recognition:
         recognition = recognized(text, self.grammar(text), self.repertoire)
-        match recognition:
-            case Order(alias=alias, command=command):
-                logger.info("direct order: %r is %s of %s", text, command, alias)
-            case Unrunnable(alias=alias, intent=intent, reason=reason):
-                logger.info("direct order: %r asks %s of %s, which cannot run: %s", text, intent, alias, reason)
-            case Unnamed(intent=intent):
-                logger.info("direct order: %r is %s without the name of a tool", text, intent)
-            case OnChannel(intent=intent, channel=channel):
-                logger.info("direct order: %r is %s aimed at the %s channel", text, intent, channel)
-            case Resume():
-                logger.info("direct order: %r asks to resume the conversation", text)
-            case NotAnOrder():
-                pass
-            case _:
-                assert_never(recognition)
+        if self.written():
+            _log(text, recognition)
         return recognition
 
     def resume(self) -> None:

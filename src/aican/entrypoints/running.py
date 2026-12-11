@@ -15,6 +15,9 @@ class Running:
     said_to_start: bool = False
     listening_paused: bool = False
 
+    def writes_words(self) -> bool:
+        return not self.listening_paused
+
     @property
     def takes_words(self) -> bool:
         return self.voice_ready and not self.listening_paused

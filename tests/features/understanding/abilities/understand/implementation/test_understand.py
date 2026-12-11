@@ -28,8 +28,12 @@ class KeywordScores:
         return (0.9, 0.2) if "stop" in text.lower() else (0.1, 0.8)
 
 
+def always_written() -> bool:
+    return True
+
+
 def understanding(scores: Scores) -> Understanding:
-    return Understanding(scores=scores, routes=ROUTES)
+    return Understanding(scores=scores, routes=ROUTES, written=always_written)
 
 
 def test_words_are_understood_from_their_scores() -> None:
@@ -60,6 +64,7 @@ def test_words_close_to_no_route_are_understood_as_nothing() -> None:
     understood = Understanding(
         scores=KeywordScores(),
         routes=(Route(name="stop", threshold=0.95, least_words=0, stops=True, answers=False), ROUTES[1]),
+        written=always_written,
     )
     assert understood("Stop.").route is None
 
@@ -68,17 +73,27 @@ WORDY_STOP = (Route(name="stop", threshold=0.75, least_words=2, stops=True, answ
 
 
 def test_words_too_few_for_their_route_are_understood_as_nothing() -> None:
-    assert Understanding(scores=KeywordScores(), routes=WORDY_STOP)("Stop.").route is None
+    assert Understanding(scores=KeywordScores(), routes=WORDY_STOP, written=always_written)("Stop.").route is None
 
 
 def test_words_enough_for_their_route_take_it() -> None:
-    assert Understanding(scores=KeywordScores(), routes=WORDY_STOP)("Stop now.") == STOP
+    assert Understanding(scores=KeywordScores(), routes=WORDY_STOP, written=always_written)("Stop now.") == STOP
 
 
 def test_words_too_few_for_their_route_are_logged_with_why(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level("INFO")
-    _ = Understanding(scores=KeywordScores(), routes=WORDY_STOP)("Stop.")
+    _ = Understanding(scores=KeywordScores(), routes=WORDY_STOP, written=always_written)("Stop.")
     assert "understood 'Stop.' as nothing (0.90): stop asks at least 2 words, it holds 1" in caplog.text
+
+
+def never_written() -> bool:
+    return False
+
+
+def test_words_understood_while_nothing_is_written_are_not_logged(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO")
+    _ = Understanding(scores=KeywordScores(), routes=WORDY_STOP, written=never_written)("Stop.")
+    assert caplog.messages == []
 
 
 HIGHER_STOP = (Route(name="stop", threshold=0.95, least_words=0, stops=True, answers=False), ROUTES[1])

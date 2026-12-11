@@ -283,7 +283,7 @@ async def _run_order(mouth: Mouth, emit: ObjectSendStream[Event], order: RunOrde
             logger.info("ran the order %r", order.text)
             await emit.send(OrderRan(text=order.text, done=done, at=mouth.clock(), ran_at=mouth.now()))
         case failure:
-            logger.info("the order %r failed, the assistant takes it: %s", order.text, failure)
+            logger.info("the order failed: %s", failure)
             await emit.send(OrderFailed(text=order.text, reason=failure, at=mouth.clock()))
 
 
@@ -581,8 +581,8 @@ async def _local(
     match command:
         case PauseListening() | ResumeListening():
             _switch_listening(mouth, command)
-        case Dropped(text=text):
-            logger.info("dropped while the bridge takes nothing it hears: %r", text)
+        case Dropped():
+            logger.info("dropped while the bridge takes nothing it hears")
         case CutOff():
             _cut_off(mouth)
         case RefuseTools():

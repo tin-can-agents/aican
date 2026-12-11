@@ -17,11 +17,12 @@ The maintainer decided on #122 and #314, from 2026-11-30 to 2026-12-06: a fixed 
 - **What the bridge says waits in turn taking; what plays waits in the mix.** A reply, an announcement or a notification that comes during the pause is not voiced before the resume, and a notification does not expire meanwhile. What is already playing stops or goes on as its channel's `during_pause` says.
 - **The sounds of the switch are two tones, on a channel of their own**, `SIGNAL`, at the voice's priority, which plays at once and passes a pause: a sound on the voice's channel would wait with it. They are computed, so there is no file to ship nor setting to choose.
 - **Words said before the pause leave at once**, without an acknowledgement: they were meant for the assistant, and the silence they wait for would never be heard.
+- **What is said during the pause is written nowhere.** The log, which kept the transcripts as it always does, no longer does, decided by the maintainer on 2026-12-11: the steps that log words, the transcription, the recognition of the orders and the meaning of the words, ask first whether the words may be written, and an order says only why it failed. The traces, the events and the history take only words handed to the assistant, so none of a pause. An order that ran is logged, and told to the assistant later, as its speaker meant it.
 - **The pause ends with the call**, and cannot start before the voice is ready.
 
 ## Consequences
 
-- Whisper still transcribes what is said during a pause, to hear the phrase that ends it, and the log keeps the transcripts as it always does: the pause keeps words from the assistant, the acknowledgements and the recording, not from the bridge's own log.
+- Whisper still transcribes what is said during a pause, to hear the phrase that ends it and the orders.
 - A pause by voice cuts the reply it is said over, as any words do, and the sentence cut is said again from its start at the resume; a pause from a program freezes it where it is.
 - A sentence that holds the phrase among other words reaches the assistant.
 - The tools declared on a channel that waits are paused over MPRIS for the length of the pause, as ADR-067 says; `during_pause = "passes"` on `[channels.programs]` keeps the music going.

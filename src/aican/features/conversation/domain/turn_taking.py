@@ -481,7 +481,7 @@ class TakeRebuilt:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Dropped:
-    text: str
+    pass
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -1395,8 +1395,8 @@ def _on_playback(state: Conversation, event: PlaybackPaused | PlaybackResumed) -
 
 def _on_order(state: Conversation, event: OrderFailed | OrderRan) -> Step:
     match event:
-        case OrderFailed(text=text) if state.listening_paused:
-            return state, (Dropped(text=text),)
+        case OrderFailed() if state.listening_paused:
+            return state, (Dropped(),)
         case OrderFailed():
             return _order_failed(state, event)
         case OrderRan(text=text, done=done, ran_at=ran_at):
@@ -1683,8 +1683,8 @@ def _unready_speaker(
     match event:
         case Transcribed(noise=False, ordered=Ordering.RESUME, text=text) if state.hung_up:
             return replace(state, hung_up=False), (RunOrder(text=text),)
-        case Transcribed(noise=False, text=text):
-            return state, (Dropped(text=text),)
+        case Transcribed(noise=False):
+            return state, (Dropped(),)
         case _:
             return state, ()
 
@@ -1697,8 +1697,8 @@ def _unheeded_speaker(
             return state, ()
         case Transcribed(noise=False, ordered=Ordering.NAMED, text=text):
             return _transcribed(state), (RunOrder(text=text),)
-        case Transcribed(noise=False, text=text):
-            return _transcribed(state), (Dropped(text=text),)
+        case Transcribed(noise=False):
+            return _transcribed(state), (Dropped(),)
         case Transcribed() | SoundDismissed():
             return _transcribed(state), ()
         case SpeechStarted() | SpeechEnded():
