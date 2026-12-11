@@ -1,36 +1,35 @@
 from contextlib import asynccontextmanager
-from typing import TYPE_CHECKING, Final, cast, override
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Final, cast
 
 import anyio
 from aican_kernel.discovery import deferred
 from aican_kernel.problems import Category, Problem
-from aican_transcriber.ports import Transcriber, TranscriberAdapter
 from pydantic import ValidationError
 
-from aican_transcriber_faster_whisper.recognizer import Reporting
+from aican_transcriber_faster_whisper.implementation.bus.recognizer import Reporting
 from aican_transcriber_faster_whisper.settings import FasterWhisperSettings
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable, Coroutine
 
     from aican_kernel.adapter import Context, Schema, Section
+    from aican_transcriber.ports import Transcriber
 
-    from aican_transcriber_faster_whisper.engine import FasterWhisper
+    from aican_transcriber_faster_whisper.implementation.bus.recognizer import Recognizer
 
-ENGINE: Final = "aican_transcriber_faster_whisper.engine:load_whisper"
+ENGINE: Final = "aican_transcriber_faster_whisper.implementation.whisper.engine:load_whisper"
 
 
-class FasterWhisperRecognizerAdapter(TranscriberAdapter):
+@dataclass(frozen=True, slots=True)
+class FasterWhisperRecognizerAdapter:
     @property
-    @override
     def schema(self) -> Schema:
         return FasterWhisperSettings.model_json_schema()
 
-    @override
     def available(self) -> bool:
         return True
 
-    @override
     def problems(self, section: Section, /) -> list[Problem]:
         try:
             _ = FasterWhisperSettings.model_validate(dict(section))
@@ -45,12 +44,11 @@ class FasterWhisperRecognizerAdapter(TranscriberAdapter):
             ]
         return []
 
-    @override
     @asynccontextmanager
     async def opened(self, section: Section, context: Context, /) -> AsyncGenerator[Transcriber]:
         settings = FasterWhisperSettings.model_validate(dict(section))
         loading = cast(
-            "Callable[..., Coroutine[None, None, FasterWhisper]]", await anyio.to_thread.run_sync(deferred, ENGINE)
+            "Callable[..., Coroutine[None, None, Recognizer]]", await anyio.to_thread.run_sync(deferred, ENGINE)
         )
         recognizer = await loading(
             settings.model, revision=settings.revision, device=settings.device, compute_type=settings.compute_type

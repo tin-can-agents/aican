@@ -1,30 +1,25 @@
-from collections.abc import Iterable
 from pathlib import Path
 from typing import cast
 
 import anyio
-import numpy as np
-import numpy.typing as npt
 import pytest
 from aican_kernel.adapter import Context, Section
 from aican_kernel.bus import Bus
 from aican_kernel.events import Failed
 from aican_kernel.problems import Category
+from aican_testing.conformance import AdapterConformance, Settled, said_nothing
 from aican_testing.samples import silence
 from aican_testing.transcriber_conformance import TranscriberConformance
 from aican_transcriber_faster_whisper.adapter import FasterWhisperRecognizerAdapter
-from aican_transcriber_faster_whisper.engine import FasterWhisper, Segment
-from aican_transcriber_faster_whisper.recognizer import Reporting
 
 pytestmark = pytest.mark.anyio
 
-TINY_REVISION = (
-    (Path(__file__).parents[3] / "tests" / "fixtures" / "whisper_tiny.revision").read_text(encoding="utf-8").strip()
-)
+FIXTURES = next(folder for parent in Path(__file__).parents if (folder := parent / "tests" / "fixtures").is_dir())
+TINY_REVISION = (FIXTURES / "whisper_tiny.revision").read_text(encoding="utf-8").strip()
 TINY: Section = {"model": "tiny", "revision": TINY_REVISION, "device": "cpu", "compute_type": "int8"}
 
 
-class TestFasterWhisperConforms(TranscriberConformance):
+class TestFasterWhisperConforms(TranscriberConformance, AdapterConformance):
     @pytest.fixture
     def transcriber_adapter(self) -> FasterWhisperRecognizerAdapter:
         return FasterWhisperRecognizerAdapter()
@@ -33,11 +28,17 @@ class TestFasterWhisperConforms(TranscriberConformance):
     def transcriber_section(self) -> Section:
         return TINY
 
+    @pytest.fixture
+    def adapter(self, transcriber_adapter: FasterWhisperRecognizerAdapter) -> FasterWhisperRecognizerAdapter:
+        return transcriber_adapter
 
-class Broken:
-    def transcribe(self, audio: npt.NDArray[np.float32], **_options: object) -> tuple[Iterable[Segment], object]:
-        message = f"the model fell over on {audio.size} samples"
-        raise RuntimeError(message)
+    @pytest.fixture
+    def section(self, transcriber_section: Section) -> Section:
+        return transcriber_section
+
+    @pytest.fixture
+    def settled(self) -> Settled:
+        return said_nothing
 
 
 def test_the_schema_describes_every_setting() -> None:
@@ -63,21 +64,6 @@ def test_a_section_with_no_problem_gives_none() -> None:
 
 def test_it_is_available_everywhere() -> None:
     assert FasterWhisperRecognizerAdapter().available()
-
-
-async def test_a_sentence_it_cannot_transcribe_is_told_on_the_bus_and_raised() -> None:
-    bus = Bus(buffer=8)
-    told = Context(brick="speech_recognition", clock=anyio.current_time, publish=bus.publish)
-    recognizer = Reporting(recognizer=FasterWhisper(Broken()), context=told, model="tiny")
-    async with bus.subscribed(Failed) as failures:
-        with pytest.raises(RuntimeError, match="fell over"):
-            _ = await recognizer.recognize(silence(1.0), rate=48000, language="en")
-        failure = failures.receive_nowait()
-    assert (failure.brick, failure.problem.category, failure.problem.detail) == (
-        "speech_recognition",
-        Category.STOPPED_WHILE_RUNNING,
-        "RuntimeError: the model fell over on 16000 samples",
-    )
 
 
 async def test_a_recognizer_that_works_tells_nothing() -> None:

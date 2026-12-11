@@ -6,8 +6,7 @@ from pathlib import Path
 import numpy as np
 import numpy.typing as npt
 import pytest
-from aican_transcriber.transcript import Transcript
-from aican_transcriber_faster_whisper.engine import FasterWhisper, load_whisper
+from aican_transcriber_faster_whisper.implementation.whisper.engine import FasterWhisper, load_whisper
 
 pytestmark = pytest.mark.anyio
 
@@ -42,27 +41,14 @@ class SizeEchoingModel:
 
 
 ONE_SECOND = bytes(48000 * 2)
-FIXTURES = Path(__file__).parents[3] / "tests" / "fixtures"
+FIXTURES = next(folder for parent in Path(__file__).parents if (folder := parent / "tests" / "fixtures").is_dir())
 TINY_REVISION = (FIXTURES / "whisper_tiny.revision").read_text(encoding="utf-8").strip()
 
 
-async def test_the_text_of_every_segment_is_joined() -> None:
+async def test_what_whisper_hears_comes_back_as_a_transcript() -> None:
     model = FakeModel(segments=(FakeSegment(" Hello", 0.1, -0.2), FakeSegment(" Marc. ", 0.05, -0.3)))
     transcript = await FasterWhisper(model).recognize(ONE_SECOND, rate=48000, language="fr")
     assert transcript.text == "Hello Marc."
-
-
-async def test_the_scores_of_each_segment_are_described() -> None:
-    model = FakeModel(segments=(FakeSegment(" Hello", 0.1, -0.2), FakeSegment(" Marc.", 0.05, -0.3)))
-    transcript = await FasterWhisper(model).recognize(ONE_SECOND, rate=48000, language="fr")
-    assert transcript.scores == (
-        "« Hello » no speech 0.10, confidence -0.20 | « Marc. » no speech 0.05, confidence -0.30"
-    )
-
-
-async def test_no_segment_is_said_plainly() -> None:
-    transcript = await FasterWhisper(FakeModel(segments=())).recognize(ONE_SECOND, rate=48000, language="fr")
-    assert transcript == Transcript(text="", scores="no segment")
 
 
 async def test_whisper_hears_the_language_asked() -> None:

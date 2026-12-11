@@ -3306,6 +3306,7 @@ containers = [
     "aican_speech_openai",
     "aican_tool_call_dbus",
     "aican_tool_watch_dbus",
+    "aican_transcriber_faster_whisper",
 ]
 layers = [
     "adapter | (commands)",
@@ -3324,6 +3325,7 @@ modules = [
     "aican_speech_openai.implementation.*",
     "aican_tool_call_dbus.implementation.*",
     "aican_tool_watch_dbus.implementation.*",
+    "aican_transcriber_faster_whisper.implementation.*",
 ]
 
 [[tool.importlinter.contracts]]
@@ -3337,6 +3339,7 @@ source_modules = [
     "aican_speech_openai.domain",
     "aican_tool_call_dbus.domain",
     "aican_tool_watch_dbus.domain",
+    "aican_transcriber_faster_whisper.domain",
 ]
 forbidden_modules = [
     "acp",
@@ -3481,7 +3484,7 @@ name = "Only the faster-whisper adapter imports faster-whisper"
 type = "protected"
 protected_modules = ["faster_whisper"]
 allowed_importers = [
-    "aican_transcriber_faster_whisper.engine",
+    "aican_transcriber_faster_whisper.implementation.whisper.engine",
 ]
 
 [[tool.importlinter.contracts]]
@@ -3581,7 +3584,7 @@ allowed_importers = [
     "aican_encoder_onnx.engine",
     "aican_input_processor_livekit.delay",
     "aican_speech_openai.implementation.ffmpeg",
-    "aican_transcriber_faster_whisper.engine",
+    "aican_transcriber_faster_whisper.implementation.whisper.engine",
     "aican_turn_detector_smart_turn.engine",
     "aican_voice_detector_silero.engine",
 ]
