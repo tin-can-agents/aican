@@ -41,6 +41,7 @@ def test_french_knows_the_thanks_for_watching_hallucination() -> None:
     assert is_noise("Merci d'avoir regardé cette vidéo !", hallucinations)
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize(
     ("words", "expected"),
     [
@@ -100,6 +101,7 @@ def test_french_words_take_the_route_of_their_meaning(
     assert route_of("fr", words) == expected
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize(
     "words",
     [
@@ -120,6 +122,7 @@ def test_french_words_about_stopping_do_not_stop(words: str, route_of: RouteOf) 
     assert route_of("fr", words) != "stop"
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize(
     ("words", "expected"),
     [
@@ -134,6 +137,7 @@ def test_french_a_request_to_stop_one_of_the_users_tools_takes_the_route_of_its_
     assert route_of("fr", words) == expected
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize(
     "words",
     [
@@ -159,6 +163,7 @@ def test_french_words_close_to_no_route_get_the_neutral_acknowledgement(words: s
     assert route_of("fr", words) == "neutral"
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize(
     "words",
     [
@@ -295,6 +300,7 @@ def test_french_gives_the_model_no_words_to_copy(words: str) -> None:
     assert words not in phrasing.prompt
 
 
+@pytest.mark.integration
 def test_french_asking_whether_the_assistant_still_works_is_never_closed_by_the_acknowledgement(
     route_of: RouteOf,
 ) -> None:

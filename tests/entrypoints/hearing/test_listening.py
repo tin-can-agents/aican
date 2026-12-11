@@ -2,7 +2,6 @@ import logging
 import math
 from contextlib import AbstractAsyncContextManager, AsyncExitStack, nullcontext
 from dataclasses import dataclass, replace
-from pathlib import Path
 from typing import Final
 
 import pytest
@@ -22,10 +21,7 @@ from tests.entrypoints.conftest import DRAINING, Loud, SettingsOf, Silences, Wor
 
 pytestmark = pytest.mark.anyio
 
-TINY_REVISION: Final = (
-    (Path(__file__).parents[2] / "fixtures" / "whisper_tiny.revision").read_text(encoding="utf-8").strip()
-)
-TINY: Final = {"faster_whisper": {"model": "tiny", "revision": TINY_REVISION, "device": "cpu", "compute_type": "int8"}}
+FAKE: Final = {"adapter": "fake"}
 
 
 def detecting(port: VoiceDetector) -> AbstractAsyncContextManager[VoiceDetector]:
@@ -56,7 +52,7 @@ async def entered(adapters: AsyncExitStack, turn: TurnDetector = SILENCES) -> He
 async def test_the_detectors_and_the_transcriber_of_the_settings_are_entered_with_what_the_run_tells_of_them(
     settings_of: SettingsOf,
 ) -> None:
-    settings = settings_of(speech_recognition=TINY)
+    settings = settings_of(voice_activity=FAKE, end_of_turn=FAKE, speech_recognition=FAKE)
     async with AsyncExitStack() as adapters:
         ports = await entered_ports(adapters, settings, Bus(buffer=16))
         attributes = ports.attributes()
@@ -124,8 +120,9 @@ async def test_the_hearing_is_left_alone_when_no_adapter_changed(settings_of: Se
 
 
 async def test_the_voice_detector_is_rebuilt_when_its_table_changed(settings_of: SettingsOf) -> None:
-    loaded = settings_of(voice_activity={"silero": {"voice_probability": 0.7}})
-    assert await reloaded(settings_of(), loaded) == Reloaded(settings=loaded, kept=(False, True, True))
+    running = settings_of(voice_activity=FAKE)
+    loaded = settings_of(voice_activity={"adapter": "fake", "fake": {"threshold": 0.7}})
+    assert await reloaded(running, loaded) == Reloaded(settings=loaded, kept=(False, True, True))
 
 
 async def test_the_turn_detector_is_rebuilt_when_its_adapter_changed(settings_of: SettingsOf) -> None:
@@ -135,8 +132,9 @@ async def test_the_turn_detector_is_rebuilt_when_its_adapter_changed(settings_of
 
 
 async def test_the_transcriber_is_rebuilt_when_its_table_changed(settings_of: SettingsOf) -> None:
-    loaded = settings_of(speech_recognition=TINY)
-    assert await reloaded(settings_of(), loaded) == Reloaded(settings=loaded, kept=(True, True, False))
+    running = settings_of(speech_recognition=FAKE)
+    loaded = settings_of(speech_recognition={"adapter": "fake", "fake": {"text": "Hi."}})
+    assert await reloaded(running, loaded) == Reloaded(settings=loaded, kept=(True, True, False))
 
 
 async def test_hearing_adapters_that_cannot_start_leave_the_running_ones(settings_of: SettingsOf) -> None:

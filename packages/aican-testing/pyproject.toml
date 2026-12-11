@@ -40,8 +40,20 @@ dependencies = [
     "pytest>=9.2.0",
 ]
 
+[project.entry-points."aican.encoders"]
+fake = "aican_testing.fakes:fake_encoder"
+
+[project.entry-points."aican.transcribers"]
+fake = "aican_testing.fakes:fake_transcriber"
+
 [project.entry-points."aican.transports"]
 loopback = "aican_testing.loopback:LoopbackTransportAdapter"
+
+[project.entry-points."aican.turn_detectors"]
+fake = "aican_testing.fakes:fake_turn_detector"
+
+[project.entry-points."aican.voice_detectors"]
+fake = "aican_testing.fakes:fake_voice_detector"
 
 [project.urls]
 Repository = "https://github.com/tin-can-agents/aican"

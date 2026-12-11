@@ -32,6 +32,12 @@ class WhisperModel(Protocol):
     ) -> tuple[Iterable[Segment], object]: ...
 
 
+class StartModel(Protocol):
+    def __call__(
+        self, model_size_or_path: str, /, *, revision: str | None, device: str, compute_type: str
+    ) -> WhisperModel: ...
+
+
 def _transcribe(model: WhisperModel, pcm: bytes, rate: int, language: str) -> Transcript:
     samples = to_float(resample(pcm, from_rate=rate, to_rate=WHISPER_RATE))
     segments, _ = model.transcribe(
@@ -48,8 +54,13 @@ class FasterWhisper:
         return await anyio.to_thread.run_sync(partial(_transcribe, self.model, pcm, rate, language))
 
 
-async def load_whisper(model: str, *, revision: str | None, device: str, compute_type: str) -> FasterWhisper:
+async def load_whisper(
+    whisper_model: StartModel, model: str, *, revision: str | None, device: str, compute_type: str
+) -> FasterWhisper:
     loaded = await anyio.to_thread.run_sync(
-        partial(faster_whisper.WhisperModel, model, revision=revision, device=device, compute_type=compute_type)
+        partial(whisper_model, model, revision=revision, device=device, compute_type=compute_type)
     )
     return FasterWhisper(loaded)
+
+
+start: Final = partial(load_whisper, faster_whisper.WhisperModel)

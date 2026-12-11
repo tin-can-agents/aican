@@ -1,5 +1,5 @@
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import partial
 from typing import TYPE_CHECKING, Final, cast
 
@@ -17,12 +17,14 @@ if TYPE_CHECKING:
     from aican_kernel.adapter import Context, Schema, Section
     from aican_voice_detector.ports import VoiceDetector
 
-ENGINE: Final = "aican_voice_detector_silero.implementation.onnx.engine:opened_detector"
+ENGINE: Final = "aican_voice_detector_silero.implementation.onnx.engine:start"
 LAUNCH: Final = Launch(prefix=(), variables=partial(unless_set, {"ORT_DISABLE_TELEMETRY": "1"}))
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class SileroVoiceDetectorAdapter:
+    engine: Callable[[], object] = field(default=partial(deferred, ENGINE))
+
     @property
     def schema(self) -> Schema:
         return SileroSettings.model_json_schema()
@@ -47,5 +49,5 @@ class SileroVoiceDetectorAdapter:
     @asynccontextmanager
     async def opened(self, section: Section, _context: Context, /) -> AsyncGenerator[VoiceDetector]:
         settings = SileroSettings.model_validate(dict(section))
-        opening = cast("Callable[[str, str, float], VoiceDetector]", await anyio.to_thread.run_sync(deferred, ENGINE))
+        opening = cast("Callable[[str, str, float], VoiceDetector]", await anyio.to_thread.run_sync(self.engine))
         yield await anyio.to_thread.run_sync(opening, str(settings.url), settings.hash, settings.voice_probability)

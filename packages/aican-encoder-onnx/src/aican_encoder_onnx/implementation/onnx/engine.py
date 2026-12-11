@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING, Final, Protocol, override
 
 import numpy as np
@@ -11,7 +12,7 @@ from tokenizers import Tokenizer
 from aican_encoder_onnx.domain.routes import closest, sentences, spans
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
     from aican_encoder_onnx.domain.routes import Span
 
@@ -24,6 +25,34 @@ class Session(Protocol):
     def run(
         self, output_names: None, input_feed: Mapping[str, npt.NDArray[np.int64]]
     ) -> Sequence[npt.NDArray[np.float32]]: ...
+
+
+class Encoding(Protocol):
+    @property
+    def ids(self) -> list[int]: ...
+    @property
+    def attention_mask(self) -> list[int]: ...
+
+
+class Tokenizing(Protocol):
+    def encode_batch(self, texts: list[str], /) -> Sequence[Encoding]: ...
+    def enable_truncation(self, max_length: int) -> None: ...
+    def enable_padding(self) -> None: ...
+
+
+class Download(Protocol):
+    def __call__(self, repo_id: str, filename: str, /, *, revision: str) -> str: ...
+
+
+class StartSession(Protocol):
+    def __call__(self, path: str, /, *, sess_options: ort.SessionOptions, providers: list[str]) -> Session: ...
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Runtime:
+    hf_hub_download: Download
+    session: StartSession
+    tokenizer: Callable[[str], Tokenizing]
 
 
 class Embed(Protocol):
@@ -42,7 +71,7 @@ def _normalized(vectors: Vectors) -> Vectors:
 @dataclass(frozen=True, slots=True)
 class OnnxEncoder(Encoder):
     session: Session
-    tokenizer: Tokenizer
+    tokenizer: Tokenizing
 
     def __call__(self, texts: Sequence[str]) -> Vectors:
         encodings = self.tokenizer.encode_batch(list(texts))
@@ -60,16 +89,16 @@ class OnnxEncoder(Encoder):
         return router(self, examples)
 
 
-def loaded(repository: str, file: str, tokenizer_file: str, revision: str) -> OnnxEncoder:
+def loaded(runtime: Runtime, repository: str, file: str, tokenizer_file: str, revision: str) -> OnnxEncoder:
     options = ort.SessionOptions()
     options.inter_op_num_threads = 1
     options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
-    model = hf_hub_download(repository, file, revision=revision)
-    tokenizer = Tokenizer.from_file(hf_hub_download(repository, tokenizer_file, revision=revision))
+    model = runtime.hf_hub_download(repository, file, revision=revision)
+    tokenizer = runtime.tokenizer(runtime.hf_hub_download(repository, tokenizer_file, revision=revision))
     tokenizer.enable_truncation(max_length=LONGEST)
     tokenizer.enable_padding()
     return OnnxEncoder(
-        session=ort.InferenceSession(model, sess_options=options, providers=["CPUExecutionProvider"]),
+        session=runtime.session(model, sess_options=options, providers=["CPUExecutionProvider"]),
         tokenizer=tokenizer,
     )
 
@@ -87,3 +116,9 @@ class Router:
 
 def router(embed: Embed, examples: Sequence[Sequence[str]]) -> Router:
     return Router(embed=embed, examples=embed(sentences(examples)), spans=spans(examples))
+
+
+start: Final = partial(
+    loaded,
+    Runtime(hf_hub_download=hf_hub_download, session=ort.InferenceSession, tokenizer=Tokenizer.from_file),
+)

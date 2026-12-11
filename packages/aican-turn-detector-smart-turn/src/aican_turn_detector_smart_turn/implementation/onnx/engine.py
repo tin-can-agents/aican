@@ -1,6 +1,6 @@
 import math
 from dataclasses import dataclass
-from functools import cache
+from functools import cache, partial
 from typing import TYPE_CHECKING, Final, Protocol, override
 
 import numpy as np
@@ -35,13 +35,27 @@ class Session(Protocol):
     ) -> Sequence[npt.NDArray[np.float32]]: ...
 
 
-def load_session(repository: str, file: str, revision: str) -> Session:
+class Download(Protocol):
+    def __call__(self, repo_id: str, filename: str, /, *, revision: str) -> str: ...
+
+
+class StartSession(Protocol):
+    def __call__(self, path: str, /, *, sess_options: ort.SessionOptions, providers: list[str]) -> Session: ...
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Runtime:
+    hf_hub_download: Download
+    session: StartSession
+
+
+def load_session(runtime: Runtime, repository: str, file: str, revision: str) -> Session:
     options = ort.SessionOptions()
     options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
     options.inter_op_num_threads = 1
     options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
-    path = hf_hub_download(repository, file, revision=revision)
-    return ort.InferenceSession(path, sess_options=options, providers=["CPUExecutionProvider"])
+    path = runtime.hf_hub_download(repository, file, revision=revision)
+    return runtime.session(path, sess_options=options, providers=["CPUExecutionProvider"])
 
 
 def _last_seconds(samples: Samples) -> Samples:
@@ -93,5 +107,10 @@ class SmartTurnDetector(TurnDetector):
         return completion(self.session, pcm, rate)
 
 
-def opened_detector(repository: str, file: str, revision: str, judgement: Judgement) -> SmartTurnDetector:
-    return SmartTurnDetector(session=load_session(repository, file, revision), judgement=judgement)
+def opened_detector(
+    runtime: Runtime, repository: str, file: str, revision: str, judgement: Judgement
+) -> SmartTurnDetector:
+    return SmartTurnDetector(session=load_session(runtime, repository, file, revision), judgement=judgement)
+
+
+start: Final = partial(opened_detector, Runtime(hf_hub_download=hf_hub_download, session=ort.InferenceSession))

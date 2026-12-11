@@ -120,6 +120,7 @@ def test_a_registered_adapter_builds_the_adapter_of_its_port(entry: EntryPoint) 
     assert not isinstance(_found(entry), Unknown | Unfit)
 
 
+@pytest.mark.integration
 @pytest.mark.anyio
 @pytest.mark.parametrize("entry", _entries(), ids=_entry_ids(_entries()))
 async def test_importing_what_is_registered_loads_no_engine_and_writes_connects_starts_and_prints_nothing(

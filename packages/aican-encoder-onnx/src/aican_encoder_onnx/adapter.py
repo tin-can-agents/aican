@@ -1,5 +1,5 @@
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import partial
 from typing import TYPE_CHECKING, Final, cast
 
@@ -17,12 +17,14 @@ if TYPE_CHECKING:
     from aican_encoder.ports import Encoder
     from aican_kernel.adapter import Context, Schema, Section
 
-ENGINE: Final = "aican_encoder_onnx.implementation.onnx.engine:loaded"
+ENGINE: Final = "aican_encoder_onnx.implementation.onnx.engine:start"
 LAUNCH: Final = Launch(prefix=(), variables=partial(unless_set, {"ORT_DISABLE_TELEMETRY": "1"}))
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class OnnxEncoderAdapter:
+    engine: Callable[[], object] = field(default=partial(deferred, ENGINE))
+
     @property
     def schema(self) -> Schema:
         return OnnxSettings.model_json_schema()
@@ -47,7 +49,7 @@ class OnnxEncoderAdapter:
     @asynccontextmanager
     async def opened(self, section: Section, _context: Context, /) -> AsyncGenerator[Encoder]:
         settings = OnnxSettings.model_validate(dict(section))
-        loaded = cast("Callable[[str, str, str, str], Encoder]", await anyio.to_thread.run_sync(deferred, ENGINE))
+        loaded = cast("Callable[[str, str, str, str], Encoder]", await anyio.to_thread.run_sync(self.engine))
         yield await anyio.to_thread.run_sync(
             loaded, settings.model, settings.file, settings.tokenizer, settings.revision
         )

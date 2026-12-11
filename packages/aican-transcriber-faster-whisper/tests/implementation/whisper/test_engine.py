@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import numpy.typing as npt
 import pytest
-from aican_transcriber_faster_whisper.implementation.whisper.engine import FasterWhisper, load_whisper
+from aican_transcriber_faster_whisper.implementation.whisper.engine import FasterWhisper, start
 
 pytestmark = pytest.mark.anyio
 
@@ -66,7 +66,8 @@ def speech() -> bytes:
         return recording.readframes(recording.getnframes())
 
 
+@pytest.mark.integration
 async def test_the_model_named_in_the_settings_is_loaded_to_transcribe() -> None:
-    recognizer = await load_whisper("tiny", revision=TINY_REVISION, device="cpu", compute_type="int8")
+    recognizer = await start("tiny", revision=TINY_REVISION, device="cpu", compute_type="int8")
     transcript = await recognizer.recognize(speech(), rate=48000, language="en")
     assert transcript.text

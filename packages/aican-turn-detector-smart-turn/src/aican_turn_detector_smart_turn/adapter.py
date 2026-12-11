@@ -1,5 +1,5 @@
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import partial
 from typing import TYPE_CHECKING, Final, cast
 
@@ -18,12 +18,14 @@ if TYPE_CHECKING:
     from aican_kernel.adapter import Context, Schema, Section
     from aican_turn_detector.ports import TurnDetector
 
-ENGINE: Final = "aican_turn_detector_smart_turn.implementation.onnx.engine:opened_detector"
+ENGINE: Final = "aican_turn_detector_smart_turn.implementation.onnx.engine:start"
 LAUNCH: Final = Launch(prefix=(), variables=partial(unless_set, {"ORT_DISABLE_TELEMETRY": "1"}))
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class SmartTurnDetectorAdapter:
+    engine: Callable[[], object] = field(default=partial(deferred, ENGINE))
+
     @property
     def schema(self) -> Schema:
         return SmartTurnSettings.model_json_schema()
@@ -54,6 +56,6 @@ class SmartTurnDetectorAdapter:
             threshold=settings.turn_threshold,
         )
         opening = cast(
-            "Callable[[str, str, str, Judgement], TurnDetector]", await anyio.to_thread.run_sync(deferred, ENGINE)
+            "Callable[[str, str, str, Judgement], TurnDetector]", await anyio.to_thread.run_sync(self.engine)
         )
         yield await anyio.to_thread.run_sync(opening, settings.model, settings.file, settings.revision, judgement)
