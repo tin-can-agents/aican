@@ -10,12 +10,21 @@ import pytest
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 
-from tests.architecture.test_workspace import KERNEL, Member, all_members, allowed_imports, contract_members
+from tests.architecture.test_workspace import (
+    KERNEL,
+    Member,
+    all_members,
+    allowed_imports,
+    architecture,
+    contract_members,
+)
 
 ROOT: Final = Path(__file__).parents[2]
 MEMBERS: Final = all_members()
 WORKSPACE: Final = frozenset(canonicalize_name(member.name) for member in MEMBERS)
-CORE_DOMAINS: Final = ("aican.features.*.domain", "aican.features.*.abilities.*.domain")
+DOMAINS: Final = ("aican.features.*.domain", "aican.features.*.abilities.*.domain", "*.domain")
+DECLARED: Final = allowed_imports("declared")
+BROUGHT: Final = [tuple(pair) for pair in cast("list[list[str]]", architecture("imports")["brought"])]
 
 type Table = dict[str, object]
 
@@ -101,7 +110,20 @@ def _top(module: str) -> str:
 
 
 def _unconfined(graph: grimp.ImportGraph) -> list[str]:
-    return sorted(module for module in _declarers() if module in graph.modules and module not in _protected_modules())
+    confined = _protected_modules() | DECLARED
+    return sorted(module for module in _declarers() if module in graph.modules and module not in confined)
+
+
+def _undeclared(graph: grimp.ImportGraph) -> list[tuple[str, str]]:
+    declarers = _declarers()
+    return sorted(
+        {
+            (_top(importer), module)
+            for module in DECLARED
+            for importer in graph.find_modules_that_directly_import(module)
+            if _top(importer) not in declarers[module]
+        }
+    )
 
 
 def _outside_the_declarers(importers: Iterable[str], declarers: frozenset[str]) -> list[str]:
@@ -125,15 +147,10 @@ def _outside_modules(graph: grimp.ImportGraph) -> frozenset[str]:
     return frozenset(module for module in _declarers() if module in graph.modules)
 
 
-def _domains() -> list[str]:
-    return [
-        *CORE_DOMAINS,
-        *(
-            f"{member.module}.domain"
-            for member in MEMBERS
-            if (member.folder / "src" / member.module / "domain").is_dir()
-        ),
-    ]
+def _domains() -> frozenset[str]:
+    return frozenset(
+        f"{member.module}.domain" for member in MEMBERS if (member.folder / "src" / member.module / "domain").is_dir()
+    )
 
 
 def _pure_packages() -> list[str]:
@@ -143,7 +160,7 @@ def _pure_packages() -> list[str]:
 def _transitive_rules(graph: grimp.ImportGraph) -> dict[str, tuple[list[str], frozenset[str]]]:
     outside = _outside_modules(graph)
     return {
-        "domains": (_domains(), outside - allowed_imports("language-extensions")),
+        "domains": (list(DOMAINS), outside - allowed_imports("language-extensions")),
         "kernel and contracts": (_pure_packages(), outside - allowed_imports("contract")),
     }
 
@@ -168,6 +185,10 @@ def test_the_rules_find_the_domains_of_the_core_and_of_the_packages() -> None:
     assert "aican_speech_openai.domain" in _domains()
 
 
+def test_the_wildcard_of_the_domains_matches_every_package_that_holds_one(graph: grimp.ImportGraph) -> None:
+    assert graph.find_matching_modules("*.domain") == _domains()
+
+
 def test_the_domains_the_kernel_and_the_contracts_reach_no_forbidden_outside_package_even_indirectly(
     graph: grimp.ImportGraph,
 ) -> None:
@@ -180,6 +201,27 @@ def test_the_rules_find_the_modules_a_declared_dependency_brings() -> None:
 
 def test_every_declared_dependency_a_module_imports_has_a_protected_contract(graph: grimp.ImportGraph) -> None:
     assert _unconfined(graph) == []
+
+
+def test_a_member_that_imports_what_most_of_them_use_declares_it_but_the_pairs_named(
+    graph: grimp.ImportGraph,
+) -> None:
+    assert _undeclared(graph) == BROUGHT
+
+
+def _importing(importer: str, imported: str) -> grimp.ImportGraph:
+    graph = grimp.ImportGraph()
+    _ = [graph.add_module(module) for module in {importer, *DECLARED}]
+    graph.add_import(importer=importer, imported=imported)
+    return graph
+
+
+def test_the_rules_see_a_member_that_does_not_declare_what_it_imports() -> None:
+    assert _undeclared(_importing("aican_audio.pcm", "pydantic")) == [("aican_audio", "pydantic")]
+
+
+def test_the_rules_let_a_member_import_what_it_declares() -> None:
+    assert _undeclared(_importing("aican_speech_openai.settings", "pydantic")) == []
 
 
 def test_a_protected_contract_lets_only_the_members_that_declare_a_dependency_import_it() -> None:

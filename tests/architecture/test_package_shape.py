@@ -40,6 +40,7 @@ IMPORT_EXCEPTIONS: Final = frozenset(
 FILES_OF_THE_SHAPE: Final = frozenset({"__init__.py", "adapter.py", "settings.py", "py.typed"})
 REQUIRED: Final = ("adapter.py", "settings.py")
 COMMON_CONFORMANCE: Final = "AdapterConformance"
+TECHNIQUES: Final = "*.implementation.*"
 TEST_TOOLS: Final = allowed_imports("tests")
 SETTINGS_PACKAGES: Final = allowed_imports("settings")
 GLOB: Final = frozenset("*?[{")
@@ -102,11 +103,7 @@ def _without_common_conformance(member: Member) -> list[str]:
 
 
 def _out_of_the_contracts(member: Member) -> list[str]:
-    layered = [] if member.module in _containers() else [f"{member.name} is not a container of the layers contract"]
-    techniques = _module_folder(member) / "implementation"
-    independent = f"{member.module}.implementation.*"
-    unlisted = not techniques.is_dir() or independent in _independent()
-    return layered + ([] if unlisted else [f"{independent} is not in the independence contract"])
+    return [] if member.module in _containers() else [f"{member.name} is not a container of the layers contract"]
 
 
 def _escapes(member: Member) -> list[str]:
@@ -312,6 +309,10 @@ def test_an_adapter_named_as_not_yet_migrated_still_escapes_the_shape(adapter: M
 
 def test_the_rules_see_a_package_that_escapes_the_shape() -> None:
     assert _escapes(next(member for member in MEMBERS if member.name == "aican-transport"))
+
+
+def test_the_techniques_of_every_package_are_kept_apart() -> None:
+    assert TECHNIQUES in _independent()
 
 
 def test_the_layers_contract_holds_only_members_of_the_workspace() -> None:
