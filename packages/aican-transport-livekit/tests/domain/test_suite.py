@@ -1,10 +1,10 @@
 from aican_transport_livekit.domain.suite import SUITES, Chosen, NoCommonSuite, Suite, chosen
 
-HYBRID = Suite(kem=0x0051, kdf=0x0002, aead=0x0002)
-NEXT = Suite(kem=0x0051, kdf=0x0003, aead=0x0003)
+HYBRID = Suite(kem=0x0051, kdf=0x0002, aead=0x0002, signature="ML-DSA-87")
+NEXT = Suite(kem=0x0051, kdf=0x0003, aead=0x0003, signature="ML-DSA-87")
 
 
-def test_the_first_suite_is_mlkem1024_p384_with_hkdf_sha384_and_aes_256_gcm() -> None:
+def test_the_first_suite_is_mlkem1024_p384_with_hkdf_sha384_aes_256_gcm_and_ml_dsa_87() -> None:
     assert SUITES[1] == HYBRID
 
 

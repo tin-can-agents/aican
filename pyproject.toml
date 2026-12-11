@@ -5357,10 +5357,11 @@ allowed_importers = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "Only the envelopes of the LiveKit transport import cryptography"
+name = "Only the envelopes of the LiveKit transport and the key that signs them import cryptography"
 type = "protected"
 protected_modules = ["cryptography"]
 allowed_importers = [
+    "aican_transport_livekit.implementation.disk.signing_key",
     "aican_transport_livekit.implementation.hpke.call_key",
 ]
 
@@ -5499,7 +5500,7 @@ allowed_importers = [
     "aican_assistant_acp.settings",
     "aican_recording_files.implementation.disk.state",
     "aican_telemetry_sink_opentelemetry.implementation.disk.state",
-    "aican_transport_livekit.implementation.disk.phones",
+    "aican_transport_livekit.implementation.disk.files",
 ]
 
 [[tool.importlinter.contracts]]

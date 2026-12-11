@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from typing import Final
 
-from aican_transport_livekit.domain.suite import Chosen, NoCommonSuite, Suite, Suites, chosen
+from aican_transport_livekit.domain.suite import NoCommonSuite, Suite, Suites, chosen
 
 ATTRIBUTE: Final = "aican.call_key"
 
@@ -15,11 +15,18 @@ class Phone:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class Join:
+    call: str
+    room: str
+    at: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Sealing:
+    version: int
     suite: Suite
-    public_key: bytes
-    info: bytes
-    attribute: str
+    phone: Phone
+    join: Join
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -27,22 +34,28 @@ class LeftOut:
     phone: Phone
 
 
-def _info(version: int, phone: Phone, room: str) -> bytes:
-    return f"{ATTRIBUTE} {version}\n{phone.id}\n{room}".encode()
-
-
-def _sealing(choice: Chosen, phone: Phone, room: str) -> Sealing:
-    return Sealing(
-        suite=choice.suite,
-        public_key=phone.public_key,
-        info=_info(choice.version, phone, room),
-        attribute=f"{ATTRIBUTE}.{choice.version}.{phone.id}",
-    )
-
-
-def sealing(suites: Suites, phone: Phone, room: str) -> Sealing | LeftOut:
+def sealing(suites: Suites, phone: Phone, join: Join) -> Sealing | LeftOut:
     match chosen(suites, phone.suites):
         case NoCommonSuite():
             return LeftOut(phone=phone)
         case choice:
-            return _sealing(choice, phone, room)
+            return Sealing(version=choice.version, suite=choice.suite, phone=phone, join=join)
+
+
+def attribute(each: Sealing) -> str:
+    return f"{ATTRIBUTE}.{each.version}.{each.phone.id}"
+
+
+def info(each: Sealing) -> bytes:
+    return f"{ATTRIBUTE} {each.version}\n{each.phone.id}\n{each.join.call}\n{each.join.room}".encode()
+
+
+def statement(each: Sealing, sealed: str) -> dict[str, object]:
+    return {
+        "aud": each.phone.id,
+        "room": each.join.room,
+        "suite": each.version,
+        "jti": each.join.call,
+        "iat": each.join.at,
+        "key": sealed,
+    }

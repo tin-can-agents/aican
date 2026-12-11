@@ -42,6 +42,13 @@ class LiveKitSettings(BaseModel):
             "`~/.local/state/aican/livekit/phones.json`."
         ),
     )
+    signing_key: Annotated[Path, Field(strict=False), AfterValidator(Path.expanduser)] | None = Field(
+        default=None,
+        description=(
+            "The file of the key with which the bridge signs what it sends the phones, which it makes when there is "
+            "none and which only its user may read. Unset, `~/.local/state/aican/livekit/bridge-key.pem`."
+        ),
+    )
 
 
 def phones_path(sections: Mapping[str, Mapping[str, object]]) -> Path | None:

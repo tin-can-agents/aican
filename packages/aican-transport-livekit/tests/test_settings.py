@@ -18,6 +18,7 @@ def test_only_the_server_and_its_key_pair_are_required() -> None:
         "identity": "aican",
         "queue_size_ms": 60,
         "phones": None,
+        "signing_key": None,
     }
 
 

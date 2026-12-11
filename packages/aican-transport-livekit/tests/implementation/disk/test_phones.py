@@ -37,7 +37,3 @@ def test_a_file_that_is_not_one_of_phones_is_refused(tmp_path: Path, text: str) 
 
 def test_the_file_asked_for_is_the_one_used(tmp_path: Path) -> None:
     assert phones_file(tmp_path / "phones.json") == PhonesFile(tmp_path / "phones.json")
-
-
-def test_the_file_is_kept_with_the_state_of_the_bridge_by_default() -> None:
-    assert phones_file(None).path.parts[-3:] == ("aican", "livekit", "phones.json")

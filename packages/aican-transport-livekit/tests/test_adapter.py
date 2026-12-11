@@ -1,3 +1,5 @@
+import json
+import time
 from base64 import urlsafe_b64decode
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager
@@ -20,10 +22,14 @@ from aican_transport_livekit.domain.call import Connected, Decrypted, Subscribed
 from aican_transport_livekit.domain.call import Event as RoomEvent
 from aican_transport_livekit.domain.envelope import Phone
 from aican_transport_livekit.implementation.disk.phones import PhonesFile
+from aican_transport_livekit.implementation.disk.signing_key import signing_key
+from aican_transport_livekit.implementation.hpke.call_key import Sign
+from aican_transport_livekit.implementation.jws.signature import Signer
 from aican_transport_livekit.implementation.rtc.transport import Connecting, Room, Ticket
 from aican_transport_livekit.settings import LiveKitSettings
 from cryptography.hazmat.primitives import hpke
 from cryptography.hazmat.primitives.asymmetric.ec import SECP384R1, generate_private_key
+from cryptography.hazmat.primitives.asymmetric.mldsa import MLDSA87PrivateKey
 from cryptography.hazmat.primitives.asymmetric.mlkem import MLKEM1024PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
@@ -35,6 +41,7 @@ SECTION: Final[Section] = {
     "room": "home",
     "queue_size_ms": 40,
 }
+BRIDGE: Final = MLDSA87PrivateKey.generate()
 RECIPIENT: Final = (MLKEM1024PrivateKey.generate(), generate_private_key(SECP384R1()))
 MARC: Final = Speaker(id="phone", name="Marc")
 NO_KEY: Final = Problem(
@@ -95,8 +102,12 @@ def nobody(_settings: LiveKitSettings) -> tuple[Phone, ...]:
     return ()
 
 
+def signer(_settings: LiveKitSettings) -> Sign:
+    return Signer(signing={"ML-DSA-87": BRIDGE.sign})
+
+
 def with_a_phone_paired() -> LiveKitTransportAdapter:
-    return LiveKitTransportAdapter(phones=paired, connecting=endless)
+    return LiveKitTransportAdapter(phones=paired, signer=signer, connecting=endless)
 
 
 class TestTheLiveKitTransportConforms(TransportConformance, AdapterConformance):
@@ -137,6 +148,7 @@ def test_the_schema_is_the_one_of_its_own_settings() -> None:
         "phones",
         "queue_size_ms",
         "room",
+        "signing_key",
         "url",
     ]
 
@@ -172,7 +184,7 @@ async def test_the_queue_of_the_call_lasts_what_the_settings_say() -> None:
         queues.append(queue_size_ms)
         return endless_call
 
-    async with LiveKitTransportAdapter(phones=paired, connecting=noting).opened(SECTION, context()):
+    async with LiveKitTransportAdapter(phones=paired, signer=signer, connecting=noting).opened(SECTION, context()):
         pass
     assert queues == [40]
 
@@ -188,7 +200,7 @@ def recording(tickets: list[Ticket], made: anyio.Event | None = None) -> LiveKit
         (made or anyio.Event()).set()
         yield EndlessRoom()
 
-    return LiveKitTransportAdapter(phones=paired, connecting=lambda _queue_size_ms: call)
+    return LiveKitTransportAdapter(phones=paired, signer=signer, connecting=lambda _queue_size_ms: call)
 
 
 async def tickets_of_calls(count: int) -> list[Ticket]:
@@ -200,13 +212,42 @@ async def tickets_of_calls(count: int) -> list[Ticket]:
     return tickets
 
 
+def stated(envelope: str) -> dict[str, object]:
+    return cast("dict[str, object]", json.loads(urlsafe_b64decode(envelope.split(".")[1] + "==")))
+
+
 @pytest.mark.anyio
-async def test_the_key_of_a_call_is_wrapped_for_the_phone_paired() -> None:
+async def test_the_key_of_a_call_is_sealed_for_the_phone_paired() -> None:
     ticket = (await tickets_of_calls(1))[0]
+    statement = stated(ticket.attributes["aican.call_key.1.phone"])
     suite = hpke.Suite(hpke.KEM.MLKEM1024_P384, hpke.KDF.HKDF_SHA384, hpke.AEAD.AES_256_GCM)
-    wrapped = urlsafe_b64decode(ticket.attributes["aican.call_key.1.phone"])
-    unwrapped = suite.decrypt(wrapped, hpke.MLKEM1024P384PrivateKey(*RECIPIENT), info=b"aican.call_key 1\nphone\nhome")
-    assert unwrapped == ticket.key
+    unsealed = suite.decrypt(
+        urlsafe_b64decode(str(statement["key"]) + "=="),
+        hpke.MLKEM1024P384PrivateKey(*RECIPIENT),
+        info=f"aican.call_key 1\nphone\n{statement['jti']}\nhome".encode(),
+    )
+    assert unsealed == ticket.key
+
+
+@pytest.mark.anyio
+async def test_the_envelope_of_a_phone_is_signed_by_the_bridge() -> None:
+    envelope = (await tickets_of_calls(1))[0].attributes["aican.call_key.1.phone"]
+    signed, _, signature = envelope.rpartition(".")
+    BRIDGE.public_key().verify(urlsafe_b64decode(signature + "=="), signed.encode())
+
+
+@pytest.mark.anyio
+async def test_the_envelope_of_a_phone_says_when_the_bridge_joined() -> None:
+    before = int(time.time())
+    envelope = (await tickets_of_calls(1))[0].attributes["aican.call_key.1.phone"]
+    assert before <= cast("int", stated(envelope)["iat"]) <= time.time()
+
+
+def test_the_key_that_signs_is_the_one_of_the_file_of_the_settings(tmp_path: Path) -> None:
+    path = tmp_path / "bridge-key.pem"
+    sign = LiveKitTransportAdapter().signer(LiveKitSettings.model_validate({**SECTION, "signing_key": path}))
+    signed, _, signature = sign("ML-DSA-87", {"aud": "phone"}).rpartition(".")
+    signing_key(path).public_key().verify(urlsafe_b64decode(signature + "=="), signed.encode())
 
 
 @pytest.mark.anyio
@@ -247,7 +288,7 @@ async def test_the_call_of_a_phone_revoked_since_is_never_made() -> None:
     def revoked_since(_settings: LiveKitSettings) -> tuple[Phone, ...]:
         return next(left, ())
 
-    adapter = LiveKitTransportAdapter(phones=revoked_since, connecting=recording(calls).connecting)
+    adapter = LiveKitTransportAdapter(phones=revoked_since, signer=signer, connecting=recording(calls).connecting)
     async with adapter.opened(SECTION, Context(brick="transport", clock=context().clock, publish=publish)):
         await told.wait()
     assert calls == []

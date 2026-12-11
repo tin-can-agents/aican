@@ -1,13 +1,13 @@
-import os
-import tempfile
 from dataclasses import dataclass
-from pathlib import Path
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar
 
-from platformdirs import user_state_path
 from pydantic import Base64UrlBytes, BaseModel, ConfigDict
 
 from aican_transport_livekit.domain.envelope import Phone
+from aican_transport_livekit.implementation.disk.files import kept, write_private
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 class _Model(BaseModel):
@@ -43,13 +43,9 @@ class PhonesFile:
         return tuple(_loaded(each) for each in _Phones.model_validate_json(self.path.read_bytes()).phones)
 
     def save(self, phones: tuple[Phone, ...], /) -> None:
-        self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         stored = _Phones(phones=tuple(_stored(phone) for phone in phones))
-        descriptor, draft = tempfile.mkstemp(dir=self.path.parent, prefix=".", suffix=".json")
-        with os.fdopen(descriptor, "w", encoding="utf-8") as file:
-            _ = file.write(stored.model_dump_json(indent=2) + "\n")
-        _ = Path(draft).replace(self.path)
+        write_private(self.path, f"{stored.model_dump_json(indent=2)}\n".encode())
 
 
 def phones_file(path: Path | None) -> PhonesFile:
-    return PhonesFile(path or user_state_path("aican") / "livekit" / "phones.json")
+    return PhonesFile(kept(path, "phones.json"))
