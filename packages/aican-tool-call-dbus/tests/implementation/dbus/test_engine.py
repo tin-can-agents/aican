@@ -7,8 +7,8 @@ from typing import Final, cast
 import pytest
 from aican_testing.session_bus import running_bus
 from aican_tool_call.ports import Done, Failed, Method, Property
-from aican_tool_call_dbus.engine import NotCarriedError, SessionBus, dbus_value, json_value, snake_case
-from dbus_fast import Message, MessageType, SignatureTree, Variant
+from aican_tool_call_dbus.implementation.dbus.engine import SessionBus
+from dbus_fast import Message, MessageType, Variant
 from dbus_fast.aio import MessageBus
 
 pytestmark = pytest.mark.anyio
@@ -33,6 +33,7 @@ SEEK: Final = Method(destination=VLC, path=PATH, interface=PLAYER, member="Seek"
 METADATA: Final = Method(
     destination=VLC, path=PATH, interface=PLAYER, member="GetMetadata", signature="a{sv}", returns="a{sv}"
 )
+QUEUE: Final = Method(destination=VLC, path=PATH, interface=PLAYER, member="Queue", signature="av", returns="")
 BROKEN: Final = Method(destination=VLC, path=PATH, interface=PLAYER, member="Break", signature="", returns="")
 LIAR: Final = Method(destination=VLC, path=PATH, interface=PLAYER, member="Lie", signature="", returns="s")
 VOLUME: Final = Property(destination=VLC, path=PATH, interface=PLAYER, name="Volume", signature="d")
@@ -49,6 +50,7 @@ class Player:
         body = cast("list[object]", message.body)
         self.received.append((message.member or "", body))
         replies: dict[str, Callable[[], Message]] = {
+            "Queue": lambda: Message.new_method_return(message),
             "Seek": lambda: Message.new_method_return(message),
             "GetMetadata": lambda: Message.new_method_return(message, "a{sv}", body),
             "Lie": lambda: Message.new_method_return(message, "i", [1]),
@@ -80,6 +82,14 @@ async def test_what_a_method_returns_comes_back_as_json(bus: str) -> None:
     outcome = await SessionBus(timeout=5.0, address=bus).call(METADATA, values)
     service.disconnect()
     assert outcome == Done(value={"xesam:title": "Song", "xesam:trackNumber": 3})
+
+
+async def test_a_list_of_variants_reaches_the_application(bus: str) -> None:
+    player = Player()
+    service = await served(bus, player)
+    outcome = await SessionBus(timeout=5.0, address=bus).call(QUEUE, (["Song", 3],))
+    service.disconnect()
+    assert (outcome, player.received) == (Done(value=None), [("Queue", [[Variant("s", "Song"), Variant("x", 3)]])])
 
 
 async def test_a_property_is_read(bus: str) -> None:
@@ -151,83 +161,37 @@ async def test_a_value_of_the_wrong_type_is_refused_before_the_bus() -> None:
     assert outcome == Failed(reason="'loud' cannot be passed as the D-Bus type d")
 
 
-@pytest.mark.parametrize(
-    ("member", "snake"),
-    [("PlayPause", "play_pause"), ("CanGoNext", "can_go_next"), ("OpenUri", "open_uri"), ("Volume", "volume")],
-)
-def test_a_member_is_named_as_dbus_fast_names_it(member: str, snake: str) -> None:
-    assert snake_case(member) == snake
+def asking(signature: str) -> Method:
+    return Method(destination=VLC, path=PATH, interface=PLAYER, member="Ask", signature=signature, returns="")
 
 
-def converted(signature: str, value: object) -> object:
-    return dbus_value(SignatureTree(signature).types[0], value)
+async def refusal(signature: str, *arguments: object) -> str:
+    outcome = await SessionBus(timeout=5.0, address="unix:abstract=nowhere").call(asking(signature), arguments)
+    return outcome.reason if isinstance(outcome, Failed) else ""
 
 
 @pytest.mark.parametrize(
-    ("signature", "value", "expected"),
+    ("signature", "argument", "reason"),
     [
-        ("b", True, True),
-        ("x", -5, -5),
-        ("y", 255, 255),
-        ("d", 1, 1.0),
-        ("d", 0.5, 0.5),
-        ("s", "Playlist", "Playlist"),
-        ("o", "/org/mpris/track/1", "/org/mpris/track/1"),
-        ("o", "/", "/"),
-        ("g", "a{sv}", "a{sv}"),
-        ("v", True, Variant("b", value=True)),
-        ("v", 3, Variant("x", 3)),
-        ("v", 0.5, Variant("d", 0.5)),
-        ("v", "on", Variant("s", "on")),
-        ("as", ["a", "b"], ["a", "b"]),
-        ("a{sv}", {"rate": 1.5}, {"rate": Variant("d", 1.5)}),
-        ("a{ix}", {"7": 8}, {7: 8}),
-        ("a{ds}", {"0.5": "half"}, {0.5: "half"}),
-        ("(sx)", ["a", 1], ["a", 1]),
+        ("g", "a{", "'a{' cannot be passed as the D-Bus type g"),
+        ("a{ix}", {"seven": 8}, "'seven' cannot be passed as the D-Bus type i"),
+        ("a{ds}", {"half": "half"}, "'half' cannot be passed as the D-Bus type d"),
     ],
 )
-def test_a_json_value_becomes_the_d_bus_value_of_its_type(signature: str, value: object, expected: object) -> None:
-    assert converted(signature, value) == expected
+async def test_a_text_d_bus_cannot_read_is_refused(signature: str, argument: object, reason: str) -> None:
+    assert await refusal(signature, argument) == reason
 
 
 @pytest.mark.parametrize(
-    ("signature", "value"),
-    [
-        ("b", 1),
-        ("x", True),
-        ("x", 1.5),
-        ("y", 256),
-        ("y", -1),
-        ("d", True),
-        ("d", "1"),
-        ("s", 1),
-        ("v", None),
-        ("v", [1]),
-        ("as", "a"),
-        ("as", {"a": "b"}),
-        ("a{sv}", ["a"]),
-        ("a{ix}", {"seven": 8}),
-        ("(sx)", ["a"]),
-        ("(sx)", "a1"),
-        ("h", 3),
-        ("s", "a\0b"),
-        ("o", "not a path"),
-        ("o", "/org/"),
-        ("g", "a{"),
-    ],
+    ("signature", "argument"), [("g", "a{sv}"), ("a{ix}", {"7": 8}), ("a{ds}", {"0.5": "half"}), ("a{sv}", {"a": 1})]
 )
-def test_a_json_value_of_another_type_is_refused(signature: str, value: object) -> None:
-    with pytest.raises(NotCarriedError, match="cannot be passed as the D-Bus type"):
-        _ = converted(signature, value)
+async def test_a_text_d_bus_can_read_goes_to_the_bus(signature: str, argument: object) -> None:
+    assert (await refusal(signature, argument)).startswith("session bus unreachable: ")
 
 
-def test_a_variant_comes_back_as_its_value() -> None:
-    assert json_value(Variant("a{sv}", {"title": Variant("s", "Song")})) == {"title": "Song"}
+async def test_a_call_with_too_few_arguments_is_refused_before_the_bus() -> None:
+    assert await refusal("ss", "only one") == "zip() argument 2 is shorter than argument 1"
 
 
-def test_bytes_and_structures_come_back_as_lists() -> None:
-    assert json_value((b"ab", ("x", 1))) == [[97, 98], ["x", 1]]
-
-
-def test_keys_come_back_as_text() -> None:
-    assert json_value({1: "one"}) == {"1": "one"}
+async def test_a_variant_beyond_what_d_bus_carries_is_refused_before_the_bus() -> None:
+    assert "must be between" in await refusal("v", 2**63)

@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 from aican_kernel.adapter import Section
+from aican_testing.conformance import AdapterConformance, Settled, said_nothing
 from aican_testing.session_bus import running_bus
 from aican_testing.tool_call_conformance import ToolCallConformance
 from aican_tool_call.discovery import tool_call_adapter
@@ -20,14 +21,26 @@ async def bus(tmp_path: Path) -> AsyncIterator[str]:
         yield address
 
 
-class TestConforms(ToolCallConformance):
+class TestConforms(ToolCallConformance, AdapterConformance):
     @pytest.fixture
     def tool_call_adapter(self, bus: str) -> DbusToolCallAdapter:
-        return DbusToolCallAdapter(bus)
+        return DbusToolCallAdapter(address=bus)
 
     @pytest.fixture
     def tool_call_section(self) -> Section:
         return {"timeout": 5.0}
+
+    @pytest.fixture
+    def adapter(self, tool_call_adapter: DbusToolCallAdapter) -> DbusToolCallAdapter:
+        return tool_call_adapter
+
+    @pytest.fixture
+    def settled(self) -> Settled:
+        return said_nothing
+
+    @pytest.fixture
+    def section(self, tool_call_section: Section) -> Section:
+        return tool_call_section
 
 
 def test_the_adapter_is_found_by_the_name_dbus() -> None:
