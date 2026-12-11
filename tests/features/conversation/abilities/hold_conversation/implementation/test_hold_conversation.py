@@ -948,6 +948,14 @@ async def test_a_confirmed_end_is_logged(caplog: pytest.LogCaptureFixture) -> No
     assert "leaving: the speaker confirmed the end of the session" in caplog.text
 
 
+async def test_an_end_the_person_asks_for_is_logged(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO")
+    async with talking() as talk:
+        await talk.say.send(LeaveAsked(at=0.0))
+        _ = await talk.left.receive()
+    assert "leaving: the person asked to end the session" in caplog.text
+
+
 async def test_a_declined_end_is_logged(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level("INFO")
     async with talking() as talk:
