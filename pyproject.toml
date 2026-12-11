@@ -4888,6 +4888,7 @@ containers = [
     "aican_local_control_dbus",
     "aican_local_control_none",
     "aican_recording_files",
+    "aican_recording_none",
     "aican_speech_openai",
     "aican_telemetry_sink_opentelemetry",
     "aican_tool_call_dbus",
