@@ -34,7 +34,7 @@ from aican.features.control.domain.ports import Done, Failed
 from aican.features.conversation.domain.turn_taking import CutAsked, NotificationAsked
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Mapping
+    from collections.abc import AsyncGenerator, Callable, Mapping
     from contextlib import AbstractAsyncContextManager
 
     from aican_grammar.ports import GrammarAdapter, Recognizer
@@ -171,9 +171,9 @@ class Players:
         return () if watch is None else watch.running()
 
 
-async def switched_to[P](switch: Switched[P], opening: AbstractAsyncContextManager[P], off: str) -> bool:
+async def switched_to[P](switch: Switched[P], opening: Callable[[], AbstractAsyncContextManager[P]], off: str) -> bool:
     try:
-        await switch.switch(opening)
+        await switch.switch(opening())
     except (LookupError, OSError, RuntimeError, ValueError) as error:
         logger.warning("%s: %s", off, error)
         return False
