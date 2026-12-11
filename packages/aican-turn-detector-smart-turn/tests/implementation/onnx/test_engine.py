@@ -4,11 +4,10 @@ from pathlib import Path
 
 import numpy as np
 import numpy.typing as npt
-from aican_turn_detector_smart_turn.engine import Session, completion, features, load_session
-from aican_turn_detector_smart_turn.settings import SmartTurnSettings
+from aican_turn_detector_smart_turn.implementation.onnx.engine import completion, features
 
 RATE = 48000
-FIXTURES = Path(__file__).parents[3] / "tests" / "fixtures"
+FIXTURES = next(folder for parent in Path(__file__).parents if (folder := parent / "tests" / "fixtures").is_dir())
 REFERENCE_FEATURES = FIXTURES / "speech_smart_turn_features.npy"
 
 
@@ -45,15 +44,6 @@ class ThreeQuartersSure:
 
 def test_the_completion_is_the_probability_the_model_gives() -> None:
     assert completion(ThreeQuartersSure(), speech(), RATE) == 0.75
-
-
-def smart_turn_model() -> Session:
-    settings = SmartTurnSettings()
-    return load_session(settings.model, settings.file, settings.revision)
-
-
-def test_a_whole_sentence_is_a_finished_turn() -> None:
-    assert completion(smart_turn_model(), speech(), RATE) > 0.5
 
 
 def test_the_features_of_the_recording_match_the_reference() -> None:

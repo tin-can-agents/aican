@@ -1,16 +1,21 @@
+import wave
+from pathlib import Path
 from typing import cast
 
 import pytest
 from aican_kernel.adapter import Section
 from aican_kernel.problems import Category
-from aican_testing.conformance import context
+from aican_testing.conformance import AdapterConformance, Settled, context, said_nothing
 from aican_testing.turn_detector_conformance import TurnDetectorConformance
 from aican_turn_detector_smart_turn.adapter import SmartTurnDetectorAdapter
 
 pytestmark = pytest.mark.anyio
 
+RATE = 48000
+FIXTURES = next(folder for parent in Path(__file__).parents if (folder := parent / "tests" / "fixtures").is_dir())
 
-class TestSmartTurnConforms(TurnDetectorConformance):
+
+class TestSmartTurnConforms(TurnDetectorConformance, AdapterConformance):
     @pytest.fixture
     def turn_detector_adapter(self) -> SmartTurnDetectorAdapter:
         return SmartTurnDetectorAdapter()
@@ -18,6 +23,18 @@ class TestSmartTurnConforms(TurnDetectorConformance):
     @pytest.fixture
     def turn_detector_section(self) -> Section:
         return {"turn_threshold": 0.6}
+
+    @pytest.fixture
+    def adapter(self, turn_detector_adapter: SmartTurnDetectorAdapter) -> SmartTurnDetectorAdapter:
+        return turn_detector_adapter
+
+    @pytest.fixture
+    def section(self, turn_detector_section: Section) -> Section:
+        return turn_detector_section
+
+    @pytest.fixture
+    def settled(self) -> Settled:
+        return said_nothing
 
 
 def test_the_schema_describes_every_setting() -> None:
@@ -52,3 +69,13 @@ async def test_the_detector_it_opens_holds_the_pauses_and_the_threshold_of_its_s
     async with SmartTurnDetectorAdapter().opened(section, context("end_of_turn")) as detector:
         assert (detector.short_pause, detector.unfinished_silence, detector.threshold) == (0.3, 2.5, 0.7)
         assert detector.attributes == {"aican.hearing.smart_turn": True, "aican.hearing.turn_threshold": 0.7}
+
+
+def speech() -> bytes:
+    with wave.open(str(FIXTURES / "speech.wav"), "rb") as recording:
+        return recording.readframes(recording.getnframes())
+
+
+async def test_a_whole_sentence_is_a_finished_turn() -> None:
+    async with SmartTurnDetectorAdapter().opened({}, context("end_of_turn")) as detector:
+        assert detector.probability(speech(), RATE) > 0.5
