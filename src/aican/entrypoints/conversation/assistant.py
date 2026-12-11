@@ -56,6 +56,7 @@ class Asking:
     check_clip: Callable[[str], Awaitable[None]]
     listen: Callable[[ports.Listen], Awaitable[ports.Listened]]
     control_listening: Callable[[ports.ListeningOrder], Awaitable[ports.Listened]]
+    output: Callable[[ports.AgentOutput], None]
 
 
 def accepted_tools(settings: Settings, *, scripts: Path, config: Path) -> ports.AcceptedTools:
@@ -106,6 +107,7 @@ def bridge_of(
         words=words,
         version=version_of("aican"),
         heard=told,
+        output=asking.output,
         board=asking.board,
         voice_ready=asking.voice_ready,
         until_voice_ready=asking.until_voice_ready,

@@ -12,6 +12,9 @@ members = [
     "aican-acknowledgement",
     "aican-acknowledgement-claude-code",
     "aican-acknowledgement-router",
+    "aican-agent-output",
+    "aican-agent-output-file",
+    "aican-agent-output-socket",
     "aican-assistant",
     "aican-assistant-acp",
     "aican-audio",
@@ -99,6 +102,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "aican-acknowledgement" },
+    { name = "aican-agent-output" },
     { name = "aican-assistant" },
     { name = "aican-audio" },
     { name = "aican-audio-source" },
@@ -145,6 +149,8 @@ otel = [
 dev = [
     { name = "aican-acknowledgement-claude-code" },
     { name = "aican-acknowledgement-router" },
+    { name = "aican-agent-output-file" },
+    { name = "aican-agent-output-socket" },
     { name = "aican-assistant-acp" },
     { name = "aican-audio-source-file" },
     { name = "aican-audio-source-folder" },
@@ -218,6 +224,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "aican-acknowledgement", editable = "packages/aican-acknowledgement" },
+    { name = "aican-agent-output", editable = "packages/aican-agent-output" },
     { name = "aican-assistant", editable = "packages/aican-assistant" },
     { name = "aican-audio", editable = "packages/aican-audio" },
     { name = "aican-audio-source", editable = "packages/aican-audio-source" },
@@ -261,6 +268,8 @@ provides-extras = ["otel"]
 dev = [
     { name = "aican-acknowledgement-claude-code", editable = "packages/aican-acknowledgement-claude-code" },
     { name = "aican-acknowledgement-router", editable = "packages/aican-acknowledgement-router" },
+    { name = "aican-agent-output-file", editable = "packages/aican-agent-output-file" },
+    { name = "aican-agent-output-socket", editable = "packages/aican-agent-output-socket" },
     { name = "aican-assistant-acp", editable = "packages/aican-assistant-acp" },
     { name = "aican-audio-source-file", editable = "packages/aican-audio-source-file" },
     { name = "aican-audio-source-folder", editable = "packages/aican-audio-source-folder" },
@@ -375,6 +384,57 @@ dependencies = [
 requires-dist = [
     { name = "aican-acknowledgement", editable = "packages/aican-acknowledgement" },
     { name = "aican-kernel", editable = "packages/aican-kernel" },
+    { name = "pydantic", specifier = ">=2.14.2" },
+]
+
+[[package]]
+name = "aican-agent-output"
+version = "0.1.0"
+source = { editable = "packages/aican-agent-output" }
+dependencies = [
+    { name = "aican-kernel" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "aican-kernel", editable = "packages/aican-kernel" }]
+
+[[package]]
+name = "aican-agent-output-file"
+version = "0.1.0"
+source = { editable = "packages/aican-agent-output-file" }
+dependencies = [
+    { name = "aican-agent-output" },
+    { name = "aican-kernel" },
+    { name = "anyio" },
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aican-agent-output", editable = "packages/aican-agent-output" },
+    { name = "aican-kernel", editable = "packages/aican-kernel" },
+    { name = "anyio", specifier = ">=4.15.1" },
+    { name = "pydantic", specifier = ">=2.14.2" },
+]
+
+[[package]]
+name = "aican-agent-output-socket"
+version = "0.1.0"
+source = { editable = "packages/aican-agent-output-socket" }
+dependencies = [
+    { name = "aican-agent-output" },
+    { name = "aican-kernel" },
+    { name = "anyio" },
+    { name = "platformdirs" },
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aican-agent-output", editable = "packages/aican-agent-output" },
+    { name = "aican-kernel", editable = "packages/aican-kernel" },
+    { name = "anyio", specifier = ">=4.15.1" },
+    { name = "platformdirs", specifier = ">=4.14.0" },
     { name = "pydantic", specifier = ">=2.14.2" },
 ]
 
@@ -977,6 +1037,7 @@ version = "0.1.0"
 source = { editable = "packages/aican-testing" }
 dependencies = [
     { name = "aican-acknowledgement" },
+    { name = "aican-agent-output" },
     { name = "aican-assistant" },
     { name = "aican-audio-source" },
     { name = "aican-effect" },
@@ -1008,6 +1069,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "aican-acknowledgement", editable = "packages/aican-acknowledgement" },
+    { name = "aican-agent-output", editable = "packages/aican-agent-output" },
     { name = "aican-assistant", editable = "packages/aican-assistant" },
     { name = "aican-audio-source", editable = "packages/aican-audio-source" },
     { name = "aican-effect", editable = "packages/aican-effect" },

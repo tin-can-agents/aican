@@ -9,6 +9,7 @@ from aican_kernel.discovery import registered_commands
 from aican.configuration.settings import default_config_file
 from aican.entrypoints.commands.adapter_commands import adapter_groups
 from aican.entrypoints.commands.authorize import allow, deny, listed, refresh
+from aican.entrypoints.commands.history import clear
 from aican.entrypoints.commands.reload import reload
 from aican.entrypoints.commands.service import install, resume, run, stop, uninstall
 from aican.libraries.console.invocation import Invocation, Terminal
@@ -50,6 +51,12 @@ def service() -> None:
     pass
 
 
+@aican.group(help="Act on the history kept of what the agent says and does.")
+def history() -> None:
+    pass
+
+
+history.add_command(clear)
 service.add_command(install)
 service.add_command(resume)
 service.add_command(run)

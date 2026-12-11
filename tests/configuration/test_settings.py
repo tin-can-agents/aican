@@ -1102,6 +1102,28 @@ def test_nothing_is_recorded_by_default(config_file: Path) -> None:
     assert load_settings(config_file).recording.adapter == "none"
 
 
+def test_the_agent_has_no_output_by_default(config_file: Path) -> None:
+    assert load_settings(config_file).agent_output.adapters == ()
+
+
+def test_the_history_keeps_seven_days_by_default(config_file: Path) -> None:
+    assert load_settings(config_file).agent_output.retention == 7
+
+
+def test_the_history_keeps_at_least_a_day(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    _ = path.write_text(MINIMAL + "[agent_output]\nretention = 0\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match="retention"):
+        _ = load_settings(path)
+
+
+def test_an_output_of_the_agent_lacking_a_setting_is_refused(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    _ = path.write_text(MINIMAL + '[agent_output]\nadapters = ["file"]\n', encoding="utf-8")
+    with pytest.raises(SystemExit, match=r"file\.path"):
+        _ = load_settings(path)
+
+
 def test_the_recordings_keep_seven_days_by_default() -> None:
     assert RecordingSettings().retention == 7
 
