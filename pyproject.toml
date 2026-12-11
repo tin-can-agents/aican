@@ -3307,6 +3307,7 @@ containers = [
     "aican_tool_call_dbus",
     "aican_tool_watch_dbus",
     "aican_transcriber_faster_whisper",
+    "aican_transport_pipewire",
 ]
 layers = [
     "adapter | (commands)",
@@ -3326,6 +3327,7 @@ modules = [
     "aican_tool_call_dbus.implementation.*",
     "aican_tool_watch_dbus.implementation.*",
     "aican_transcriber_faster_whisper.implementation.*",
+    "aican_transport_pipewire.implementation.*",
 ]
 
 [[tool.importlinter.contracts]]
@@ -3340,6 +3342,7 @@ source_modules = [
     "aican_tool_call_dbus.domain",
     "aican_tool_watch_dbus.domain",
     "aican_transcriber_faster_whisper.domain",
+    "aican_transport_pipewire.domain",
 ]
 forbidden_modules = [
     "acp",
@@ -3474,10 +3477,10 @@ protected_modules = ["uvicorn"]
 allowed_importers = ["aican_assistant_acp.implementation.acp.loopback"]
 
 [[tool.importlinter.contracts]]
-name = "Only the device of the PipeWire transport imports JACK-Client and cffi"
+name = "Only the engine of the PipeWire transport imports JACK-Client and cffi"
 type = "protected"
 protected_modules = ["jack", "cffi"]
-allowed_importers = ["aican_transport_pipewire.device"]
+allowed_importers = ["aican_transport_pipewire.implementation.jack.engine"]
 
 [[tool.importlinter.contracts]]
 name = "Only the faster-whisper adapter imports faster-whisper"

@@ -11,7 +11,10 @@ from aican_kernel.events import Failed
 from aican_kernel.problems import Category, Problem
 from pydantic import ValidationError
 
-from aican_transport_pipewire.library import LIBRARY, is_pipewire, jack_version
+from aican_transport_pipewire.domain.devices import Wanted
+from aican_transport_pipewire.domain.library import is_pipewire, unfit
+from aican_transport_pipewire.implementation.jack.library import LIBRARY, jack_version
+from aican_transport_pipewire.implementation.metadata.defaults import changed_defaults
 from aican_transport_pipewire.settings import PipeWireSettings
 
 if TYPE_CHECKING:
@@ -20,9 +23,10 @@ if TYPE_CHECKING:
     from aican_kernel.adapter import Context, Schema, Section
     from aican_transport.ports import Transport
 
-type Opening = Callable[[PipeWireSettings, Context], AbstractAsyncContextManager[Transport]]
+type Following = Callable[[], AsyncGenerator[str]]
+type Opening = Callable[[Wanted, Context, Following], AbstractAsyncContextManager[Transport]]
 
-ENGINE: Final = "aican_transport_pipewire.device:opened_device"
+ENGINE: Final = "aican_transport_pipewire.implementation.jack.engine:opened_device"
 
 
 def _missing(version: str | None) -> Problem:
@@ -32,8 +36,12 @@ def _missing(version: str | None) -> Problem:
             "PipeWire's JACK interface is not available: install pipewire-jack, and make its libjack the one "
             "loaded, for example by starting the bridge with pw-jack"
         ),
-        detail=f"{LIBRARY} not found" if version is None else f"{LIBRARY} is JACK {version}",
+        detail=unfit(LIBRARY, version),
     )
+
+
+def _wanted(settings: PipeWireSettings) -> Wanted:
+    return Wanted(capture=settings.capture, playback=settings.playback, buffer=settings.buffer, queue=settings.queue)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -72,5 +80,5 @@ class PipeWireTransportAdapter:
             await context.publish(Failed(brick=context.brick, problem=problem))
             raise OSError(problem.message)
         opening = cast("Opening", await anyio.to_thread.run_sync(deferred, ENGINE))
-        async with opening(settings, context) as transport:
+        async with opening(_wanted(settings), context, changed_defaults) as transport:
             yield transport

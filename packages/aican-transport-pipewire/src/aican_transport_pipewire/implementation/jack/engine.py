@@ -1,6 +1,5 @@
 import asyncio
 import logging
-import re
 from collections import deque
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass, replace
@@ -12,24 +11,31 @@ import cffi
 import jack
 from aican_kernel.events import Failed, Ready
 from aican_kernel.problems import Category, Problem
-from aican_transport.audio import BLOCK, RATE, WIDTH
+from aican_transport.audio import RATE, WIDTH
 from aican_transport.capabilities import NO_CAPABILITIES, Capabilities
 
-from aican_transport_pipewire.client_configuration import SHIPPED, private_configuration
-from aican_transport_pipewire.defaults import changed_defaults
-from aican_transport_pipewire.guarded import Guarded
-from aican_transport_pipewire.library import LIBRARY
-from aican_transport_pipewire.streams import SAMPLE, Capture, Inbox, Playback, Position, to_floats, to_pcm
+from aican_transport_pipewire.domain.capture import NOTHING_CAPTURED, Capture, framed
+from aican_transport_pipewire.domain.devices import Change, absence, change, pattern, suits
+from aican_transport_pipewire.domain.position import START, Position, moved
+from aican_transport_pipewire.domain.samples import SAMPLE, to_floats, to_pcm
+from aican_transport_pipewire.domain.timing import samples_wanted, started
+from aican_transport_pipewire.domain.waiting import NOTHING_WAITING, Waiting, missing, put, taken
+from aican_transport_pipewire.implementation.jack.client_configuration import SHIPPED, private_configuration
+from aican_transport_pipewire.implementation.jack.guarded import Guarded
+from aican_transport_pipewire.implementation.jack.library import LIBRARY
+from aican_transport_pipewire.implementation.jack.playback import Playback
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator
+    from collections.abc import AsyncGenerator, Callable
 
     from aican_kernel.adapter import Context
     from aican_transport.ports import Outgoing, Transport
     from aican_transport.received import Received
     from anyio.abc import TaskGroup, TaskStatus
 
-    from aican_transport_pipewire.settings import PipeWireSettings
+    from aican_transport_pipewire.domain.devices import Wanted
+
+type Following = Callable[[], AsyncGenerator[str]]
 
 logger = logging.getLogger(__name__)
 
@@ -39,11 +45,8 @@ _LATENCY: Final = """
 typedef struct { uint32_t min; uint32_t max; } latency_range;
 void jack_port_get_latency_range(void *port, int mode, latency_range *range);
 """
-_DEFAULT: Final = "system"
-_SPECIAL: Final = re.compile(r"([.\[\]()*+?{}|^$\\])")
 _CAPTURE_MODE: Final = 0
 _PLAYBACK_MODE: Final = 1
-_WRAP: Final = 2**32
 
 
 class DeviceError(Exception):
@@ -89,13 +92,13 @@ class Latencies:
 
 
 class Session:
-    def __init__(self, queue: int) -> None:
+    def __init__(self) -> None:
         self.cycles: deque[Cycle] = deque()
         self.woken: anyio.Event = anyio.Event()
-        self.capture: Capture = Capture()
-        self.inbox: Inbox = Inbox(queue)
+        self.capture: Capture = NOTHING_CAPTURED
+        self.waiting: Waiting = NOTHING_WAITING
         self.arrived: anyio.Event = anyio.Event()
-        self.position: Position = Position()
+        self.position: Position = START
         self.filled: bool = False
 
     def hand(self, cycle: Cycle) -> None:
@@ -104,11 +107,14 @@ class Session:
 
 
 class Device:
-    def __init__(self, *, client: Client, settings: PipeWireSettings, context: Context, tasks: TaskGroup) -> None:
+    def __init__(
+        self, *, client: Client, wanted: Wanted, context: Context, tasks: TaskGroup, following: Following
+    ) -> None:
         self._client: Client = client
-        self._settings: PipeWireSettings = settings
+        self._wanted: Wanted = wanted
         self._context: Context = context
         self._tasks: TaskGroup = tasks
+        self._following: Following = following
         self._loop: asyncio.AbstractEventLoop = asyncio.get_running_loop()
         self._input: jack.OwnPort = client.inports.register("input")
         self._output: jack.OwnPort = client.outports.register("output")
@@ -153,7 +159,7 @@ class Device:
         self._client.activate()
         await self._connect()
         _ = self._tasks.start_soon(self._watch)
-        if self._settings.capture is None or self._settings.playback is None:
+        if self._wanted.capture is None or self._wanted.playback is None:
             _ = self._tasks.start_soon(self._follow)
 
     def _process(self, frames: int) -> None:
@@ -199,18 +205,15 @@ class Device:
         logger.warning("%s: %s", message, detail)
         await self._context.publish(Failed(brick=self._context.brick, problem=problem))
 
-    def _ports_of(self, node: str | None, *, source: bool) -> list[jack.Port]:
-        name = _DEFAULT if node is None else _SPECIAL.sub(r"\\\1", node)
-        ports = self._client.get_ports(name_pattern=f"^{name}:", is_audio=True, is_output=source, is_input=not source)
-        if node is not None:
-            return ports
-        kind = "capture" if source else "playback"
-        return [port for port in ports if port.name.startswith(f"{_DEFAULT}:{kind}_")]
+    def _ports_of(self, node: str | None, direction: str) -> list[jack.Port]:
+        source = direction == "capture"
+        ports = self._client.get_ports(name_pattern=pattern(node), is_audio=True, is_output=source, is_input=not source)
+        return [port for port in ports if suits(port.name, node, direction)]
 
     async def _follow(self) -> None:
-        unnamed = {"capture": self._settings.capture, "playback": self._settings.playback}
+        unnamed = {"capture": self._wanted.capture, "playback": self._wanted.playback}
         ports = {"capture": self._input, "playback": self._output}
-        async for direction in changed_defaults():
+        async for direction in self._following():
             if unnamed[direction] is None:
                 with suppress(jack.JackError):
                     ports[direction].disconnect()
@@ -222,33 +225,32 @@ class Device:
             self._client.connect(source, destination)
 
     async def _connect(self) -> None:
-        sources = self._ports_of(self._settings.capture, source=True)[:1]
-        sinks = self._ports_of(self._settings.playback, source=False)
+        sources = self._ports_of(self._wanted.capture, "capture")[:1]
+        sinks = self._ports_of(self._wanted.playback, "playback")
         for port in sources:
             self._link(port.name, self._input.name)
         for port in sinks:
             self._link(self._output.name, port.name)
-        await self._tell("capture", self._settings.capture, found=bool(sources))
-        await self._tell("playback", self._settings.playback, found=bool(sinks))
+        await self._tell("capture", self._wanted.capture, found=bool(sources))
+        await self._tell("playback", self._wanted.playback, found=bool(sinks))
 
     async def _tell(self, direction: str, node: str | None, *, found: bool) -> None:
-        before = self._found.get(direction, True)
+        told = change(self._found, direction, found=found)
         self._found[direction] = found
-        if before and not found:
-            await self._fail(
-                Category.RECOVERING,
-                f"the {direction} device is missing",
-                "no default device" if node is None else f"no node named {node}",
-            )
-        elif found and not before and all(self._found.values()):
-            await self._context.publish(Ready(brick=self._context.brick))
+        match told:
+            case Change.LOST:
+                await self._fail(Category.RECOVERING, f"the {direction} device is missing", absence(node))
+            case Change.ALL_FOUND:
+                await self._context.publish(Ready(brick=self._context.brick))
+            case _:
+                pass
 
     async def carry(self, outgoing: Outgoing, /) -> AsyncGenerator[Received]:
-        session = Session(self._settings.queue)
+        session = Session()
         scope = cast("anyio.CancelScope", await self._tasks.start(self._pump, outgoing, session))
         try:
             while True:
-                received = session.inbox.take()
+                received, session.waiting = taken(session.waiting)
                 if received is not None:
                     yield received
                     continue
@@ -282,27 +284,28 @@ class Device:
             self._refill(outgoing, session, latest)
 
     def _start_of(self, cycle: Cycle) -> float:
-        return self._context.clock() - (self._client.frame_time - cycle.frame) % _WRAP / RATE
+        return started(self._context.clock(), frame_time=self._client.frame_time, frame=cycle.frame)
 
     def _receive(self, cycle: Cycle, session: Session) -> None:
         if session.filled and cycle.missed:
-            session.inbox.miss(cycle.missed)
-        frame = session.capture.frame(
+            session.waiting = missing(session.waiting, cycle.missed)
+        session.position = moved(session.position, frame=cycle.frame, period=len(cycle.captured) // SAMPLE)
+        session.capture, frame = framed(
+            session.capture,
             to_pcm(cycle.captured),
-            position=session.position.of(cycle.frame, len(cycle.captured) // SAMPLE),
+            position=session.position.samples,
             at=self._start_of(cycle) - self._latencies.of(self._input, _CAPTURE_MODE) / RATE,
             rate=RATE,
         )
         if frame is not None:
-            session.inbox.put(frame)
+            session.waiting = put(session.waiting, frame, self._wanted.queue)
 
     def _refill(self, outgoing: Outgoing, session: Session, cycle: Cycle) -> None:
         period = len(cycle.captured) // SAMPLE
         level = self._playback.level
-        wanted = period + self._settings.buffer * RATE // 1000 - level
-        if wanted <= 0:
+        samples = samples_wanted(period=period, buffer=self._wanted.buffer, level=level)
+        if not samples:
             return
-        samples = -(-wanted // BLOCK) * BLOCK
         delay = period + level + self._latencies.of(self._output, _PLAYBACK_MODE)
         pulled = outgoing(samples * WIDTH, self._start_of(cycle) + delay / RATE).ljust(samples * WIDTH, b"\0")
         self._playback.put(to_floats(pulled))
@@ -310,7 +313,7 @@ class Device:
 
 
 @asynccontextmanager
-async def opened_device(settings: PipeWireSettings, context: Context) -> AsyncGenerator[Transport]:
+async def opened_device(wanted: Wanted, context: Context, following: Following) -> AsyncGenerator[Transport]:
     try:
         with private_configuration(SHIPPED):
             client = Client(CLIENT, no_start_server=True)
@@ -328,7 +331,7 @@ async def opened_device(settings: PipeWireSettings, context: Context) -> AsyncGe
             await context.publish(Failed(brick=context.brick, problem=problem))
             raise DeviceError(problem.message)
         async with anyio.create_task_group() as tasks:
-            device = Device(client=client, settings=settings, context=context, tasks=tasks)
+            device = Device(client=client, wanted=wanted, context=context, tasks=tasks, following=following)
             await device.start()
             try:
                 yield device
