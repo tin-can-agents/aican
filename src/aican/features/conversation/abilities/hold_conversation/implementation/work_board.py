@@ -34,7 +34,6 @@ def _agent(agent: Agent) -> dict[str, str | int | None]:
     return {
         "id": agent.id,
         "type": agent.kind,
-        "description": agent.description,
         "since": _time(agent.since),
         "resumed": agent.resumed,
         "resumed_at": _time(agent.resumed_at),

@@ -17,7 +17,6 @@ SEARCHER = Agent(
     id="a1",
     kind="general-purpose",
     since=MORNING,
-    description="",
     resumed=0,
     resumed_at=None,
     last_action="",
@@ -28,7 +27,6 @@ WRITER = Agent(
     id="a2",
     kind="Explore",
     since=MORNING,
-    description="",
     resumed=0,
     resumed_at=None,
     last_action="",
@@ -49,10 +47,6 @@ def finished_many(count: int) -> Board:
 
 def test_an_agent_started_is_at_work_since_it_started() -> None:
     assert started_once() == Board(at_work=(SEARCHER,), finished=())
-
-
-def test_an_agent_started_has_no_description_until_its_task_tells_one() -> None:
-    assert started_once().at_work[0].description == ""
 
 
 def test_an_agent_started_changes_the_count_at_work() -> None:
@@ -126,7 +120,6 @@ def test_a_resumed_agent_is_at_work_again_since_its_first_start() -> None:
                 since=MORNING,
                 resumed=1,
                 resumed_at=RESUMED_AT,
-                description="",
                 last_action="",
                 last_action_at=None,
                 actions=0,
@@ -149,7 +142,6 @@ def test_an_agent_finished_after_a_resume_has_a_single_entry() -> None:
                 since=MORNING,
                 resumed=1,
                 resumed_at=RESUMED_AT,
-                description="",
                 last_action="",
                 last_action_at=None,
                 actions=0,

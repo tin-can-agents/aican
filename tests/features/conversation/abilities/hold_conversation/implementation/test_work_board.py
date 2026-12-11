@@ -59,7 +59,6 @@ def test_the_board_reports_the_agents_at_work() -> None:
             {
                 "id": "a1",
                 "type": "general-purpose",
-                "description": "",
                 "since": "2026-11-13T09:00:00+00:00",
                 "resumed": 0,
                 "resumed_at": None,
@@ -77,7 +76,6 @@ def test_the_board_reports_the_finished_agents_with_their_last_message() -> None
         {
             "id": "a1",
             "type": "general-purpose",
-            "description": "",
             "since": "2026-11-13T09:00:00+00:00",
             "resumed": 0,
             "resumed_at": None,
@@ -108,7 +106,6 @@ def test_the_board_reports_the_latest_action_of_an_agent_at_work_and_when() -> N
         {
             "id": "a1",
             "type": "general-purpose",
-            "description": "",
             "since": "2026-11-13T09:00:00+00:00",
             "resumed": 0,
             "resumed_at": None,
@@ -134,7 +131,6 @@ def test_the_board_reports_how_often_an_agent_was_resumed_and_when_last() -> Non
         {
             "id": "a1",
             "type": "general-purpose",
-            "description": "",
             "since": "2026-11-13T09:00:00+00:00",
             "resumed": 1,
             "resumed_at": "2026-11-13T09:00:00+00:00",

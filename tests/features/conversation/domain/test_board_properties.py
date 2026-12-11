@@ -83,7 +83,6 @@ STARTED = Board(
             id=agent_id,
             kind="Explore",
             since=MORNING,
-            description="",
             resumed=0,
             resumed_at=None,
             last_action="",
