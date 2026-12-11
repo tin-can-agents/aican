@@ -28,7 +28,7 @@ For example, away from your desk:
 
 - **A conversation by voice**: [Silero VAD](https://github.com/snakers4/silero-vad) hears when you speak, [Whisper](https://github.com/SYSTRAN/faster-whisper) transcribes you, and [Voxtral](https://huggingface.co/mistralai/Voxtral-4B-TTS-2603) speaks the agent's replies sentence by sentence.
 - **Interruptions**: speaking over the agent cuts its voice, and "stop" also stops its work.
-- **An answer at once**: a short acknowledgement as soon as you have spoken, then hold music while the agent works.
+- **An answer at once**: a short acknowledgement as soon as you have spoken, then the agent says what it is going to do before it acts, since the bridge refuses it every tool until it has spoken, then hold music while it works.
 - **Work in the background**: the agent hands every task to background agents, and the bridge refuses it a command that would hold the conversation for more than a few seconds, so you keep talking, and the bridge keeps the board of the agents at work, which the agent reads to tell you what runs.
 - **Music by voice**: ask for a playlist, an album, a folder or a radio, from your files or a Subsonic server such as Navidrome, and it plays under the conversation.
 - **Your tools by voice**: the agent plays audio files, and an order such as "pause VLC" reaches an application on D-Bus, an MCP server or a program once you have accepted it in the terminal. The bridge runs by itself only the auto commands: by default play, pause, play/pause, stop, next, previous and the volume of a media player; a tool's `auto` table sets any command to `true`, such as quit, or a default to `false`, as [Direct orders](docs/configuration.md#direct-orders) says. Anything else goes to the agent.

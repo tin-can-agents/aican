@@ -1,6 +1,6 @@
 # ADR-073 — A command of the main agent holds the conversation a few seconds at most
 
-**Date**: 2026-12-10
+**Date**: 2026-12-10, amended 2026-12-11
 **Status**: accepted
 
 ## Context
@@ -21,6 +21,7 @@ In a voice session the agent must never block the conversation: while its main a
 - Only the commands whose permission the agent asks reach the bridge: a command the agent's own settings allow without asking, or a permission mode that asks nothing, escapes the limit.
 - The limit relies on fields of `claude-agent-acp`'s tool input, not on ACP: an agent that names its timeout or its background flag otherwise, or sends no `rawInput`, has every foreground command refused, and a release of `claude-agent-acp` that renames them changes the rule silently.
 - The sentence arrives as a prompt queued behind the running turn, so the agent reads it once that turn's work stops; the hold music lasts until it is answered.
+- Before the agent has spoken after the user's words, the refusal of [ADR-029](ADR-029-the-assistant-is-reached-through-a-port-shaped-like-acp.md) comes first: every command is rejected in silence, and the agent is told to speak first rather than to hand the command out.
 - A command declared short that runs longer still holds the conversation until its own timeout ends it.
 
 ## Alternatives considered
