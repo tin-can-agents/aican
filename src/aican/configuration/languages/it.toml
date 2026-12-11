@@ -25,6 +25,9 @@ play_tool_description = "Far ascoltare un file audio nelle cuffie dell'utente, c
 play_path_description = "Il percorso assoluto del file audio (WAV, MP3, FLAC, Ogg, Opus, M4A o AAC), che deve trovarsi in una di queste cartelle: {directories}"
 play_label_description = "Facoltativo: qualche parola detta subito prima del file, come il suo nome o cosa ascoltare, scritta per l'orecchio"
 stop_clip_tool_description = "Fermare il file audio in riproduzione, quando l'utente lo chiede con parole sue; le frasi che aspettavano la sua fine seguono subito"
+listen_tool_description = "Far ascoltare musica o una radio dietro la conversazione, al posto della musica d'attesa, finché finisce o l'utente la ferma: ciò che nomina, come una playlist, un album, un artista o una cartella. Si ascolta in ordine, una volta, salvo che shuffled o repeat dicano altro. Se più cose portano quel nome, o nessuna, chiedi all'utente quale vuole"
+listen_name_description = "Il nome semplice detto dall'utente, come quello di una playlist; non darlo per ascoltare tutta la sorgente"
+control_listening_tool_description = "Cambiare ciò che si ascolta, quando l'utente lo chiede: pause, resume da dove era, o dall'inizio una volta fermato, stop, shuffle per l'ordine casuale, in_order per l'ordine normale, repeat per ripetere o once per una sola volta, per il momento"
 hallucinations = [
   "",
   "grazie per la visione",

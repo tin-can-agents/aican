@@ -25,6 +25,9 @@ play_tool_description = "Play an audio file in the user's headset, such as a rec
 play_path_description = "The absolute path of the audio file (WAV, MP3, FLAC, Ogg, Opus, M4A or AAC), which must be inside one of these directories: {directories}"
 play_label_description = "Optional: a few words said just before the file, such as its name or what to listen for, written for the ear"
 stop_clip_tool_description = "Stop the audio file that plays, when the user asks for it in their own words; the sentences that waited for its end follow at once"
+listen_tool_description = "Play music or a radio behind the conversation, in place of the hold music, until it ends or the user stops it: what the user names, such as a playlist, an album, an artist or a folder. It plays in order, once, unless shuffled or repeat says otherwise. When several things bear the name, or none does, ask the user which one they want"
+listen_name_description = "The plain name the user said, such as the name of a playlist; leave it out to play the whole source"
+control_listening_tool_description = "Change what is listened to, when the user asks for it: pause, resume where it was, or from its start once stopped, stop, shuffle, in_order, repeat or once, for the moment"
 hallucinations = [
   "",
   "thank you",

@@ -144,7 +144,15 @@ async def test_the_agent_gets_the_voice_instructions_when_it_initializes() -> No
 async def test_the_agent_lists_the_tools_of_the_bridge() -> None:
     answer = await asked(LISTED, f"Bearer {GRANTED}")
     tools = cast("list[Mapping[str, object]]", result_of(answer)["tools"])
-    assert [tool["name"] for tool in tools] == ["reply", "end_session", "board", "play", "stop_clip"]
+    assert [tool["name"] for tool in tools] == [
+        "reply",
+        "end_session",
+        "board",
+        "play",
+        "stop_clip",
+        "listen",
+        "control_listening",
+    ]
 
 
 def test_each_session_draws_a_token_of_its_own() -> None:

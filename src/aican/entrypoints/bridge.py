@@ -37,6 +37,7 @@ from aican.entrypoints.hangup import ending_on_termination, reload_on
 from aican.entrypoints.lifecycle import published, watching
 from aican.entrypoints.logs import configure_logging, run_logged
 from aican.entrypoints.speaking.audio_source import CLIP_SOURCE, location_of, opened_clips
+from aican.entrypoints.speaking.listening import ListeningDesk
 from aican.entrypoints.speaking.speech import SPEECH_SYNTHESIS
 from aican.entrypoints.transport import TRANSPORT, opened_transport
 from aican.entrypoints.voice import Wiring, converse
@@ -188,6 +189,8 @@ class _Service:
                 voice_ready=self.voice_watch.is_ready,
                 until_voice_ready=until_voice_ready,
                 check_clip=_clip_check(self.wiring.clips),
+                listen=self.wiring.listening.listen,
+                control_listening=self.wiring.listening.control,
             ),
             self.updates_in.send,
             accepted_tools(
@@ -267,7 +270,7 @@ async def serve(converse: Converse, settings: Settings, language: LanguagePack, 
             serving=_Serving(settings=settings),
             language=language,
             reloading=reloading,
-            wiring=Wiring(transport=transport, called=line.call, bus=bus, clips=clips),
+            wiring=Wiring(transport=transport, called=line.call, bus=bus, clips=clips, listening=ListeningDesk()),
             updates_in=updates_in,
             updates_out=updates_out,
             voice_watch=voice_watch,

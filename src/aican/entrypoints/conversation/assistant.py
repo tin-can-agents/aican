@@ -54,6 +54,8 @@ class Asking:
     voice_ready: Callable[[], Awaitable[bool]]
     until_voice_ready: Callable[[], Awaitable[None]]
     check_clip: Callable[[str], Awaitable[None]]
+    listen: Callable[[ports.Listen], Awaitable[ports.Listened]]
+    control_listening: Callable[[ports.ListeningOrder], Awaitable[ports.Listened]]
 
 
 def accepted_tools(settings: Settings, *, scripts: Path, config: Path) -> ports.AcceptedTools:
@@ -88,6 +90,9 @@ def bridge_of(
         play_path=language.play_path_description.format(directories=location),
         play_label=language.play_label_description,
         stop_clip=language.stop_clip_tool_description,
+        listen=language.listen_tool_description,
+        listen_name=language.listen_name_description,
+        control_listening=language.control_listening_tool_description,
         refused_tool=language.refused_tool,
         new_session=language.new_session,
         unsaid=language.unsaid_reminder,
@@ -105,6 +110,8 @@ def bridge_of(
         voice_ready=asking.voice_ready,
         until_voice_ready=asking.until_voice_ready,
         check_clip=asking.check_clip,
+        listen=asking.listen,
+        control_listening=asking.control_listening,
         accepted=accepted,
     )
 
