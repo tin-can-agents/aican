@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final, Protocol
 
 import anyio
 from aican_kernel.events import Failed
@@ -11,14 +11,16 @@ if TYPE_CHECKING:
     from aican_kernel.adapter import Context
     from aican_transcriber.transcript import Transcript
 
-    from aican_transcriber_faster_whisper.engine import FasterWhisper
+LAST_WORD: Final = 1.0
 
-LAST_WORD = 1.0
+
+class Recognizer(Protocol):
+    async def recognize(self, pcm: bytes, *, rate: int, language: str) -> Transcript: ...
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Reporting:
-    recognizer: FasterWhisper
+    recognizer: Recognizer
     context: Context
     model: str
 

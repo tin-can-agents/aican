@@ -31,6 +31,10 @@ def _sources() -> list[Path]:
     )
 
 
+def _techniques() -> list[Path]:
+    return sorted(PACKAGES.glob("*/src/*/implementation/**/*.py"))
+
+
 def _tree(path: Path) -> ast.Module:
     return ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
 
@@ -82,7 +86,11 @@ def _fetches(path: Path) -> Iterator[Fetch]:
 
 
 def _all_fetches() -> list[Fetch]:
-    return [fetch for path in _sources() for fetch in _fetches(path)]
+    return [fetch for path in (*_sources(), *_techniques()) for fetch in _fetches(path)]
+
+
+def _sources_and_techniques_that_fetch() -> list[Path]:
+    return [*_sources(), *(path for path in _techniques() if any(_fetches(path)))]
 
 
 def _identifiers(path: Path) -> Iterator[str]:
@@ -101,5 +109,7 @@ def test_a_model_is_fetched_only_with_identifiers_its_caller_passes_from_the_set
 
 
 def test_no_source_outside_the_settings_writes_a_models_address_digest_or_file() -> None:
-    written = "\n".join(identifier for path in _sources() for identifier in _identifiers(path))
+    written = "\n".join(
+        identifier for path in _sources_and_techniques_that_fetch() for identifier in _identifiers(path)
+    )
     assert not written, written
