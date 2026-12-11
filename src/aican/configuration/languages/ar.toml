@@ -200,6 +200,7 @@ sentences = [
 [[acknowledgements]]
 name = "end"
 threshold = 0.75
+ends = true
 examples = [
   "لنتوقف هنا اليوم.",
   "نتوقف هنا اليوم، ونكمل غدًا.",

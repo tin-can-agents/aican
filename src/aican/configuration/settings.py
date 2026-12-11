@@ -712,6 +712,16 @@ class UnderstandingSettings(AdaptedSection):
             "above the 0.5 to 0.65 that MiniLM gives two unrelated sentences."
         ),
     )
+    end_least_words: int = Field(
+        default=2,
+        ge=1,
+        description=(
+            "The fewest words a sentence needs to take the end route, a word being a run between spaces that "
+            "holds a letter or a digit; a shorter one close to it goes on as words of no route. 2 by default: "
+            "Whisper makes single words such as « Bye. » out of noise, and the router took each of them for a "
+            "goodbye. A reload applies it from the next sentence."
+        ),
+    )
 
 
 class ToolCallsSettings(AdaptedSection):

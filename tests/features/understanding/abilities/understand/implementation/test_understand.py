@@ -11,8 +11,8 @@ from aican.features.understanding.abilities.understand.implementation.understand
 from aican.features.understanding.domain.meaning import Meaning, Route
 
 ROUTES = (
-    Route(name="stop", threshold=0.75, stops=True, answers=False),
-    Route(name="yes", threshold=0.5, stops=False, answers=False),
+    Route(name="stop", threshold=0.75, least_words=0, stops=True, answers=False),
+    Route(name="yes", threshold=0.5, least_words=0, stops=False, answers=False),
 )
 STOP = Meaning(route=0, score=0.9, stops=True, answers=False, ranking=(("stop", 0.9), ("yes", 0.2)))
 YES = Meaning(route=1, score=0.8, stops=False, answers=False, ranking=(("yes", 0.8), ("stop", 0.1)))
@@ -58,12 +58,30 @@ def test_new_words_are_scored_again() -> None:
 
 def test_words_close_to_no_route_are_understood_as_nothing() -> None:
     understood = Understanding(
-        scores=KeywordScores(), routes=(Route(name="stop", threshold=0.95, stops=True, answers=False), ROUTES[1])
+        scores=KeywordScores(),
+        routes=(Route(name="stop", threshold=0.95, least_words=0, stops=True, answers=False), ROUTES[1]),
     )
     assert understood("Stop.").route is None
 
 
-HIGHER_STOP = (Route(name="stop", threshold=0.95, stops=True, answers=False), ROUTES[1])
+WORDY_STOP = (Route(name="stop", threshold=0.75, least_words=2, stops=True, answers=False), ROUTES[1])
+
+
+def test_words_too_few_for_their_route_are_understood_as_nothing() -> None:
+    assert Understanding(scores=KeywordScores(), routes=WORDY_STOP)("Stop.").route is None
+
+
+def test_words_enough_for_their_route_take_it() -> None:
+    assert Understanding(scores=KeywordScores(), routes=WORDY_STOP)("Stop now.") == STOP
+
+
+def test_words_too_few_for_their_route_are_logged_with_why(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO")
+    _ = Understanding(scores=KeywordScores(), routes=WORDY_STOP)("Stop.")
+    assert "understood 'Stop.' as nothing (0.90): stop asks at least 2 words, it holds 1" in caplog.text
+
+
+HIGHER_STOP = (Route(name="stop", threshold=0.95, least_words=0, stops=True, answers=False), ROUTES[1])
 
 
 def rerouted_after(words: str) -> Understanding:

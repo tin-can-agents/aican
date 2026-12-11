@@ -2,7 +2,7 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from aican.features.understanding.domain.meaning import Meaning, Route, meaning_of
+from aican.features.understanding.domain.meaning import Meaning, Route, TooFewWords, certain, meaning_of
 
 if TYPE_CHECKING:
     from aican.features.understanding.abilities.understand.domain.ports import Flag, Scores
@@ -19,10 +19,25 @@ class Understanding:
     def __call__(self, words: str) -> Meaning:
         if self.last is not None and self.last[0] == words:
             return self.last[1]
-        meaning = meaning_of(self.scores(words.strip()), self.routes)
-        name = "nothing" if meaning.route is None else self.routes[meaning.route].name
-        logger.info("understood %r as %s (%.2f)", words, name, meaning.score)
+        text = words.strip()
+        meaning = self._checked(words, certain(meaning_of(self.scores(text), self.routes), self.routes, text))
         self.last = (words, meaning)
+        return meaning
+
+    def _checked(self, words: str, checked: Meaning | TooFewWords) -> Meaning:
+        match checked:
+            case TooFewWords(route=route, words=held, least=least, meaning=meaning):
+                logger.info(
+                    "understood %r as nothing (%.2f): %s asks at least %d words, it holds %d",
+                    words,
+                    meaning.score,
+                    route,
+                    least,
+                    held,
+                )
+            case meaning:
+                name = "nothing" if meaning.route is None else self.routes[meaning.route].name
+                logger.info("understood %r as %s (%.2f)", words, name, meaning.score)
         return meaning
 
     def reroute(self, routes: tuple[Route, ...]) -> None:

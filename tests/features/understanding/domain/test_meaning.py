@@ -1,17 +1,25 @@
 import pytest
 
-from aican.features.understanding.domain.meaning import RANKED, Meaning, Route, meaning_of
+from aican.features.understanding.domain.meaning import (
+    RANKED,
+    Meaning,
+    Route,
+    TooFewWords,
+    certain,
+    meaning_of,
+    words_in,
+)
 
 ROUTES = (
-    Route(name="stop", threshold=0.75, stops=True, answers=False),
-    Route(name="yes", threshold=0.5, stops=False, answers=False),
-    Route(name="question", threshold=0.5, stops=False, answers=False),
+    Route(name="stop", threshold=0.75, least_words=0, stops=True, answers=False),
+    Route(name="yes", threshold=0.5, least_words=0, stops=False, answers=False),
+    Route(name="question", threshold=0.5, least_words=0, stops=False, answers=False),
 )
 ANSWERED_ROUTES = (
-    Route(name="yes", threshold=0.5, stops=False, answers=False),
-    Route(name="presence", threshold=0.5, answers=True, stops=False),
+    Route(name="yes", threshold=0.5, least_words=0, stops=False, answers=False),
+    Route(name="presence", threshold=0.5, least_words=0, answers=True, stops=False),
 )
-MANY_ROUTES = (*ROUTES, Route(name="thanks", threshold=0.5, stops=False, answers=False))
+MANY_ROUTES = (*ROUTES, Route(name="thanks", threshold=0.5, least_words=0, stops=False, answers=False))
 
 
 def test_the_closest_route_above_its_threshold_is_chosen() -> None:
@@ -67,3 +75,42 @@ def test_routes_as_close_keep_their_order_in_the_ranking() -> None:
 def test_scores_that_do_not_match_the_routes_are_refused() -> None:
     with pytest.raises(ValueError, match="zip"):
         _ = meaning_of([0.9], ROUTES)
+
+
+END_ROUTES = (
+    Route(name="yes", threshold=0.5, least_words=0, stops=False, answers=False),
+    Route(name="end", threshold=0.78, least_words=2, stops=False, answers=False),
+)
+END = Meaning(route=1, score=0.88, stops=False, answers=False, ranking=(("end", 0.88), ("yes", 0.1)))
+NOTHING = Meaning(route=None, score=0.4, stops=False, answers=False, ranking=(("end", 0.4), ("yes", 0.1)))
+
+
+def test_a_word_is_a_run_between_spaces_that_holds_a_letter_or_a_digit() -> None:
+    assert words_in(" Bye , see  you 2 - ") == 4
+
+
+def test_a_route_reached_with_enough_words_is_kept() -> None:
+    assert certain(END, END_ROUTES, "Au revoir.") == END
+
+
+def test_a_route_reached_with_fewer_words_than_it_asks_is_demoted() -> None:
+    assert certain(END, END_ROUTES, "Bye.") == TooFewWords(
+        route="end",
+        words=1,
+        least=2,
+        meaning=Meaning(route=None, score=0.88, stops=False, answers=False, ranking=(("end", 0.88), ("yes", 0.1))),
+    )
+
+
+def test_a_demoted_route_neither_stops_nor_answers() -> None:
+    stopping = Meaning(route=1, score=0.9, stops=True, answers=True, ranking=(("end", 0.9),))
+    assert certain(stopping, END_ROUTES, "Bye.") == TooFewWords(
+        route="end",
+        words=1,
+        least=2,
+        meaning=Meaning(route=None, score=0.9, stops=False, answers=False, ranking=(("end", 0.9),)),
+    )
+
+
+def test_words_of_no_route_stay_of_no_route() -> None:
+    assert certain(NOTHING, END_ROUTES, "Bye.") == NOTHING

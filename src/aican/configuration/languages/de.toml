@@ -204,6 +204,7 @@ sentences = [
 [[acknowledgements]]
 name = "end"
 threshold = 0.75
+ends = true
 examples = [
   "Lass uns für heute hier aufhören.",
   "Wir machen für heute Schluss, bis morgen.",

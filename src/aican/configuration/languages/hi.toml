@@ -196,6 +196,7 @@ sentences = [
 [[acknowledgements]]
 name = "end"
 threshold = 0.75
+ends = true
 examples = [
   "आज के लिए यहीं रुकते हैं।",
   "आज यहीं रुकते हैं, कल देखेंगे।",

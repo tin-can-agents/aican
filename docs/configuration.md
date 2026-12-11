@@ -177,7 +177,7 @@ It sends `SIGHUP`, the standard signal for a reload, to the bridge named by its 
 - the `ceiling` of `[master]`;
 - the effects of every channel but the voice, such as `[channels.clip.effects.ffmpeg]`, from the next piece of sound it receives;
 - `auto` and `undo` of each tool already declared;
-- `hold_music.delay`, `assistant.acp.unanswered_after` and `understanding.threshold`.
+- `hold_music.delay`, `assistant.acp.unanswered_after`, `understanding.threshold` and `understanding.end_least_words`, from the next sentence.
 
 A wait already under way, such as the settle after your words, keeps the length it started with. These are rebuilt, and taken between turns, once nothing is said, heard or held:
 
@@ -605,7 +605,7 @@ Nothing said reaches Sentry: the bridge turns off breadcrumbs, which would carry
 
 The bridge speaks Arabic, Dutch, English, French, German, Hindi, Italian, Portuguese and Spanish, the nine languages Voxtral has voices for. Each one is two files in [`languages/`](../src/aican/configuration/languages), named after its ISO 639-1 code:
 
-- `<code>.toml`: the ISO 639-1 code given to the speech recognizer, the default voice, the tool descriptions, the Whisper hallucinations to drop, the words of approval that do not cut the bridge, and the fourteen routes with their examples, acknowledgements and the thresholds of the stop, presence and end routes; the presence route, marked `greets`, also gives the greeting, one of its sentences drawn at each start; the presence, thanks and compliment routes, marked `answers`, bring no hold music, since their acknowledgement fully answers them. A test asks for at least 15 examples per route, and for the same routes, in the same order, as French.
+- `<code>.toml`: the ISO 639-1 code given to the speech recognizer, the default voice, the tool descriptions, the Whisper hallucinations to drop, the words of approval that do not cut the bridge, and the fourteen routes with their examples, acknowledgements and the thresholds of the stop, presence and end routes; the presence route, marked `greets`, also gives the greeting, one of its sentences drawn at each start; the presence, thanks and compliment routes, marked `answers`, bring no hold music, since their acknowledgement fully answers them; the end route, marked `ends`, takes only a sentence of at least `understanding.end_least_words` words. A test asks for at least 15 examples per route, and for the same routes, in the same order, as French.
 - `<code>.md`: the instructions the agent is given, through the bridge's `voice` server.
 
 The acknowledgements of every language follow the same principles, which the speaker reviewed by ear in French:
