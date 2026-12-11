@@ -128,11 +128,3 @@ def action_of(document: object) -> Action | None:
     kind = document.get("kind")
     reader = READERS.get(kind) if isinstance(kind, str) else None
     return None if reader is None else reader(document)
-
-
-def launch_of(document: Mapping[str, object]) -> DesktopLaunch | ProgramLaunch | None:
-    match action_of(document):
-        case DesktopLaunch() | ProgramLaunch() as launch:
-            return launch
-        case _:
-            return None

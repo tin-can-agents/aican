@@ -2,40 +2,32 @@ import os
 import subprocess
 import tempfile
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, override
 
 import anyio
+from aican_tool_launch.ports import Failed, Launch, Outcome, Started, ToolLaunch
 
-from aican.features.control.domain.ports import Done, Failed, Outcome
+from aican_tool_launch_gio.domain.entry import NotAnEntry, entry_of, gio_argv
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from aican.features.control.domain.calls import Launch
-
-GIO: Final = "gio"
-
-
-def gio_argv(program: str, launch: Launch) -> list[str]:
-    return [program, "launch", launch.action.entry, *launch.targets]
-
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class GioLaunch:
+class GioLaunch(ToolLaunch):
     timeout: float
-    environment: Mapping[str, str]
-    program: str = GIO
+    program: str
 
-    async def launch(self, launch: Launch, /) -> Outcome:
+    async def _run(self, argv: tuple[str, ...], environment: Mapping[str, str]) -> Outcome:
         with tempfile.TemporaryFile() as errors:
             try:
                 process = await anyio.open_process(
-                    gio_argv(self.program, launch),
+                    argv,
                     stdin=subprocess.DEVNULL,
                     stdout=subprocess.DEVNULL,
                     stderr=errors,
                     start_new_session=True,
-                    env={**os.environ, **self.environment},
+                    env={**os.environ, **environment},
                 )
             except OSError as error:
                 return Failed(reason=f"gio cannot be run: {error}")
@@ -49,4 +41,11 @@ class GioLaunch:
                 _ = errors.seek(0)
                 said = errors.read().decode(errors="replace").strip()
                 return Failed(reason=said or f"gio launch ended with code {process.returncode}")
-        return Done(value=None)
+        return Started()
+
+    @override
+    async def launch(self, launch: Launch, /) -> Outcome:
+        entry = entry_of(launch.action)
+        if isinstance(entry, NotAnEntry):
+            return Failed(reason="this command launches no desktop entry")
+        return await self._run(gio_argv(self.program, entry.path, launch.targets), launch.environment)

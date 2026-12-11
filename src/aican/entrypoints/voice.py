@@ -42,7 +42,6 @@ from aican.entrypoints.orders import (
     opened_local_control,
     opened_tool_calls,
     opened_tool_watch,
-    runnable_with,
     standards_of,
     switched_to,
     tool_calls_of,
@@ -55,6 +54,7 @@ from aican.entrypoints.orders import (
 from aican.entrypoints.recording import RECORDING, opened_recording
 from aican.entrypoints.speech import SPEECH_SYNTHESIS, Revoicing, Voices, opened_speech, voice_of, voice_streamed
 from aican.entrypoints.telemetry import opened_telemetry, told
+from aican.entrypoints.tool_launch import runnable_with
 from aican.entrypoints.tool_sound import KINDS, EntrySound, channel_aliases, entries
 from aican.entrypoints.tool_sound import entered as tool_sound_entered
 from aican.entrypoints.tools import (
@@ -1038,6 +1038,7 @@ def _ordering(reply: _Reply) -> Ordering:
 
 def _repertoire(settings: Settings) -> Repertoire:
     adapter = tool_calls_of(settings.tool_calls)
+    runnable = runnable_with(adapter, settings.tool_launch)
     tools = tuple(
         ToolCommands(
             alias=tool.alias,
@@ -1049,7 +1050,7 @@ def _repertoire(settings: Settings) -> Repertoire:
                     parameters=each.input_schema,
                     orderable=adapter.runs(each.action) and not adapter.answers(each.action),
                 )
-                for each in accepted_commands(settings.command_sheets, tool, runnable_with(adapter))
+                for each in accepted_commands(settings.command_sheets, tool, runnable)
             ),
             auto=declared.auto,
         )

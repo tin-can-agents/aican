@@ -3,6 +3,7 @@ import math
 import os
 import signal
 import sysconfig
+from argparse import ArgumentParser, Namespace
 from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
@@ -17,8 +18,7 @@ from aican.configuration.language import LanguagePack, language_pack
 from aican.configuration.log_config import logging_of, reapply_logging
 from aican.configuration.reload import Configuration, Loaded, kept_logging, logging_changed
 from aican.configuration.sections import Refused, report, validated
-from aican.configuration.settings import Settings, read_config
-from aican.entrypoints.arguments import config_file
+from aican.configuration.settings import Settings, default_config_file, read_config
 from aican.entrypoints.assistant import (
     ASSISTANT,
     Asking,
@@ -294,8 +294,20 @@ async def watched(converse: Converse, configuration: Configuration) -> None:
             await watching_hangs(watch, settings.hang_after, partial(_serve_reloading, converse, configuration))
 
 
+class Options(Namespace):
+    def __init__(self) -> None:
+        super().__init__()
+        self.config: Path = default_config_file()
+
+
+def config_file(arguments: list[str] | None) -> Path:
+    parser = ArgumentParser(description="Talk by voice to the agent the bridge launches.")
+    _ = parser.add_argument("--config", type=Path, help="the TOML settings file")
+    return parser.parse_args(arguments, namespace=Options()).config
+
+
 def main(arguments: list[str] | None = None) -> None:
-    path = config_file("Talk by voice to the agent the bridge launches.", arguments)
+    path = config_file(arguments)
     file = read_config(path)
     settings = validated(file)
     if isinstance(settings, Refused):

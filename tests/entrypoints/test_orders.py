@@ -31,7 +31,6 @@ from aican.entrypoints.orders import (
     opened_tool_calls,
     opened_tool_watch,
     recognizing,
-    runnable_with,
     standards_of,
     switched_to,
     tool_calls_of,
@@ -473,12 +472,3 @@ def test_the_standards_of_the_adapter_become_those_of_the_core() -> None:
 
 def test_an_order_without_a_level_has_none() -> None:
     assert STANDARDS[0].orders[0].level is None
-
-
-@pytest.mark.parametrize("action", [PAUSE, {"kind": "program-launch", "argv": ["cvlc"]}])
-def test_a_command_the_adapter_runs_or_that_launches_is_runnable(action: dict[str, object]) -> None:
-    assert runnable_with(tool_calls_of(ToolCallsSettings()))(action)
-
-
-def test_any_other_command_is_not_runnable() -> None:
-    assert not runnable_with(tool_calls_of(ToolCallsSettings()))({"kind": "argv", "argv": ["gh"]})

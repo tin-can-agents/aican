@@ -47,6 +47,9 @@ members = [
     "aican-testing",
     "aican-tool-call",
     "aican-tool-call-dbus",
+    "aican-tool-launch",
+    "aican-tool-launch-gio",
+    "aican-tool-launch-setsid",
     "aican-tool-server",
     "aican-tool-server-mcp",
     "aican-tool-sound",
@@ -100,6 +103,7 @@ dependencies = [
     { name = "aican-speech" },
     { name = "aican-telemetry-sink" },
     { name = "aican-tool-call" },
+    { name = "aican-tool-launch" },
     { name = "aican-tool-server" },
     { name = "aican-tool-sound" },
     { name = "aican-tool-watch" },
@@ -155,6 +159,8 @@ dev = [
     { name = "aican-telemetry-sink-opentelemetry" },
     { name = "aican-testing" },
     { name = "aican-tool-call-dbus" },
+    { name = "aican-tool-launch-gio" },
+    { name = "aican-tool-launch-setsid" },
     { name = "aican-tool-server-mcp" },
     { name = "aican-tool-sound-none" },
     { name = "aican-tool-sound-pipewire" },
@@ -213,6 +219,7 @@ requires-dist = [
     { name = "aican-speech", editable = "packages/aican-speech" },
     { name = "aican-telemetry-sink", editable = "packages/aican-telemetry-sink" },
     { name = "aican-tool-call", editable = "packages/aican-tool-call" },
+    { name = "aican-tool-launch", editable = "packages/aican-tool-launch" },
     { name = "aican-tool-server", editable = "packages/aican-tool-server" },
     { name = "aican-tool-sound", editable = "packages/aican-tool-sound" },
     { name = "aican-tool-watch", editable = "packages/aican-tool-watch" },
@@ -263,6 +270,8 @@ dev = [
     { name = "aican-telemetry-sink-opentelemetry", editable = "packages/aican-telemetry-sink-opentelemetry" },
     { name = "aican-testing", editable = "packages/aican-testing" },
     { name = "aican-tool-call-dbus", editable = "packages/aican-tool-call-dbus" },
+    { name = "aican-tool-launch-gio", editable = "packages/aican-tool-launch-gio" },
+    { name = "aican-tool-launch-setsid", editable = "packages/aican-tool-launch-setsid" },
     { name = "aican-tool-server-mcp", editable = "packages/aican-tool-server-mcp" },
     { name = "aican-tool-sound-none", editable = "packages/aican-tool-sound-none" },
     { name = "aican-tool-sound-pipewire", editable = "packages/aican-tool-sound-pipewire" },
@@ -903,6 +912,7 @@ dependencies = [
     { name = "aican-speech" },
     { name = "aican-telemetry-sink" },
     { name = "aican-tool-call" },
+    { name = "aican-tool-launch" },
     { name = "aican-tool-server" },
     { name = "aican-tool-sound" },
     { name = "aican-tool-watch" },
@@ -931,6 +941,7 @@ requires-dist = [
     { name = "aican-speech", editable = "packages/aican-speech" },
     { name = "aican-telemetry-sink", editable = "packages/aican-telemetry-sink" },
     { name = "aican-tool-call", editable = "packages/aican-tool-call" },
+    { name = "aican-tool-launch", editable = "packages/aican-tool-launch" },
     { name = "aican-tool-server", editable = "packages/aican-tool-server" },
     { name = "aican-tool-sound", editable = "packages/aican-tool-sound" },
     { name = "aican-tool-watch", editable = "packages/aican-tool-watch" },
@@ -972,6 +983,55 @@ requires-dist = [
     { name = "aican-tool-call", editable = "packages/aican-tool-call" },
     { name = "anyio", specifier = ">=4.15.1" },
     { name = "dbus-fast", specifier = ">=5.2.0" },
+    { name = "pydantic", specifier = ">=2.14.2" },
+]
+
+[[package]]
+name = "aican-tool-launch"
+version = "0.1.0"
+source = { editable = "packages/aican-tool-launch" }
+dependencies = [
+    { name = "aican-kernel" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "aican-kernel", editable = "packages/aican-kernel" }]
+
+[[package]]
+name = "aican-tool-launch-gio"
+version = "0.1.0"
+source = { editable = "packages/aican-tool-launch-gio" }
+dependencies = [
+    { name = "aican-kernel" },
+    { name = "aican-tool-launch" },
+    { name = "anyio" },
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aican-kernel", editable = "packages/aican-kernel" },
+    { name = "aican-tool-launch", editable = "packages/aican-tool-launch" },
+    { name = "anyio", specifier = ">=4.15.1" },
+    { name = "pydantic", specifier = ">=2.14.2" },
+]
+
+[[package]]
+name = "aican-tool-launch-setsid"
+version = "0.1.0"
+source = { editable = "packages/aican-tool-launch-setsid" }
+dependencies = [
+    { name = "aican-kernel" },
+    { name = "aican-tool-launch" },
+    { name = "anyio" },
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aican-kernel", editable = "packages/aican-kernel" },
+    { name = "aican-tool-launch", editable = "packages/aican-tool-launch" },
+    { name = "anyio", specifier = ">=4.15.1" },
     { name = "pydantic", specifier = ">=2.14.2" },
 ]
 

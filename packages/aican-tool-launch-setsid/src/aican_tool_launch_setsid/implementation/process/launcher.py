@@ -2,41 +2,30 @@ import os
 import shutil
 import subprocess
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, override
 
 import anyio
+from aican_tool_launch.ports import Failed, Launch, Outcome, Started, ToolLaunch
 
-from aican.features.control.domain.ports import Done, Failed, Outcome
+from aican_tool_launch_setsid.domain.program import program_of, setsid_argv
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from aican.features.control.domain.calls import Start
-
-SETSID: Final = "setsid"
-
-
-def setsid_argv(program: str, start: Start) -> list[str]:
-    return [program, "--fork", *start.action.argv, *start.targets]
-
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class ProgramStart:
+class SetsidLaunch(ToolLaunch):
     timeout: float
-    environment: Mapping[str, str]
-    program: str = SETSID
+    program: str
 
-    async def start(self, start: Start, /) -> Outcome:
-        launched = start.action.argv[0]
-        if shutil.which(launched) is None:
-            return Failed(reason=f"{launched} is not installed")
+    async def _run(self, argv: tuple[str, ...], environment: Mapping[str, str]) -> Outcome:
         try:
             process = await anyio.open_process(
-                setsid_argv(self.program, start),
+                argv,
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
-                env={**os.environ, **self.environment},
+                env={**os.environ, **environment},
             )
         except OSError as error:
             return Failed(reason=f"setsid cannot be run: {error}")
@@ -48,4 +37,13 @@ class ProgramStart:
                 return Failed(reason="setsid did not answer in time")
         if process.returncode != 0:
             return Failed(reason=f"setsid ended with code {process.returncode}")
-        return Done(value=None)
+        return Started()
+
+    @override
+    async def launch(self, launch: Launch, /) -> Outcome:
+        argv = program_of(launch.action)
+        if not argv:
+            return Failed(reason="this command launches no program")
+        if shutil.which(argv[0]) is None:
+            return Failed(reason=f"{argv[0]} is not installed")
+        return await self._run(setsid_argv(self.program, argv, launch.targets), launch.environment)

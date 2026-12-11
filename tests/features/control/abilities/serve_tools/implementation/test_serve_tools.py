@@ -5,30 +5,24 @@ from typing import Final
 import pytest
 
 from aican.features.control.abilities.serve_tools.domain.answer import Answer
-from aican.features.control.abilities.serve_tools.domain.ports import Instance, Launcher, Starter
+from aican.features.control.abilities.serve_tools.domain.ports import Instance, Launcher, Refused
 from aican.features.control.abilities.serve_tools.implementation.serve_tools import Runners, ServedTool
-from aican.features.control.domain.action import DesktopLaunch, ProgramLaunch, document_of
-from aican.features.control.domain.calls import Call, Launch, Start
+from aican.features.control.domain.calls import Action, Call
 from aican.features.control.domain.ports import Done, Failed, Outcome
 from aican.features.control.domain.sheet import NO_HINTS, NO_INPUT, Command, Json
 
 pytestmark = pytest.mark.anyio
 
 SEEK: Final[dict[str, object]] = {"kind": "anything", "member": "Seek"}
-LAUNCH: Final = DesktopLaunch(entry="/usr/share/applications/vlc.desktop", targets="uris")
+LAUNCH: Final[dict[str, object]] = {"kind": "a launch"}
 SEEK_SCHEMA: Final[Mapping[str, Json]] = {"type": "object", "required": ["Offset"]}
-PLAYER_LAUNCH: Final = ProgramLaunch(argv=("cvlc", "--control", "dbus"))
 
 
 def command(name: str, action: Mapping[str, object], schema: Mapping[str, Json]) -> Command:
     return Command(name=name, title=name, description="", input_schema=schema, hints=NO_HINTS, action=action)
 
 
-COMMANDS: Final = (
-    command("Seek", SEEK, SEEK_SCHEMA),
-    command("launch", document_of(LAUNCH), NO_INPUT),
-)
-DECLARED: Final = (command("launch", document_of(PLAYER_LAUNCH), NO_INPUT),)
+COMMANDS: Final = (command("Seek", SEEK, SEEK_SCHEMA), command("launch", LAUNCH, NO_INPUT))
 
 
 @dataclass(slots=True)
@@ -40,13 +34,22 @@ class Running:
         self.received.append(call)
         return self.answer
 
-    async def launch(self, launch: Launch, /) -> Outcome:
-        self.received.append(launch)
-        return self.answer
 
-    async def start(self, start: Start, /) -> Outcome:
-        self.received.append(start)
-        return self.answer
+@dataclass(slots=True)
+class Launching:
+    action: Action = field(default_factory=lambda: LAUNCH)
+    refusal: Refused | None = None
+    started: list[tuple[Action, tuple[str, ...]]] = field(default_factory=list[tuple[Action, tuple[str, ...]]])
+
+    def runs(self, action: Action, /) -> bool:
+        return action == self.action
+
+    def targets(self, _action: Action, arguments: Mapping[str, object], /) -> tuple[str, ...] | Refused:
+        return self.refusal or tuple(map(str, arguments))
+
+    async def launch(self, action: Action, targets: tuple[str, ...], /) -> Outcome:
+        self.started.append((action, targets))
+        return Done(value=None)
 
 
 @dataclass(slots=True)
@@ -58,12 +61,10 @@ class Watched:
         return await start()
 
 
-def runners_of(running: Running, launcher: Launcher, starter: Starter, instance: Instance) -> Runners:
-    return Runners(calls=running, launcher=launcher, starter=starter, instance=instance)
-
-
-def served(running: Running, commands: tuple[Command, ...] = COMMANDS, instance: Instance | None = None) -> ServedTool:
-    runners = runners_of(running, running, running, instance or Watched())
+def served(
+    running: Running, *launchers: Launcher, instance: Instance | None = None, commands: tuple[Command, ...] = COMMANDS
+) -> ServedTool:
+    runners = Runners(calls=running, launchers=launchers, instance=instance or Watched())
     return ServedTool(alias="VLC", commands=commands, runners=runners)
 
 
@@ -77,46 +78,42 @@ async def test_a_call_with_nothing_returned_is_done() -> None:
     assert await served(Running()).call("Seek", {"Offset": 5}) == Answer(text="done", failed=False)
 
 
-async def test_an_application_is_launched_with_its_targets() -> None:
-    running = Running()
-    _ = await served(running).call("launch", {"targets": ["/home/me/song.ogg"]})
-    assert running.received == [Launch(action=LAUNCH, targets=("/home/me/song.ogg",))]
+async def test_a_launch_starts_the_tool_with_its_targets() -> None:
+    launcher = Launching()
+    _ = await served(Running(), launcher).call("launch", {"/a.ogg": 1})
+    assert launcher.started == [(LAUNCH, ("/a.ogg",))]
 
 
 async def test_a_launch_looks_at_the_running_instance_with_its_targets_first() -> None:
     instance = Watched()
-    _ = await served(Running(), instance=instance).call("launch", {"targets": ["/home/me/song.ogg"]})
-    assert instance.checked == [("/home/me/song.ogg",)]
+    _ = await served(Running(), Launching(), instance=instance).call("launch", {"/a.ogg": 1})
+    assert instance.checked == [("/a.ogg",)]
 
 
-async def test_a_declared_launch_looks_at_the_running_instance_with_its_targets_first() -> None:
-    instance = Watched()
-    _ = await served(Running(), DECLARED, instance).call("launch", {"targets": ["/home/me/song.ogg"]})
-    assert instance.checked == [("/home/me/song.ogg",)]
+async def test_the_first_launcher_that_runs_the_command_starts_it() -> None:
+    other, first, second = Launching(action=SEEK), Launching(), Launching()
+    _ = await served(Running(), other, first, second).call("launch", {})
+    assert [len(each.started) for each in (other, first, second)] == [0, 1, 0]
 
 
-async def test_a_declared_launch_starts_its_program_with_its_targets() -> None:
+async def test_a_launch_that_is_refused_starts_nothing_and_says_why() -> None:
+    launcher, instance = Launching(refusal=Refused(reason="not taken: sout")), Watched()
+    answer = await served(Running(), launcher, instance=instance).call("launch", {"sout": 1})
+    assert (answer, launcher.started, instance.checked) == (Answer(text="not taken: sout", failed=True), [], [])
+
+
+async def test_a_launch_is_no_call() -> None:
     running = Running()
-    _ = await served(running, DECLARED).call("launch", {"targets": ["/home/me/song.ogg"]})
-    assert running.received == [Start(action=PLAYER_LAUNCH, targets=("/home/me/song.ogg",))]
+    _ = await served(running, Launching()).call("launch", {})
+    assert running.received == []
 
 
 async def test_a_failure_says_why() -> None:
-    assert await served(Running(Failed(reason="not running"))).call("launch", {}) == Answer(
-        text="not running", failed=True
-    )
-
-
-async def test_a_refused_call_runs_nothing() -> None:
-    running = Running()
-    answer = await served(running).call("launch", {"targets": ["--sout=file"]})
-    assert (answer, running.received) == (
-        Answer(text="'--sout=file' is neither an absolute path nor an absolute URI with its scheme", failed=True),
-        [],
-    )
+    running = Running(Failed(reason="not running"))
+    assert await served(running).call("Seek", {"Offset": 5}) == Answer(text="not running", failed=True)
 
 
 async def test_a_command_not_accepted_is_refused() -> None:
     running = Running()
-    answer = await served(running, COMMANDS[:1]).call("launch", {})
+    answer = await served(running, Launching(), commands=COMMANDS[:1]).call("launch", {})
     assert (answer, running.received) == (Answer(text="VLC has no accepted command launch", failed=True), [])

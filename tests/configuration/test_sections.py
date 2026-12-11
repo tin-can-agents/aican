@@ -243,6 +243,36 @@ def test_a_table_of_the_adapter_that_is_not_a_table_is_reported() -> None:
     )
 
 
+def test_each_adapter_a_section_lists_checks_its_own_table() -> None:
+    wrong = refused(MUMBLE + "[tool_launch.gio]\ntimeout = 0\n[tool_launch.setsid]\nfork = true\n")
+    assert [each.detail for each in wrong.problems["tool_launch"]] == ["gio.timeout", "setsid.fork"]
+
+
+def test_a_table_of_an_adapter_a_list_leaves_out_is_still_checked() -> None:
+    wrong = refused(MUMBLE + '[tool_launch]\nadapters = ["gio"]\n[tool_launch.setsid]\ntimeout = 0\n')
+    assert [each.detail for each in wrong.problems["tool_launch"]] == ["setsid.timeout"]
+
+
+def test_a_table_of_an_adapter_a_list_leaves_out_is_taken() -> None:
+    listed = MUMBLE + '[tool_launch]\nadapters = ["gio"]\n[tool_launch.setsid]\ntimeout = 2.0\n'
+    assert isinstance(validated(file_of(listed)), Settings)
+
+
+def test_a_listed_adapter_that_is_not_installed_is_reported_with_the_ones_that_are() -> None:
+    wrong = refused(MUMBLE + '[tool_launch]\nadapters = ["gio", "rocket"]\n').problems["tool_launch"]
+    assert wrong == (problem("adapters", "no adapter named rocket is installed; installed: gio, setsid"),)
+
+
+def test_a_table_of_no_installed_adapter_is_reported_beside_a_list() -> None:
+    wrong = refused(MUMBLE + "[tool_launch.rocket]\nfuel = 1\n").problems["tool_launch"]
+    assert wrong == (problem("rocket", "no adapter named rocket is installed; installed: gio, setsid"),)
+
+
+def test_an_adapter_listed_twice_is_reported() -> None:
+    wrong = refused(MUMBLE + '[tool_launch]\nadapters = ["gio", "gio"]\n').problems["tool_launch"]
+    assert wrong == (problem("tool_launch.adapters", "Value error, an adapter is listed twice"),)
+
+
 def test_an_adapter_that_does_not_fill_its_step_is_reported(monkeypatch: pytest.MonkeyPatch) -> None:
     def unfit_of(name: str) -> Unfit:
         return Unfit(name=name, value="somewhere:Anything")
