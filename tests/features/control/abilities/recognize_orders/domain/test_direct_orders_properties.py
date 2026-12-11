@@ -2,14 +2,14 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from aican.features.control.abilities.recognize_orders.domain.direct_orders import (
-    Command,
     NotAnOrder,
     Order,
+    Repertoire,
     ToolCommands,
     recognized,
     words_of,
 )
-from aican.features.control.domain.action import DbusMethod
+from tests.features.control.abilities.recognize_orders.domain.test_standards import command
 
 WORDS = st.from_regex(r"[A-Za-z][a-z]{0,8}( [A-Za-z][a-z]{0,8}){0,2}", fullmatch=True)
 MEMBERS = st.from_regex(r"[A-Z][a-z]{1,8}([A-Z][a-z]{1,8}){0,2}", fullmatch=True)
@@ -17,14 +17,7 @@ PUNCTUATION = st.sampled_from(["", ".", ",", "!", "?", " ..."])
 
 
 def tool(alias: str, member: str) -> ToolCommands:
-    action = DbusMethod(
-        destination="org.example.app", path="/", interface="org.example", member=member, signature="", returns=""
-    )
-    return ToolCommands(
-        alias=alias,
-        commands=(Command(name=f"org.example.{member}", title=member, action=action),),
-        auto={f"org.example.{member}": True},
-    )
+    return ToolCommands(alias=alias, commands=(command(f"org.example.{member}"),), auto={f"org.example.{member}": True})
 
 
 def said(alias: str, member: str, mark: str) -> str:
@@ -32,7 +25,7 @@ def said(alias: str, member: str, mark: str) -> str:
 
 
 def command_of(text: str, tools: tuple[ToolCommands, ...]) -> str | None:
-    recognition = recognized(text, None, tools)
+    recognition = recognized(text, None, Repertoire(tools=tools, standards=()))
     return recognition.command if isinstance(recognition, Order) else None
 
 
@@ -48,4 +41,4 @@ def test_an_alias_then_a_title_however_punctuated_is_an_order(alias: str, member
 
 @given(WORDS, MEMBERS)
 def test_a_title_alone_is_never_an_order(alias: str, member: str) -> None:
-    assert recognized(member, None, (tool(alias, member),)) == NotAnOrder()
+    assert recognized(member, None, Repertoire(tools=(tool(alias, member),), standards=())) == NotAnOrder()

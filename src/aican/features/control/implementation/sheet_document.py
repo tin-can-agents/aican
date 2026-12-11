@@ -4,14 +4,12 @@ from typing import TYPE_CHECKING, ClassVar
 
 from pydantic import BaseModel, ConfigDict, JsonValue, ValidationError
 
-from aican.features.control.domain.action import action_of, document_of
-from aican.features.control.domain.calls import served
 from aican.features.control.domain.sheet import Command, Hints, Sheet
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable
 
-type Accepts = Callable[[str, Mapping[str, object]], bool]
+type Accepts = Callable[[Command], bool]
 
 
 class _Model(BaseModel):
@@ -59,16 +57,13 @@ def _stored(command: Command) -> _Command:
             "description": command.description,
             "parameters": command.input_schema,
             "hints": asdict(command.hints),
-            "action": document_of(command.action),
+            "action": dict(command.action),
         }
     )
     return _Command.model_validate_json(stored)
 
 
-def _loaded(command: _Command) -> Command | None:
-    action = action_of(command.action)
-    if action is None or not served(action):
-        return None
+def _loaded(command: _Command) -> Command:
     return Command(
         name=command.name,
         title=command.title,
@@ -80,7 +75,7 @@ def _loaded(command: _Command) -> Command | None:
             idempotent=command.hints.idempotent,
             open_world=command.hints.open_world,
         ),
-        action=action,
+        action=command.action,
     )
 
 
@@ -105,8 +100,7 @@ def served_commands(document: str | None, accepts: Accepts) -> tuple[Command, ..
     sheet = None if document is None else _read(document)
     if sheet is None:
         return ()
-    commands = (_loaded(each) for each in sheet.commands if accepts(each.name, each.parameters))
-    return tuple(command for command in commands if command is not None)
+    return tuple(command for command in map(_loaded, sheet.commands) if accepts(command))
 
 
 def stale_sheet(alias: str, document: str | None) -> StaleSheet | None:

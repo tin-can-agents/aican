@@ -41,10 +41,10 @@ def test_a_tool_that_appears_asks_for_its_status() -> None:
 
 
 def test_a_tool_read_playing_is_active() -> None:
-    assert playing().running() == (Running(alias="Player", name=PLAYER, active=True, rank=None),)
+    assert playing().running() == (Running(alias="Player", name=PLAYER, active=True, rank=None, main=True),)
 
 
 def test_a_change_of_status_is_followed() -> None:
     found = playing()
     found.status_changed(":1.1", PATH, ACTIVITY.interface, "Paused")
-    assert found.running() == (Running(alias="Player", name=PLAYER, active=False, rank=None),)
+    assert found.running() == (Running(alias="Player", name=PLAYER, active=False, rank=None, main=True),)

@@ -1,10 +1,11 @@
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
     from aican.features.control.abilities.serve_tools.domain.one_instance import Presence
-    from aican.features.control.domain.calls import Launch, Start
+    from aican.features.control.domain.calls import Action, Launch, Start
     from aican.features.control.domain.ports import Failed, Outcome
 
 
@@ -16,9 +17,15 @@ class Starter(Protocol):
     async def start(self, start: Start, /) -> Outcome: ...
 
 
-class Names(Protocol):
-    async def presence(self, name: str, /) -> Presence | Failed: ...
-    async def claimed(self, name: str, /) -> Outcome: ...
+@dataclass(frozen=True, slots=True, kw_only=True)
+class NoOpening:
+    pass
+
+
+class Application(Protocol):
+    async def presence(self, actions: tuple[Action, ...], /) -> Presence | Failed: ...
+    async def taken(self, name: str, /) -> Outcome: ...
+    async def open_targets(self, actions: tuple[Action, ...], targets: tuple[str, ...], /) -> Outcome | NoOpening: ...
 
 
 class Instance(Protocol):

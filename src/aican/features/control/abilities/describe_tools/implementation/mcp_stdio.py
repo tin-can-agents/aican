@@ -9,7 +9,7 @@ from mcp import Client
 from mcp.client.stdio import StdioServerParameters, stdio_client
 from mcp.shared.exceptions import MCPError
 
-from aican.features.control.domain.action import McpTool
+from aican.features.control.domain.action import McpTool, document_of
 from aican.features.control.domain.sheet import (
     NO_HINTS,
     Attempt,
@@ -53,7 +53,7 @@ def command_of(tool: types.Tool) -> Command:
         description=tool.description or "",
         input_schema=tool.input_schema,
         hints=_hints(tool.annotations),
-        action=McpTool(name=tool.name),
+        action=document_of(McpTool(name=tool.name)),
     )
 
 

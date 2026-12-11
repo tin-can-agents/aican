@@ -4,7 +4,7 @@ import pytest
 
 from aican.features.control.abilities.describe_tools.domain.ports import CommandSource
 from aican.features.control.abilities.describe_tools.implementation.describe_tools import attempts_for, tried
-from aican.features.control.domain.action import Argv
+from aican.features.control.domain.action import Argv, document_of
 from aican.features.control.domain.sheet import (
     NO_HINTS,
     NO_INPUT,
@@ -21,7 +21,7 @@ GH = Tool(alias="gh", command="gh", mcp=None, dbus=None, dbus_path=None, dbus_de
 PR = Command(
     name="pr",
     title="pr",
-    action=Argv(argv=("/usr/bin/gh", "pr")),
+    action=document_of(Argv(argv=("/usr/bin/gh", "pr"))),
     description="",
     input_schema=NO_INPUT,
     hints=NO_HINTS,

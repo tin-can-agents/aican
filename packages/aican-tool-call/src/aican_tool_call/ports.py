@@ -1,26 +1,21 @@
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from aican_kernel.adapter import Adapter
 
+if TYPE_CHECKING:
+    from aican_tool_call.standards import Standard
 
-@dataclass(frozen=True, slots=True, kw_only=True)
-class Method:
-    destination: str
-    path: str
-    interface: str
-    member: str
-    signature: str
-    returns: str
+type Action = Mapping[str, object]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class Property:
-    destination: str
-    path: str
-    interface: str
-    name: str
-    signature: str
+class Call:
+    action: Action
+    parameters: Mapping[str, object]
+    arguments: Mapping[str, object]
+    instance: str | None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -36,13 +31,29 @@ class Failed:
 type Outcome = Done | Failed
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Presence:
+    name: str
+    running: bool
+    strays: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class NoOpening:
+    pass
+
+
 @runtime_checkable
 class ToolCalls(Protocol):
-    async def call(self, method: Method, values: tuple[object, ...], /) -> Outcome: ...
-    async def read(self, read: Property, /) -> Outcome: ...
-    async def write(self, written: Property, value: object, /) -> Outcome: ...
+    async def call(self, call: Call, /) -> Outcome: ...
+    async def presence(self, actions: tuple[Action, ...], /) -> Presence | Failed: ...
+    async def taken(self, name: str, /) -> Outcome: ...
+    async def open_targets(self, actions: tuple[Action, ...], targets: tuple[str, ...], /) -> Outcome | NoOpening: ...
 
 
 @runtime_checkable
 class ToolCallAdapter(Adapter[ToolCalls], Protocol):
-    pass
+    @property
+    def standards(self) -> tuple[Standard, ...]: ...
+    def runs(self, action: Action, /) -> bool: ...
+    def answers(self, action: Action, /) -> bool: ...

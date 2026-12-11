@@ -15,7 +15,7 @@ from aican.features.control.abilities.describe_tools.implementation.mcp_stdio im
     command_of,
     listing,
 )
-from aican.features.control.domain.action import McpTool
+from aican.features.control.domain.action import McpTool, document_of
 from aican.features.control.domain.sheet import NO_HINTS, Command, Hints, failed
 from aican.features.control.domain.tool import McpServer, Tool
 
@@ -68,9 +68,9 @@ async def test_an_mcp_server_lists_its_tools_as_commands(tmp_path: Path) -> None
             "start",
             "Start the stopwatch",
             Hints(destructive=False, idempotent=True, read_only=None, open_world=None),
-            McpTool(name="start"),
+            document_of(McpTool(name="start")),
         ),
-        ("lap", "lap", NO_HINTS, McpTool(name="lap")),
+        ("lap", "lap", NO_HINTS, document_of(McpTool(name="lap"))),
     )
 
 
@@ -135,7 +135,7 @@ def test_a_tool_without_hints_has_none() -> None:
         name="stop",
         title="stop",
         input_schema=EMPTY_OBJECT,
-        action=McpTool(name="stop"),
+        action=document_of(McpTool(name="stop")),
         description="",
         hints=NO_HINTS,
     )

@@ -9,7 +9,7 @@ from dbus_fast.aio import MessageBus
 from aican.features.control.abilities.describe_tools.implementation.dbus_introspection import (
     DbusIntrospection,
 )
-from aican.features.control.domain.action import DbusMethod
+from aican.features.control.domain.action import DbusMethod, document_of
 from aican.features.control.domain.sheet import failed
 from aican.features.control.domain.tool import Tool
 
@@ -94,13 +94,15 @@ async def test_a_method_is_called_on_the_object_that_holds_it(bus: str) -> None:
         )
     )
     service.disconnect()
-    assert attempt.commands[1].action == DbusMethod(
-        destination=VLC,
-        path="/org/mpris/MediaPlayer2",
-        interface="org.mpris.MediaPlayer2.Player",
-        member="Seek",
-        signature="x",
-        returns="",
+    assert attempt.commands[1].action == document_of(
+        DbusMethod(
+            destination=VLC,
+            path="/org/mpris/MediaPlayer2",
+            interface="org.mpris.MediaPlayer2.Player",
+            member="Seek",
+            signature="x",
+            returns="",
+        )
     )
 
 
@@ -112,13 +114,15 @@ async def test_a_method_returns_what_its_output_arguments_say(bus: str) -> None:
         )
     )
     service.disconnect()
-    assert attempt.commands[-1].action == DbusMethod(
-        destination=VLC,
-        path="/org/mpris/MediaPlayer2",
-        interface="org.mpris.MediaPlayer2.TrackList",
-        member="GetTracksMetadata",
-        signature="ao",
-        returns="aa{sv}",
+    assert attempt.commands[-1].action == document_of(
+        DbusMethod(
+            destination=VLC,
+            path="/org/mpris/MediaPlayer2",
+            interface="org.mpris.MediaPlayer2.TrackList",
+            member="GetTracksMetadata",
+            signature="ao",
+            returns="aa{sv}",
+        )
     )
 
 

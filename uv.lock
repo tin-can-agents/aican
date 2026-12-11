@@ -963,6 +963,7 @@ dependencies = [
     { name = "aican-tool-call" },
     { name = "anyio" },
     { name = "dbus-fast" },
+    { name = "pydantic" },
 ]
 
 [package.metadata]
@@ -971,6 +972,7 @@ requires-dist = [
     { name = "aican-tool-call", editable = "packages/aican-tool-call" },
     { name = "anyio", specifier = ">=4.15.1" },
     { name = "dbus-fast", specifier = ">=5.2.0" },
+    { name = "pydantic", specifier = ">=2.14.2" },
 ]
 
 [[package]]

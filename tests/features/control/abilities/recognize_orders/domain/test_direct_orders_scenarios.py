@@ -5,42 +5,30 @@ import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
 
 from aican.features.control.abilities.recognize_orders.domain.direct_orders import (
-    Command,
     Intent,
     NotAnOrder,
     Order,
     Recognition,
+    Repertoire,
     ToolCommands,
     recognized,
 )
-from aican.features.control.domain.action import DbusMethod, DbusProperty
+from tests.features.control.abilities.recognize_orders.domain.test_standards import (
+    PLAYER,
+    ROOT,
+    STANDARDS,
+    command,
+    volume,
+)
 
 scenarios("direct_orders.feature")
 
-ROOT: Final = "org.mpris.MediaPlayer2"
-PLAYER: Final = f"{ROOT}.Player"
-RADIO: Final = "org.mpris.MediaPlayer2.radio"
-PATH: Final = "/org/mpris/MediaPlayer2"
-
-
-def method(interface: str, member: str, returns: str) -> Command:
-    action = DbusMethod(destination=RADIO, path=PATH, interface=interface, member=member, signature="", returns=returns)
-    return Command(name=f"{interface}.{member}", title=member, action=action)
-
-
-VOLUME: Final = Command(
-    name=f"{PLAYER}.Volume.Set",
-    title="Volume",
-    action=DbusProperty(
-        destination=RADIO, path=PATH, interface=PLAYER, property="Volume", signature="d", operation="set"
-    ),
-)
 COMMANDS: Final = (
-    *(method(PLAYER, member, "") for member in ("Play", "Pause", "PlayPause", "Stop", "Next", "Previous")),
-    VOLUME,
-    method(ROOT, "Quit", ""),
-    method(ROOT, "Raise", ""),
-    method(PLAYER, "GetPosition", "x"),
+    *(command(f"{PLAYER}.{member}") for member in ("Play", "Pause", "PlayPause", "Stop", "Next", "Previous")),
+    volume(),
+    command(f"{ROOT}.Quit"),
+    command(f"{ROOT}.Raise"),
+    command(f"{PLAYER}.GetPosition", orderable=False),
 )
 
 
@@ -77,7 +65,7 @@ def auto_off(radio: ToolCommands, command: str) -> ToolCommands:
 
 @when(parsers.parse('the speaker says "{words}"'), target_fixture="recognition")
 def says(radio: ToolCommands, words: str) -> Recognition:
-    return recognized(words, INTENTS.get(words), (radio,))
+    return recognized(words, INTENTS.get(words), Repertoire(tools=(radio,), standards=STANDARDS))
 
 
 def command_of(recognition: Recognition) -> str | None:

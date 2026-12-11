@@ -4,8 +4,6 @@ if TYPE_CHECKING:
     from aican_kernel.adapter import Schema
 
 DEFAULT_ADAPTER: Final = "dbus"
-TIMEOUT: Final = "timeout"
-HANDED: Final = frozenset({TIMEOUT})
 
 SCHEMA: Final[Schema] = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",

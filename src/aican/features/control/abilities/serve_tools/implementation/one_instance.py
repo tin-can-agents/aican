@@ -1,74 +1,58 @@
 from dataclasses import dataclass
-from pathlib import Path
 from typing import TYPE_CHECKING, assert_never
 
 from aican.features.control.abilities.serve_tools.domain.one_instance import (
-    AlreadyRunning,
-    Launching,
-    Opening,
+    Presence,
     Step,
-    Unopened,
+    left,
     next_step,
+    opened,
+    told,
+    unopened,
 )
-from aican.features.control.domain.ports import Done, Failed, Outcome
+from aican.features.control.abilities.serve_tools.domain.ports import NoOpening
+from aican.features.control.domain.ports import Failed, Outcome
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
-    from aican.features.control.abilities.serve_tools.domain.ports import Names
-    from aican.features.control.domain.action import Action
-    from aican.features.control.domain.ports import Bus
-
-
-def uri_of(target: str) -> str:
-    return Path(target).as_uri() if target.startswith("/") else target
-
-
-def _told(outcome: Outcome, strays: tuple[str, ...]) -> Outcome:
-    if not strays:
-        return outcome
-    note = f"also running under {', '.join(strays)}, which the bridge does not drive"
-    match outcome:
-        case Failed(reason=reason):
-            return Failed(reason=f"{reason}; {note}")
-        case Done(value=None):
-            return Done(value=f"done; {note}")
-        case Done(value=value):
-            return Done(value=f"{value}; {note}")
-        case _:
-            assert_never(outcome)
+    from aican.features.control.abilities.serve_tools.domain.ports import Application
+    from aican.features.control.domain.calls import Action
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class OneInstance:
     alias: str
-    name: str
     actions: tuple[Action, ...]
-    names: Names
-    bus: Bus
+    application: Application
 
-    async def _taken(self, step: Step, targets: tuple[str, ...], start: Callable[[], Awaitable[Outcome]]) -> Outcome:
-        running = f"{self.alias} already runs under {self.name}"
+    async def _opened(self, presence: Presence, targets: tuple[str, ...]) -> Outcome:
+        outcome = await self.application.open_targets(self.actions, targets)
+        match outcome:
+            case NoOpening():
+                return unopened(self.alias, presence, targets)
+            case Failed():
+                return outcome
+            case _:
+                return opened(self.alias, presence, targets)
+
+    async def _outcome(
+        self, presence: Presence, targets: tuple[str, ...], start: Callable[[], Awaitable[Outcome]]
+    ) -> Outcome:
+        step = next_step(presence, targets)
         match step:
-            case Launching():
+            case Step.LAUNCH:
                 started = await start()
-                return started if isinstance(started, Failed) else await self.names.claimed(self.name)
-            case Opening(call=call):
-                opened = await self.bus.call(call)
-                said = f"{running}: opened {', '.join(targets)} in it, nothing started"
-                return opened if isinstance(opened, Failed) else Done(value=said)
-            case Unopened():
-                listed = ", ".join(targets)
-                return Failed(reason=f"{running} and none of its accepted commands opens {listed}: nothing started")
-            case AlreadyRunning():
-                return Done(value=f"{running}: nothing started")
+                return started if isinstance(started, Failed) else await self.application.taken(presence.name)
+            case Step.OPEN:
+                return await self._opened(presence, targets)
+            case Step.LEAVE:
+                return left(self.alias, presence)
             case _:
                 assert_never(step)
 
     async def launch(self, targets: tuple[str, ...], start: Callable[[], Awaitable[Outcome]], /) -> Outcome:
-        presence = await self.names.presence(self.name)
+        presence = await self.application.presence(self.actions)
         if isinstance(presence, Failed):
             return presence
-        uris = tuple(map(uri_of, targets))
-        step = next_step(self.name, owned=presence.owned, actions=self.actions, uris=uris)
-        return _told(await self._taken(step, targets, start), presence.strays)
+        return told(await self._outcome(presence, targets, start), presence.strays)

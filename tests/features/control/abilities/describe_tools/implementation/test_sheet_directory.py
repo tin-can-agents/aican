@@ -1,7 +1,6 @@
 from pathlib import Path
 
 from aican.features.control.abilities.describe_tools.implementation.sheet_directory import SheetDirectory
-from aican.features.control.domain.action import Argv
 from aican.features.control.domain.sheet import NO_HINTS, NO_INPUT, Command, Sheet, listed
 from aican.features.control.implementation.sheet_document import sheet_document
 
@@ -9,7 +8,7 @@ CREATE = Command(
     name="pr.create",
     title="pr create",
     description="Create one",
-    action=Argv(argv=("/usr/bin/gh", "pr")),
+    action={"kind": "argv", "argv": ["/usr/bin/gh", "pr"]},
     input_schema=NO_INPUT,
     hints=NO_HINTS,
 )

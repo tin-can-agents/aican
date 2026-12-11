@@ -13,13 +13,13 @@ Feature: Orders the bridge runs by itself
 
       Examples:
         | words                 | command                                  |
-        | pause the radio       | org.mpris.MediaPlayer2.Player.Pause      |
-        | resume the radio      | org.mpris.MediaPlayer2.Player.Play       |
-        | radio play pause      | org.mpris.MediaPlayer2.Player.PlayPause  |
-        | stop the radio        | org.mpris.MediaPlayer2.Player.Stop       |
-        | next on the radio     | org.mpris.MediaPlayer2.Player.Next       |
-        | previous on the radio | org.mpris.MediaPlayer2.Player.Previous   |
-        | set the radio to 30 % | org.mpris.MediaPlayer2.Player.Volume.Set |
+        | pause the radio       | org.example.Media.Player.Pause      |
+        | resume the radio      | org.example.Media.Player.Play       |
+        | radio play pause      | org.example.Media.Player.PlayPause  |
+        | stop the radio        | org.example.Media.Player.Stop       |
+        | next on the radio     | org.example.Media.Player.Next       |
+        | previous on the radio | org.example.Media.Player.Previous   |
+        | set the radio to 30 % | org.example.Media.Player.Volume.Set |
 
   Rule: Any other command goes to the assistant unless the configuration sets it to auto
 
@@ -36,30 +36,30 @@ Feature: Orders the bridge runs by itself
       Then the words go to the assistant
 
     Scenario: Quitting the radio runs by itself once set to auto
-      Given the configuration sets org.mpris.MediaPlayer2.Quit of the radio to auto
+      Given the configuration sets org.example.Media.Quit of the radio to auto
       When the speaker says "quit the radio"
-      Then the bridge runs org.mpris.MediaPlayer2.Quit of the radio
+      Then the bridge runs org.example.Media.Quit of the radio
 
     Scenario: A method said by its title runs by itself once set to auto
-      Given the configuration sets org.mpris.MediaPlayer2.Raise of the radio to auto
+      Given the configuration sets org.example.Media.Raise of the radio to auto
       When the speaker says "radio raise"
-      Then the bridge runs org.mpris.MediaPlayer2.Raise of the radio
+      Then the bridge runs org.example.Media.Raise of the radio
 
   Rule: A default the configuration sets not to auto goes to the assistant
 
     Scenario: Stopping the radio goes to the assistant once set not to auto
-      Given the configuration sets org.mpris.MediaPlayer2.Player.Stop of the radio not to auto
+      Given the configuration sets org.example.Media.Player.Stop of the radio not to auto
       When the speaker says "stop the radio"
       Then the words go to the assistant
 
     Scenario: A pause without a name goes to the assistant once set not to auto
-      Given the configuration sets org.mpris.MediaPlayer2.Player.Pause of the radio not to auto
+      Given the configuration sets org.example.Media.Player.Pause of the radio not to auto
       When the speaker says "pause"
       Then the words go to the assistant
 
   Rule: A request to read information goes to the assistant
 
     Scenario: Reading the position goes to the assistant even set to auto
-      Given the configuration sets org.mpris.MediaPlayer2.Player.GetPosition of the radio to auto
+      Given the configuration sets org.example.Media.Player.GetPosition of the radio to auto
       When the speaker says "radio get position"
       Then the words go to the assistant

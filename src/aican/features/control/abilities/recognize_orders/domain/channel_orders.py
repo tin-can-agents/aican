@@ -1,13 +1,8 @@
 from typing import TYPE_CHECKING
 
-from aican.features.control.abilities.recognize_orders.domain.direct_orders import (
-    Aim,
-    OnChannel,
-    ToolCommands,
-    Unnamed,
-    standard_order,
-)
+from aican.features.control.abilities.recognize_orders.domain.direct_orders import OnChannel, Repertoire, Unnamed
 from aican.features.control.abilities.recognize_orders.domain.hushes import on_channel
+from aican.features.control.abilities.recognize_orders.domain.standards import Aim, aim_of
 from aican.features.control.abilities.recognize_orders.domain.unnamed_orders import (
     Aimed,
     Unaimed,
@@ -18,12 +13,12 @@ from aican.features.control.abilities.recognize_orders.domain.unnamed_orders imp
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    from aican.features.control.abilities.recognize_orders.domain.standards import Standards
     from aican.features.control.domain.running import Running
 
 
-def channel_aim(intent: str) -> Aim:
-    order = standard_order(intent)
-    aim = Aim.NAMED if order is None else order.aim
+def channel_aim(intent: str, standards: Standards) -> Aim:
+    aim = aim_of(standards, intent)
     return Aim.EVERY_ACTIVE if aim is Aim.NAMED else aim
 
 
@@ -31,15 +26,18 @@ def aimed_on_channel(
     order: OnChannel,
     running: tuple[Running, ...],
     paused: frozenset[str],
-    tools: tuple[ToolCommands, ...],
+    repertoire: Repertoire,
     channels: Mapping[str, frozenset[str]],
 ) -> Aimed | Unaimed:
     aliases = channels.get(order.channel)
     if not aliases:
         return Unaimed(intent=order.intent, reason=f"no tool is declared on the {order.channel} channel")
     unnamed = Unnamed(intent=order.intent, slots=order.slots)
-    return aimed_as(unnamed, channel_aim(order.intent), on_channel(running, aliases), paused, tools)
+    aim = channel_aim(order.intent, repertoire.standards)
+    return aimed_as(unnamed, aim, on_channel(running, aliases), paused, repertoire)
 
 
-def remembered_on_channel(order: OnChannel, paused: frozenset[str], done: frozenset[str]) -> frozenset[str]:
-    return remembered_as(channel_aim(order.intent), paused, done)
+def remembered_on_channel(
+    order: OnChannel, paused: frozenset[str], done: frozenset[str], standards: Standards
+) -> frozenset[str]:
+    return remembered_as(channel_aim(order.intent, standards), paused, done)

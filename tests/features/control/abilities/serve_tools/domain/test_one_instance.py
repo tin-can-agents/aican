@@ -1,122 +1,75 @@
-from dataclasses import replace
 from typing import Final
 
 from aican.features.control.abilities.serve_tools.domain.one_instance import (
-    ALREADY_RUNNING,
-    LAUNCHING,
-    Opening,
     Presence,
-    Unopened,
-    instances_of,
+    Step,
+    left,
     next_step,
-    presence_of,
+    opened,
+    told,
+    unopened,
 )
-from aican.features.control.domain.action import Action, Argv, DbusMethod, ProgramLaunch
-from aican.features.control.domain.calls import MethodCall
+from aican.features.control.domain.ports import Done, Failed
 
-NAME: Final = "org.mpris.MediaPlayer2.vlc"
+NAME: Final = "the player"
+FREE: Final = Presence(name=NAME, running=False, strays=())
+RUNNING: Final = Presence(name=NAME, running=True, strays=())
 FIP: Final = "https://radio.example/fip"
-SONG: Final = "file:///home/me/song.ogg"
-OPEN_URI: Final = DbusMethod(
-    destination=NAME,
-    path="/org/mpris/MediaPlayer2",
-    interface="org.mpris.MediaPlayer2.Player",
-    member="OpenUri",
-    signature="s",
-    returns="",
-)
-OPEN: Final = DbusMethod(
-    destination=NAME,
-    path="/org/mpris/MediaPlayer2/vlc",
-    interface="org.freedesktop.Application",
-    member="Open",
-    signature="asa{sv}",
-    returns="",
-)
-LAUNCH: Final = ProgramLaunch(argv=("cvlc", "--control", "dbus"))
+SONG: Final = "/home/me/song.ogg"
+STRAYS: Final = ("the player 2", "the player 3")
 
 
-def running(*actions: Action, uris: tuple[str, ...] = (FIP,)) -> object:
-    return next_step(NAME, owned=True, actions=actions, uris=uris)
+def test_a_tool_that_does_not_run_is_launched() -> None:
+    assert next_step(FREE, (FIP,)) is Step.LAUNCH
 
 
-def test_a_free_name_launches_whatever_the_sheet_offers() -> None:
-    assert next_step(NAME, owned=False, actions=(OPEN_URI, OPEN), uris=(FIP,)) == LAUNCHING
+def test_a_tool_that_does_not_run_is_launched_without_targets() -> None:
+    assert next_step(FREE, ()) is Step.LAUNCH
 
 
-def test_a_free_name_launches_without_targets() -> None:
-    assert next_step(NAME, owned=False, actions=(), uris=()) == LAUNCHING
+def test_a_running_tool_without_targets_is_left_as_it_is() -> None:
+    assert next_step(RUNNING, ()) is Step.LEAVE
 
 
-def test_a_running_tool_without_targets_already_runs_even_with_an_opening_command() -> None:
-    assert running(OPEN_URI, uris=()) == ALREADY_RUNNING
+def test_a_running_tool_is_asked_to_open_the_targets() -> None:
+    assert next_step(RUNNING, (FIP,)) is Step.OPEN
 
 
-def test_one_target_is_opened_by_open_uri() -> None:
-    assert running(LAUNCH, OPEN_URI) == Opening(call=MethodCall(action=OPEN_URI, values=(FIP,)))
+def test_a_tool_left_as_it_is_is_said_to_run_already() -> None:
+    assert left("vlc", RUNNING) == Done(value="vlc already runs under the player: nothing started")
 
 
-def test_targets_are_opened_by_the_application_interface_with_no_platform_data() -> None:
-    assert running(OPEN, uris=(FIP, SONG)) == Opening(call=MethodCall(action=OPEN, values=([FIP, SONG], {})))
+def test_targets_opened_are_said_to_be_in_the_running_tool() -> None:
+    assert opened("vlc", RUNNING, (FIP, SONG)) == Done(
+        value=f"vlc already runs under the player: opened {FIP}, {SONG} in it, nothing started"
+    )
 
 
-def test_one_target_is_opened_by_the_application_interface_without_open_uri() -> None:
-    assert running(OPEN) == Opening(call=MethodCall(action=OPEN, values=([FIP], {})))
+def test_targets_nothing_opens_are_said_to_be_left() -> None:
+    assert unopened("vlc", RUNNING, (FIP, SONG)) == Failed(
+        reason=(
+            f"vlc already runs under the player and none of its accepted commands opens {FIP}, {SONG}: nothing started"
+        )
+    )
 
 
-def test_unopened_targets_are_kept() -> None:
-    assert running(Argv(argv=("vlc",)), uris=(FIP, SONG)) == Unopened(uris=(FIP, SONG))
+def test_an_outcome_without_strays_is_told_as_it_is() -> None:
+    assert told(Done(value=None), ()) == Done(value=None)
 
 
-def test_an_open_uri_of_another_name_is_not_used() -> None:
-    assert running(replace(OPEN_URI, destination="org.mpris.MediaPlayer2.mpv")) == Unopened(uris=(FIP,))
+def test_strays_are_told_after_a_launch() -> None:
+    assert told(Done(value=None), STRAYS) == Done(
+        value="done; also running under the player 2, the player 3, which the bridge does not drive"
+    )
 
 
-def test_an_open_uri_of_another_interface_is_not_used() -> None:
-    assert running(replace(OPEN_URI, interface="org.example.Player")) == Unopened(uris=(FIP,))
+def test_strays_are_told_after_what_was_said() -> None:
+    assert told(Done(value="opened"), STRAYS) == Done(
+        value="opened; also running under the player 2, the player 3, which the bridge does not drive"
+    )
 
 
-def test_a_method_of_another_name_is_not_used() -> None:
-    assert running(replace(OPEN_URI, member="Open")) == Unopened(uris=(FIP,))
-
-
-def test_an_open_uri_with_another_signature_is_not_used() -> None:
-    assert running(replace(OPEN_URI, signature="as")) == Unopened(uris=(FIP,))
-
-
-def test_an_open_uri_that_returns_a_value_is_not_used() -> None:
-    assert running(replace(OPEN_URI, returns="b")) == Unopened(uris=(FIP,))
-
-
-def test_the_first_accepted_opening_command_is_used() -> None:
-    other = replace(OPEN_URI, path="/other")
-    assert running(OPEN_URI, other) == Opening(call=MethodCall(action=OPEN_URI, values=(FIP,)))
-
-
-def test_an_instance_name_of_the_tool_may_be_a_stray() -> None:
-    names = (":1.4", NAME, f"{NAME}.instance2047177", "org.freedesktop.Notifications")
-    assert instances_of(NAME, names) == (f"{NAME}.instance2047177",)
-
-
-def test_instance_names_are_sorted() -> None:
-    names = (f"{NAME}.instance9", f"{NAME}.instance10")
-    assert instances_of(NAME, names) == (f"{NAME}.instance10", f"{NAME}.instance9")
-
-
-def test_a_longer_name_is_not_an_instance_name() -> None:
-    assert instances_of(NAME, (f"{NAME}2", f"{NAME}.other")) == ()
-
-
-def test_an_instance_name_held_by_another_owner_is_a_stray() -> None:
-    owners = ((f"{NAME}.instance2047177", ":1.9"),)
-    assert presence_of(owners, owner=":1.4") == Presence(owned=True, strays=(f"{NAME}.instance2047177",))
-
-
-def test_an_instance_name_held_by_the_owner_of_the_name_is_no_stray() -> None:
-    owners = ((f"{NAME}.instance2047177", ":1.4"),)
-    assert presence_of(owners, owner=":1.4") == Presence(owned=True, strays=())
-
-
-def test_an_instance_name_of_a_tool_whose_name_is_free_is_a_stray() -> None:
-    owners = ((f"{NAME}.instance2047177", ":1.9"),)
-    assert presence_of(owners, owner=None) == Presence(owned=False, strays=(f"{NAME}.instance2047177",))
+def test_strays_are_told_after_a_failure() -> None:
+    assert told(Failed(reason="not taken"), STRAYS) == Failed(
+        reason="not taken; also running under the player 2, the player 3, which the bridge does not drive"
+    )

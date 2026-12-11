@@ -8,7 +8,7 @@ from aican.features.control.abilities.describe_tools.domain.dbus_commands import
     Property,
     dbus_commands,
 )
-from aican.features.control.domain.action import DbusMethod, DbusProperty
+from aican.features.control.domain.action import DbusMethod, DbusProperty, document_of
 from aican.features.control.domain.sheet import NO_HINTS, NO_INPUT, Command, Hints
 
 VLC: Final = "org.mpris.MediaPlayer2.vlc"
@@ -38,7 +38,9 @@ def test_a_method_without_arguments_takes_no_input() -> None:
         name="org.mpris.MediaPlayer2.Player.PlayPause",
         title="PlayPause",
         input_schema={"type": "object", "properties": {}, "required": [], "additionalProperties": False},
-        action=DbusMethod(destination=VLC, path=PATH, interface=PLAYER, member="PlayPause", signature="", returns=""),
+        action=document_of(
+            DbusMethod(destination=VLC, path=PATH, interface=PLAYER, member="PlayPause", signature="", returns="")
+        ),
         description="",
         hints=NO_HINTS,
     )
@@ -71,8 +73,8 @@ def test_a_method_calls_its_member_with_the_signature_of_its_arguments() -> None
     arguments = (Argument(name="TrackId", signature="o"), POSITION)
     assert only(
         player(methods=(Method(name="SetPosition", arguments=arguments, returns=(), description=""),))
-    ).action == DbusMethod(
-        destination=VLC, path=PATH, interface=PLAYER, member="SetPosition", signature="ox", returns=""
+    ).action == document_of(
+        DbusMethod(destination=VLC, path=PATH, interface=PLAYER, member="SetPosition", signature="ox", returns="")
     )
 
 
@@ -100,13 +102,15 @@ def test_a_readable_property_is_read_without_changing_anything() -> None:
         title="PlaybackStatus",
         hints=Hints(read_only=True, destructive=None, idempotent=None, open_world=None),
         input_schema=NO_INPUT,
-        action=DbusProperty(
-            destination=VLC,
-            path=PATH,
-            interface=PLAYER,
-            property="PlaybackStatus",
-            signature="s",
-            operation="get",
+        action=document_of(
+            DbusProperty(
+                destination=VLC,
+                path=PATH,
+                interface=PLAYER,
+                property="PlaybackStatus",
+                signature="s",
+                operation="get",
+            )
         ),
         description="",
     )
@@ -119,13 +123,15 @@ def test_a_writable_property_is_set_from_a_value() -> None:
         name="org.mpris.MediaPlayer2.Player.LoopStatus.Set",
         title="LoopStatus",
         input_schema=STRING_INPUT,
-        action=DbusProperty(
-            destination=VLC,
-            path=PATH,
-            interface=PLAYER,
-            property="LoopStatus",
-            signature="s",
-            operation="set",
+        action=document_of(
+            DbusProperty(
+                destination=VLC,
+                path=PATH,
+                interface=PLAYER,
+                property="LoopStatus",
+                signature="s",
+                operation="set",
+            )
         ),
         description="",
         hints=NO_HINTS,
@@ -189,8 +195,8 @@ def test_methods_come_before_properties_and_objects_keep_their_order() -> None:
 
 def test_a_method_returns_what_its_output_arguments_say() -> None:
     method = Method(name="GetTracks", returns=("ao", "s"), description="", arguments=())
-    assert only(player(methods=(method,))).action == DbusMethod(
-        destination=VLC, path=PATH, interface=PLAYER, member="GetTracks", signature="", returns="aos"
+    assert only(player(methods=(method,))).action == document_of(
+        DbusMethod(destination=VLC, path=PATH, interface=PLAYER, member="GetTracks", signature="", returns="aos")
     )
 
 

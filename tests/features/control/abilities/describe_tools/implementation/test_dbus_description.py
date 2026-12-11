@@ -6,7 +6,7 @@ from typing import Final
 import pytest
 
 from aican.features.control.abilities.describe_tools.implementation.dbus_description import DbusDescription
-from aican.features.control.domain.action import DbusMethod, DesktopLaunch, ProgramLaunch
+from aican.features.control.domain.action import DbusMethod, DesktopLaunch, ProgramLaunch, document_of
 from aican.features.control.domain.documents import DesktopFile, Unreadable
 from aican.features.control.domain.sheet import (
     NO_HINTS,
@@ -60,7 +60,9 @@ LIVE: Final = listed(
         Command(
             name="Live.Play",
             title="Play",
-            action=DbusMethod(destination=VLC, path=PATH, interface="Live", member="Play", signature="", returns=""),
+            action=document_of(
+                DbusMethod(destination=VLC, path=PATH, interface="Live", member="Play", signature="", returns="")
+            ),
             description="",
             input_schema=NO_INPUT,
             hints=NO_HINTS,
@@ -133,8 +135,15 @@ async def test_the_source_says_the_sheet_comes_from_descriptions() -> None:
 
 async def test_a_described_member_is_called_on_the_declared_object() -> None:
     attempt = await source(Shelf(SPECS)).commands(described(PLAYER_SPEC))
-    assert attempt.commands[0].action == DbusMethod(
-        destination=VLC, path=PATH, interface="org.mpris.MediaPlayer2.Player", member="Seek", signature="x", returns=""
+    assert attempt.commands[0].action == document_of(
+        DbusMethod(
+            destination=VLC,
+            path=PATH,
+            interface="org.mpris.MediaPlayer2.Player",
+            member="Seek",
+            signature="x",
+            returns="",
+        )
     )
 
 
@@ -192,7 +201,7 @@ async def test_a_tool_without_a_d_bus_name_is_not_asked() -> None:
 
 async def test_the_desktop_entry_adds_the_launch_of_the_application() -> None:
     attempt = await source(Shelf(SPECS, entry())).commands(described(PLAYER_SPEC, desktop="vlc"))
-    assert attempt.commands[-1].action == DesktopLaunch(entry=ENTRY, targets="uris")
+    assert attempt.commands[-1].action == document_of(DesktopLaunch(entry=ENTRY, targets="uris"))
 
 
 async def test_the_launch_counts_among_the_commands() -> None:
@@ -264,7 +273,7 @@ def launched(argv: tuple[str, ...]) -> Tool:
 
 async def test_a_declared_launch_command_adds_the_launch_of_its_program() -> None:
     attempt = await source(Shelf(SPECS)).commands(launched(("sh", "-c", "true")))
-    assert attempt.commands[-1].action == ProgramLaunch(argv=("sh", "-c", "true"))
+    assert attempt.commands[-1].action == document_of(ProgramLaunch(argv=("sh", "-c", "true")))
 
 
 async def test_a_declared_launch_command_counts_among_the_commands() -> None:

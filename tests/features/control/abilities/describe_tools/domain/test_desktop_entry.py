@@ -16,7 +16,7 @@ from aican.features.control.abilities.describe_tools.domain.desktop_entry import
     targets_of,
     unescaped,
 )
-from aican.features.control.domain.action import DesktopLaunch
+from aican.features.control.domain.action import DesktopLaunch, document_of
 from aican.features.control.domain.sheet import NO_HINTS, NO_INPUT, Command
 
 VLC: Final = """[Desktop Entry]
@@ -190,7 +190,7 @@ def test_an_application_without_files_is_launched_with_nothing() -> None:
         name="launch",
         title="Launch VLC media player",
         description="Read your streams",
-        action=DesktopLaunch(entry=ENTRY_PATH, targets=None),
+        action=document_of(DesktopLaunch(entry=ENTRY_PATH, targets=None)),
         input_schema=NO_INPUT,
         hints=NO_HINTS,
     )
@@ -213,6 +213,6 @@ def test_an_application_taking_one_file_is_launched_with_at_most_one() -> None:
 
 
 def test_the_launch_remembers_what_the_application_takes() -> None:
-    assert launch_command(player(("vlc",), (FieldCode(code="u"),)), ENTRY_PATH).action == DesktopLaunch(
-        entry=ENTRY_PATH, targets="uri"
+    assert launch_command(player(("vlc",), (FieldCode(code="u"),)), ENTRY_PATH).action == document_of(
+        DesktopLaunch(entry=ENTRY_PATH, targets="uri")
     )

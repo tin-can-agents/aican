@@ -7,26 +7,35 @@ import anyio
 from aican_grammar.discovery import grammar_adapter
 from aican_grammar.vocabulary import Named, Vocabulary
 from aican_local_control.discovery import local_control_adapter
-from aican_tool_call import ports
+from aican_tool_call import ports, standards
 from aican_tool_call.discovery import tool_call_adapter
-from aican_tool_call.settings import TIMEOUT
 from aican_tool_watch.discovery import tool_watch_adapter
 
 from aican.entrypoints.adapters import adapter_of, context_of, section_of
 from aican.entrypoints.lifecycle import Cut, published
 from aican.features.control.abilities.recognize_orders.domain.direct_orders import (
     Intent,
+    Repertoire,
     level_intents,
     names_of,
+)
+from aican.features.control.abilities.recognize_orders.domain.standards import (
+    Aim,
+    Level,
+    Standard,
+    StandardOrder,
     standard_domains,
 )
+from aican.features.control.abilities.serve_tools.domain.one_instance import Presence
+from aican.features.control.abilities.serve_tools.domain.ports import NoOpening
 from aican.features.control.abilities.watch_tools.domain.watch import watched_of
 from aican.features.control.abilities.watch_tools.implementation.tool_watch import ToolWatch
+from aican.features.control.domain.calls import launches
 from aican.features.control.domain.ports import Done, Failed
 from aican.features.conversation.domain.turn_taking import CutAsked, NotificationAsked
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
+    from collections.abc import AsyncGenerator, Callable, Mapping
     from contextlib import AbstractAsyncContextManager
 
     from aican_grammar.ports import GrammarAdapter, Recognizer
@@ -38,9 +47,9 @@ if TYPE_CHECKING:
     from aican.configuration.settings import AdaptedSection, ToolCallsSettings
     from aican.entrypoints.lifecycle import Switched
     from aican.features.control.abilities.recognize_orders.domain.direct_orders import ToolCommands
+    from aican.features.control.abilities.recognize_orders.domain.standards import Standards
     from aican.features.control.abilities.take_orders.domain.orders import Notification
-    from aican.features.control.domain.action import DbusProperty
-    from aican.features.control.domain.calls import MethodCall, PropertyRead, PropertyWrite
+    from aican.features.control.domain.calls import Action, Call
     from aican.features.control.domain.ports import Outcome
     from aican.features.control.domain.running import Running
     from aican.features.conversation.domain.turn_taking import Event
@@ -104,14 +113,18 @@ def vocabulary_of(
     language: str,
     sentences: Mapping[str, tuple[str, ...]],
     channels: Mapping[str, tuple[str, ...]],
-    tools: tuple[ToolCommands, ...],
+    repertoire: Repertoire,
 ) -> Vocabulary | None:
-    names = tuple(Named(alias=each.alias, domains=each.domains) for each in names_of(tools))
+    names = tuple(Named(alias=each.alias, domains=each.domains) for each in names_of(repertoire))
     worded = any(sentences.get(intent) for intent in level_intents())
     if not worded and not any(each.domains for each in names):
         return None
     return Vocabulary(
-        language=language, sentences=sentences, domains=standard_domains(), names=names, channels=channels
+        language=language,
+        sentences=sentences,
+        domains=standard_domains(repertoire.standards),
+        names=names,
+        channels=channels,
     )
 
 
@@ -191,28 +204,47 @@ def opened_grammar(
 TOOL_CALLS: Final = "tool_calls"
 
 
-def opened_tool_calls(
-    settings: ToolCallsSettings, timeout: float, publish: Publish
-) -> AbstractAsyncContextManager[ports.ToolCalls]:
-    adapter = adapter_of(tool_call_adapter, settings, "tool calls")
-    section = {**section_of(settings), TIMEOUT: timeout}
-    return published(TOOL_CALLS, adapter.opened(section, context_of(TOOL_CALLS, publish)), publish)
+def tool_calls_of(settings: ToolCallsSettings) -> ports.ToolCallAdapter:
+    return adapter_of(tool_call_adapter, settings, "tool calls")
 
 
-def _property(action: DbusProperty) -> ports.Property:
-    return ports.Property(
-        destination=action.destination,
-        path=action.path,
-        interface=action.interface,
-        name=action.property,
-        signature=action.signature,
+def opened_tool_calls(settings: ToolCallsSettings, publish: Publish) -> AbstractAsyncContextManager[ports.ToolCalls]:
+    opening = tool_calls_of(settings).opened(section_of(settings), context_of(TOOL_CALLS, publish))
+    return published(TOOL_CALLS, opening, publish)
+
+
+def runnable_with(adapter: ports.ToolCallAdapter) -> Callable[[Action], bool]:
+    def runnable(action: Action) -> bool:
+        return launches(action) or adapter.runs(action)
+
+    return runnable
+
+
+def _order(order: standards.StandardOrder) -> StandardOrder:
+    level = order.level
+    return StandardOrder(
+        intent=order.intent,
+        command=order.command,
+        undoable=order.undoable,
+        direct=order.direct,
+        level=None if level is None else Level(slot=level.slot, scale=level.scale, parameter=level.parameter),
+        aim=Aim(order.aim.value),
     )
 
 
-def _outcome(outcome: ports.Outcome | Cut) -> Outcome:
+def standards_of(adapter: ports.ToolCallAdapter) -> Standards:
+    return tuple(
+        Standard(prefix=each.prefix, domain=each.domain, orders=tuple(map(_order, each.orders)))
+        for each in adapter.standards
+    )
+
+
+def _cut(cut: Cut) -> Failed:
+    return Failed(reason=f"cut: the {cut.port} was replaced by a reload")
+
+
+def _outcome(outcome: ports.Outcome) -> Outcome:
     match outcome:
-        case Cut(port=port):
-            return Failed(reason=f"cut: the {port} was replaced by a reload")
         case ports.Done(value=value):
             return Done(value=value)
         case ports.Failed(reason=reason):
@@ -225,23 +257,35 @@ def _outcome(outcome: ports.Outcome | Cut) -> Outcome:
 class Calling:
     calls: Switched[ports.ToolCalls]
 
-    async def _through(self, carried: Callable[[ports.ToolCalls], Awaitable[ports.Outcome]]) -> Outcome:
-        return _outcome(await self.calls.call(carried))
-
-    async def call(self, call: MethodCall, /) -> Outcome:
-        action = call.action
-        method = ports.Method(
-            destination=action.destination,
-            path=action.path,
-            interface=action.interface,
-            member=action.member,
-            signature=action.signature,
-            returns=action.returns,
+    async def call(self, call: Call, /) -> Outcome:
+        carried = ports.Call(
+            action=call.action, parameters=call.parameters, arguments=call.arguments, instance=call.instance
         )
-        return await self._through(lambda calls: calls.call(method, call.values))
+        outcome = await self.calls.call(lambda calls: calls.call(carried))
+        return _cut(outcome) if isinstance(outcome, Cut) else _outcome(outcome)
 
-    async def read(self, read: PropertyRead, /) -> Outcome:
-        return await self._through(lambda calls: calls.read(_property(read.action)))
+    async def presence(self, actions: tuple[Action, ...], /) -> Presence | Failed:
+        presence = await self.calls.call(lambda calls: calls.presence(actions))
+        match presence:
+            case Cut():
+                return _cut(presence)
+            case ports.Failed(reason=reason):
+                return Failed(reason=reason)
+            case ports.Presence(name=name, running=running, strays=strays):
+                return Presence(name=name, running=running, strays=strays)
+            case _:
+                assert_never(presence)
 
-    async def write(self, write: PropertyWrite, /) -> Outcome:
-        return await self._through(lambda calls: calls.write(_property(write.action), write.value))
+    async def taken(self, name: str, /) -> Outcome:
+        outcome = await self.calls.call(lambda calls: calls.taken(name))
+        return _cut(outcome) if isinstance(outcome, Cut) else _outcome(outcome)
+
+    async def open_targets(self, actions: tuple[Action, ...], targets: tuple[str, ...], /) -> Outcome | NoOpening:
+        outcome = await self.calls.call(lambda calls: calls.open_targets(actions, targets))
+        match outcome:
+            case Cut():
+                return _cut(outcome)
+            case ports.NoOpening():
+                return NoOpening()
+            case _:
+                return _outcome(outcome)

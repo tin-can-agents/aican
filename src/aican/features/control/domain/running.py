@@ -7,3 +7,4 @@ class Running:
     name: str
     active: bool
     rank: int | None
+    main: bool

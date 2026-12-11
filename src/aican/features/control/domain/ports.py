@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
-    from aican.features.control.domain.calls import MethodCall, PropertyRead, PropertyWrite
+    from aican.features.control.domain.calls import Call
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -18,7 +18,5 @@ class Failed:
 type Outcome = Done | Failed
 
 
-class Bus(Protocol):
-    async def call(self, call: MethodCall, /) -> Outcome: ...
-    async def read(self, read: PropertyRead, /) -> Outcome: ...
-    async def write(self, write: PropertyWrite, /) -> Outcome: ...
+class Calls(Protocol):
+    async def call(self, call: Call, /) -> Outcome: ...

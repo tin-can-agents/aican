@@ -3,43 +3,25 @@ from typing import Final
 from hypothesis import given
 from hypothesis import strategies as st
 
-from aican.features.control.abilities.recognize_orders.domain.direct_orders import (
-    Command,
-    Order,
-    ToolCommands,
-    Unnamed,
-)
+from aican.features.control.abilities.recognize_orders.domain.direct_orders import Repertoire, Unnamed
 from aican.features.control.abilities.recognize_orders.domain.unnamed_orders import (
     Aimed,
     aimed,
     remembered,
     remembered_named,
 )
-from aican.features.control.domain.action import DbusMethod
-from aican.features.control.domain.calls import MethodCall
 from aican.features.control.domain.running import Running
-
-PLAYER: Final = "org.mpris.MediaPlayer2.Player"
-NAMES: Final = ("org.mpris.MediaPlayer2.one", "org.mpris.MediaPlayer2.one.instance2", "org.mpris.MediaPlayer2.two")
-
-
-def commands(destination: str) -> tuple[Command, ...]:
-    return tuple(
-        Command(
-            name=f"{PLAYER}.{member}",
-            title=member,
-            action=DbusMethod(
-                destination=destination, path="/", interface=PLAYER, member=member, signature="", returns=""
-            ),
-        )
-        for member in ("Pause", "Play", "Next", "Previous")
-    )
-
-
-TOOLS: Final = (
-    ToolCommands(alias="One", commands=commands(NAMES[0]), auto={}),
-    ToolCommands(alias="Two", commands=commands(NAMES[2]), auto={}),
+from tests.features.control.abilities.recognize_orders.domain.test_standards import (
+    PLAYER,
+    STANDARDS,
+    command,
+    order,
+    player,
 )
+
+NAMES: Final = ("org.example.Media.one", "org.example.Media.one.instance2", "org.example.Media.two")
+MEMBERS: Final = ("Pause", "Play", "Next", "Previous")
+REPERTOIRE: Final = Repertoire(tools=(player("One", *MEMBERS), player("Two", *MEMBERS)), standards=STANDARDS)
 RUNNING = st.lists(
     st.builds(
         Running,
@@ -47,6 +29,7 @@ RUNNING = st.lists(
         name=st.sampled_from(NAMES),
         active=st.booleans(),
         rank=st.none() | st.integers(min_value=1, max_value=5),
+        main=st.booleans(),
     ),
     unique_by=lambda each: each.name,
 ).map(tuple)
@@ -56,58 +39,41 @@ ORDERS = st.sampled_from(["HassMediaPause", "HassMediaUnpause", "HassMediaNext",
 PAUSED = st.frozensets(st.sampled_from(NAMES))
 
 
-def destinations(unnamed: Unnamed, running: tuple[Running, ...], paused: frozenset[str]) -> set[str]:
-    aim = aimed(unnamed, running, paused, TOOLS)
-    return {order.call.action.destination for order in aim.orders} if isinstance(aim, Aimed) else set()
+def instances(unnamed: Unnamed, running: tuple[Running, ...], paused: frozenset[str]) -> set[str]:
+    aim = aimed(unnamed, running, paused, REPERTOIRE)
+    return {order.call.instance or "" for order in aim.orders} if isinstance(aim, Aimed) else set()
 
 
 @given(ORDERS, RUNNING, PAUSED)
 def test_an_unnamed_order_reaches_only_running_names(
     unnamed: Unnamed, running: tuple[Running, ...], paused: frozenset[str]
 ) -> None:
-    assert destinations(unnamed, running, paused) <= {each.name for each in running}
+    assert instances(unnamed, running, paused) <= {each.name for each in running}
 
 
 @given(RUNNING, PAUSED)
 def test_a_pause_never_reaches_a_tool_that_is_not_active(running: tuple[Running, ...], paused: frozenset[str]) -> None:
     pause = Unnamed(intent="HassMediaPause", slots=())
-    assert destinations(pause, running, paused) <= {each.name for each in running if each.active}
+    assert instances(pause, running, paused) <= {each.name for each in running if each.active}
 
 
 @given(RUNNING, PAUSED)
 def test_a_resume_reaches_only_what_the_bridge_paused(running: tuple[Running, ...], paused: frozenset[str]) -> None:
-    assert destinations(Unnamed(intent="HassMediaUnpause", slots=()), running, paused) <= paused
+    assert instances(Unnamed(intent="HassMediaUnpause", slots=()), running, paused) <= paused
 
 
 @given(PAUSED, PAUSED)
 def test_what_was_paused_then_resumed_is_forgotten(paused: frozenset[str], done: frozenset[str]) -> None:
     pause, resume = Unnamed(intent="HassMediaPause", slots=()), Unnamed(intent="HassMediaUnpause", slots=())
-    assert not remembered(resume, remembered(pause, paused, done), done) & done
+    assert not remembered(resume, remembered(pause, paused, done, STANDARDS), done, STANDARDS) & done
 
 
-NAMED_PAUSE: Final = Order(
-    alias="One",
-    command=f"{PLAYER}.Pause",
-    call=MethodCall(
-        action=DbusMethod(destination=NAMES[0], path="/", interface=PLAYER, member="Pause", signature="", returns=""),
-        values=(),
-    ),
-    undoable=True,
-)
+NAMED_PAUSE: Final = order("One", command(f"{PLAYER}.Pause"))
 
 
 @given(RUNNING, PAUSED)
-def test_a_pause_by_name_remembers_only_names_of_its_destination(
+def test_a_pause_by_name_remembers_only_what_it_reached_of_its_tool(
     running: tuple[Running, ...], paused: frozenset[str]
 ) -> None:
-    assert remembered_named(NAMED_PAUSE, running, paused) - paused <= {NAMES[0], NAMES[1]}
-
-
-WITH_THE_DESTINATION = RUNNING.filter(lambda running: any(each.name == NAMES[0] for each in running))
-
-
-@given(WITH_THE_DESTINATION, PAUSED)
-def test_a_pause_by_name_remembers_only_its_destination_when_it_runs(
-    running: tuple[Running, ...], paused: frozenset[str]
-) -> None:
-    assert remembered_named(NAMED_PAUSE, running, paused) - paused <= {NAMES[0]}
+    reached = {each.name for each in running if each.alias == "One" and each.main}
+    assert remembered_named(NAMED_PAUSE, running, paused, STANDARDS) == paused | reached

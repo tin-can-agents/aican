@@ -1,33 +1,26 @@
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Final
+from typing import Final
 
-from aican.features.control.domain.action import Action, DbusMethod, DbusProperty, DesktopLaunch, ProgramLaunch
+from aican.features.control.domain.action import DesktopLaunch, ProgramLaunch, launch_of
 from aican.features.control.domain.values import is_listing, texts_of
-
-if TYPE_CHECKING:
-    from collections.abc import Mapping
 
 PULSE_SINK: Final = "PULSE_SINK"
 ABSOLUTE_URI: Final = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*:.+", re.DOTALL)
+TARGETS: Final = "targets"
 SINGLE: Final = frozenset({"file", "uri"})
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
-class MethodCall:
-    action: DbusMethod
-    values: tuple[object, ...]
+type Action = Mapping[str, object]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class PropertyRead:
-    action: DbusProperty
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class PropertyWrite:
-    action: DbusProperty
-    value: object
+class Call:
+    action: Action
+    parameters: Mapping[str, object]
+    arguments: Mapping[str, object]
+    instance: str | None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -47,15 +40,12 @@ class Refused:
     reason: str
 
 
-type Call = MethodCall | PropertyRead | PropertyWrite | Launch | Start
-
-
 def environment_for(sink: str | None) -> dict[str, str]:
     return {} if sink is None else {PULSE_SINK: sink}
 
 
-def served(action: Action) -> bool:
-    return isinstance(action, DbusMethod | DbusProperty | DesktopLaunch | ProgramLaunch)
+def launches(action: Action) -> bool:
+    return launch_of(action) is not None
 
 
 def target_refusal(target: object) -> str | None:
@@ -68,14 +58,9 @@ def target_refusal(target: object) -> str | None:
     return f"{target!r} is neither an absolute path nor an absolute URI with its scheme"
 
 
-def _unexpected(arguments: Mapping[str, object], required: list[str], optional: tuple[str, ...]) -> Refused | None:
-    missing = [name for name in required if name not in arguments]
-    extra = sorted(name for name in arguments if name not in required and name not in optional)
-    if missing:
-        return Refused(reason=f"missing: {', '.join(missing)}")
-    if extra:
-        return Refused(reason=f"not taken: {', '.join(extra)}")
-    return None
+def _unexpected(arguments: Mapping[str, object]) -> Refused | None:
+    extra = sorted(name for name in arguments if name != TARGETS)
+    return Refused(reason=f"not taken: {', '.join(extra)}") if extra else None
 
 
 def _refused(targets: list[object] | tuple[object, ...]) -> Refused | None:
@@ -92,10 +77,10 @@ def _checked(action: DesktopLaunch, targets: list[object] | tuple[object, ...]) 
 
 
 def _given(arguments: Mapping[str, object]) -> list[object] | tuple[object, ...] | Refused:
-    unexpected = _unexpected(arguments, [], ("targets",))
+    unexpected = _unexpected(arguments)
     if unexpected is not None:
         return unexpected
-    given = arguments.get("targets", [])
+    given = arguments.get(TARGETS, [])
     return given if is_listing(given) else Refused(reason="targets is a list of paths or addresses")
 
 
@@ -111,24 +96,11 @@ def _start(action: ProgramLaunch, arguments: Mapping[str, object]) -> Start | Re
     return _refused(given) or Start(action=action, targets=texts_of(given) or ())
 
 
-def _required(schema: Mapping[str, object]) -> list[str]:
-    required = schema.get("required")
-    return [each for each in required if isinstance(each, str)] if is_listing(required) else []
-
-
-def call_of(action: Action, schema: Mapping[str, object], arguments: Mapping[str, object]) -> Call | Refused:
-    match action:
-        case DbusMethod(returns=""):
-            names = _required(schema)
-            unexpected = _unexpected(arguments, names, ())
-            return unexpected or MethodCall(action=action, values=tuple(arguments[name] for name in names))
-        case DbusProperty(operation="get"):
-            return _unexpected(arguments, [], ()) or PropertyRead(action=action)
-        case DbusProperty():
-            return _unexpected(arguments, ["value"], ()) or PropertyWrite(action=action, value=arguments["value"])
-        case DesktopLaunch():
-            return _launch(action, arguments)
-        case ProgramLaunch():
-            return _start(action, arguments)
+def launch_call(action: Action, arguments: Mapping[str, object]) -> Launch | Start | Refused | None:
+    match launch_of(action):
+        case DesktopLaunch() as launch:
+            return _launch(launch, arguments)
+        case ProgramLaunch() as launch:
+            return _start(launch, arguments)
         case _:
-            return Refused(reason="this command is not run by the bridge")
+            return None

@@ -197,7 +197,7 @@ def launched(home: Path, monkeypatch: pytest.MonkeyPatch, declared: str) -> list
         f'dbus_description = ["{spec}"]\nlaunch = ["fake-player", "--control", "dbus"]\n{declared}'
     )
     config = home / "config.toml"
-    sheets = f'[command_sheets]\ndirectory = "{home / "sheets"}"\n[command_sheets.dbus]\ntimeout = 0.5\n'
+    sheets = f'[command_sheets]\ndirectory = "{home / "sheets"}"\n[tool_calls.dbus]\ntimeout = 0.5\n'
     _ = config.write_text(f'{TRANSPORT}\n{tool}\n[tool_sound.pipewire]\nsink = "call"\n{sheets}', encoding="utf-8")
     return ["--config", str(config)]
 

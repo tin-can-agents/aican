@@ -1,10 +1,7 @@
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Final
-
-if TYPE_CHECKING:
-    from aican.features.control.domain.action import Action
+from typing import Final
 
 type Json = bool | int | float | str | Sequence[Json] | Mapping[str, Json] | None
 
@@ -27,7 +24,7 @@ NO_HINTS: Final = Hints(read_only=None, destructive=None, idempotent=None, open_
 class Command:
     name: str
     title: str
-    action: Action
+    action: Mapping[str, object]
     description: str
     input_schema: Mapping[str, Json]
     hints: Hints

@@ -7,11 +7,13 @@ from aican_grammar.vocabulary import Intent, Named, Vocabulary
 from aican_testing.conformance import context
 
 from aican.configuration.language import language_pack
-from aican.configuration.settings import Language
-from aican.features.control.abilities.recognize_orders.domain.direct_orders import standard_domains
+from aican.configuration.settings import Language, ToolCallsSettings
+from aican.entrypoints.orders import standards_of, tool_calls_of
+from aican.features.control.abilities.recognize_orders.domain.standards import standard_domains
 
 pytestmark = pytest.mark.anyio
 
+STANDARDS: Final = standards_of(tool_calls_of(ToolCallsSettings()))
 NAMED: Final = (Named(alias="Player", domains=("media_player",)), Named(alias="Timer", domains=()))
 
 
@@ -24,7 +26,11 @@ def hassil() -> GrammarAdapter:
 async def heard(language: Language, names: tuple[Named, ...], text: str) -> Intent | None:
     pack = language_pack(language)
     vocabulary = Vocabulary(
-        language=language, sentences=pack.orders, domains=standard_domains(), names=names, channels=pack.channels
+        language=language,
+        sentences=pack.orders,
+        domains=standard_domains(STANDARDS),
+        names=names,
+        channels=pack.channels,
     )
     async with hassil().opened({}, context("grammar")) as grammar:
         return grammar.built(vocabulary)(text)

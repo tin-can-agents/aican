@@ -16,6 +16,7 @@ dependencies = [
     "aican-tool-call>=0.1,<1",
     "anyio>=4.15.1",
     "dbus-fast>=5.2.0",
+    "pydantic>=2.14.2",
 ]
 
 [project.entry-points."aican.tool_calls"]

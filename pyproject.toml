@@ -4149,6 +4149,7 @@ allowed_importers = [
     "aican_speech_openai",
     "aican_telemetry_sink_opentelemetry",
     "aican_testing",
+    "aican_tool_call_dbus",
     "aican_tool_sound_pipewire",
     "aican_transcriber_faster_whisper",
     "aican_transport_mumble",
@@ -4200,7 +4201,6 @@ protected_modules = ["dbus_fast"]
 allowed_importers = [
     "aican.features.control.abilities.describe_tools.implementation.dbus_description",
     "aican.features.control.abilities.describe_tools.implementation.dbus_introspection",
-    "aican.features.control.abilities.serve_tools.implementation.bus_names",
     "aican_local_control_dbus.implementation.dbus.engine",
     "aican_tool_call_dbus.implementation.dbus.engine",
     "aican_tool_watch_dbus.implementation.dbus.engine",
