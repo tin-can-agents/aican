@@ -13,7 +13,7 @@ from aican_tool_watch.tools import Tool as WatchedTool
 
 from aican.entrypoints.adapters import adapter_of, context_of, section_of
 from aican.entrypoints.lifecycle import Cut, published
-from aican.features.control.abilities.recognize_orders.domain.direct_orders import Intent, level_intents, names_of
+from aican.features.control.abilities.recognize_orders.domain.direct_orders import Intent, bridge_intents, names_of
 from aican.features.control.abilities.recognize_orders.domain.standards import (
     Aim,
     Level,
@@ -130,7 +130,7 @@ def vocabulary_of(
     repertoire: Repertoire,
 ) -> Vocabulary | None:
     names = tuple(Named(alias=each.alias, domains=each.domains) for each in names_of(repertoire))
-    worded = any(sentences.get(intent) for intent in level_intents())
+    worded = any(sentences.get(intent) for intent in bridge_intents())
     if not worded and not any(each.domains for each in names):
         return None
     return Vocabulary(

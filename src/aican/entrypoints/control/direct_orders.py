@@ -7,10 +7,12 @@ from aican.entrypoints.control.orders import Recognizing as RecognizingOrders
 from aican.entrypoints.control.tools import accepted_tools, declared_tools, stale_sheet_warning, stale_sheets
 from aican.entrypoints.speaking.tool_sound import channel_aliases
 from aican.features.control.abilities.recognize_orders.domain.direct_orders import (
+    RESUME,
     LimitReached,
     NotAnOrder,
     OnChannel,
     Order,
+    Resume,
     Unnamed,
     Unrunnable,
 )
@@ -47,6 +49,7 @@ def direct_orders_of(local: Local, settings: Settings, levels: Levels) -> Direct
         players=Players(switch=local.watch),
         channels=channel_aliases(settings.tools),
         levels=levels,
+        conversation=local.orders,
     )
 
 
@@ -78,6 +81,9 @@ class RunningOrders:
                 return failure or OrderDone(order=unnamed.intent, channel=None, at_limit=False)
             case OnChannel() as on_channel:
                 return _on_channel(on_channel, await self.direct.run_on_channel(on_channel))
+            case Resume():
+                self.direct.resume()
+                return OrderDone(order=RESUME, channel=None, at_limit=False)
             case NotAnOrder():
                 return "the words are no longer an order the bridge recognises"
             case _:

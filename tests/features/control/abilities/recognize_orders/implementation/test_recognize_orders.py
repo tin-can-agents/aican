@@ -10,6 +10,7 @@ from aican.features.control.abilities.recognize_orders.domain.direct_orders impo
     OnChannel,
     Order,
     Recognition,
+    Resume,
     Unnamed,
     Unrunnable,
 )
@@ -70,6 +71,14 @@ class Levels:
         return self.moves
 
 
+@dataclass(slots=True)
+class Conversation:
+    resumed: int = 0
+
+    def resume(self) -> None:
+        self.resumed += 1
+
+
 def grammar_of(intent: Intent | None) -> Grammar:
     return FixedGrammar(intent)
 
@@ -86,6 +95,7 @@ def orders(intent: Intent | None, bus: Calls | None = None) -> DirectOrders:
         players=nothing_runs,
         channels={},
         levels=Levels(moves=True),
+        conversation=Conversation(),
     )
 
 
@@ -125,6 +135,31 @@ def test_as_a_text_stage_an_unnamed_order_is_its_reply() -> None:
     assert orders(Intent(channel=None, name="HassMediaPause", tool=None, slots=()))("pause") == Unnamed(
         intent="HassMediaPause", slots=()
     )
+
+
+RESUMING: Final = Intent(channel=None, name="resume", tool=None, slots=())
+
+
+def test_as_a_text_stage_an_order_to_resume_is_its_reply() -> None:
+    assert orders(RESUMING)("let's resume the conversation") == Resume()
+
+
+def test_an_order_to_resume_heard_is_logged(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO")
+    _ = recognize("let's resume", RESUMING)
+    assert 'direct order: "let\'s resume" asks to resume the conversation' in caplog.text
+
+
+def test_resuming_resumes_the_conversation() -> None:
+    conversation = Conversation()
+    replace(orders(None), conversation=conversation).resume()
+    assert conversation.resumed == 1
+
+
+def test_resuming_is_logged(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO")
+    orders(None).resume()
+    assert "resume order heard: the bridge calls the line again" in caplog.text
 
 
 def test_as_a_text_stage_words_that_are_no_order_pass_unchanged() -> None:
@@ -182,7 +217,13 @@ class Players:
 
 def unnamed_orders(players: Players, bus: Calls) -> DirectOrders:
     return DirectOrders(
-        grammar=grammar_of(None), repertoire=TOOLS, calls=bus, players=players, channels={}, levels=Levels(moves=True)
+        grammar=grammar_of(None),
+        repertoire=TOOLS,
+        calls=bus,
+        players=players,
+        channels={},
+        levels=Levels(moves=True),
+        conversation=Conversation(),
     )
 
 
@@ -365,6 +406,7 @@ def channel_orders(players: Players, bus: Calls) -> DirectOrders:
         players=players,
         channels=CHANNELS,
         levels=Levels(moves=True),
+        conversation=Conversation(),
     )
 
 
@@ -409,7 +451,13 @@ SOFTER_VOICE: Final = OnChannel(intent="speak_softer", channel="voice", slots=()
 
 def level_orders(levels: Levels, bus: Calls) -> DirectOrders:
     return DirectOrders(
-        grammar=grammar_of(None), repertoire=TOOLS, calls=bus, players=nothing_runs, channels={}, levels=levels
+        grammar=grammar_of(None),
+        repertoire=TOOLS,
+        calls=bus,
+        players=nothing_runs,
+        channels={},
+        levels=levels,
+        conversation=Conversation(),
     )
 
 

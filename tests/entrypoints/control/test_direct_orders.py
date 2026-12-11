@@ -41,6 +41,7 @@ PAUSE_OF_THE_MUSIC: Final = Intent(name="HassMediaPause", tool=None, channel="pr
 PAUSE_OF_A_GHOST: Final = Intent(name="HassMediaPause", tool="ghost", channel=None, slots=())
 DONE: Final = Done(value=None)
 LOUDER: Final = Intent(name="speak_louder", tool=None, channel=None, slots=())
+RESUMING: Final = Intent(name="resume", tool=None, channel=None, slots=())
 
 
 @dataclass(slots=True, kw_only=True)
@@ -51,7 +52,17 @@ class Carried:
         return self.outcome
 
 
-async def ran(intent: Intent | None, *, outcome: Outcome = DONE, moves: bool = True) -> OrderDone | str:
+@dataclass(slots=True, kw_only=True)
+class Conversation:
+    resumed: int = 0
+
+    def resume(self) -> None:
+        self.resumed += 1
+
+
+async def ran(
+    intent: Intent | None, *, outcome: Outcome = DONE, moves: bool = True, conversation: Conversation | None = None
+) -> OrderDone | str:
     def grammar(_text: str, /) -> Intent | None:
         return intent
 
@@ -68,6 +79,7 @@ async def ran(intent: Intent | None, *, outcome: Outcome = DONE, moves: bool = T
         players=players,
         channels={"programs": frozenset({"player"})},
         levels=levels,
+        conversation=conversation or Conversation(),
     )
     return await RunningOrders(direct=direct).run("do it")
 
@@ -79,6 +91,7 @@ async def ran(intent: Intent | None, *, outcome: Outcome = DONE, moves: bool = T
         (PAUSE, OrderDone(order="HassMediaPause", channel=None, at_limit=False)),
         (PAUSE_OF_THE_MUSIC, OrderDone(order="HassMediaPause", channel="programs", at_limit=False)),
         (LOUDER, OrderDone(order="speak_louder", channel="voice", at_limit=False)),
+        (RESUMING, OrderDone(order="resume", channel=None, at_limit=False)),
         (PAUSE_OF_A_GHOST, "no tool is named ghost"),
         (None, "the words are no longer an order the bridge recognises"),
     ],
@@ -97,6 +110,12 @@ async def test_an_order_run_tells_what_was_done(intent: Intent | None, done: Ord
 )
 async def test_an_order_that_fails_tells_why(intent: Intent, reason: str) -> None:
     assert await ran(intent, outcome=Failed(reason="it hung")) == reason
+
+
+async def test_an_order_to_resume_resumes_the_conversation() -> None:
+    conversation = Conversation()
+    _ = await ran(RESUMING, conversation=conversation)
+    assert conversation.resumed == 1
 
 
 async def test_a_channel_at_its_limit_is_told() -> None:
@@ -130,3 +149,12 @@ async def test_the_orders_of_the_tools_are_reported_at_the_start(
         "direct orders: player serves",
         "the sheet of player",
     ]
+
+
+async def test_the_direct_orders_resume_the_conversation_through_the_orders_the_bridge_takes(
+    wire: Wire, settings_of: SettingsOf
+) -> None:
+    settings = settings_of()
+    async with wire() as wired:
+        local = wired.tunable.kit.sides.local
+        assert direct_orders_of(local, settings, Levels(player=None)).conversation is local.orders

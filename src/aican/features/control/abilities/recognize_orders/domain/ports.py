@@ -19,3 +19,7 @@ class Hushing(Protocol):
 
 class Levels(Protocol):
     def __call__(self, channel: str, /, *, louder: bool) -> bool: ...
+
+
+class Resuming(Protocol):
+    def resume(self) -> None: ...

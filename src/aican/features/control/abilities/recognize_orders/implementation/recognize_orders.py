@@ -12,6 +12,7 @@ from aican.features.control.abilities.recognize_orders.domain.direct_orders impo
     OnChannel,
     Order,
     Recognition,
+    Resume,
     Unnamed,
     Unrunnable,
     level_order,
@@ -33,7 +34,7 @@ from aican.features.control.domain.ports import Done, Failed
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from aican.features.control.abilities.recognize_orders.domain.ports import Grammar, Levels, Players
+    from aican.features.control.abilities.recognize_orders.domain.ports import Grammar, Levels, Players, Resuming
     from aican.features.control.abilities.recognize_orders.domain.repertoire import Repertoire
     from aican.features.control.domain.calls import Call
     from aican.features.control.domain.ports import Calls, Outcome
@@ -49,10 +50,11 @@ class DirectOrders:
     players: Players
     channels: Mapping[str, frozenset[str]]
     levels: Levels
+    conversation: Resuming
     paused: frozenset[str] = frozenset()
     hushed: frozenset[str] = frozenset()
 
-    def __call__(self, words: str, /) -> str | Order | Unrunnable | Unnamed | OnChannel:
+    def __call__(self, words: str, /) -> str | Order | Unrunnable | Unnamed | OnChannel | Resume:
         recognition = self.recognize(words)
         return words if isinstance(recognition, NotAnOrder) else recognition
 
@@ -67,11 +69,17 @@ class DirectOrders:
                 logger.info("direct order: %r is %s without the name of a tool", text, intent)
             case OnChannel(intent=intent, channel=channel):
                 logger.info("direct order: %r is %s aimed at the %s channel", text, intent, channel)
+            case Resume():
+                logger.info("direct order: %r asks to resume the conversation", text)
             case NotAnOrder():
                 pass
             case _:
                 assert_never(recognition)
         return recognition
+
+    def resume(self) -> None:
+        logger.info("resume order heard: the bridge calls the line again")
+        self.conversation.resume()
 
     async def run(self, order: Order) -> Outcome:
         return await self.calls.call(order.call)
