@@ -59,7 +59,9 @@ async def asked_of(switch: SourceSwitch, ask: Callable[[AudioSource], Found]) ->
     async def asking(source: AudioSource | None) -> Found:
         if source is None:
             return contract.AudioRefused(reason="no audio source is set")
-        return await anyio.to_thread.run_sync(ask, source, abandon_on_cancel=True)
+        found = await anyio.to_thread.run_sync(ask, source)
+        await anyio.lowlevel.checkpoint()
+        return found
 
     match await switch.call(asking):
         case Cut():

@@ -1,3 +1,4 @@
+import threading
 from dataclasses import dataclass, field
 
 import anyio
@@ -82,21 +83,23 @@ async def test_no_source_is_refused() -> None:
 async def test_a_source_replaced_while_it_is_asked_is_refused() -> None:
     async with switched(opened(Source()), DRAINING) as switch:
         found: list[Found] = []
-        started = anyio.Event()
+        started, answering = anyio.Event(), threading.Event()
 
         async def asking() -> None:
-            found.append(await asked_of(switch, lambda _: (_blocked(started),)))
+            found.append(await asked_of(switch, lambda _: (late(started, answering),)))
 
         async with anyio.create_task_group() as tasks:
             _ = tasks.start_soon(asking)
             await started.wait()
             await switch.switch(opened(None))
+            await anyio.wait_all_tasks_blocked()
+            answering.set()
         assert found == [SourceRefused(reason="the audio source was replaced")]
 
 
-def _blocked(started: anyio.Event) -> Track:
+def late(started: anyio.Event, answering: threading.Event) -> Track:
     anyio.from_thread.run_sync(started.set)
-    anyio.from_thread.run(anyio.sleep, 0.2)
+    _ = answering.wait(timeout=5)
     return a_track("late")
 
 
