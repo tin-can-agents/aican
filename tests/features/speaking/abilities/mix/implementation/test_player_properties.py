@@ -12,6 +12,10 @@ from aican.features.speaking.abilities.mix.domain.played import Played
 from aican.features.speaking.abilities.mix.implementation.player import Player
 
 
+def at_16_bits(summed: bytes, _size: int, /) -> bytes:
+    return array("h", (max(-32768, min(32767, round(sample))) for sample in array("f", summed))).tobytes()
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Play:
     kind: Kind
@@ -88,6 +92,7 @@ def sent_and_referenced(
 ) -> tuple[list[Played], list[Played]]:
     reference = RecordedReference()
     player = Player(
+        master=at_16_bits,
         clock=lambda: 0.0,
         reference=reference,
         mix=empty_mix(channels=channels(treatments), ducking=ducking, held=None),

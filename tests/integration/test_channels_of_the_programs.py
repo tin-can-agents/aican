@@ -33,6 +33,10 @@ TREATMENTS: Final = {
 }
 
 
+def at_16_bits(summed: bytes, _size: int, /) -> bytes:
+    return array("h", (round(sample) for sample in array("f", summed))).tobytes()
+
+
 @dataclass(frozen=True, slots=True)
 class TwoPrograms:
     levels: Mapping[Entry, int]
@@ -42,7 +46,9 @@ class TwoPrograms:
 
 
 async def mixed(levels: Mapping[Entry, int], *, paused: bool) -> int:
-    player = Player(clock=lambda: 0.0, mix=empty_mix(channels=channels(TREATMENTS), ducking=RULES, held=None))
+    player = Player(
+        master=at_16_bits, clock=lambda: 0.0, mix=empty_mix(channels=channels(TREATMENTS), ducking=RULES, held=None)
+    )
     sound = TwoPrograms(levels)
     for entry in levels:
         await relay_tools(EntrySound(sound=sound, entry=entry), player.output(KINDS[entry]))

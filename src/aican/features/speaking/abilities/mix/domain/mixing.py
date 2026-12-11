@@ -18,8 +18,6 @@ from aican.features.speaking.abilities.mix.domain.levels import (
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-PEAK: Final = 32767
-TROUGH: Final = -32768
 SAMPLE: Final = 2
 PAUSED: Final = 0.0
 
@@ -213,12 +211,8 @@ def _ramped(window: array[int], start: float, end: float) -> Sequence[int]:
     return [round(sample * (start + (end - start) * index / count)) for index, sample in enumerate(window)]
 
 
-def _clipped(*column: int) -> int:
-    return max(TROUGH, min(PEAK, sum(column)))
-
-
 def _summed(windows: list[Sequence[int]]) -> bytes:
-    return array("h", (_clipped(*column) for column in zip_longest(*windows, fillvalue=0))).tobytes()
+    return array("f", (sum(column) for column in zip_longest(*windows, fillvalue=0))).tobytes()
 
 
 def _due(sound: Sound, size: int) -> bool:

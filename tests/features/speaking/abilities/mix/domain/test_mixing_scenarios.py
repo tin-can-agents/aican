@@ -74,7 +74,7 @@ def played(mix: Mix, layer: Kind) -> float:
 
 def loudness(mix: Mix) -> float:
     frame, _ = pull(mix, SAMPLE)
-    return sum(array("h", frame)) / 1000
+    return sum(array("f", frame)) / 1000
 
 
 def treated(mix: Mix, name: str, *, gain: float | None = None, pausing: Pausing | None = None) -> Mix:

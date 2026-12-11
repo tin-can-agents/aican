@@ -768,6 +768,17 @@ class InputProcessingSettings(AdaptedSection):
     jitter: NonNegativeFloat = Field(default=0.06, description=_shared(INPUT_PROCESSOR_SCHEMA, "jitter"))
 
 
+class MasterSettings(Section):
+    reloadable: ClassVar[frozenset[str]] = frozenset({"ceiling"})
+    ceiling: Annotated[float, Field(ge=-2.0, le=-1.0)] = Field(
+        default=-1.5,
+        description=(
+            "The true peak, in dBTP from -2 to -1, that a limiter holds everything the bridge plays under, once the "
+            "channels are summed: the room the encoding of the call needs. A sound below it keeps its level."
+        ),
+    )
+
+
 type Alias = Annotated[str, Field(pattern=r"^\w[\w -]*$", max_length=64)]
 type BusName = Annotated[str, Field(pattern=r"^[A-Za-z_][\w-]*(\.[A-Za-z_][\w-]*)+$", max_length=255)]
 type ObjectPath = Annotated[str, Field(pattern=r"^/([A-Za-z0-9_]+(/[A-Za-z0-9_]+)*)?$", max_length=255)]
@@ -988,6 +999,7 @@ class Settings(BaseSettings):
             "grammar",
             "ducking",
             "channels",
+            "master",
             "understanding",
             "assistant",
             "speech_synthesis",
@@ -1073,6 +1085,11 @@ class Settings(BaseSettings):
             "what Claude's `play` tool plays; `programs`, the sound of your own programs; `hold_music`, the hold "
             "and startup music. Their priorities are the bridge's, in that order."
         ),
+        json_schema_extra=_without_default,
+    )
+    master: MasterSettings = Field(
+        default=MasterSettings(),
+        description="What the sum of the channels goes through before it is played.",
         json_schema_extra=_without_default,
     )
     local_control: LocalControlSettings = Field(

@@ -27,6 +27,10 @@ def samples(*values: int) -> bytes:
     return array("h", values).tobytes()
 
 
+def summed(*values: int) -> bytes:
+    return array("f", values).tobytes()
+
+
 def mix_of(*sounds: tuple[Kind, bytes]) -> Mix:
     mix = empty_mix(channels=CHANNELS, ducking=None, held=None)
     for layer, pcm in sounds:
@@ -52,8 +56,8 @@ def test_a_sound_queued_is_held_whole() -> None:
 
 def test_a_sound_is_pulled_frame_by_frame() -> None:
     assert frames_of(mix_of((Kind.VOICE, samples(1, 2, 3, 4))), len(samples(1, 2)), 2) == [
-        samples(1, 2),
-        samples(3, 4),
+        summed(1, 2),
+        summed(3, 4),
     ]
 
 
@@ -68,44 +72,44 @@ def test_a_frame_not_pulled_stays_queued() -> None:
 
 def test_a_sound_added_to_its_layer_follows_it() -> None:
     mix = mix_of((Kind.VOICE, samples(1)), (Kind.VOICE, samples(2)))
-    assert pull(mix, len(samples(1, 2)))[0] == samples(1, 2)
+    assert pull(mix, len(samples(1, 2)))[0] == summed(1, 2)
 
 
 def test_a_sound_in_turn_waits_for_the_sounds_in_turn_already_queued() -> None:
     mix = mix_of((Kind.CLIP, samples(1, 2)), (Kind.VOICE, samples(3, 4)))
-    assert frames_of(mix, len(samples(1, 2)), 2) == [samples(1, 2), samples(3, 4)]
+    assert frames_of(mix, len(samples(1, 2)), 2) == [summed(1, 2), summed(3, 4)]
 
 
 def test_a_clip_waits_for_the_voice_already_queued() -> None:
     mix = mix_of((Kind.VOICE, samples(1, 2)), (Kind.CLIP, samples(3, 4)))
-    assert frames_of(mix, len(samples(1, 2)), 2) == [samples(1, 2), samples(3, 4)]
+    assert frames_of(mix, len(samples(1, 2)), 2) == [summed(1, 2), summed(3, 4)]
 
 
 def test_a_layer_drained_starts_again_after_the_others_in_turn() -> None:
     mix = mix_of((Kind.VOICE, samples(1)), (Kind.CLIP, samples(2, 3)))
     _, played = pull(mix, len(samples(1)))
     again = queue(played, Kind.VOICE, samples(4))
-    assert frames_of(again, len(samples(1)), 3) == [samples(2), samples(3), samples(4)]
+    assert frames_of(again, len(samples(1)), 3) == [summed(2), summed(3), summed(4)]
 
 
 def test_the_hold_music_plays_at_once_rather_than_after_the_voice_queued() -> None:
     mix = mix_of((Kind.VOICE, samples(1, 2, 3)), (Kind.HOLD_MUSIC, samples(10, 20)))
-    assert frames_of(mix, len(samples(1)), 3) == [samples(11), samples(22), samples(3)]
+    assert frames_of(mix, len(samples(1)), 3) == [summed(11), summed(22), summed(3)]
 
 
 def test_the_voice_plays_at_once_rather_than_after_the_hold_music_queued() -> None:
     mix = mix_of((Kind.HOLD_MUSIC, samples(10, 20)), (Kind.VOICE, samples(1, 2)))
-    assert pull(mix, len(samples(1, 2)))[0] == samples(11, 22)
+    assert pull(mix, len(samples(1, 2)))[0] == summed(11, 22)
 
 
-def test_a_sum_louder_than_full_scale_is_clipped_at_its_peak() -> None:
+def test_a_sum_louder_than_full_scale_is_left_to_the_master() -> None:
     mix = mix_of((Kind.HOLD_MUSIC, samples(32000)), (Kind.VOICE, samples(1000)))
-    assert pull(mix, len(samples(1)))[0] == samples(32767)
+    assert pull(mix, len(samples(1)))[0] == summed(33000)
 
 
-def test_a_sum_quieter_than_full_scale_is_clipped_at_its_trough() -> None:
+def test_a_sum_quieter_than_full_scale_is_left_to_the_master() -> None:
     mix = mix_of((Kind.HOLD_MUSIC, samples(-32000)), (Kind.VOICE, samples(-1000)))
-    assert pull(mix, len(samples(1)))[0] == samples(-32768)
+    assert pull(mix, len(samples(1)))[0] == summed(-33000)
 
 
 def test_a_layer_queued_after_a_frame_starts_at_the_end_of_what_is_left() -> None:
@@ -116,12 +120,12 @@ def test_a_layer_queued_after_a_frame_starts_at_the_end_of_what_is_left() -> Non
 
 def test_a_sound_added_to_a_layer_partly_played_follows_what_is_left_of_it() -> None:
     _, played = pull(mix_of((Kind.VOICE, samples(1, 2))), len(samples(1)))
-    assert frames_of(queue(played, Kind.VOICE, samples(3)), len(samples(1)), 2) == [samples(2), samples(3)]
+    assert frames_of(queue(played, Kind.VOICE, samples(3)), len(samples(1)), 2) == [summed(2), summed(3)]
 
 
 def test_a_sound_ending_inside_a_frame_is_followed_by_the_next_within_it() -> None:
     mix = mix_of((Kind.VOICE, samples(1)), (Kind.CLIP, samples(10, 20)))
-    assert pull(mix, len(samples(1, 2)))[0] == samples(1, 10)
+    assert pull(mix, len(samples(1, 2)))[0] == summed(1, 10)
 
 
 RULES = DuckingRules(lowered=0.5, drop=2, fade=100, quiet=0, rise=2)
@@ -136,12 +140,12 @@ def ducked_mix(*sounds: tuple[Kind, bytes]) -> Mix:
 
 def test_the_tools_play_at_once_rather_than_after_the_voice_queued() -> None:
     mix = mix_of((Kind.VOICE, samples(1, 2)), (Kind.PROGRAMS, samples(10, 20)))
-    assert pull(mix, len(samples(1, 2)))[0] == samples(11, 22)
+    assert pull(mix, len(samples(1, 2)))[0] == summed(11, 22)
 
 
 def test_the_voice_plays_at_once_rather_than_after_the_tools_queued() -> None:
     mix = mix_of((Kind.PROGRAMS, samples(10, 20)), (Kind.VOICE, samples(1, 2)))
-    assert pull(mix, len(samples(1, 2)))[0] == samples(11, 22)
+    assert pull(mix, len(samples(1, 2)))[0] == summed(11, 22)
 
 
 def test_the_tools_hold_only_their_latest_sound() -> None:
@@ -150,23 +154,23 @@ def test_the_tools_hold_only_their_latest_sound() -> None:
         Kind.PROGRAMS,
         samples(3),
     )
-    assert pull(mix, len(samples(1, 2)))[0] == samples(2, 3)
+    assert pull(mix, len(samples(1, 2)))[0] == summed(2, 3)
 
 
 def test_the_tools_keep_whole_samples_when_their_oldest_sound_is_dropped() -> None:
     mix = queue(empty_mix(channels=CHANNELS, ducking=None, held=3), Kind.PROGRAMS, samples(1, 2, 3))
-    assert pull(mix, len(samples(1)))[0] == samples(3)
+    assert pull(mix, len(samples(1)))[0] == summed(3)
 
 
 def test_the_tools_wait_for_a_whole_frame_rather_than_play_a_part_of_one() -> None:
     mix = mix_of((Kind.VOICE, samples(1, 2)), (Kind.PROGRAMS, samples(10)))
-    assert pull(mix, len(samples(1, 2)))[0] == samples(1, 2)
+    assert pull(mix, len(samples(1, 2)))[0] == summed(1, 2)
 
 
 def test_the_tools_keep_a_part_of_a_frame_for_the_next_one() -> None:
     mix = mix_of((Kind.VOICE, samples(1, 2)), (Kind.PROGRAMS, samples(10)))
     _, played = pull(mix, len(samples(1, 2)))
-    assert pull(queue(played, Kind.PROGRAMS, samples(20)), len(samples(1, 2)))[0] == samples(10, 20)
+    assert pull(queue(played, Kind.PROGRAMS, samples(20)), len(samples(1, 2)))[0] == summed(10, 20)
 
 
 def test_stopping_the_voice_drops_the_whole_turn() -> None:
@@ -176,58 +180,58 @@ def test_stopping_the_voice_drops_the_whole_turn() -> None:
 
 def test_stopping_the_voice_keeps_the_hold_music() -> None:
     stopped = stop(mix_of((Kind.VOICE, samples(1)), (Kind.HOLD_MUSIC, samples(2))), Kind.VOICE)
-    assert pull(stopped, len(samples(1)))[0] == samples(2)
+    assert pull(stopped, len(samples(1)))[0] == summed(2)
 
 
 def test_stopping_the_voice_keeps_the_sound_of_the_tools() -> None:
     stopped = stop(mix_of((Kind.VOICE, samples(1)), (Kind.PROGRAMS, samples(2))), Kind.VOICE)
-    assert pull(stopped, len(samples(1)))[0] == samples(2)
+    assert pull(stopped, len(samples(1)))[0] == summed(2)
 
 
 def test_stopping_the_hold_music_keeps_the_voice() -> None:
     stopped = stop(mix_of((Kind.VOICE, samples(1)), (Kind.HOLD_MUSIC, samples(2))), Kind.HOLD_MUSIC)
-    assert pull(stopped, len(samples(1)))[0] == samples(1)
+    assert pull(stopped, len(samples(1)))[0] == summed(1)
 
 
 def test_the_tools_play_unchanged_while_nobody_speaks() -> None:
     mix = ducked_mix((Kind.PROGRAMS, samples(100, 100)))
-    assert pull(mix, len(samples(1, 2)))[0] == samples(100, 100)
+    assert pull(mix, len(samples(1, 2)))[0] == summed(100, 100)
 
 
 def test_the_bridge_s_voice_ramps_the_tools_down() -> None:
     mix = ducked_mix((Kind.VOICE, samples(0, 0)), (Kind.PROGRAMS, samples(100, 100)))
-    assert pull(mix, len(samples(1, 2)))[0] == samples(100, 75)
+    assert pull(mix, len(samples(1, 2)))[0] == summed(100, 75)
 
 
 def test_the_tools_below_silence_ramp_down_towards_it() -> None:
     mix = ducked_mix((Kind.VOICE, samples(0, 0)), (Kind.PROGRAMS, samples(-100, -100)))
-    assert pull(mix, len(samples(1, 2)))[0] == samples(-100, -75)
+    assert pull(mix, len(samples(1, 2)))[0] == summed(-100, -75)
 
 
 def test_the_speaker_s_voice_ramps_the_tools_down() -> None:
     mix = hear(ducked_mix((Kind.PROGRAMS, samples(100, 100))), talking=True)
-    assert pull(mix, len(samples(1, 2)))[0] == samples(100, 75)
+    assert pull(mix, len(samples(1, 2)))[0] == summed(100, 75)
 
 
 def test_the_tools_go_on_from_the_level_they_reached() -> None:
     mix = ducked_mix((Kind.VOICE, samples(0, 0, 0, 0)), (Kind.PROGRAMS, samples(100, 100, 100, 100)))
-    assert frames_of(mix, len(samples(1, 2)), 2)[1] == samples(50, 50)
+    assert frames_of(mix, len(samples(1, 2)), 2)[1] == summed(50, 50)
 
 
 def test_the_tools_come_back_up_once_everyone_is_quiet() -> None:
     mix = ducked_mix((Kind.VOICE, samples(0, 0)), (Kind.PROGRAMS, samples(100, 100, 100, 100)))
-    assert frames_of(mix, len(samples(1, 2)), 2)[1] == samples(50, 75)
+    assert frames_of(mix, len(samples(1, 2)), 2)[1] == summed(50, 75)
 
 
 def test_a_voice_queued_but_not_yet_heard_leaves_the_clip_before_it_unchanged() -> None:
     mix = ducked_mix((Kind.CLIP, samples(100, 100)), (Kind.VOICE, samples(0, 0)))
-    assert pull(mix, len(samples(1, 2)))[0] == samples(100, 100)
+    assert pull(mix, len(samples(1, 2)))[0] == summed(100, 100)
 
 
 def test_the_level_moves_on_while_nothing_plays() -> None:
     mix = hear(ducked_mix(), talking=True)
     _, later = pull(mix, len(samples(1, 2)))
-    assert pull(queue(hear(later, talking=False), Kind.PROGRAMS, samples(100, 100)), len(samples(1, 2)))[0] == samples(
+    assert pull(queue(hear(later, talking=False), Kind.PROGRAMS, samples(100, 100)), len(samples(1, 2)))[0] == summed(
         50, 75
     )
 
@@ -242,7 +246,7 @@ def test_the_level_moves_by_the_whole_samples_of_a_frame_only() -> None:
 def test_the_level_is_kept_when_the_voice_is_stopped() -> None:
     mix = ducked_mix((Kind.VOICE, samples(0, 0, 0, 0)), (Kind.PROGRAMS, samples(100, 100, 100, 100)))
     _, played = pull(mix, len(samples(1, 2)))
-    assert pull(hear(stop(played, Kind.VOICE), talking=True), len(samples(1, 2)))[0] == samples(50, 50)
+    assert pull(hear(stop(played, Kind.VOICE), talking=True), len(samples(1, 2)))[0] == summed(50, 50)
 
 
 def test_hearing_the_speaker_leaves_a_mix_without_ducking_unchanged() -> None:
@@ -293,12 +297,12 @@ def test_every_layer_below_the_voice_has_a_level() -> None:
 
 def test_the_hold_music_goes_down_under_the_tools() -> None:
     mix = ducked_mix((Kind.PROGRAMS, samples(0, 0)), (Kind.HOLD_MUSIC, samples(100, 100)))
-    assert pull(mix, len(samples(1, 2)))[0] == samples(100, 75)
+    assert pull(mix, len(samples(1, 2)))[0] == summed(100, 75)
 
 
 def test_the_tools_stay_up_over_the_hold_music() -> None:
     mix = ducked_mix((Kind.HOLD_MUSIC, samples(0, 0)), (Kind.PROGRAMS, samples(100, 100)))
-    assert pull(mix, len(samples(1, 2)))[0] == samples(100, 100)
+    assert pull(mix, len(samples(1, 2)))[0] == summed(100, 100)
 
 
 def silenced_mix(*sounds: tuple[Kind, bytes]) -> Mix:
@@ -324,7 +328,7 @@ def test_a_clip_at_nothing_keeps_its_place() -> None:
 
 def test_the_tools_at_nothing_go_on_unheard() -> None:
     mix = silenced_mix((Kind.PROGRAMS, samples(*([100] * 200))))
-    assert pull(mix, len(samples(1, 2)))[0] == samples(0, 0)
+    assert pull(mix, len(samples(1, 2)))[0] == summed(0, 0)
 
 
 def test_a_voice_after_a_clip_at_nothing_waits_with_it() -> None:
@@ -334,7 +338,7 @@ def test_a_voice_after_a_clip_at_nothing_waits_with_it() -> None:
 
 def test_the_hold_music_at_nothing_leaves_the_voice_playing() -> None:
     mix = silenced_mix((Kind.HOLD_MUSIC, samples(*([100] * 200))), (Kind.VOICE, samples(*([7] * 200))))
-    assert pull(mix, len(samples(1, 2)))[0] == samples(7, 7)
+    assert pull(mix, len(samples(1, 2)))[0] == summed(7, 7)
 
 
 def treated(kind: Kind, treatment: Treatment) -> Mix:
@@ -345,34 +349,34 @@ def test_a_channel_plays_at_its_gain() -> None:
     mix = queue(
         treated(Kind.VOICE, Treatment(gain=0.5, pausing=Pausing.PASSES, trim=FIXED)), Kind.VOICE, samples(100, 100)
     )
-    assert pull(mix, len(samples(1, 2)))[0] == samples(50, 50)
+    assert pull(mix, len(samples(1, 2)))[0] == summed(50, 50)
 
 
 def test_the_gain_of_one_channel_leaves_the_others_unchanged() -> None:
     mix = treated(Kind.HOLD_MUSIC, Treatment(gain=0.5, pausing=Pausing.PASSES, trim=FIXED))
     mixed = queue(queue(mix, Kind.HOLD_MUSIC, samples(100)), Kind.VOICE, samples(10))
-    assert pull(mixed, len(samples(1)))[0] == samples(60)
+    assert pull(mixed, len(samples(1)))[0] == summed(60)
 
 
-def test_a_channel_louder_than_full_scale_by_its_gain_is_cut_at_its_peak() -> None:
+def test_a_channel_louder_than_full_scale_by_its_gain_is_left_to_the_master() -> None:
     mix = queue(
         treated(Kind.PROGRAMS, Treatment(gain=4.0, pausing=Pausing.PASSES, trim=FIXED)), Kind.PROGRAMS, samples(20000)
     )
-    assert pull(mix, len(samples(1)))[0] == samples(32767)
+    assert pull(mix, len(samples(1)))[0] == summed(80000)
 
 
-def test_a_channel_quieter_than_full_scale_by_its_gain_is_cut_at_its_trough() -> None:
+def test_a_channel_quieter_than_full_scale_by_its_gain_is_left_to_the_master() -> None:
     mix = queue(
         treated(Kind.PROGRAMS, Treatment(gain=4.0, pausing=Pausing.PASSES, trim=FIXED)), Kind.PROGRAMS, samples(-20000)
     )
-    assert pull(mix, len(samples(1)))[0] == samples(-32768)
+    assert pull(mix, len(samples(1)))[0] == summed(-80000)
 
 
-def test_a_channel_cut_by_its_gain_still_mixes_with_the_others_before_the_cut() -> None:
+def test_a_channel_above_full_scale_still_mixes_with_the_others() -> None:
     mix = queue(
         treated(Kind.PROGRAMS, Treatment(gain=4.0, pausing=Pausing.PASSES, trim=FIXED)), Kind.PROGRAMS, samples(10000)
     )
-    assert pull(queue(mix, Kind.VOICE, samples(-20000)), len(samples(1)))[0] == samples(20000)
+    assert pull(queue(mix, Kind.VOICE, samples(-20000)), len(samples(1)))[0] == summed(20000)
 
 
 def paused_mix(pausing: Pausing, kind: Kind) -> Mix:
@@ -395,12 +399,12 @@ def test_a_channel_that_waits_gives_no_sound_during_a_pause() -> None:
 
 
 def test_a_channel_that_passes_is_heard_during_a_pause() -> None:
-    assert pull(paused_mix(Pausing.PASSES, Kind.ALARM), len(samples(1)))[0] == samples(100)
+    assert pull(paused_mix(Pausing.PASSES, Kind.ALARM), len(samples(1)))[0] == summed(100)
 
 
 def test_a_channel_declared_waiting_plays_while_listening_is_not_paused() -> None:
     mix = queue(treated(Kind.VOICE, Treatment(gain=1.0, pausing=Pausing.WAITS, trim=FIXED)), Kind.VOICE, samples(100))
-    assert pull(mix, len(samples(1)))[0] == samples(100)
+    assert pull(mix, len(samples(1)))[0] == summed(100)
 
 
 def test_listening_resumed_is_no_longer_paused() -> None:
@@ -447,7 +451,7 @@ def test_a_voice_queued_while_a_clip_is_set_aside_starts_at_once() -> None:
 
 def test_a_voice_queued_after_a_clip_plays_once_the_clip_is_stopped() -> None:
     mix = mix_of((Kind.CLIP, samples(1, 2)), (Kind.VOICE, samples(9)))
-    assert pull(stop(mix, Kind.CLIP), len(samples(1)))[0] == samples(9)
+    assert pull(stop(mix, Kind.CLIP), len(samples(1)))[0] == summed(9)
 
 
 def test_stopping_the_voice_keeps_the_hold_music_waiting_in_no_turn() -> None:
@@ -458,7 +462,7 @@ def test_stopping_the_voice_keeps_the_hold_music_waiting_in_no_turn() -> None:
 def test_a_clip_set_aside_behind_the_voice_comes_back_at_once_once_the_voice_is_stopped() -> None:
     mix = set_aside(mix_of((Kind.VOICE, samples(1, 2)), (Kind.CLIP, samples(7))), Kind.CLIP, aside=True)
     stopped = stop(queue(mix, Kind.NOTIFICATION, samples(5)), Kind.VOICE)
-    assert pull(set_aside(stopped, Kind.CLIP, aside=False), len(samples(1)))[0] == samples(12)
+    assert pull(set_aside(stopped, Kind.CLIP, aside=False), len(samples(1)))[0] == summed(12)
 
 
 def test_stopping_the_voice_keeps_a_sound_in_turn_of_the_same_priority() -> None:
@@ -514,16 +518,16 @@ def drained(mix: Mix) -> bytes:
 
 
 def test_an_uninterruptible_sound_plays_in_its_turn() -> None:
-    assert drained(insisting(samples(1), samples(2, 3), samples(4))) == samples(1, 2, 3, 4)
+    assert drained(insisting(samples(1), samples(2, 3), samples(4))) == summed(1, 2, 3, 4)
 
 
 def test_stopping_before_an_uninterruptible_sound_leaves_it_alone() -> None:
-    assert drained(stop(insisting(samples(1), samples(2, 3), samples(4)), Kind.VOICE)) == samples(2, 3)
+    assert drained(stop(insisting(samples(1), samples(2, 3), samples(4)), Kind.VOICE)) == summed(2, 3)
 
 
 def test_stopping_within_an_uninterruptible_sound_leaves_its_rest() -> None:
     _, played = pull(insisting(samples(1), samples(2, 3), samples(4)), len(samples(1, 2)))
-    assert drained(stop(played, Kind.VOICE)) == samples(3)
+    assert drained(stop(played, Kind.VOICE)) == summed(3)
 
 
 def test_stopping_after_an_uninterruptible_sound_leaves_nothing() -> None:
@@ -533,22 +537,22 @@ def test_stopping_after_an_uninterruptible_sound_leaves_nothing() -> None:
 
 def test_a_sound_queued_within_an_uninterruptible_one_leaves_its_rest_uninterruptible() -> None:
     _, played = pull(insisting(samples(1), samples(2, 3), samples(4)), len(samples(1, 2)))
-    assert drained(stop(queue(played, Kind.VOICE, samples(5)), Kind.VOICE)) == samples(3)
+    assert drained(stop(queue(played, Kind.VOICE, samples(5)), Kind.VOICE)) == summed(3)
 
 
 def test_uninterruptible_sounds_apart_both_outlast_a_stop() -> None:
     mix = queue_uninterruptible(insisting(samples(1), samples(2), samples(3)), Kind.VOICE, samples(4))
-    assert drained(stop(mix, Kind.VOICE)) == samples(2, 4)
+    assert drained(stop(mix, Kind.VOICE)) == summed(2, 4)
 
 
 def test_an_uninterruptible_sound_outlasts_every_stop() -> None:
     mix = insisting(samples(1), samples(2, 3), samples(4))
-    assert drained(stop(stop(mix, Kind.VOICE), Kind.VOICE)) == samples(2, 3)
+    assert drained(stop(stop(mix, Kind.VOICE), Kind.VOICE)) == summed(2, 3)
 
 
 def test_an_uninterruptible_sound_left_by_a_stop_waits_for_no_clip() -> None:
     mix = queue_uninterruptible(mix_of((Kind.CLIP, samples(1, 1))), Kind.VOICE, samples(2))
-    assert drained(stop(mix, Kind.VOICE)) == samples(2)
+    assert drained(stop(mix, Kind.VOICE)) == summed(2)
 
 
 def test_dropping_a_channel_leaves_not_even_an_uninterruptible_sound() -> None:

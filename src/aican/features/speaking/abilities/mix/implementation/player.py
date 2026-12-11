@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     from aican.features.speaking.abilities.mix.domain.channels import Channel
     from aican.features.speaking.abilities.mix.domain.ducking import DuckingRules
     from aican.features.speaking.abilities.mix.domain.levels import Direction
-    from aican.features.speaking.abilities.mix.domain.ports import Hushes, Pauses, Reference
+    from aican.features.speaking.abilities.mix.domain.ports import Hushes, Master, Pauses, Reference
 
 logger = logging.getLogger(__name__)
 
@@ -51,6 +51,7 @@ def _unhushed(_hushed: frozenset[Kind], /) -> None:
 @dataclass(slots=True, kw_only=True)
 class Player:
     clock: Callable[[], float]
+    master: Master
     reference: Reference = field(default=_unheard)
     pauses: Pauses = field(default=_untold)
     hushes: Hushes = field(default=_unhushed)
@@ -110,7 +111,8 @@ class Player:
         return True
 
     def __call__(self, size: int, due: float, /) -> bytes:
-        pcm, self.mix = pull(self.mix, size)
+        summed, self.mix = pull(self.mix, size)
+        pcm = self.master(summed, size)
         if pcm:
             self.reference(Played(pcm=pcm, at=due))
         self._tell_pause()

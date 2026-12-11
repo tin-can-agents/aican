@@ -407,6 +407,10 @@ def test_the_startup_music_stays_what_it_was_when_the_hold_music_is_applied() ->
     assert reload.settings.hold_music.startup.adapter == "none"
 
 
+def test_the_ceiling_of_the_master_is_applied() -> None:
+    assert changed("", "[master]\nceiling = -1.0").applied == ("master.ceiling",)
+
+
 def test_the_channels_are_applied() -> None:
     reload = changed("", '[channels.clip]\ngain = 0.5\n[channels.alarm]\nduring_pause = "waits"')
     assert reload.applied == ("channels.alarm.during_pause", "channels.clip.gain")

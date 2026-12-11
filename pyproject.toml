@@ -3531,6 +3531,7 @@ protected_modules = ["av"]
 allowed_importers = [
     "aican_speech_openai.implementation.ffmpeg",
     "aican_audio.decoding",
+    "aican_audio.limiting",
 ]
 
 [[tool.importlinter.contracts]]

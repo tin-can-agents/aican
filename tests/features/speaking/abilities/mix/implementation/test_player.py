@@ -21,6 +21,10 @@ def samples(*values: int) -> bytes:
     return array("h", values).tobytes()
 
 
+def at_16_bits(summed: bytes, _size: int, /) -> bytes:
+    return array("h", (round(sample) for sample in array("f", summed))).tobytes()
+
+
 @dataclass
 class RecordedReference:
     played: list[Played] = field(default_factory=list[Played])
@@ -34,31 +38,54 @@ def pulled(player: Player, count: int) -> list[bytes]:
 
 
 def player_heard_by(reference: Reference) -> Player:
-    return Player(clock=lambda: 7.5, reference=reference)
+    return Player(master=at_16_bits, clock=lambda: 7.5, reference=reference)
 
 
 def test_the_player_gives_the_transport_what_it_was_asked_to_play() -> None:
-    player = Player(clock=lambda: 0.0)
+    player = Player(master=at_16_bits, clock=lambda: 0.0)
     player.play(Kind.VOICE, samples(1, 2))
     assert player(FRAME, DUE) == samples(1, 2)
 
 
 def test_the_player_gives_nothing_while_it_has_no_whole_frame() -> None:
-    player = Player(clock=lambda: 0.0)
+    player = Player(master=at_16_bits, clock=lambda: 0.0)
     player.play(Kind.VOICE, samples(1))
     assert player(FRAME, DUE) == b""
 
 
 def test_the_player_mixes_the_layers() -> None:
-    player = Player(clock=lambda: 0.0)
+    player = Player(master=at_16_bits, clock=lambda: 0.0)
     player.play(Kind.HOLD_MUSIC, samples(1, 2))
     player.play(Kind.VOICE, samples(3, 4))
     player.play(Kind.HOLD_MUSIC, samples(10, 20))
     assert pulled(player, 2) == [samples(4, 6), samples(10, 20)]
 
 
+def ends_late(summed: bytes, _size: int, /) -> bytes:
+    return b"the end" if not summed else b"the sound"
+
+
+def test_the_player_gives_what_the_master_makes_of_the_sum() -> None:
+    player = Player(master=ends_late, clock=lambda: 0.0)
+    player.play(Kind.VOICE, samples(1, 2))
+    assert player(FRAME, DUE) == b"the sound"
+
+
+def test_the_player_gives_what_the_master_still_holds_once_the_sound_is_over() -> None:
+    player = Player(master=ends_late, clock=lambda: 0.0)
+    assert player(FRAME, DUE) == b"the end"
+
+
+def test_the_reference_is_what_the_master_gives() -> None:
+    reference = RecordedReference()
+    player = Player(master=ends_late, clock=lambda: 0.0, reference=reference)
+    player.play(Kind.VOICE, samples(1, 2))
+    _ = player(FRAME, DUE)
+    assert reference.played == [Played(pcm=b"the sound", at=DUE)]
+
+
 def test_stopping_a_layer_drops_it() -> None:
-    player = Player(clock=lambda: 0.0)
+    player = Player(master=at_16_bits, clock=lambda: 0.0)
     player.play(Kind.HOLD_MUSIC, samples(3, 4))
     player.stop(Kind.HOLD_MUSIC)
     assert player(FRAME, DUE) == b""
@@ -79,27 +106,27 @@ def test_no_reference_is_given_when_nothing_is_played() -> None:
 
 
 def test_a_player_without_a_reference_plays_all_the_same() -> None:
-    player = Player(clock=lambda: 0.0)
+    player = Player(master=at_16_bits, clock=lambda: 0.0)
     player.play(Kind.VOICE, samples(1, 2))
     assert player(FRAME, DUE) == samples(1, 2)
 
 
 def test_a_channel_plays_on_its_layer() -> None:
-    player = Player(clock=lambda: 0.0)
+    player = Player(master=at_16_bits, clock=lambda: 0.0)
     player.output(Kind.CLIP).play(samples(1, 2))
     player.output(Kind.VOICE).play(samples(3, 4))
     assert pulled(player, 2) == [samples(1, 2), samples(3, 4)]
 
 
 def test_a_channel_stops_its_own_layer_only() -> None:
-    player = Player(clock=lambda: 0.0)
+    player = Player(master=at_16_bits, clock=lambda: 0.0)
     player.play(Kind.VOICE, samples(1, 2))
     player.output(Kind.HOLD_MUSIC).stop()
     assert player(FRAME, DUE) == samples(1, 2)
 
 
 def test_the_voice_s_channel_stops_the_clip_in_turn_too() -> None:
-    player = Player(clock=lambda: 0.0)
+    player = Player(master=at_16_bits, clock=lambda: 0.0)
     player.play(Kind.CLIP, samples(1, 2))
     player.output(Kind.VOICE).stop()
     assert player(FRAME, DUE) == b""
@@ -107,13 +134,13 @@ def test_the_voice_s_channel_stops_the_clip_in_turn_too() -> None:
 
 def test_the_first_audio_played_is_logged(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level("INFO")
-    Player(clock=lambda: 0.0).play(Kind.VOICE, samples(1))
+    Player(master=at_16_bits, clock=lambda: 0.0).play(Kind.VOICE, samples(1))
     assert "playback starts" in caplog.text
 
 
 def test_audio_added_while_some_is_queued_is_not_logged(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level("INFO")
-    player = Player(clock=lambda: 0.0)
+    player = Player(master=at_16_bits, clock=lambda: 0.0)
     player.play(Kind.VOICE, samples(1))
     caplog.clear()
     player.play(Kind.VOICE, samples(2))
@@ -121,7 +148,7 @@ def test_audio_added_while_some_is_queued_is_not_logged(caplog: pytest.LogCaptur
 
 
 def test_stopping_keeps_the_sound_of_the_tools() -> None:
-    player = Player(clock=lambda: 0.0)
+    player = Player(master=at_16_bits, clock=lambda: 0.0)
     player.play(Kind.PROGRAMS, samples(1, 2))
     player.output(Kind.VOICE).stop()
     assert player(FRAME, DUE) == samples(1, 2)
@@ -129,6 +156,7 @@ def test_stopping_keeps_the_sound_of_the_tools() -> None:
 
 def test_the_speaker_s_voice_lowers_the_tools() -> None:
     player = Player(
+        master=at_16_bits,
         clock=lambda: 0.0,
         mix=empty_mix(
             channels=CHANNELS, ducking=DuckingRules(lowered=0.5, drop=2, fade=100, quiet=0, rise=2), held=None
@@ -141,19 +169,19 @@ def test_the_speaker_s_voice_lowers_the_tools() -> None:
 
 def test_the_sound_of_the_tools_is_not_logged(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level("INFO")
-    Player(clock=lambda: 0.0).play(Kind.PROGRAMS, samples(1))
+    Player(master=at_16_bits, clock=lambda: 0.0).play(Kind.PROGRAMS, samples(1))
     assert caplog.text == ""
 
 
 def test_the_hold_music_is_not_logged_as_playback(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level("INFO")
-    Player(clock=lambda: 0.0).play(Kind.HOLD_MUSIC, samples(1))
+    Player(master=at_16_bits, clock=lambda: 0.0).play(Kind.HOLD_MUSIC, samples(1))
     assert caplog.text == ""
 
 
 def test_the_voice_over_the_tools_is_logged(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level("INFO")
-    player = Player(clock=lambda: 0.0)
+    player = Player(master=at_16_bits, clock=lambda: 0.0)
     player.play(Kind.PROGRAMS, samples(1))
     player.play(Kind.VOICE, samples(2))
     assert "playback starts" in caplog.text
@@ -162,20 +190,20 @@ def test_the_voice_over_the_tools_is_logged(caplog: pytest.LogCaptureFixture) ->
 def test_a_retuned_player_mixes_by_the_new_rules() -> None:
     rules = DuckingRules(lowered=0.2, drop=4, fade=50, quiet=10, rise=8)
     started = DuckingRules(lowered=0.5, drop=2, fade=100, quiet=0, rise=2)
-    player = Player(clock=lambda: 0.0, mix=empty_mix(channels=CHANNELS, ducking=started, held=None))
+    player = Player(master=at_16_bits, clock=lambda: 0.0, mix=empty_mix(channels=CHANNELS, ducking=started, held=None))
     player.retune(channels=CHANNELS, ducking=rules, held=FRAME)
     assert player.mix == empty_mix(channels=CHANNELS, ducking=rules, held=FRAME)
 
 
 def test_a_channel_tells_what_its_layer_still_has_to_play() -> None:
-    player = Player(clock=lambda: 0.0)
+    player = Player(master=at_16_bits, clock=lambda: 0.0)
     player.play(Kind.HOLD_MUSIC, samples(1, 2, 3))
     _ = player(FRAME, DUE)
     assert player.output(Kind.HOLD_MUSIC).queued() == len(samples(3))
 
 
 def test_a_channel_of_a_layer_never_played_has_nothing_to_play() -> None:
-    assert Player(clock=lambda: 0.0).output(Kind.CLIP).queued() == 0
+    assert Player(master=at_16_bits, clock=lambda: 0.0).output(Kind.CLIP).queued() == 0
 
 
 @dataclass
@@ -190,7 +218,12 @@ PAUSING = DuckingRules(lowered=0.5, drop=1, fade=100, quiet=0, rise=1)
 
 
 def clip_player(pauses: Pauses) -> Player:
-    player = Player(clock=lambda: 7.5, pauses=pauses, mix=empty_mix(channels=CHANNELS, ducking=PAUSING, held=None))
+    player = Player(
+        master=at_16_bits,
+        clock=lambda: 7.5,
+        pauses=pauses,
+        mix=empty_mix(channels=CHANNELS, ducking=PAUSING, held=None),
+    )
     player.play(Kind.CLIP, samples(*([100] * 20)))
     return player
 
@@ -230,7 +263,7 @@ def test_the_player_tells_a_paused_turn_stopped_as_resumed() -> None:
 
 
 def test_a_player_told_of_no_pause_still_plays() -> None:
-    player = Player(clock=lambda: 0.0, mix=empty_mix(channels=CHANNELS, ducking=PAUSING, held=None))
+    player = Player(master=at_16_bits, clock=lambda: 0.0, mix=empty_mix(channels=CHANNELS, ducking=PAUSING, held=None))
     player.play(Kind.CLIP, samples(*([100] * 20)))
     player.hear(talking=True)
     assert pulled(player, 3)[2] == b""
@@ -256,7 +289,9 @@ def test_a_resumption_of_what_plays_in_turn_is_logged(caplog: pytest.LogCaptureF
 
 def waiting_player() -> Player:
     treatments = {**UNTREATED, Kind.VOICE: Treatment(gain=1.0, pausing=Pausing.WAITS, trim=FIXED)}
-    player = Player(clock=lambda: 0.0, mix=empty_mix(channels=channels(treatments), ducking=None, held=None))
+    player = Player(
+        master=at_16_bits, clock=lambda: 0.0, mix=empty_mix(channels=channels(treatments), ducking=None, held=None)
+    )
     player.play(Kind.VOICE, samples(1, 2))
     return player
 
@@ -287,7 +322,7 @@ def test_listening_resumed_is_logged(caplog: pytest.LogCaptureFixture) -> None:
 
 
 def test_a_retuned_player_plays_at_the_new_gains() -> None:
-    player = Player(clock=lambda: 0.0)
+    player = Player(master=at_16_bits, clock=lambda: 0.0)
     louder = channels({**UNTREATED, Kind.VOICE: Treatment(gain=2.0, pausing=Pausing.PASSES, trim=FIXED)})
     player.retune(channels=louder, ducking=PAUSING, held=FRAME)
     player.play(Kind.VOICE, samples(1, 2))
@@ -295,7 +330,7 @@ def test_a_retuned_player_plays_at_the_new_gains() -> None:
 
 
 def test_an_output_set_aside_lets_the_voice_play_first() -> None:
-    player = Player(clock=lambda: 0.0)
+    player = Player(master=at_16_bits, clock=lambda: 0.0)
     player.play(Kind.CLIP, samples(1, 2))
     player.output(Kind.CLIP).set_aside(aside=True)
     player.play(Kind.VOICE, samples(3, 4))
@@ -303,7 +338,7 @@ def test_an_output_set_aside_lets_the_voice_play_first() -> None:
 
 
 def test_an_output_brought_back_plays_on() -> None:
-    player = Player(clock=lambda: 0.0)
+    player = Player(master=at_16_bits, clock=lambda: 0.0)
     player.play(Kind.CLIP, samples(1, 2))
     player.output(Kind.CLIP).set_aside(aside=True)
     player.output(Kind.CLIP).set_aside(aside=False)
@@ -312,13 +347,13 @@ def test_an_output_brought_back_plays_on() -> None:
 
 def test_a_clip_set_aside_is_logged(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level("INFO")
-    Player(clock=lambda: 0.0).set_aside(Kind.CLIP, aside=True)
+    Player(master=at_16_bits, clock=lambda: 0.0).set_aside(Kind.CLIP, aside=True)
     assert "clip set aside" in caplog.text
 
 
 def test_a_clip_brought_back_is_logged(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level("INFO")
-    Player(clock=lambda: 0.0).set_aside(Kind.CLIP, aside=False)
+    Player(master=at_16_bits, clock=lambda: 0.0).set_aside(Kind.CLIP, aside=False)
     assert "clip brought back" in caplog.text
 
 
@@ -335,7 +370,12 @@ LIVE = frozenset({Kind.ALARM, Kind.NOTIFICATION, Kind.PROGRAMS})
 
 
 def programs_player(hushes: Hushes) -> Player:
-    player = Player(clock=lambda: 0.0, hushes=hushes, mix=empty_mix(channels=CHANNELS, ducking=SILENCING, held=None))
+    player = Player(
+        master=at_16_bits,
+        clock=lambda: 0.0,
+        hushes=hushes,
+        mix=empty_mix(channels=CHANNELS, ducking=SILENCING, held=None),
+    )
     player.play(Kind.PROGRAMS, samples(*([100] * 20)))
     return player
 
@@ -373,7 +413,9 @@ def test_a_hushed_channel_is_logged(caplog: pytest.LogCaptureFixture) -> None:
 
 
 def test_a_player_told_of_no_hush_still_plays() -> None:
-    player = Player(clock=lambda: 0.0, mix=empty_mix(channels=CHANNELS, ducking=SILENCING, held=None))
+    player = Player(
+        master=at_16_bits, clock=lambda: 0.0, mix=empty_mix(channels=CHANNELS, ducking=SILENCING, held=None)
+    )
     player.play(Kind.PROGRAMS, samples(*([100] * 20)))
     player.hear(talking=True)
     assert len(pulled(player, 3)) == 3
@@ -381,7 +423,7 @@ def test_a_player_told_of_no_hush_still_plays() -> None:
 
 def player_that_may_go_louder_by(step: float) -> Player:
     trimmed = Treatment(gain=1.0, pausing=Pausing.PASSES, trim=Trim(step=step, ceiling=step, floor=-step))
-    player = Player(clock=lambda: 0.0)
+    player = Player(master=at_16_bits, clock=lambda: 0.0)
     player.retune(channels=channels({**UNTREATED, Kind.VOICE: trimmed}), ducking=PAUSING, held=FRAME)
     return player
 
@@ -418,7 +460,7 @@ def test_a_player_at_its_ceiling_logs_it(caplog: pytest.LogCaptureFixture) -> No
 
 
 def test_a_channel_stopped_plays_its_uninterruptible_sound_to_the_end() -> None:
-    player = Player(clock=lambda: 0.0)
+    player = Player(master=at_16_bits, clock=lambda: 0.0)
     player.output(Kind.VOICE).play_uninterruptible(samples(1, 2))
     player.output(Kind.VOICE).play(samples(3, 4))
     player.output(Kind.VOICE).stop()
@@ -426,7 +468,7 @@ def test_a_channel_stopped_plays_its_uninterruptible_sound_to_the_end() -> None:
 
 
 def test_a_channel_dropped_plays_not_even_its_uninterruptible_sound() -> None:
-    player = Player(clock=lambda: 0.0)
+    player = Player(master=at_16_bits, clock=lambda: 0.0)
     player.output(Kind.VOICE).play_uninterruptible(samples(1, 2))
     player.output(Kind.VOICE).drop()
     assert player(FRAME, DUE) == b""
@@ -434,5 +476,5 @@ def test_a_channel_dropped_plays_not_even_its_uninterruptible_sound() -> None:
 
 def test_an_uninterruptible_sound_played_first_is_logged(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level("INFO")
-    Player(clock=lambda: 0.0).output(Kind.VOICE).play_uninterruptible(samples(1))
+    Player(master=at_16_bits, clock=lambda: 0.0).output(Kind.VOICE).play_uninterruptible(samples(1))
     assert "playback starts" in caplog.text
