@@ -238,6 +238,15 @@ async def test_it_says_it_can_be_open_twice_and_cancels_no_echo() -> None:
 
 
 @served
+async def test_it_is_left_while_another_client_still_runs() -> None:
+    async with (
+        PipeWireTransportAdapter().opened(SECTION, context()),
+        PipeWireTransportAdapter().opened(SECTION, context()) as second,
+    ):
+        assert is_sound(await heard_until(second, is_sound))
+
+
+@served
 async def test_a_discard_while_carrying_leaves_the_sound_coming() -> None:
     async with PipeWireTransportAdapter().opened(SECTION, context()) as transport:
         with anyio.fail_after(10):
