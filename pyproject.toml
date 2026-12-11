@@ -24,6 +24,7 @@ dependencies = [
     "aican-input-processor>=0.1,<1",
     "aican-kernel>=0.1,<1",
     "aican-local-control>=0.1,<1",
+    "aican-player>=0.1,<1",
     "aican-recording>=0.1,<1",
     "aican-rotation>=0.1,<1",
     "aican-speech>=0.1,<1",
@@ -87,6 +88,8 @@ dev = [
     "aican-input-processor-none",
     "aican-local-control-dbus",
     "aican-local-control-none",
+    "aican-player-builtin",
+    "aican-player-mpris",
     "aican-recording-files",
     "aican-recording-none",
     "aican-speech-openai",
@@ -181,6 +184,9 @@ aican-kernel = { workspace = true }
 aican-local-control = { workspace = true }
 aican-local-control-dbus = { workspace = true }
 aican-local-control-none = { workspace = true }
+aican-player = { workspace = true }
+aican-player-builtin = { workspace = true }
+aican-player-mpris = { workspace = true }
 aican-recording = { workspace = true }
 aican-recording-files = { workspace = true }
 aican-recording-none = { workspace = true }
@@ -257,7 +263,7 @@ select = ["ALL"]
 ignore = ["D", "CPY", "COM812"]
 
 [tool.ruff.lint.per-file-ignores]
-"!{src/aican/features/**/domain/**,packages/*/src/*/domain/**,packages/aican-acknowledgement/src/**,packages/aican-assistant/src/**,packages/aican-audio-source/src/**,packages/aican-effect/src/**,packages/aican-encoder/src/**,packages/aican-error-reporter/src/**,packages/aican-grammar/src/**,packages/aican-input-processor/src/**,packages/aican-local-control/src/**,packages/aican-recording/src/**,packages/aican-speech/src/**,packages/aican-telemetry-sink/src/**,packages/aican-tool-call/src/**,packages/aican-tool-description/src/**,packages/aican-tool-launch/src/**,packages/aican-tool-server/src/**,packages/aican-tool-sound/src/**,packages/aican-tool-watch/src/**,packages/aican-transcriber/src/**,packages/aican-transport/src/**,packages/aican-turn-detector/src/**,packages/aican-voice-detector/src/**}" = ["TID251"]
+"!{src/aican/features/**/domain/**,packages/*/src/*/domain/**,packages/aican-acknowledgement/src/**,packages/aican-assistant/src/**,packages/aican-audio-source/src/**,packages/aican-effect/src/**,packages/aican-encoder/src/**,packages/aican-error-reporter/src/**,packages/aican-grammar/src/**,packages/aican-input-processor/src/**,packages/aican-local-control/src/**,packages/aican-player/src/**,packages/aican-recording/src/**,packages/aican-speech/src/**,packages/aican-telemetry-sink/src/**,packages/aican-tool-call/src/**,packages/aican-tool-description/src/**,packages/aican-tool-launch/src/**,packages/aican-tool-server/src/**,packages/aican-tool-sound/src/**,packages/aican-tool-watch/src/**,packages/aican-transcriber/src/**,packages/aican-transport/src/**,packages/aican-turn-detector/src/**,packages/aican-voice-detector/src/**}" = ["TID251"]
 "packages/*/src/*/discovery.py" = ["TID251"]
 "{tests,packages/*/tests}/**" = ["S101", "PLR2004", "INP001", "TC001", "TC002", "TC003"]
 "packages/aican-tool-description-dbus/src/aican_tool_description_dbus/implementation/dbus/engine.py" = ["S314"]
@@ -326,6 +332,9 @@ source = [
     "aican_local_control",
     "aican_local_control_dbus",
     "aican_local_control_none",
+    "aican_player",
+    "aican_player_builtin",
+    "aican_player_mpris",
     "aican_recording",
     "aican_recording_files",
     "aican_recording_none",
@@ -406,6 +415,9 @@ root_packages = [
     "aican_local_control",
     "aican_local_control_dbus",
     "aican_local_control_none",
+    "aican_player",
+    "aican_player_builtin",
+    "aican_player_mpris",
     "aican_recording",
     "aican_recording_files",
     "aican_recording_none",
@@ -485,6 +497,8 @@ containers = [
     "aican_input_processor_none",
     "aican_local_control_dbus",
     "aican_local_control_none",
+    "aican_player_builtin",
+    "aican_player_mpris",
     "aican_recording_files",
     "aican_recording_none",
     "aican_speech_openai",
@@ -579,6 +593,7 @@ source_modules = [
     "aican_grammar",
     "aican_input_processor",
     "aican_local_control",
+    "aican_player",
     "aican_recording",
     "aican_speech",
     "aican_telemetry_sink",
@@ -853,6 +868,7 @@ type = "protected"
 protected_modules = ["dbus_fast"]
 allowed_importers = [
     "aican_local_control_dbus.implementation.dbus.engine",
+    "aican_player_mpris.implementation.dbus.engine",
     "aican_tool_call_dbus.implementation.dbus.engine",
     "aican_tool_description_dbus.implementation.dbus.engine",
     "aican_tool_watch_dbus.implementation.dbus.engine",

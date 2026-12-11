@@ -38,6 +38,9 @@ members = [
     "aican-local-control",
     "aican-local-control-dbus",
     "aican-local-control-none",
+    "aican-player",
+    "aican-player-builtin",
+    "aican-player-mpris",
     "aican-recording",
     "aican-recording-files",
     "aican-recording-none",
@@ -106,6 +109,7 @@ dependencies = [
     { name = "aican-input-processor" },
     { name = "aican-kernel" },
     { name = "aican-local-control" },
+    { name = "aican-player" },
     { name = "aican-recording" },
     { name = "aican-rotation" },
     { name = "aican-speech" },
@@ -160,6 +164,8 @@ dev = [
     { name = "aican-input-processor-none" },
     { name = "aican-local-control-dbus" },
     { name = "aican-local-control-none" },
+    { name = "aican-player-builtin" },
+    { name = "aican-player-mpris" },
     { name = "aican-recording-files" },
     { name = "aican-recording-none" },
     { name = "aican-speech-openai" },
@@ -226,6 +232,7 @@ requires-dist = [
     { name = "aican-input-processor", editable = "packages/aican-input-processor" },
     { name = "aican-kernel", editable = "packages/aican-kernel" },
     { name = "aican-local-control", editable = "packages/aican-local-control" },
+    { name = "aican-player", editable = "packages/aican-player" },
     { name = "aican-recording", editable = "packages/aican-recording" },
     { name = "aican-rotation", editable = "packages/aican-rotation" },
     { name = "aican-speech", editable = "packages/aican-speech" },
@@ -275,6 +282,8 @@ dev = [
     { name = "aican-input-processor-none", editable = "packages/aican-input-processor-none" },
     { name = "aican-local-control-dbus", editable = "packages/aican-local-control-dbus" },
     { name = "aican-local-control-none", editable = "packages/aican-local-control-none" },
+    { name = "aican-player-builtin", editable = "packages/aican-player-builtin" },
+    { name = "aican-player-mpris", editable = "packages/aican-player-mpris" },
     { name = "aican-recording-files", editable = "packages/aican-recording-files" },
     { name = "aican-recording-none", editable = "packages/aican-recording-none" },
     { name = "aican-speech-openai", editable = "packages/aican-speech-openai" },
@@ -792,6 +801,57 @@ requires-dist = [
 ]
 
 [[package]]
+name = "aican-player"
+version = "0.1.0"
+source = { editable = "packages/aican-player" }
+dependencies = [
+    { name = "aican-kernel" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "aican-kernel", editable = "packages/aican-kernel" }]
+
+[[package]]
+name = "aican-player-builtin"
+version = "0.1.0"
+source = { editable = "packages/aican-player-builtin" }
+dependencies = [
+    { name = "aican-audio" },
+    { name = "aican-kernel" },
+    { name = "aican-player" },
+    { name = "anyio" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aican-audio", editable = "packages/aican-audio" },
+    { name = "aican-kernel", editable = "packages/aican-kernel" },
+    { name = "aican-player", editable = "packages/aican-player" },
+    { name = "anyio", specifier = ">=4.15.1" },
+]
+
+[[package]]
+name = "aican-player-mpris"
+version = "0.1.0"
+source = { editable = "packages/aican-player-mpris" }
+dependencies = [
+    { name = "aican-kernel" },
+    { name = "aican-player" },
+    { name = "anyio" },
+    { name = "dbus-fast" },
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aican-kernel", editable = "packages/aican-kernel" },
+    { name = "aican-player", editable = "packages/aican-player" },
+    { name = "anyio", specifier = ">=4.15.1" },
+    { name = "dbus-fast", specifier = ">=5.2.0" },
+    { name = "pydantic", specifier = ">=2.14.2" },
+]
+
+[[package]]
 name = "aican-recording"
 version = "0.1.0"
 source = { editable = "packages/aican-recording" }
@@ -932,6 +992,7 @@ dependencies = [
     { name = "aican-input-processor" },
     { name = "aican-kernel" },
     { name = "aican-local-control" },
+    { name = "aican-player" },
     { name = "aican-recording" },
     { name = "aican-speech" },
     { name = "aican-telemetry-sink" },
@@ -962,6 +1023,7 @@ requires-dist = [
     { name = "aican-input-processor", editable = "packages/aican-input-processor" },
     { name = "aican-kernel", editable = "packages/aican-kernel" },
     { name = "aican-local-control", editable = "packages/aican-local-control" },
+    { name = "aican-player", editable = "packages/aican-player" },
     { name = "aican-recording", editable = "packages/aican-recording" },
     { name = "aican-speech", editable = "packages/aican-speech" },
     { name = "aican-telemetry-sink", editable = "packages/aican-telemetry-sink" },

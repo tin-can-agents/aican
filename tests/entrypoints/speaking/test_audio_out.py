@@ -3,18 +3,15 @@ from dataclasses import replace
 
 import anyio
 import pytest
-from aican_kernel.bus import Bus
 from aican_tool_sound.entries import Entry
 from aican_tool_sound.ports import ToolSound
 
-from aican.entrypoints.speaking.audio_out import fed_into_the_mix, rebuilt_hold_music, startup_music_opening
-from aican.features.speaking.abilities.hold_music.implementation.hold_music import HoldMusic
+from aican.entrypoints.speaking.audio_out import fed_into_the_mix, rebuilt_hold_music
+from aican.entrypoints.speaking.effects import HOLD_MUSIC
 from aican.features.speaking.abilities.mix.domain.channels import Kind
 from tests.entrypoints.conftest import SOUND, SettingsOf, Wire
 
 pytestmark = pytest.mark.anyio
-
-FROM_FILE: dict[str, object] = {"adapter": "file"}
 
 
 class Ringing:
@@ -22,22 +19,24 @@ class Ringing:
         yield SOUND
 
 
-async def test_the_startup_music_is_the_one_of_its_own_section(wire: Wire) -> None:
-    async with wire(hold_music={"adapter": "none", "startup": FROM_FILE}) as wired:
-        audio_out = wired.pipeline.audio_out
-        speaker = audio_out.player.output(Kind.HOLD_MUSIC)
-        async with startup_music_opening(wired.settings, speaker, audio_out.effects, Bus(buffer=8)) as music:
-            assert isinstance(music, HoldMusic)
-
-
 @pytest.mark.parametrize(("adapter", "plays"), [("none", False), ("file", True)])
 async def test_the_hold_music_is_the_one_of_the_settings_reloaded(
     wire: Wire, settings_of: SettingsOf, adapter: str, *, plays: bool
 ) -> None:
-    async with wire() as wired:
-        audio_out = wired.pipeline.audio_out
-        await rebuilt_hold_music(audio_out, wired.settings, settings_of(hold_music={"adapter": adapter}), wired.bus)
-        assert isinstance(audio_out.hold_music.current, HoldMusic) is plays
+    async with wire(hold_music={"adapter": "file", "delay": 9.0}) as wired:
+        loaded = settings_of(hold_music={"adapter": adapter, "fade_in": 3.0})
+        await rebuilt_hold_music(wired.pipeline.audio_out, wired.settings, loaded, wired.bus)
+        music = wired.pipeline.audio_out.music
+        assert (HOLD_MUSIC in music.background.defaults, music.fading.fades.rise) == (plays, 3.0)
+
+
+async def test_a_reload_that_leaves_the_hold_music_keeps_it(wire: Wire, settings_of: SettingsOf) -> None:
+    async with wire(hold_music={"adapter": "file"}) as wired:
+        background = wired.pipeline.audio_out.music.background
+        before = background.defaults[HOLD_MUSIC]
+        loaded = settings_of(hold_music={"adapter": "file", "delay": 9.0})
+        await rebuilt_hold_music(wired.pipeline.audio_out, wired.settings, loaded, wired.bus)
+        assert background.defaults[HOLD_MUSIC] is before
 
 
 async def queued(wire: Wire, sound: ToolSound | None) -> bool:

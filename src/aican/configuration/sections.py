@@ -11,6 +11,7 @@ from aican_input_processor.discovery import input_processor_adapter, input_proce
 from aican_kernel.discovery import Unfit, Unknown
 from aican_kernel.problems import Category, Problem
 from aican_local_control.discovery import local_control_adapter, local_control_names
+from aican_player.discovery import player_adapter, player_names
 from aican_recording.discovery import recording_adapter, recording_names
 from aican_speech.discovery import speech_adapter, speech_names
 from aican_telemetry_sink.discovery import telemetry_sink_adapter, telemetry_sink_names
@@ -41,7 +42,9 @@ from aican.configuration.settings import (
     GrammarSettings,
     HoldMusicSettings,
     InputProcessingSettings,
+    ListeningSettings,
     LocalControlSettings,
+    PlayerSettings,
     RecordingSettings,
     Settings,
     SpeechRecognitionSettings,
@@ -381,6 +384,16 @@ ADAPTED: dict[str, tuple[Adapted, ...]] = {
             within=("startup",),
         ),
     ),
+    "listening": (
+        Adapted(
+            name="listening",
+            model=ListeningSettings,
+            find=audio_source_adapter,
+            port="audio_source",
+            names=audio_source_names,
+        ),
+    ),
+    "player": (Adapted(name="player", model=PlayerSettings, find=player_adapter, port="player", names=player_names),),
     "channels": tuple(
         Adapted(
             name="channels",

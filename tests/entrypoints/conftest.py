@@ -40,7 +40,8 @@ from aican.entrypoints.pipeline import BeforeTheAgent, Kit, Pipeline, SideChanne
 from aican.entrypoints.recording import UNRECORDED
 from aican.entrypoints.running import Running
 from aican.entrypoints.side_channels import Recorded, Reporting, RunTold
-from aican.entrypoints.speaking.audio_out import AudioOut, hold_music_opening
+from aican.entrypoints.speaking.audio_out import AudioOut
+from aican.entrypoints.speaking.background import entered_music
 from aican.entrypoints.speaking.effects import CLIP, EffectedRecordings, entered_effects
 from aican.entrypoints.speaking.mixing import Levels, mix_of
 from aican.entrypoints.speaking.speech import Revoicing, Voices
@@ -413,7 +414,7 @@ async def _wired(settings: Settings, engine: Synthesis) -> AsyncGenerator[Wired]
         local = await _local(adapters, events_in)
         effects = await entered_effects(adapters, settings.channels, drain_after=60.0, publish=bus.publish)
         player = Player(clock=anyio.current_time, master=_loudest, mix=mix_of(settings, RATE))
-        music = hold_music_opening(settings, player.output(Kind.HOLD_MUSIC), effects, bus)
+        music = await entered_music(adapters, settings, player.output(Kind.HOLD_MUSIC), effects, bus.publish)
         scores = await _entered(adapters, Understood(tuple(route.name for route in language_spoken.acknowledgements)))
         side = AssistantSide(
             assistant=agent,
@@ -438,8 +439,7 @@ async def _wired(settings: Settings, engine: Synthesis) -> AsyncGenerator[Wired]
             after_the_agent=await _after(adapters, partial(effects.started, CLIP), bus, engine),
             audio_out=AudioOut(
                 player=player,
-                hold_music=await adapters.enter_async_context(switched(music, DRAINING)),
-                startup_music=None,
+                music=music,
                 effects=effects,
                 tool_sound=None,
                 entries=(),

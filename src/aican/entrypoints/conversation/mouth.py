@@ -8,6 +8,7 @@ from aican_transport.audio import RATE
 
 from aican.entrypoints.control.direct_orders import RunningOrders
 from aican.entrypoints.hearing.hearing import end_of_turn_of
+from aican.entrypoints.speaking.effects import HOLD_MUSIC, STARTUP_MUSIC
 from aican.entrypoints.speaking.speech import voice_of, voice_streamed
 from aican.entrypoints.understanding.acknowledgement import Acknowledged
 from aican.entrypoints.understanding.routing import FollowingStops, interpreting
@@ -36,7 +37,7 @@ def _news(language: LanguagePack) -> NewsWording:
 def mouth_of(base: Mouth, pipeline: Pipeline) -> Mouth:
     before, after, superseded = pipeline.before_the_agent, pipeline.after_the_agent, pipeline.superseded
     retiring = superseded.due()
-    engine, hold_music = superseded.held(after.revoicing.voice), superseded.held(pipeline.audio_out.hold_music)
+    engine = superseded.held(after.revoicing.voice)
     spoken = after.announcements.spoken_in(engine.fingerprint)
     return replace(
         base,
@@ -48,7 +49,6 @@ def mouth_of(base: Mouth, pipeline: Pipeline) -> Mouth:
         order_done=spoken.order_done,
         voice_starting=spoken.voice_starting,
         voice_failed=spoken.voice_failed,
-        hold_music=hold_music,
         notification_voice=partial(voice_of, engine),
         retiring=retiring,
     )
@@ -67,7 +67,7 @@ def base_mouth(settings: Settings, kit: Kit) -> Mouth:
         pipeline.agent,
     )
     retiring = pipeline.superseded.due()
-    engine, hold_music = pipeline.superseded.held(after.revoicing.voice), pipeline.superseded.held(audio_out.hold_music)
+    engine = pipeline.superseded.held(after.revoicing.voice)
     spoken = after.announcements.spoken_in(engine.fingerprint)
     return Mouth(
         voice=partial(voice_streamed, engine),
@@ -89,7 +89,7 @@ def base_mouth(settings: Settings, kit: Kit) -> Mouth:
         voice_lost=spoken.voice_lost,
         order_done=spoken.order_done,
         end_of_turn=end_of_turn_of(settings.end_of_turn),
-        hold_music=hold_music,
+        hold_music=audio_out.music.holding(HOLD_MUSIC),
         hold_music_delay=settings.hold_music.delay,
         unanswered=sentences_of(language.unanswered),
         unanswered_after=agent.unanswered_after,
@@ -102,6 +102,6 @@ def base_mouth(settings: Settings, kit: Kit) -> Mouth:
         voice_starting=spoken.voice_starting,
         voice_failed=spoken.voice_failed,
         voice_failed_written=partial(pipeline.transport.write, language.voice_failed),
-        startup_music=audio_out.startup_music,
+        startup_music=audio_out.music.holding(STARTUP_MUSIC),
         retiring=retiring,
     )

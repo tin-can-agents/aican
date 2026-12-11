@@ -11,8 +11,6 @@ from aican.entrypoints.speaking import effects
 from aican.entrypoints.speaking.effects import (
     CHANNELS,
     CLIP,
-    HOLD_MUSIC,
-    STARTUP_MUSIC,
     ChannelEffects,
     EffectedRecordings,
     EffectedSound,
@@ -53,11 +51,6 @@ async def test_every_channel_lets_its_sound_through_as_it_is_by_default() -> Non
 async def test_the_effects_of_a_channel_are_those_of_its_section_alone() -> None:
     async with entered(channels(clip=FASTER)) as opened:
         assert names(opened) == {**dict.fromkeys(CHANNELS, ""), CLIP: "atempo=2.0"}
-
-
-async def test_the_startup_music_goes_through_the_effects_of_the_hold_music() -> None:
-    async with entered(channels(hold_music=FASTER)) as opened:
-        assert (names(opened)[HOLD_MUSIC], names(opened)[STARTUP_MUSIC]) == ("atempo=2.0", "atempo=2.0")
 
 
 async def test_a_reload_opens_the_effects_that_changed() -> None:

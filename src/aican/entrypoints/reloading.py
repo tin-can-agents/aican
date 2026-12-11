@@ -5,14 +5,14 @@ from aican_audio.limiting import limiter
 from aican_kernel.events import Ready
 from aican_transport.audio import RATE
 
-from aican.configuration.reload import hold_music_changed, kept
+from aican.configuration.reload import kept
 from aican.entrypoints.control.local import rebuilt_local
 from aican.entrypoints.conversation.assistant import unanswered_after_of
 from aican.entrypoints.conversation.mouth import mouth_of
 from aican.entrypoints.hearing.hearing import end_of_turn_of
 from aican.entrypoints.hearing.listening import rebuilt_hearing, tuning_of
 from aican.entrypoints.side_channels import RunTold, rebuilt_recording, rebuilt_telemetry
-from aican.entrypoints.speaking.audio_out import HOLD_MUSIC, rebuilt_hold_music
+from aican.entrypoints.speaking.audio_out import rebuilt_hold_music
 from aican.entrypoints.speaking.mixing import channels_of, ducking_of, held_of
 from aican.entrypoints.speaking.speech import SPEECH_SYNTHESIS
 from aican.entrypoints.speaking.voicing import VOICE, rebuilt_voice
@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 
 
 CLIPS: Final = "clips"
-REBUILT_IN_THE_MOUTH: Final = frozenset({VOICE, HOLD_MUSIC, CLIPS})
+REBUILT_IN_THE_MOUTH: Final = frozenset({VOICE, CLIPS})
 
 
 async def _send_rebuilt(tunable: Tunable, brick: str) -> None:
@@ -86,8 +86,6 @@ async def _rebuild(tunable: Tunable, running: Settings, settings: Settings) -> S
     )
     if swapped:
         await _send_rebuilt(tunable, VOICE)
-    if hold_music_changed(running, taken):
-        await _send_rebuilt(tunable, HOLD_MUSIC)
     if running.clips != taken.clips:
         await _send_rebuilt(tunable, CLIPS)
     return taken

@@ -33,7 +33,8 @@ from aican.entrypoints.recording import opened_recording
 from aican.entrypoints.reloading import rebuilt_into_the_mouth, retune
 from aican.entrypoints.running import Running
 from aican.entrypoints.side_channels import Recorded, Reporting, RunTold, stalls_told, telemetry_opened
-from aican.entrypoints.speaking.audio_out import AudioOut, fed_into_the_mix, hold_music_opening, startup_music_opening
+from aican.entrypoints.speaking.audio_out import AudioOut, fed_into_the_mix
+from aican.entrypoints.speaking.background import entered_music
 from aican.entrypoints.speaking.effects import CLIP, ChannelEffects, EffectedRecordings, entered_effects
 from aican.entrypoints.speaking.mixing import Levels, mix_of, told_hushes, told_pauses
 from aican.entrypoints.speaking.speech import SPEECH_SYNTHESIS, Revoicing, Voices, opened_speech
@@ -262,13 +263,9 @@ def _after_the_agent(entered: _Entered, clips: Clips, bus: Bus) -> AfterTheAgent
 async def _entered_audio_out(
     adapters: AsyncExitStack, settings: Settings, player: Player, entered: _Entered, bus: Bus
 ) -> AudioOut:
-    music = player.output(Kind.HOLD_MUSIC)
     return AudioOut(
         player=player,
-        hold_music=await adapters.enter_async_context(
-            switched(hold_music_opening(settings, music, entered.effects, bus), draining_of(settings, "hold_music"))
-        ),
-        startup_music=await adapters.enter_async_context(startup_music_opening(settings, music, entered.effects, bus)),
+        music=await entered_music(adapters, settings, player.output(Kind.HOLD_MUSIC), entered.effects, bus.publish),
         effects=entered.effects,
         tool_sound=entered.tool_sound,
         entries=entries(settings.tools),
@@ -372,6 +369,7 @@ async def converse(
 
         _run(tunable, flows, settings)
         fed_into_the_mix(tasks, pipeline.audio_out)
+        _ = tasks.start_soon(pipeline.audio_out.music.background.run)
         _ = tasks.start_soon(follow_hushes, flows.hushes_out, entered.orders, channel_aliases(settings.tools))
         _ = tasks.start_soon(rebuilt_into_the_mouth, readies, tunable)
         await open_listeners(sides.local, settings, bus)

@@ -21,6 +21,10 @@ class Track:
     timeout: float | None
 
     @property
+    def key(self) -> str:
+        return self.address.shown
+
+    @property
     def label(self) -> str:
         return self.title if self.artist is None else f"{self.artist} - {self.title}"
 

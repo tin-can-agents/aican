@@ -380,6 +380,36 @@ class HoldMusicSettings(AdaptedSection):
         return _refused_if_removed(data, REMOVED_HOLD_MUSIC_KEYS)
 
 
+class ListeningSettings(AdaptedSection):
+    any_installed: ClassVar[bool] = True
+    adapter: Annotated[str, Field(min_length=1)] = Field(
+        default="none",
+        description=(
+            "Name of the audio source adapter, as its package registers it in the entry point group "
+            "`aican.audio_sources`, of what you ask by voice to listen to, as a playlist by its name. Its settings sit "
+            "in the table named after it, such as `[listening.subsonic]`; the tables of other adapters may stay beside "
+            "it, unused. `none`, the default, listens to the source of the hold music, so that a library is named "
+            "once. A change needs a restart."
+        ),
+    )
+    mode: Mode = Field(default="in_order", description=MODE_DESCRIPTION)
+    repeat: bool = Field(default=False, description=REPEAT_DESCRIPTION)
+
+
+class PlayerSettings(AdaptedSection):
+    any_installed: ClassVar[bool] = True
+    adapter: Annotated[str, Field(min_length=1)] = Field(
+        default="builtin",
+        description=(
+            "Name of the player adapter, as its package registers it in the entry point group `aican.players`, of the "
+            "hold music and of what you ask to listen to: `builtin`, the default, plays in the call what FFmpeg "
+            "decodes; `mpris` drives a media player of yours, such as VLC, over the MPRIS interface of the session "
+            "bus, and its sound comes into the call as that of your other programs does. Its settings sit in the table "
+            "named after it, such as `[player.mpris]`. A change needs a restart."
+        ),
+    )
+
+
 REMOVED_TOOL_SOUND_KEYS: dict[str, str] = {
     key: f"tool_sound.{key} moved to ducking.{key}, which every sound below the voice shares"
     for key in ("lowered", "drop", "fade", "quiet", "rise")
@@ -951,6 +981,16 @@ class Settings(BaseSettings):
     hold_music: HoldMusicSettings = Field(
         default=HoldMusicSettings(),
         description="The music played while you wait for a reply.",
+        json_schema_extra=_without_default,
+    )
+    listening: ListeningSettings = Field(
+        default=ListeningSettings(),
+        description="What you ask by voice to listen to, in place of the hold music until it stops.",
+        json_schema_extra=_without_default,
+    )
+    player: PlayerSettings = Field(
+        default=PlayerSettings(),
+        description="What plays the hold music and what you ask to listen to.",
         json_schema_extra=_without_default,
     )
     clips: ClipsSettings = Field(

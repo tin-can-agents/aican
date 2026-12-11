@@ -10,7 +10,6 @@ from aican.configuration.settings import Settings
 from aican.entrypoints.hearing.hearing import end_of_turn_of
 from aican.entrypoints.lifecycle import unheard
 from aican.entrypoints.reloading import CLIPS, rebuilt_into_the_mouth, retune
-from aican.entrypoints.speaking.audio_out import HOLD_MUSIC
 from aican.entrypoints.speaking.mixing import channels_of
 from aican.entrypoints.speaking.speech import SPEECH_SYNTHESIS, opened_speech
 from aican.entrypoints.speaking.voicing import VOICE
@@ -76,11 +75,11 @@ async def test_a_reload_reads_the_wait_of_the_assistant_again(wire: Wire, settin
         assert wired.tunable.running.unanswered_after == 4.0
 
 
-async def test_the_hold_music_and_the_clips_that_changed_are_told_ready(wire: Wire, settings_of: SettingsOf) -> None:
-    loaded = settings_of(hold_music={"adapter": "file"}, clips={"source": {"adapter": "none"}})
+async def test_the_clips_that_changed_are_told_ready(wire: Wire, settings_of: SettingsOf) -> None:
+    loaded = settings_of(clips={"source": {"adapter": "none"}})
     async with wire(clips={"source": {"adapter": "before"}}) as wired:
         _, ready = await reloaded(wired, loaded)
-    assert ready[-2:] == [HOLD_MUSIC, CLIPS]
+    assert ready[-1:] == [CLIPS]
 
 
 async def voice_of(settings: Settings, language: LanguagePack) -> Voiced:
@@ -116,7 +115,7 @@ async def rebuilt(wired: Wired, *bricks: str) -> None:
         tasks.cancel_scope.cancel()
 
 
-@pytest.mark.parametrize("brick", [VOICE, HOLD_MUSIC, CLIPS])
+@pytest.mark.parametrize("brick", [VOICE, CLIPS])
 async def test_a_brick_of_the_mouth_rebuilt_gives_it_a_new_one(wire: Wire, brick: str) -> None:
     async with wire() as wired:
         await rebuilt(wired, brick)

@@ -23,3 +23,7 @@ def test_a_track_is_labelled_with_its_artist_and_title() -> None:
 
 def test_a_track_without_an_artist_is_labelled_with_its_title() -> None:
     assert track(None).label == "So What"
+
+
+def test_a_track_is_known_by_what_its_address_shows() -> None:
+    assert track(None).key == SIGNED.shown
