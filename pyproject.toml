@@ -1283,6 +1283,16 @@ forbidden_modules = [
     "aican_encoder_onnx",
     "aican_tool_call",
     "aican_tool_call_dbus",
+    "aican_tool_description",
+    "aican_tool_description_argcomplete",
+    "aican_tool_description_cobra",
+    "aican_tool_description_dbus",
+    "aican_tool_description_mcp",
+    "aican_tool_launch",
+    "aican_tool_launch_gio",
+    "aican_tool_launch_setsid",
+    "aican_tool_server",
+    "aican_tool_server_mcp",
 ]
 
 [[tool.importlinter.contracts]]
@@ -1348,6 +1358,8 @@ forbidden_modules = [
     "aican_tool_description_cobra",
     "aican_tool_description_dbus",
     "aican_tool_description_mcp",
+    "aican_effect",
+    "aican_effect_ffmpeg",
 ]
 
 [[tool.importlinter.contracts]]
@@ -3192,6 +3204,7 @@ forbidden_modules = [
     "aican_tool_description_cobra",
     "aican_tool_description_dbus",
     "aican_tool_description_mcp",
+    "aican_transport_livekit",
 ]
 
 [[tool.importlinter.contracts]]
@@ -3258,6 +3271,7 @@ forbidden_modules = [
     "aican_tool_description_cobra",
     "aican_tool_description_dbus",
     "aican_tool_description_mcp",
+    "aican_transport_livekit",
 ]
 
 [[tool.importlinter.contracts]]
@@ -4086,6 +4100,7 @@ forbidden_modules = [
     "aican_tool_description_cobra",
     "aican_tool_description_dbus",
     "aican_tool_description_mcp",
+    "aican_transport_livekit",
 ]
 
 [[tool.importlinter.contracts]]
@@ -4152,6 +4167,7 @@ forbidden_modules = [
     "aican_tool_description_cobra",
     "aican_tool_description_dbus",
     "aican_tool_description_mcp",
+    "aican_transport_livekit",
 ]
 
 [[tool.importlinter.contracts]]
@@ -4360,6 +4376,7 @@ forbidden_modules = [
     "aican_tool_description_cobra",
     "aican_tool_description_dbus",
     "aican_tool_description_mcp",
+    "aican_transport_livekit",
 ]
 
 [[tool.importlinter.contracts]]
@@ -4426,6 +4443,7 @@ forbidden_modules = [
     "aican_tool_description_cobra",
     "aican_tool_description_dbus",
     "aican_tool_description_mcp",
+    "aican_transport_livekit",
 ]
 
 [[tool.importlinter.contracts]]
@@ -4492,6 +4510,7 @@ forbidden_modules = [
     "aican_tool_description_cobra",
     "aican_tool_description_dbus",
     "aican_tool_description_mcp",
+    "aican_transport_livekit",
 ]
 
 [[tool.importlinter.contracts]]
@@ -4563,6 +4582,7 @@ forbidden_modules = [
     "aican_voice_detector_silero",
     "aican_effect",
     "aican_effect_ffmpeg",
+    "aican_transport_livekit",
 ]
 
 [[tool.importlinter.contracts]]
@@ -4633,6 +4653,7 @@ forbidden_modules = [
     "aican_voice_detector_silero",
     "aican_effect",
     "aican_effect_ffmpeg",
+    "aican_transport_livekit",
 ]
 
 [[tool.importlinter.contracts]]
@@ -4699,6 +4720,7 @@ forbidden_modules = [
     "aican_voice_detector_silero",
     "aican_effect",
     "aican_effect_ffmpeg",
+    "aican_transport_livekit",
 ]
 
 [[tool.importlinter.contracts]]
@@ -4765,6 +4787,7 @@ forbidden_modules = [
     "aican_voice_detector_silero",
     "aican_effect",
     "aican_effect_ffmpeg",
+    "aican_transport_livekit",
 ]
 
 [[tool.importlinter.contracts]]
@@ -4831,6 +4854,7 @@ forbidden_modules = [
     "aican_voice_detector_silero",
     "aican_effect",
     "aican_effect_ffmpeg",
+    "aican_transport_livekit",
 ]
 
 [[tool.importlinter.contracts]]
@@ -4897,6 +4921,7 @@ forbidden_modules = [
     "aican_voice_detector_silero",
     "aican_effect",
     "aican_effect_ffmpeg",
+    "aican_transport_livekit",
 ]
 
 [[tool.importlinter.contracts]]
