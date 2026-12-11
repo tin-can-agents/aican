@@ -345,6 +345,11 @@ def claude_replied_two_sentences(turn: Turn, first: str, second: str) -> Turn:
     return after(turn, Asked(sentences=(first, second), ending=False))
 
 
+@given("the assistant went back to work", target_fixture="turn")
+def the_assistant_went_back_to_work(turn: Turn) -> Turn:
+    return after(turn, AssistantBusy(at=SILENT_AT))
+
+
 @given("the assistant is done", target_fixture="turn")
 def claude_was_done(turn: Turn) -> Turn:
     return after(turn, AssistantIdle())
@@ -958,6 +963,16 @@ def position(commands: tuple[Command, ...], kind: type[Command]) -> int:
 @then(parsers.parse("the bridge announces {count:d} at work only"))
 def the_bridge_announces_only(turn: Turn, count: int) -> None:
     assert announcements(turn.commands) == (Announce(at_work=count),)
+
+
+@then("the bridge says that no work is left")
+def the_bridge_says_that_no_work_is_left(turn: Turn) -> None:
+    assert announcements(turn.commands) == (Announce(at_work=0),)
+
+
+@given("the bridge said that no work is left", target_fixture="turn")
+def the_bridge_said_that_no_work_is_left(turn: Turn) -> Turn:
+    return after(turn, AssistantIdle())
 
 
 @then(parsers.parse("the bridge announces {count:d} at work"))

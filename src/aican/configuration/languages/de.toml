@@ -133,6 +133,7 @@ alarm = ["Alarm", "Wecker"]
 notification = ["Benachrichtigung", "Benachrichtigungen"]
 
 [announcements]
+none_at_work = "Es laufen keine Aufgaben mehr."
 at_work = [
   "Zwei Aufgaben laufen.",
   "Drei Aufgaben laufen.",

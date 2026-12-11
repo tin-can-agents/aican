@@ -141,6 +141,7 @@ alarm = ["alarm", "alarm clock"]
 notification = ["notification", "notifications"]
 
 [announcements]
+none_at_work = "No tasks are running any more."
 at_work = [
   "Two tasks running.",
   "Three tasks running.",

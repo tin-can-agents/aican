@@ -71,6 +71,7 @@ class PhrasingWording(_Strict):
 
 
 class AgentAnnouncements(_Strict):
+    none_at_work: str
     at_work: tuple[str, ...]
     many_at_work: str
 

@@ -836,6 +836,7 @@ def test_a_conversation_starts_silent_idle_and_with_the_rules_it_is_given() -> N
         holding=False,
         working=False,
         at_work=0,
+        work_ended=False,
         heard_from_claude_code=False,
         awaiting_answer=None,
         ending=False,

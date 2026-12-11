@@ -9,6 +9,7 @@ from aican.features.speaking.abilities.announce.implementation.announce import A
 
 SOUND = b"\x01\x00" * 480
 WORDING = Wording(
+    none_at_work="None at work.",
     at_work=("Two at work.",),
     many_at_work="Silent many at work.",
     voice_lost="The voice is lost.",

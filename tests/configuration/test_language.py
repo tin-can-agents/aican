@@ -487,6 +487,7 @@ alarm = ["alarm"]
 notification = ["notification"]
 
 [announcements]
+none_at_work = "None at work."
 at_work = ["Two at work."]
 many_at_work = "Many at work."
 
@@ -570,7 +571,7 @@ def test_every_language_announces_two_to_ten_tasks_at_work(language: Language) -
 
 def every_announcement(language: Language) -> list[str]:
     announcements = language_pack(language).announcements
-    return [*announcements.at_work, announcements.many_at_work]
+    return [announcements.none_at_work, *announcements.at_work, announcements.many_at_work]
 
 
 @pytest.mark.parametrize("language", LANGUAGES)

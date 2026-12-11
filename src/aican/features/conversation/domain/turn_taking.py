@@ -8,6 +8,7 @@ if TYPE_CHECKING:
     from datetime import datetime
 
 ANNOUNCED_FROM: Final = 2
+NONE_AT_WORK: Final = 0
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -622,6 +623,7 @@ class Conversation:
     holding: bool
     working: bool
     at_work: int
+    work_ended: bool
     heard_from_claude_code: bool
     awaiting_answer: int | None
     ending: bool
@@ -678,7 +680,8 @@ def new_conversation(
         awaiting_hold=None,
         holding=False,
         working=False,
-        at_work=0,
+        at_work=NONE_AT_WORK,
+        work_ended=False,
         heard_from_claude_code=False,
         awaiting_answer=None,
         ending=False,
@@ -1246,7 +1249,7 @@ def _on_claude(state: Conversation, event: Asked | Voiced | Synthesized | Synthe
         case Asked(sentences=sentences, ending=ending):
             return _synthesize_next(
                 replace(
-                    state,
+                    _work_answered(state),
                     waiting=(*state.waiting, *sentences),
                     acknowledged=False,
                     awaiting_hold=None,
@@ -1357,15 +1360,40 @@ def _on_activity(
 ) -> Step:
     match event:
         case AssistantBusy(at=at):
-            busy = replace(state, working=True, heard_from_claude_code=True)
+            busy = replace(_work_unsaid(state), working=True, heard_from_claude_code=True)
             return (busy, ()) if busy.hearing else _await_hold_after_voice(busy, (), at)
         case AssistantIdle():
             idle = replace(state, working=False, heard_from_claude_code=True, discarding=False)
-            return _quit_holding(_answering(idle, answering=False))
+            return _say_no_work_is_left(*_quit_holding(_answering(idle, answering=False)))
         case TurnOver() | ClipBackDue() | ClipStopAsked():
             return _on_clip(state, event)
         case _:
             assert_never(event)
+
+
+def _work_ends(state: Conversation, event: AgentsChanged) -> bool:
+    return state.at_work > NONE_AT_WORK == event.at_work and not is_talking(state, event.at)
+
+
+def _says_no_work_is_left(state: Conversation) -> bool:
+    return state.announcing == Announce(at_work=NONE_AT_WORK)
+
+
+def _work_unsaid(state: Conversation) -> Conversation:
+    if not _says_no_work_is_left(state):
+        return state
+    return replace(state, announcing=None, work_ended=True)
+
+
+def _work_answered(state: Conversation) -> Conversation:
+    return replace(_work_unsaid(state), work_ended=False)
+
+
+def _say_no_work_is_left(state: Conversation, commands: tuple[Command, ...]) -> Step:
+    if not state.work_ended:
+        return state, commands
+    left = replace(state, work_ended=False, announcing=Announce(at_work=NONE_AT_WORK))
+    return _announce(left, commands)
 
 
 def _hold_for_agents(state: Conversation, commands: tuple[Command, ...], at: float) -> Step:
@@ -1375,7 +1403,8 @@ def _hold_for_agents(state: Conversation, commands: tuple[Command, ...], at: flo
 
 
 def _on_agents(state: Conversation, event: AgentsChanged) -> Step:
-    counted, commands = _hold_for_agents(*_quit_holding(replace(state, at_work=event.at_work)), event.at)
+    changed = replace(state, at_work=event.at_work, work_ended=_work_ends(state, event))
+    counted, commands = _hold_for_agents(*_quit_holding(changed), event.at)
     if event.at_work < ANNOUNCED_FROM:
         return replace(counted, announcing=None), commands
     return _announce(replace(counted, announcing=Announce(at_work=event.at_work)), commands)

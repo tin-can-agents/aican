@@ -135,6 +135,7 @@ alarm = ["alarm", "wekker"]
 notification = ["melding", "meldingen"]
 
 [announcements]
+none_at_work = "Er lopen geen taken meer."
 at_work = [
   "Twee taken lopen.",
   "Drie taken lopen.",
