@@ -1,7 +1,7 @@
 # ADR-037 — A short word cuts what the bridge plays unless it approves, and the hold music yields to the speaker and to the tools
 
 **Date**: 2026-11-29
-**Status**: proposed, amends [ADR-035](ADR-035-the-sound-of-the-users-tools-comes-back-through-an-output-the-bridge-creates-and-goes-down-under-every-voice.md) for the hold music over the tools' sound; amended on 2026-12-10 (#293): the words of a clip heard back are no longer dropped on the text, only cancelled on the sound
+**Status**: proposed, amends [ADR-035](ADR-035-the-sound-of-the-users-tools-comes-back-through-an-output-the-bridge-creates-and-goes-down-under-every-voice.md) for the hold music over the tools' sound; amended on 2026-12-10 (#293): the words of a clip heard back are no longer dropped on the text, only cancelled on the sound; amended on 2026-12-11 (#261): a notification of a kind the settings name goes on over the speaker, for a bounded time
 
 ## Context
 
@@ -20,6 +20,7 @@ The maintainer decided, to be reassessed with use on 2026-11-30: while the bridg
 - **The tools' sound is told to turn taking.** The relay of ADR-035 tells the sound it relays, at a bounded rate, as `ToolsSounded`, so that turn taking can keep the hold music from playing over it.
 - **The clips the shell plays are told back.** After it plays an acknowledgement, an announcement or the warning, the shell steps turn taking at once with `Interjected`, the clip's length and moment, before any other event, so that turn taking times what follows after it.
 - **Only words cut a clip, never the voice alone.** Without headphones a clip comes back to the microphone and is detected as voice before it is transcribed; cut then, it would cut itself, and nothing could resume it as a reply is resumed. Its echo is taken out of the sound before voice detection, as far as the cancellation of the echo can, so words that cut a clip are taken for the speaker's. The voice that cuts a reply waiting behind an acknowledgement stops the acknowledgement with it; on 2026-12-11 the maintainer decided that a noise then plays the acknowledgement again from its start, before the reply it resumes, so that an acknowledgement follows the interruption rules of the voice.
+- **A notification may be uninterruptible, for a bounded time.** The settings name the kinds of notification whose sentence the speaker cannot cut, such as an alarm or a warning before an irreversible action, and the time they cannot cut it for, always bounded and counted from its start. The mix keeps that part of the sound when the voice is stopped, and drops the rest: it alone knows, to the sample, what was played, so no timer has to run beside it. Turn taking computes what the cut leaves, so that what follows waits for it. The speaker's words are heard, transcribed and forwarded meanwhile as usual. A program of the user that cuts the bridge off drops the channel whole, that part included.
 
 ## Consequences
 
@@ -37,4 +38,6 @@ The maintainer decided, to be reassessed with use on 2026-11-30: while the bridg
 - **Deciding approval with a route of the router**: its scores on one or two words are close to its threshold for unrelated words, so a list is more predictable for a choice that cuts the voice.
 - **Cutting the clips at voice detection**, as the replies: they would cut themselves on their own echo without headphones, and a clip cut is not resumed.
 - **Turning off the hearing guard without looking at what sounds**: a reply arriving after a cut, still held for the speaker, would have been cut and dropped by the speaker going on.
+- **Stopping the voice, then playing again what an uninterruptible phrase still held**: turn taking knows when a sound was planned, not what was heard, so the seam would repeat or skip a piece of a word.
+- **Letting the program, or the agent, flag each phrase**: any program could then talk over the speaker; the kind it names stays its only choice.
 - **A setting for the tools' quiet**: no measure yet asks for another value than the constant's.

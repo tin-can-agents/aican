@@ -8,10 +8,16 @@ LONGEST_SENTENCE: Final = 300
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class Terms:
+    expires_after: float
+    uninterruptible_for: float
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Notification:
     sentence: str
     kind: str
-    expires_after: float
+    terms: Terms
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -40,15 +46,15 @@ class Refused:
     reason: str
 
 
-def notification_of(sentence: str, kind: str, expiries: Mapping[str, float]) -> Notification | Refusal:
+def notification_of(sentence: str, kind: str, terms: Mapping[str, Terms]) -> Notification | Refusal:
     said = " ".join(sentence.split())
-    if kind not in expiries:
-        return UnknownKind(kind=kind, known=tuple(sorted(expiries)))
+    if kind not in terms:
+        return UnknownKind(kind=kind, known=tuple(sorted(terms)))
     if not said:
         return NothingToSay()
     if len(said) > LONGEST_SENTENCE:
         return TooLong(length=len(said), longest=LONGEST_SENTENCE)
-    return Notification(sentence=said, kind=kind, expires_after=expiries[kind])
+    return Notification(sentence=said, kind=kind, terms=terms[kind])
 
 
 def reason(refusal: Refusal) -> str:

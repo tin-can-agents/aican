@@ -6,12 +6,14 @@ from aican.features.speaking.abilities.mix.domain.ducking import Ducking, Duckin
 from aican.features.speaking.abilities.mix.domain.levels import FIXED
 from aican.features.speaking.abilities.mix.domain.mixing import (
     Mix,
+    drop,
     empty_mix,
     hear,
     left,
     pause_listening,
     pull,
     queue,
+    queue_uninterruptible,
     queued,
     retuned,
     set_aside,
@@ -500,3 +502,64 @@ def test_an_alarm_held_at_nothing_under_the_voice_keeps_no_more_than_its_bound()
 
 def test_a_notification_held_at_nothing_under_the_voice_keeps_no_more_than_its_bound() -> None:
     assert left(captured_under_the_voice(Kind.NOTIFICATION, 20), Kind.NOTIFICATION) <= HELD
+
+
+def insisting(before: bytes, insisted: bytes, after: bytes) -> Mix:
+    said = queue_uninterruptible(mix_of((Kind.VOICE, before)), Kind.VOICE, insisted)
+    return queue(said, Kind.VOICE, after)
+
+
+def drained(mix: Mix) -> bytes:
+    return b"".join(frames_of(mix, len(samples(1)), 8))
+
+
+def test_an_uninterruptible_sound_plays_in_its_turn() -> None:
+    assert drained(insisting(samples(1), samples(2, 3), samples(4))) == samples(1, 2, 3, 4)
+
+
+def test_stopping_before_an_uninterruptible_sound_leaves_it_alone() -> None:
+    assert drained(stop(insisting(samples(1), samples(2, 3), samples(4)), Kind.VOICE)) == samples(2, 3)
+
+
+def test_stopping_within_an_uninterruptible_sound_leaves_its_rest() -> None:
+    _, played = pull(insisting(samples(1), samples(2, 3), samples(4)), len(samples(1, 2)))
+    assert drained(stop(played, Kind.VOICE)) == samples(3)
+
+
+def test_stopping_after_an_uninterruptible_sound_leaves_nothing() -> None:
+    _, played = pull(insisting(samples(1), samples(2, 3), samples(4)), len(samples(1, 2, 3)))
+    assert Kind.VOICE not in stop(played, Kind.VOICE).sounds
+
+
+def test_a_sound_queued_within_an_uninterruptible_one_leaves_its_rest_uninterruptible() -> None:
+    _, played = pull(insisting(samples(1), samples(2, 3), samples(4)), len(samples(1, 2)))
+    assert drained(stop(queue(played, Kind.VOICE, samples(5)), Kind.VOICE)) == samples(3)
+
+
+def test_uninterruptible_sounds_apart_both_outlast_a_stop() -> None:
+    mix = queue_uninterruptible(insisting(samples(1), samples(2), samples(3)), Kind.VOICE, samples(4))
+    assert drained(stop(mix, Kind.VOICE)) == samples(2, 4)
+
+
+def test_an_uninterruptible_sound_outlasts_every_stop() -> None:
+    mix = insisting(samples(1), samples(2, 3), samples(4))
+    assert drained(stop(stop(mix, Kind.VOICE), Kind.VOICE)) == samples(2, 3)
+
+
+def test_an_uninterruptible_sound_left_by_a_stop_waits_for_no_clip() -> None:
+    mix = queue_uninterruptible(mix_of((Kind.CLIP, samples(1, 1))), Kind.VOICE, samples(2))
+    assert drained(stop(mix, Kind.VOICE)) == samples(2)
+
+
+def test_dropping_a_channel_leaves_not_even_an_uninterruptible_sound() -> None:
+    assert queued(drop(insisting(samples(1), samples(2, 3), samples(4)), Kind.VOICE)) == 0
+
+
+def test_a_sound_queued_once_an_uninterruptible_one_is_over_is_not_taken_for_it() -> None:
+    _, played = pull(queue_uninterruptible(mix_of(), Kind.VOICE, samples(1)), len(samples(1)))
+    assert queued(stop(queue(played, Kind.VOICE, samples(5)), Kind.VOICE)) == 0
+
+
+def test_the_sound_of_a_program_is_never_uninterruptible() -> None:
+    mix = queue_uninterruptible(mix_of(), Kind.PROGRAMS, samples(1))
+    assert queue(mix, Kind.PROGRAMS, samples(2)).sounds[Kind.PROGRAMS].uninterruptible == ()

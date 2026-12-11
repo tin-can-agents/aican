@@ -25,10 +25,17 @@ PAUSED: Final = 0.0
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class Span:
+    start: int
+    end: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Sound:
     pcm: bytes
     position: int
     start: int
+    uninterruptible: tuple[Span, ...]
 
     @property
     def left(self) -> int:
@@ -50,7 +57,7 @@ class Mix:
     offsets: Mapping[Kind, float]
 
 
-NO_SOUND: Final = Sound(pcm=b"", position=0, start=0)
+NO_SOUND: Final = Sound(pcm=b"", position=0, start=0, uninterruptible=())
 
 
 def _flows(mix: Mix, kind: Kind, flow: Flow) -> bool:
@@ -104,17 +111,34 @@ def _latest(pcm: bytes, held: int | None) -> bytes:
     return pcm[len(pcm) - min(len(pcm), kept) :]
 
 
+def _still_ahead(sound: Sound) -> tuple[Span, ...]:
+    return tuple(
+        Span(start=max(span.start - sound.position, 0), end=span.end - sound.position)
+        for span in sound.uninterruptible
+        if span.end > sound.position
+    )
+
+
 def _following(mix: Mix, kind: Kind, sound: Sound, pcm: bytes) -> Sound:
     if _flows(mix, kind, Flow.LIVE):
-        return Sound(pcm=_latest(sound.pcm[sound.position :] + pcm, mix.held), position=0, start=0)
+        return Sound(pcm=_latest(sound.pcm[sound.position :] + pcm, mix.held), position=0, start=0, uninterruptible=())
     if sound.left:
-        return replace(sound, pcm=sound.pcm[sound.position :] + pcm, position=0)
-    return Sound(pcm=pcm, position=0, start=ahead(mix) if _flows(mix, kind, Flow.IN_TURN) else 0)
+        return replace(sound, pcm=sound.pcm[sound.position :] + pcm, position=0, uninterruptible=_still_ahead(sound))
+    start = ahead(mix) if _flows(mix, kind, Flow.IN_TURN) else 0
+    return Sound(pcm=pcm, position=0, start=start, uninterruptible=())
 
 
 def queue(mix: Mix, kind: Kind, pcm: bytes) -> Mix:
     following = _following(mix, kind, mix.sounds.get(kind, NO_SOUND), pcm)
     return replace(mix, sounds={**mix.sounds, kind: following})
+
+
+def queue_uninterruptible(mix: Mix, kind: Kind, pcm: bytes) -> Mix:
+    after = queue(mix, kind, pcm)
+    sound = after.sounds[kind]
+    span = Span(start=len(sound.pcm) - len(pcm), end=len(sound.pcm))
+    insisted = replace(sound, uninterruptible=(*sound.uninterruptible, span))
+    return replace(after, sounds={**after.sounds, kind: insisted})
 
 
 def _below_in_turn(mix: Mix, stopped: Kind, kind: Kind) -> bool:
@@ -138,13 +162,20 @@ def _closed_up(mix: Mix, kept: Mapping[Kind, Sound], kind: Kind, sound: Sound) -
     return replace(sound, start=max(before, default=0))
 
 
-def stop(mix: Mix, kind: Kind) -> Mix:
+def drop(mix: Mix, kind: Kind) -> Mix:
     kept = {each: sound for each, sound in mix.sounds.items() if not _dropped(mix, kind, each)}
     return replace(
         mix,
         sounds={each: _closed_up(mix, kept, each, sound) for each, sound in kept.items()},
         aside=mix.aside - {kind},
     )
+
+
+def stop(mix: Mix, kind: Kind) -> Mix:
+    dropped = drop(mix, kind)
+    sound = mix.sounds.get(kind, NO_SOUND)
+    pcm = b"".join(sound.pcm[sound.position + span.start : sound.position + span.end] for span in _still_ahead(sound))
+    return queue_uninterruptible(dropped, kind, pcm) if pcm else dropped
 
 
 def set_aside(mix: Mix, kind: Kind, *, aside: bool) -> Mix:

@@ -1288,6 +1288,26 @@ def test_local_control_with_no_kind_of_notification_is_refused() -> None:
         _ = LocalControlSettings.model_validate({"notifications": {}})
 
 
+def test_every_notification_can_be_cut_by_default(config_file: Path) -> None:
+    control = load_settings(config_file).local_control
+    assert (control.uninterruptible, control.uninterruptible_for) == (frozenset(), 3.0)
+
+
+def test_a_kind_of_notification_may_be_uninterruptible() -> None:
+    control = LocalControlSettings.model_validate({"uninterruptible": ["timer"], "uninterruptible_for": 2.0})
+    assert (control.uninterruptible, control.uninterruptible_for) == (frozenset({"timer"}), 2.0)
+
+
+def test_an_uninterruptible_kind_that_is_no_kind_of_notification_is_refused() -> None:
+    with pytest.raises(ValidationError, match="uninterruptible names alarm, siren, which notifications does not"):
+        _ = LocalControlSettings.model_validate({"uninterruptible": ["siren", "alarm", "timer"]})
+
+
+def test_a_notification_uninterruptible_for_no_time_is_refused() -> None:
+    with pytest.raises(ValidationError, match="uninterruptible_for"):
+        _ = LocalControlSettings.model_validate({"uninterruptible_for": 0})
+
+
 def input_processing_of(tmp_path: Path, section: str) -> InputProcessingSettings:
     path = tmp_path / "config.toml"
     _ = path.write_text(MINIMAL + "[input_processing]\n" + section, encoding="utf-8")

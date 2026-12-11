@@ -47,6 +47,7 @@ from aican.features.conversation.domain.turn_taking import (
     TakeRebuilt,
     Transcribed,
     TurnOver,
+    Uninterruptible,
     Voiced,
     VoiceDetected,
     VoiceLoading,
@@ -842,6 +843,7 @@ def test_a_conversation_starts_silent_idle_and_with_the_rules_it_is_given() -> N
         unanswered=("Claude is not answering.",),
         unanswered_after=10.0,
         interjected_until=0.0,
+        uninterruptible=(),
         notifications=(),
         next_notification=0,
         rebuilt=False,
@@ -857,7 +859,7 @@ def test_a_reply_after_a_cut_clip_plays_from_the_cut() -> None:
     assert state_after(
         plain_words("Where are we?", at=5.0),
         SilenceLasted(ticket=0, at=5.0),
-        Interjected(duration=2.0, at=5.0),
+        Interjected(duration=2.0, uninterruptible_for=0.0, at=5.0),
         CutAsked(at=6.0),
         Asked(sentences=(FIRST,), ending=False),
         Voiced(ticket=0, pcm=SOUND, duration=1.0, at=6.5),
@@ -871,8 +873,8 @@ def voiced_notifications(commands: tuple[Command, ...]) -> list[int]:
 def test_notifications_asked_one_after_the_other_get_tickets_that_follow() -> None:
     assert voiced_notifications(
         commands_of(
-            NotificationAsked(sentence=FIRST, kind="timer", expires_after=60.0),
-            NotificationAsked(sentence=SECOND, kind="task", expires_after=600.0),
+            NotificationAsked(sentence=FIRST, kind="timer", expires_after=60.0, uninterruptible_for=0.0),
+            NotificationAsked(sentence=SECOND, kind="task", expires_after=600.0, uninterruptible_for=0.0),
         )
     ) == [0, 1]
 
@@ -998,7 +1000,7 @@ def test_an_order_said_while_the_bridge_interjects_does_not_stop_what_it_plays()
     commands = last_commands(
         Asked(sentences=(FIRST,), ending=False),
         *voice(ticket=0, pcm=SOUND, duration=3.0, at=0.0),
-        Interjected(duration=5.0, at=1.0),
+        Interjected(duration=5.0, uninterruptible_for=0.0, at=1.0),
         ordered("Pause the music.", at=5.0),
     )
     assert not any(isinstance(command, StopPlaying) for command in commands)
@@ -1240,7 +1242,7 @@ def test_the_bridge_s_interjection_moves_with_a_pause_of_the_mix() -> None:
     assert state_after(
         Asked(sentences=(CLIP,), ending=False),
         *heard_whole(0, 3.0, 0.0),
-        Interjected(duration=1.0, at=0.5),
+        Interjected(duration=1.0, uninterruptible_for=0.0, at=0.5),
         PlaybackPaused(at=1.0),
         PlaybackResumed(at=3.0),
         Asked(sentences=(FIRST,), ending=False),
@@ -1278,3 +1280,86 @@ def test_each_acknowledgement_asked_takes_the_next_ticket() -> None:
         SilenceLasted(ticket=3, at=10.0),
     )
     assert [command.ticket for command in commands if isinstance(command, Acknowledge)] == [0, 1]
+
+
+def phrase(*, lasting: float, insisted: float, at: float) -> Interjected:
+    return Interjected(duration=lasting, uninterruptible_for=insisted, at=at)
+
+
+def left_after(*events: Event) -> tuple[tuple[Uninterruptible, ...], float]:
+    state = state_after(*events)
+    return state.uninterruptible, state.interjected_until
+
+
+SAYING = (Asked(sentences=(FIRST,), ending=False), *voice(ticket=0, pcm=SOUND, duration=5.0, at=0.0))
+
+
+def test_a_phrase_is_uninterruptible_from_its_start_after_what_plays() -> None:
+    assert left_after(*SAYING, phrase(lasting=4.0, insisted=3.0, at=1.0)) == (
+        (Uninterruptible(lasting=3.0, until=8.0),),
+        9.0,
+    )
+
+
+def test_a_phrase_is_uninterruptible_no_longer_than_it_lasts() -> None:
+    assert left_after(phrase(lasting=2.0, insisted=3.0, at=1.0)) == ((Uninterruptible(lasting=2.0, until=3.0),), 3.0)
+
+
+def test_a_voice_that_cuts_the_reply_before_a_phrase_leaves_the_phrase_at_once() -> None:
+    assert left_after(*SAYING, phrase(lasting=4.0, insisted=3.0, at=1.0), VoiceDetected(at=2.0)) == (
+        (Uninterruptible(lasting=3.0, until=5.0),),
+        5.0,
+    )
+
+
+def test_words_that_cut_the_reply_before_a_phrase_leave_the_phrase_at_once() -> None:
+    assert left_after(*SAYING, phrase(lasting=4.0, insisted=3.0, at=1.0), plain_words("No.", at=2.0)) == (
+        (Uninterruptible(lasting=3.0, until=5.0),),
+        5.0,
+    )
+
+
+def test_words_over_a_phrase_leave_the_rest_of_its_uninterruptible_part() -> None:
+    assert left_after(phrase(lasting=4.0, insisted=3.0, at=1.0), plain_words("No.", at=2.0)) == (
+        (Uninterruptible(lasting=2.0, until=4.0),),
+        4.0,
+    )
+
+
+def test_words_past_the_uninterruptible_part_leave_nothing() -> None:
+    assert left_after(phrase(lasting=4.0, insisted=2.0, at=1.0), plain_words("No.", at=3.0)) == ((), 3.0)
+
+
+def test_phrases_one_after_the_other_keep_their_uninterruptible_parts() -> None:
+    both = (phrase(lasting=4.0, insisted=3.0, at=0.0), phrase(lasting=4.0, insisted=3.0, at=0.0))
+    assert left_after(*both, plain_words("No.", at=1.0)) == ((Uninterruptible(lasting=5.0, until=6.0),), 6.0)
+
+
+def test_a_phrase_over_is_forgotten_by_the_next() -> None:
+    first, second = phrase(lasting=4.0, insisted=3.0, at=0.0), phrase(lasting=1.0, insisted=1.0, at=3.0)
+    assert state_after(first, second).uninterruptible == (Uninterruptible(lasting=1.0, until=5.0),)
+
+
+def test_a_phrase_still_heard_is_remembered_by_the_next() -> None:
+    first, second = phrase(lasting=4.0, insisted=3.0, at=0.0), phrase(lasting=1.0, insisted=0.0, at=2.0)
+    assert state_after(first, second).uninterruptible == (Uninterruptible(lasting=3.0, until=3.0),)
+
+
+def test_a_phrase_paused_stays_uninterruptible_as_long_once_it_resumes() -> None:
+    assert left_after(phrase(lasting=4.0, insisted=3.0, at=1.0), PlaybackPaused(at=2.0), PlaybackResumed(at=5.0)) == (
+        (Uninterruptible(lasting=3.0, until=7.0),),
+        8.0,
+    )
+
+
+def test_words_over_a_paused_phrase_count_none_of_the_pause() -> None:
+    assert left_after(
+        phrase(lasting=4.0, insisted=3.0, at=1.0), PlaybackPaused(at=2.0), plain_words("No.", at=4.0)
+    ) == ((Uninterruptible(lasting=2.0, until=4.0),), 4.0)
+
+
+def test_a_phrase_paused_is_not_forgotten_by_the_next() -> None:
+    first, second = phrase(lasting=4.0, insisted=3.0, at=0.0), phrase(lasting=1.0, insisted=0.0, at=3.5)
+    assert state_after(first, PlaybackPaused(at=2.0), second).uninterruptible == (
+        Uninterruptible(lasting=3.0, until=3.0),
+    )

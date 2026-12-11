@@ -273,6 +273,14 @@ systemd-run --user --on-active=10min busctl --user call io.github.tin_can_agents
 | 6 | `hold_music` | goes down under every sound above it, and back up |
 
 - `local_control.notifications` names the kinds a program may ask for and the seconds each may wait for a pause: a `timer` a minute and a `task` ten by default. The program chooses neither the priority nor the delay.
+- `local_control.uninterruptible` names those of these kinds whose sentence your words do not cut, such as an alarm or a warning before an irreversible action, for `local_control.uninterruptible_for` seconds from its start, 3 by default; what it still holds past them is cut as usual. What you say meanwhile is heard and reaches Claude, a `Cut()` still stops everything, and a reload applies both from the next notification:
+
+```toml
+[local_control]
+notifications = { timer = 60.0, task = 600.0, warning = 60.0 }
+uninterruptible = ["warning"]
+```
+
 - Only your own session reaches your session bus, so no other user's program reaches the bridge. Every call is logged with its caller.
 - A second bridge finds the name taken and runs without local control; `local_control.adapter = "none"` takes no order on the session bus. The local control is a package too, `aican-local-control-dbus` by default or `aican-local-control-none`, installed like the others.
 - On a server with no desktop, the session bus comes from the `dbus-user-session` package, and `loginctl enable-linger` keeps it, with your user services, once you log out. A bridge started outside systemd, such as from cron, has no `DBUS_SESSION_BUS_ADDRESS` unless you give it one, such as `unix:path=/run/user/$(id -u)/bus`: it starts, without local control and without watching your tools.

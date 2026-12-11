@@ -61,7 +61,10 @@ class AskedOfTheConversation:
     def notify(self, notification: Notification, /) -> None:
         self.events.send_nowait(
             NotificationAsked(
-                sentence=notification.sentence, kind=notification.kind, expires_after=notification.expires_after
+                sentence=notification.sentence,
+                kind=notification.kind,
+                expires_after=notification.terms.expires_after,
+                uninterruptible_for=notification.terms.uninterruptible_for,
             )
         )
 

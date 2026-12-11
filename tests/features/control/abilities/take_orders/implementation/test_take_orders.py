@@ -2,11 +2,12 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Final
 
-from aican.features.control.abilities.take_orders.domain.orders import Notification, Refused
+from aican.features.control.abilities.take_orders.domain.orders import Notification, Refused, Terms
 from aican.features.control.abilities.take_orders.domain.ports import Bridge
 from aican.features.control.abilities.take_orders.implementation.take_orders import TakenOrders
 
-EXPIRIES: Final = {"timer": 60.0}
+TIMER: Final = Terms(expires_after=60.0, uninterruptible_for=0.0)
+TERMS: Final = {"timer": TIMER}
 
 
 @dataclass(slots=True)
@@ -20,12 +21,12 @@ class FakeBridge:
         self.asked.append(notification)
 
 
-def expiries() -> Mapping[str, float]:
-    return EXPIRIES
+def terms() -> Mapping[str, Terms]:
+    return TERMS
 
 
 def taken(bridge: Bridge) -> TakenOrders:
-    return TakenOrders(bridge=bridge, expiries=expiries)
+    return TakenOrders(bridge=bridge, terms=terms)
 
 
 def test_a_cut_reaches_the_bridge() -> None:
@@ -34,10 +35,10 @@ def test_a_cut_reaches_the_bridge() -> None:
     assert bridge.asked == ["cut"]
 
 
-def test_a_notification_of_a_known_kind_reaches_the_bridge_with_its_delay() -> None:
+def test_a_notification_of_a_known_kind_reaches_the_bridge_on_its_terms() -> None:
     bridge = FakeBridge()
     assert taken(bridge).notify("Your tea is ready.", "timer") is None
-    assert bridge.asked == [Notification(sentence="Your tea is ready.", kind="timer", expires_after=60.0)]
+    assert bridge.asked == [Notification(sentence="Your tea is ready.", kind="timer", terms=TIMER)]
 
 
 def test_a_notification_of_an_unknown_kind_is_refused_and_reaches_nothing() -> None:
@@ -49,9 +50,9 @@ def test_a_notification_of_an_unknown_kind_is_refused_and_reaches_nothing() -> N
     )
 
 
-def test_the_delays_are_those_of_the_moment() -> None:
+def test_the_terms_are_those_of_the_moment() -> None:
     bridge = FakeBridge()
-    delays = {"timer": 60.0}
-    orders = TakenOrders(bridge=bridge, expiries=lambda: delays)
-    delays["task"] = 5.0
+    latest = {"timer": TIMER}
+    orders = TakenOrders(bridge=bridge, terms=lambda: latest)
+    latest["task"] = Terms(expires_after=5.0, uninterruptible_for=3.0)
     assert orders.notify("Done.", "task") is None

@@ -13,7 +13,7 @@ def test_every_shared_key_has_a_description() -> None:
 
 
 def test_the_shared_keys_are_fixed_by_the_contract() -> None:
-    assert sorted(properties()) == ["adapter", "notifications"]
+    assert sorted(properties()) == ["adapter", "notifications", "uninterruptible", "uninterruptible_for"]
 
 
 def test_the_adapter_has_its_default() -> None:
