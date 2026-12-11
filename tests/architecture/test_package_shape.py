@@ -35,7 +35,6 @@ UNMIGRATED: Final = frozenset(
         "aican-grammar-hassil",
         "aican-input-processor-none",
         "aican-local-control-dbus",
-        "aican-local-control-none",
         "aican-recording-files",
         "aican-recording-none",
         "aican-telemetry-sink-opentelemetry",
