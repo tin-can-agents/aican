@@ -136,6 +136,7 @@ alarm = ["alarma", "despertador"]
 notification = ["notificación", "notificaciones"]
 
 [announcements]
+none_at_work = "Ya no hay tareas en curso."
 at_work = [
   "Dos tareas en curso.",
   "Tres tareas en curso.",

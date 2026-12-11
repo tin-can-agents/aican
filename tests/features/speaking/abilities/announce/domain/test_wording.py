@@ -2,6 +2,7 @@ from aican.features.speaking.abilities.announce.domain.confirmations import Conf
 from aican.features.speaking.abilities.announce.domain.wording import Wording, every_sentence, sentence_for
 
 WORDING = Wording(
+    none_at_work="None at work.",
     at_work=("Two at work.", "Three at work."),
     many_at_work="Many at work.",
     voice_lost="The voice is lost.",
@@ -16,8 +17,8 @@ WORDING = Wording(
 )
 
 
-def test_no_agent_at_work_has_no_announcement() -> None:
-    assert sentence_for(WORDING, 0) is None
+def test_no_agent_left_at_work_is_announced() -> None:
+    assert sentence_for(WORDING, 0) == "None at work."
 
 
 def test_a_single_agent_at_work_has_no_announcement() -> None:
@@ -38,6 +39,7 @@ def test_more_agents_at_work_than_counted_are_many() -> None:
 
 def test_every_sentence_is_listed_to_be_voiced() -> None:
     assert every_sentence(WORDING) == (
+        "None at work.",
         "Two at work.",
         "Three at work.",
         "Many at work.",

@@ -161,6 +161,7 @@ alarm = ["alarme", "réveil"]
 notification = ["notification", "notifications"]
 
 [announcements]
+none_at_work = "Il n'y a plus de tâche en cours."
 at_work = [
   "Deux tâches en cours.",
   "Trois tâches en cours.",

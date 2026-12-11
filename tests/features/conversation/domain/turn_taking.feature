@@ -1520,8 +1520,8 @@ Feature: Turn taking
 
   Rule: The bridge announces the agents at work once nobody speaks
     The bridge says how many agents are at work each time their count changes to two or more,
-    from clips voiced at startup. A single agent at work, or none, is never announced: the hold
-    music already tells that the assistant works. It never cuts the assistant's voice nor the speaker's: the
+    from clips voiced at startup. A single agent at work is never announced: the hold music already
+    tells that the assistant works. The end of the last one has a rule of its own. It never cuts the assistant's voice nor the speaker's: the
     announcement waits for the end of the assistant's reply and of the speaker's words, and only the
     latest count is said.
 
@@ -1545,7 +1545,7 @@ Feature: Turn taking
       When an agent finishes and 1 is left at work
       Then the bridge announces nothing
 
-    Scenario: The last agent finishing is not announced
+    Scenario: The last agent finishing is not announced at once
       Given the assistant is silent
       When an agent finishes and 0 are left at work
       Then the bridge announces nothing
@@ -1660,6 +1660,130 @@ Feature: Turn taking
       And the assistant's voice for "See you tomorrow." was ready
       When an agent starts and 2 are at work
       Then nothing happens
+
+  Rule: The bridge says that no work is left once the last work ended and the assistant says nothing
+    When the last agent at work ends, the hold music stops. The assistant may then answer with the result:
+    its answer comes alone. When it ends its turn without a word, the bridge says once, in a fixed
+    sentence, that no work is left, so that the silence is not taken for work that goes on.
+
+    Scenario: The last work that ends without an answer is announced by the bridge
+      Given the assistant is silent
+      And an agent started and 1 is at work
+      And an agent finished and 0 are left at work
+      And the assistant went back to work
+      When the assistant is done
+      Then the bridge says that no work is left
+
+    Scenario: The end of the last work stops the hold music before anything is said
+      Given the hold music plays
+      And an agent started and 1 is at work
+      And the assistant is done
+      When an agent finishes and 0 are left at work
+      Then the hold music stops
+
+    Scenario: The end of the last work waits for the assistant before it is announced
+      Given the assistant is silent
+      And an agent started and 1 is at work
+      When an agent finishes and 0 are left at work
+      Then the bridge announces nothing
+
+    Scenario: A work that leaves another one running is not announced as the last
+      Given the assistant is silent
+      And an agent started and 2 are at work
+      And an agent finished and 1 is left at work
+      When the assistant is done
+      Then the bridge announces nothing
+
+    Scenario: The answer of the assistant replaces the announcement of the last work
+      Given the assistant is silent
+      And an agent started and 1 is at work
+      And an agent finished and 0 are left at work
+      And the assistant replied "The tests pass."
+      And the assistant's voice for "The tests pass." was ready
+      When the assistant is done
+      Then the bridge announces nothing
+
+    Scenario: A last work that ends while the assistant speaks is not announced
+      Given the assistant is silent
+      And an agent started and 1 is at work
+      And the assistant replied "The tests pass."
+      And an agent finished and 0 are left at work
+      And the assistant's voice for "The tests pass." was ready
+      When the assistant is done
+      Then the bridge announces nothing
+
+    Scenario: A last work that ends during the assistant's turn is announced at the end of a turn without a word
+      Given the assistant is silent
+      And the assistant went back to work
+      And an agent started and 1 is at work
+      And an agent finished and 0 are left at work
+      When the assistant is done
+      Then the bridge says that no work is left
+
+    Scenario: Work that starts again is not announced as ended
+      Given the assistant is silent
+      And an agent started and 1 is at work
+      And an agent finished and 0 are left at work
+      And an agent was resumed and 1 is at work
+      When the assistant is done
+      Then the bridge announces nothing
+
+    Scenario: The end of the last work is announced once
+      Given the assistant is silent
+      And an agent started and 1 is at work
+      And an agent finished and 0 are left at work
+      And the bridge said that no work is left
+      When the assistant is done
+      Then the bridge announces nothing
+
+    Scenario: The end of the last work waits for the speaker's words
+      Given the assistant is silent
+      And an agent started and 1 is at work
+      And an agent finished and 0 are left at work
+      And the speaker began some words
+      When the assistant is done
+      Then the bridge announces nothing
+
+    Scenario: The end of the last work is announced after a sound too short to be heard
+      Given the assistant is silent
+      And an agent started and 1 is at work
+      And an agent finished and 0 are left at work
+      And the speaker began some words
+      And the assistant is done
+      When the speaker makes a sound too short to be heard
+      Then the bridge says that no work is left
+
+    Scenario: An announcement of the last work still waiting gives way to the assistant's new work
+      Given the assistant is silent
+      And an agent started and 1 is at work
+      And an agent finished and 0 are left at work
+      And the speaker began some words
+      And the assistant is done
+      And the assistant went back to work
+      When the speaker makes a sound too short to be heard
+      Then the bridge announces nothing
+
+    Scenario: An announcement of the last work put off by the assistant's new work is made when it ends without a word
+      Given the assistant is silent
+      And an agent started and 1 is at work
+      And an agent finished and 0 are left at work
+      And the speaker began some words
+      And the assistant is done
+      And the assistant went back to work
+      And the speaker made a sound too short to be heard
+      When the assistant is done
+      Then the bridge says that no work is left
+
+    Scenario: An announcement of the last work still waiting gives way to the assistant's answer
+      Given the assistant is silent
+      And an agent started and 1 is at work
+      And an agent finished and 0 are left at work
+      And the speaker is talking
+      And the assistant is done
+      And the assistant replied "The tests pass."
+      And the speaker only made a noise
+      When the assistant's voice for "The tests pass." is ready
+      Then the bridge announces nothing
 
   Rule: A program of the user has the bridge say a notification at the first pause
     A program of the same user, such as a timer that rings or a task that ends, may ask the bridge to say a

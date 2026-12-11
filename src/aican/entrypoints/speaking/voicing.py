@@ -31,6 +31,7 @@ VOICE: Final = "voice"
 def wording_of(language: LanguagePack) -> Wording:
     announcements = language.announcements
     return Wording(
+        none_at_work=announcements.none_at_work,
         at_work=announcements.at_work,
         many_at_work=announcements.many_at_work,
         voice_lost=language.voice_lost,

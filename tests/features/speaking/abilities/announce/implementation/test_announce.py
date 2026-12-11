@@ -9,6 +9,7 @@ from aican.features.speaking.abilities.announce.implementation.announce import A
 
 SOUND = b"\x01\x00" * 480
 WORDING = Wording(
+    none_at_work="None at work.",
     at_work=("Two at work.",),
     many_at_work="Silent many at work.",
     voice_lost="The voice is lost.",
@@ -128,7 +129,7 @@ async def test_an_announcement_without_voice_is_not_played() -> None:
 async def test_the_number_of_announcements_ready_is_logged(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level("INFO")
     _ = await recorded()
-    assert "9 announcements ready" in caplog.text
+    assert "10 announcements ready" in caplog.text
 
 
 @pytest.mark.anyio

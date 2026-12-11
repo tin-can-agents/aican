@@ -1,6 +1,6 @@
 # ADR-014 — The assistant tells when it works
 
-**Date**: 2026-11-13, amended 2026-12-10
+**Date**: 2026-11-13, amended 2026-12-11
 **Status**: accepted
 
 ## Context
@@ -13,6 +13,7 @@ The bridge is the client of every prompt turn of its agent: it sends each prompt
 
 - Turn taking counts the assistant as working from the moment the speaker's words are forwarded, and on an `AssistantBusy` event, until an `AssistantIdle` event; the agent's replies do not change it. When the music starts and stops around these events are scenarios of `tests/features/conversation/domain/turn_taking.feature`.
 - The assistant's adapter tells these events through the port's `TurnStarted` and `TurnEnded`: a turn starts with the first prompt sent and ends with the last answer received, since the agent may queue a prompt behind another.
+- When the last background work has ended, the music has stopped and the assistant ends a turn without a word, the bridge says once, in a fixed sentence, that no work is left (#315), so that the silence is not taken for work that goes on.
 - There is no `working` flag in the `reply` tool, its description or the instructions of any language.
 
 ## Consequences

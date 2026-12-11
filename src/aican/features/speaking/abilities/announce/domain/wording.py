@@ -3,11 +3,13 @@ from typing import Final
 
 from aican.features.speaking.abilities.announce.domain.confirmations import Confirmations, every_confirmation
 
+NONE_AT_WORK: Final = 0
 FIRST_COUNTED: Final = 2
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Wording:
+    none_at_work: str
     at_work: tuple[str, ...]
     many_at_work: str
     voice_lost: str
@@ -17,6 +19,8 @@ class Wording:
 
 
 def sentence_for(wording: Wording, at_work: int) -> str | None:
+    if at_work == NONE_AT_WORK:
+        return wording.none_at_work
     if at_work < FIRST_COUNTED:
         return None
     rank = at_work - FIRST_COUNTED
@@ -25,6 +29,7 @@ def sentence_for(wording: Wording, at_work: int) -> str | None:
 
 def every_sentence(wording: Wording) -> tuple[str, ...]:
     return (
+        wording.none_at_work,
         *wording.at_work,
         wording.many_at_work,
         wording.voice_lost,
