@@ -14,7 +14,7 @@ from aican.entrypoints.speaking.mixing import channels_of
 from aican.entrypoints.speaking.speech import SPEECH_SYNTHESIS, opened_speech
 from aican.entrypoints.speaking.voicing import VOICE
 from aican.features.control.abilities.recognize_orders.domain.repertoire import Repertoire, ToolCommands
-from aican.features.conversation.domain.turn_taking import Rebuilt, Reconfigured
+from aican.features.conversation.domain.turn_taking import Rebuilt, Reconfigured, TurnSettings
 from tests.entrypoints.conftest import SettingsOf, Voiced, Wire, Wired, speech_server, taken
 
 pytestmark = pytest.mark.anyio
@@ -35,7 +35,16 @@ async def test_a_reload_hands_its_settings_to_turn_taking_and_to_the_listening(
     async with wire() as wired:
         _ = await reloaded(wired, loaded)
         assert (taken(wired.events), len(taken(wired.tunings))) == (
-            [Reconfigured(end_of_turn=end_of_turn_of(loaded.end_of_turn), hold_music_delay=9.0, unanswered_after=30.0)],
+            [
+                Reconfigured(
+                    settings=TurnSettings(
+                        end_of_turn=end_of_turn_of(loaded.end_of_turn),
+                        hold_music_delay=9.0,
+                        unanswered_after=30.0,
+                        answered_most_words=5,
+                    )
+                )
+            ],
             1,
         )
 

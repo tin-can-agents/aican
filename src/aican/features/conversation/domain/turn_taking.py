@@ -207,10 +207,16 @@ class NotificationExpired:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class Reconfigured:
+class TurnSettings:
     end_of_turn: EndOfTurn
     hold_music_delay: float
     unanswered_after: float
+    answered_most_words: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Reconfigured:
+    settings: TurnSettings
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -683,6 +689,7 @@ class Conversation:
     hold_music_delay: float
     unanswered: tuple[Said, ...]
     unanswered_after: float
+    answered_most_words: int
     interjected_until: float
     uninterruptible: tuple[Uninterruptible, ...]
     notifications: tuple[Notification | VoicedNotification, ...]
@@ -701,10 +708,8 @@ class Conversation:
 def new_conversation(
     *,
     voice_ready: bool,
-    end_of_turn: EndOfTurn,
-    hold_music_delay: float,
     unanswered: tuple[Said, ...],
-    unanswered_after: float,
+    settings: TurnSettings,
 ) -> Conversation:
     return Conversation(
         waiting=(),
@@ -740,10 +745,11 @@ def new_conversation(
         ending=False,
         announcing=None,
         voice_lost=False,
-        end_of_turn=end_of_turn,
-        hold_music_delay=hold_music_delay,
+        end_of_turn=settings.end_of_turn,
+        hold_music_delay=settings.hold_music_delay,
         unanswered=unanswered,
-        unanswered_after=unanswered_after,
+        unanswered_after=settings.unanswered_after,
+        answered_most_words=settings.answered_most_words,
         interjected_until=0.0,
         uninterruptible=(),
         notifications=(),
@@ -1156,7 +1162,7 @@ def _hear(state: Conversation, event: Transcribed) -> Step:
         _transcribed(cut),
         heard=(*cut.heard, event.text),
         ordering=_ordered(event) and not cut.heard,
-        answered=event.answered,
+        answered=event.answered and _words_in(event.text) <= state.answered_most_words,
         paused=None,
         hearing=True,
         ending=False,
@@ -1164,6 +1170,10 @@ def _hear(state: Conversation, event: Transcribed) -> Step:
     )
     stopped = (StopRequestedMusic(),) if event.stops and not _ordered(event) else ()
     return _settle(heard, (*commands, *stopped))
+
+
+def _words_in(text: str) -> int:
+    return sum(1 for token in text.split() if any(character.isalnum() for character in token))
 
 
 def _noise(state: Conversation) -> Step:
@@ -1524,11 +1534,13 @@ def _interject(state: Conversation, event: Interjected) -> Step:
 
 
 def _reconfigure(state: Conversation, event: Reconfigured) -> Step:
+    settings = event.settings
     return replace(
         state,
-        end_of_turn=event.end_of_turn,
-        hold_music_delay=event.hold_music_delay,
-        unanswered_after=event.unanswered_after,
+        end_of_turn=settings.end_of_turn,
+        hold_music_delay=settings.hold_music_delay,
+        unanswered_after=settings.unanswered_after,
+        answered_most_words=settings.answered_most_words,
     ), ()
 
 
@@ -1563,13 +1575,13 @@ def _on_bridge(
 
 
 def _ended(state: Conversation) -> Step:
-    fresh = new_conversation(
-        voice_ready=False,
+    settings = TurnSettings(
         end_of_turn=state.end_of_turn,
         hold_music_delay=state.hold_music_delay,
-        unanswered=state.unanswered,
         unanswered_after=state.unanswered_after,
+        answered_most_words=state.answered_most_words,
     )
+    fresh = new_conversation(voice_ready=False, unanswered=state.unanswered, settings=settings)
     ended = replace(
         fresh,
         next_ticket=state.next_ticket,

@@ -463,6 +463,7 @@ async def talking(
         unanswered=unanswered,
         work_running=("Stop everything?",),
         unanswered_after=0.0,
+        answered_most_words=5,
         telemetry=reports.append,
         refuse_tools=Refusals(refused_in),
         news=NEWS,

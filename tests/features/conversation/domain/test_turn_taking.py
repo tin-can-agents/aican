@@ -62,6 +62,7 @@ from aican.features.conversation.domain.turn_taking import (
     TakeRebuilt,
     Transcribed,
     TurnOver,
+    TurnSettings,
     Uninterruptible,
     Voiced,
     VoiceDetected,
@@ -113,7 +114,11 @@ def converse(*events: Event) -> History:
         events,
         (
             new_conversation(
-                voice_ready=True, end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0
+                voice_ready=True,
+                unanswered=(),
+                settings=TurnSettings(
+                    end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered_after=0.0, answered_most_words=5
+                ),
             ),
             (),
         ),
@@ -556,7 +561,9 @@ def test_forwarding_the_words_leaves_the_bridge_no_longer_hearing_and_the_next_r
 
 
 PATIENT = new_conversation(
-    voice_ready=True, end_of_turn=settled(1.25), hold_music_delay=2.0, unanswered=(), unanswered_after=0.0
+    voice_ready=True,
+    unanswered=(),
+    settings=TurnSettings(end_of_turn=settled(1.25), hold_music_delay=2.0, unanswered_after=0.0, answered_most_words=5),
 )
 
 
@@ -746,9 +753,7 @@ def test_a_sentence_whose_voice_has_played_is_forgotten_when_the_next_one_starts
 UNANSWERED = new_conversation(
     voice_ready=True,
     unanswered=("Claude is not answering.",),
-    unanswered_after=10.0,
-    end_of_turn=AT_ONCE,
-    hold_music_delay=0.0,
+    settings=TurnSettings(end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered_after=10.0, answered_most_words=5),
 )
 
 
@@ -817,10 +822,10 @@ def test_speaking_after_a_word_of_approval_cuts_a_voice_still_arriving() -> None
 def test_a_conversation_starts_silent_idle_and_with_the_rules_it_is_given() -> None:
     assert new_conversation(
         voice_ready=True,
-        end_of_turn=settled(1.25),
-        hold_music_delay=2.0,
         unanswered=("Claude is not answering.",),
-        unanswered_after=10.0,
+        settings=TurnSettings(
+            end_of_turn=settled(1.25), hold_music_delay=2.0, unanswered_after=10.0, answered_most_words=5
+        ),
     ) == Conversation(
         waiting=(),
         synthesizing=None,
@@ -859,6 +864,7 @@ def test_a_conversation_starts_silent_idle_and_with_the_rules_it_is_given() -> N
         hold_music_delay=2.0,
         unanswered=("Claude is not answering.",),
         unanswered_after=10.0,
+        answered_most_words=5,
         interjected_until=0.0,
         uninterruptible=(),
         notifications=(),
@@ -1025,7 +1031,11 @@ def test_words_forwarded_after_a_reply_have_no_reply_yet() -> None:
 def test_a_failed_order_reaches_the_assistant_and_waits_for_its_answer() -> None:
     assert step(
         new_conversation(
-            voice_ready=True, end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered=(FIRST,), unanswered_after=10.0
+            voice_ready=True,
+            unanswered=(FIRST,),
+            settings=TurnSettings(
+                end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered_after=10.0, answered_most_words=5
+            ),
         ),
         OrderFailed(text="Pause the music.", reason="no player", at=5.0),
     )[1] == (
@@ -1048,7 +1058,11 @@ def test_an_order_said_while_the_bridge_interjects_does_not_stop_what_it_plays()
 def test_a_voice_ready_is_no_longer_loading() -> None:
     loading = step(
         new_conversation(
-            voice_ready=False, end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0
+            voice_ready=False,
+            unanswered=(),
+            settings=TurnSettings(
+                end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered_after=0.0, answered_most_words=5
+            ),
         ),
         VoiceLoading(said=False),
     )[0]
@@ -1082,7 +1096,9 @@ def test_a_clip_set_aside_comes_back_once_the_assistant_is_idle() -> None:
 
 def unanswered_over_a_clip() -> Conversation:
     start = new_conversation(
-        voice_ready=True, end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered=(SECOND,), unanswered_after=10.0
+        voice_ready=True,
+        unanswered=(SECOND,),
+        settings=TurnSettings(end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered_after=10.0, answered_most_words=5),
     )
     return reduce(lambda state, event: step(state, event)[0], (*A_CLIP_PLAYS, *WORDS_OVER_THE_CLIP), start)
 
@@ -1423,7 +1439,9 @@ def test_each_notification_expires_under_its_own_ticket() -> None:
 
 RAN = RanOrder(text="VLC pause.", at=datetime(2026, 12, 11, 9, 30, tzinfo=UTC))
 SILENT = new_conversation(
-    voice_ready=True, end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0
+    voice_ready=True,
+    unanswered=(),
+    settings=TurnSettings(end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered_after=0.0, answered_most_words=5),
 )
 IN_A_TURN = replace(
     SILENT,
@@ -1486,7 +1504,9 @@ def test_a_resume_a_program_asks_while_nothing_is_paused_changes_nothing() -> No
 
 CARRIED = replace(
     new_conversation(
-        voice_ready=False, end_of_turn=AT_ONCE, hold_music_delay=3.0, unanswered=(FIRST,), unanswered_after=4.0
+        voice_ready=False,
+        unanswered=(FIRST,),
+        settings=TurnSettings(end_of_turn=AT_ONCE, hold_music_delay=3.0, unanswered_after=4.0, answered_most_words=5),
     ),
     next_ticket=1,
     next_acknowledgement=2,

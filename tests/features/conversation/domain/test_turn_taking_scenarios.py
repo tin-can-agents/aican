@@ -87,6 +87,7 @@ from aican.features.conversation.domain.turn_taking import (
     Tell,
     Transcribed,
     TurnOver,
+    TurnSettings,
     Voiced,
     VoiceDetected,
     VoiceFailed,
@@ -203,7 +204,11 @@ def recording(name: str) -> Recording:
 def claude_is_silent() -> Turn:
     return Turn(
         state=new_conversation(
-            voice_ready=True, end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0
+            voice_ready=True,
+            unanswered=(),
+            settings=TurnSettings(
+                end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered_after=0.0, answered_most_words=5
+            ),
         )
     )
 
@@ -212,7 +217,11 @@ def claude_is_silent() -> Turn:
 def claude_code_has_not_answered() -> Turn:
     return Turn(
         state=new_conversation(
-            voice_ready=True, unanswered=(UNANSWERED,), unanswered_after=10.0, end_of_turn=AT_ONCE, hold_music_delay=0.0
+            voice_ready=True,
+            unanswered=(UNANSWERED,),
+            settings=TurnSettings(
+                end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered_after=10.0, answered_most_words=5
+            ),
         )
     )
 
@@ -229,7 +238,11 @@ def unanswered_words(state: Conversation) -> Turn:
 def words_reached_a_claude_code_that_never_answered() -> Turn:
     return unanswered_words(
         new_conversation(
-            voice_ready=True, unanswered=(UNANSWERED,), unanswered_after=10.0, end_of_turn=AT_ONCE, hold_music_delay=0.0
+            voice_ready=True,
+            unanswered=(UNANSWERED,),
+            settings=TurnSettings(
+                end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered_after=10.0, answered_most_words=5
+            ),
         )
     )
 
@@ -243,9 +256,9 @@ def words_reached_a_claude_code_that_never_answered_with_a_long_wait() -> Turn:
         new_conversation(
             voice_ready=True,
             unanswered=(UNANSWERED,),
-            unanswered_after=10.0,
-            hold_music_delay=60.0,
-            end_of_turn=AT_ONCE,
+            settings=TurnSettings(
+                end_of_turn=AT_ONCE, hold_music_delay=60.0, unanswered_after=10.0, answered_most_words=5
+            ),
         )
     )
 
@@ -275,7 +288,11 @@ def claude_is_replying(first: str, second: str) -> Turn:
     asked = after(
         Turn(
             state=new_conversation(
-                voice_ready=True, end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0
+                voice_ready=True,
+                unanswered=(),
+                settings=TurnSettings(
+                    end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered_after=0.0, answered_most_words=5
+                ),
             )
         ),
         Asked(sentences=(first, second), ending=False),
@@ -293,7 +310,11 @@ def the_speaker_is_talking() -> Turn:
     return after(
         Turn(
             state=new_conversation(
-                voice_ready=True, end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0
+                voice_ready=True,
+                unanswered=(),
+                settings=TurnSettings(
+                    end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered_after=0.0, answered_most_words=5
+                ),
             )
         ),
         VoiceDetected(at=SPEAKING_AT),
@@ -335,7 +356,11 @@ def working_on(words: str) -> Turn:
     said = after(
         Turn(
             state=new_conversation(
-                voice_ready=True, end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0
+                voice_ready=True,
+                unanswered=(),
+                settings=TurnSettings(
+                    end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered_after=0.0, answered_most_words=5
+                ),
             )
         ),
         plain_words(words, at=SILENT_AT),
@@ -373,7 +398,11 @@ def claude_started_working_on_its_own() -> Turn:
     return after(
         Turn(
             state=new_conversation(
-                voice_ready=True, end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0
+                voice_ready=True,
+                unanswered=(),
+                settings=TurnSettings(
+                    end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered_after=0.0, answered_most_words=5
+                ),
             )
         ),
         AssistantBusy(at=SILENT_AT),
@@ -553,12 +582,17 @@ def the_speaker_said(turn: Turn, words: str) -> Turn:
     return after(turn, plain_words(words, at=SILENT_AT))
 
 
-@given(parsers.parse('the speaker said "{words}", which its acknowledgement answers'), target_fixture="turn")
+@given(parsers.parse('the speaker said "{words}", of a route its acknowledgement answers'), target_fixture="turn")
 def the_speaker_said_words_the_acknowledgement_answers(turn: Turn, words: str) -> Turn:
     return after(
         turn,
         Transcribed(ordered=None, text=words, at=SILENT_AT, answered=True, noise=False, stops=False, approving=False),
     )
+
+
+@given(parsers.parse("the acknowledgement answers alone at most {count:d} words"), target_fixture="turn")
+def the_acknowledgement_answers_alone_at_most(turn: Turn, count: int) -> Turn:
+    return replace(turn, state=replace(turn.state, answered_most_words=count))
 
 
 @given(parsers.parse('the speaker asked to stop with "{words}"'), target_fixture="turn")
@@ -1119,7 +1153,11 @@ def claude_is_playing_the_recording(name: str) -> Turn:
     asked = after(
         Turn(
             state=new_conversation(
-                voice_ready=True, end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0
+                voice_ready=True,
+                unanswered=(),
+                settings=TurnSettings(
+                    end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered_after=0.0, answered_most_words=5
+                ),
             )
         ),
         Asked(sentences=(recording(name),), ending=False),
@@ -1132,7 +1170,11 @@ def claude_is_playing_the_recording_for(name: str, seconds: float) -> Turn:
     asked = after(
         Turn(
             state=new_conversation(
-                voice_ready=True, end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0
+                voice_ready=True,
+                unanswered=(),
+                settings=TurnSettings(
+                    end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered_after=0.0, answered_most_words=5
+                ),
             )
         ),
         Asked(sentences=(recording(name),), ending=False),
@@ -1145,7 +1187,11 @@ def claude_is_replying_then_the_recording(sentence: str, name: str) -> Turn:
     asked = after(
         Turn(
             state=new_conversation(
-                voice_ready=True, end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0
+                voice_ready=True,
+                unanswered=(),
+                settings=TurnSettings(
+                    end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered_after=0.0, answered_most_words=5
+                ),
             )
         ),
         Asked(sentences=(sentence, recording(name)), ending=False),
@@ -1483,24 +1529,37 @@ def the_hold_music_stops_before_the_notification(turn: Turn) -> None:
 
 
 RELOADED = (
-    "reloaded with a settle of {settle:f} s, music after {delay:f} s and an answer awaited for {unanswered_after:f} s"
+    "reloaded with a settle of {settle:f} s, music after {delay:f} s, an answer awaited for {unanswered_after:f} s"
+    " and words answered alone up to {most_words:d}"
 )
 
 
-def reloaded(turn: Turn, settle: float, delay: float, unanswered_after: float) -> Turn:
+def reloaded(turn: Turn, settle: float, delay: float, unanswered_after: float, most_words: int) -> Turn:
     return after(
-        turn, Reconfigured(end_of_turn=settled(settle), hold_music_delay=delay, unanswered_after=unanswered_after)
+        turn,
+        Reconfigured(
+            settings=TurnSettings(
+                end_of_turn=settled(settle),
+                hold_music_delay=delay,
+                unanswered_after=unanswered_after,
+                answered_most_words=most_words,
+            )
+        ),
     )
 
 
 @given(parsers.parse(f"the settings were {RELOADED}"), target_fixture="turn")
-def the_settings_were_reloaded(turn: Turn, settle: float, delay: float, unanswered_after: float) -> Turn:
-    return reloaded(turn, settle, delay, unanswered_after)
+def the_settings_were_reloaded(
+    turn: Turn, settle: float, delay: float, unanswered_after: float, most_words: int
+) -> Turn:
+    return reloaded(turn, settle, delay, unanswered_after, most_words)
 
 
 @when(parsers.parse(f"the settings are {RELOADED}"), target_fixture="turn")
-def the_settings_are_reloaded(turn: Turn, settle: float, delay: float, unanswered_after: float) -> Turn:
-    return reloaded(turn, settle, delay, unanswered_after)
+def the_settings_are_reloaded(
+    turn: Turn, settle: float, delay: float, unanswered_after: float, most_words: int
+) -> Turn:
+    return reloaded(turn, settle, delay, unanswered_after, most_words)
 
 
 def ended_by(turn: Turn, combine: Combination, settle: float) -> Turn:
@@ -1583,7 +1642,11 @@ def the_bridge_does_not_take_the_rebuilt_voice(turn: Turn) -> None:
 def the_bridge_started_before_the_voice() -> Turn:
     return Turn(
         state=new_conversation(
-            voice_ready=False, end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0
+            voice_ready=False,
+            unanswered=(),
+            settings=TurnSettings(
+                end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered_after=0.0, answered_most_words=5
+            ),
         )
     )
 
@@ -1687,7 +1750,11 @@ def claude_is_playing_the_recording_then(name: str, seconds: float, sentence: st
     asked = after(
         Turn(
             state=new_conversation(
-                voice_ready=True, end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0
+                voice_ready=True,
+                unanswered=(),
+                settings=TurnSettings(
+                    end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered_after=0.0, answered_most_words=5
+                ),
             )
         ),
         Asked(sentences=(recording(name), sentence), ending=False),
@@ -1705,7 +1772,11 @@ def claude_is_playing_the_recording_then_a_silent_sentence(name: str, seconds: f
     asked = after(
         Turn(
             state=new_conversation(
-                voice_ready=True, end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0
+                voice_ready=True,
+                unanswered=(),
+                settings=TurnSettings(
+                    end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered_after=0.0, answered_most_words=5
+                ),
             )
         ),
         Asked(sentences=(recording(name), "...", sentence), ending=False),
@@ -1724,7 +1795,11 @@ def claude_is_replying_then_a_silent_recording(first: str, seconds: float, name:
     asked = after(
         Turn(
             state=new_conversation(
-                voice_ready=True, end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered=(), unanswered_after=0.0
+                voice_ready=True,
+                unanswered=(),
+                settings=TurnSettings(
+                    end_of_turn=AT_ONCE, hold_music_delay=0.0, unanswered_after=0.0, answered_most_words=5
+                ),
             )
         ),
         Asked(sentences=(first, recording(name), sentence), ending=False),

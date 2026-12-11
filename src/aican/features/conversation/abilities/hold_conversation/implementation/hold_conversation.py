@@ -63,6 +63,7 @@ from aican.features.conversation.domain.turn_taking import (
     Synthesized,
     TakeRebuilt,
     Tell,
+    TurnSettings,
     Voiced,
     VoiceNotification,
     WarnVoiceLost,
@@ -137,6 +138,7 @@ class Mouth:
     unanswered: tuple[str, ...]
     work_running: tuple[str, ...]
     unanswered_after: float
+    answered_most_words: int
     telemetry: Telemetry
     refuse_tools: ToolsRefusal
     news: NewsWording
@@ -702,10 +704,13 @@ async def hold_conversation(
 ) -> None:
     state = new_conversation(
         voice_ready=mouth.voice_ready,
-        end_of_turn=mouth.end_of_turn,
-        hold_music_delay=mouth.hold_music_delay,
         unanswered=mouth.unanswered,
-        unanswered_after=mouth.unanswered_after,
+        settings=TurnSettings(
+            end_of_turn=mouth.end_of_turn,
+            hold_music_delay=mouth.hold_music_delay,
+            unanswered_after=mouth.unanswered_after,
+            answered_most_words=mouth.answered_most_words,
+        ),
     )
     shell = _Shell(rebuilds)
     ran = _Ran(mouth=mouth, interjections=())

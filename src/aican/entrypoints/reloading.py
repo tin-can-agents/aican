@@ -18,7 +18,7 @@ from aican.entrypoints.speaking.speech import SPEECH_SYNTHESIS
 from aican.entrypoints.speaking.voicing import VOICE, rebuilt_voice
 from aican.entrypoints.understanding.acknowledging import AcknowledgementKit, rebuilt_acknowledgement
 from aican.entrypoints.understanding.routing import rebuilt_understanding, routes_of
-from aican.features.conversation.domain.turn_taking import Rebuilt, Reconfigured
+from aican.features.conversation.domain.turn_taking import Rebuilt, Reconfigured, TurnSettings
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterable
@@ -111,9 +111,12 @@ async def retune(tunable: Tunable, settings: Settings) -> Settings:
     await tunable.tunings.send(tuning_of(taken, pipeline.before_the_agent.ports))
     await tunable.events.send(
         Reconfigured(
-            end_of_turn=end_of_turn_of(taken.end_of_turn),
-            hold_music_delay=taken.hold_music.delay,
-            unanswered_after=tunable.running.unanswered_after,
+            settings=TurnSettings(
+                end_of_turn=end_of_turn_of(taken.end_of_turn),
+                hold_music_delay=taken.hold_music.delay,
+                unanswered_after=tunable.running.unanswered_after,
+                answered_most_words=taken.understanding.answered_most_words,
+            )
         )
     )
     logger.info(
