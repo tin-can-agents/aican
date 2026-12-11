@@ -84,7 +84,6 @@ STARTED = Board(
             kind="Explore",
             since=MORNING,
             description="",
-            background=False,
             resumed=0,
             resumed_at=None,
             last_action="",

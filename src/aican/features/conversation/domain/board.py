@@ -13,7 +13,6 @@ class Agent:
     kind: str
     since: datetime
     description: str
-    background: bool
     resumed: int
     resumed_at: datetime | None
     last_action: str
@@ -39,13 +38,12 @@ EMPTY_BOARD: Final = Board(at_work=(), finished=())
 type Changed = tuple[Board, int | None]
 
 
-def _starting(*, agent_id: str, kind: str, at: datetime, description: str, background: bool) -> Agent:
+def _starting(*, agent_id: str, kind: str, at: datetime, description: str) -> Agent:
     return Agent(
         id=agent_id,
         kind=kind,
         since=at,
         description=description,
-        background=background,
         resumed=0,
         resumed_at=None,
         last_action="",
@@ -62,11 +60,7 @@ def start(board: Board, *, agent_id: str, kind: str, at: datetime) -> Changed:
     if not kind or any(agent.id == agent_id for agent in board.at_work):
         return board, None
     paused = tuple(finished for finished in board.finished if finished.agent.id == agent_id)
-    agent = (
-        _resumed(paused[0], at)
-        if paused
-        else _starting(agent_id=agent_id, kind=kind, at=at, description="", background=False)
-    )
+    agent = _resumed(paused[0], at) if paused else _starting(agent_id=agent_id, kind=kind, at=at, description="")
     started = replace(
         board,
         at_work=(*board.at_work, agent),
