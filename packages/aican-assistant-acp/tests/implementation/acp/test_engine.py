@@ -20,6 +20,7 @@ from acp.schema import (
 )
 from aican_assistant.ports import AcceptedTools, Assistant, Bridge, Prompt, ToolServer
 from aican_assistant_acp.adapter import AcpAssistantAdapter
+from aican_assistant_acp.domain.action import Hidden
 from aican_assistant_acp.domain.permission import Option, Request
 from aican_assistant_acp.domain.session import ChildActed, ChildChanged, ChildSaid, Said
 from aican_assistant_acp.implementation.acp.engine import heard_of, request_of
@@ -28,13 +29,23 @@ from aican_kernel.events import Ready
 from aican_kernel.problems import Category
 from aican_testing.acp_agent import SESSION_ID, launch
 from aican_testing.assistant_conformance import ACCEPTED, WAIT, WORDS, Session, bridge_of
+from hypothesis import given
+from hypothesis import strategies as st
 
 pytestmark = pytest.mark.anyio
 
 MORNING: Final = datetime(2026, 12, 8, 9, 0, tzinfo=UTC)
 HELLO: Final = Prompt(text="Hello.", interrupted=True, failure=None)
+HIDDEN: Final = Hidden(command=WORDS.command_action, search=WORDS.search_action)
+MARKER: Final = "Zq7xMarker"
 
 type Talk = Callable[[Session, Assistant], Awaitable[None]]
+
+
+def shell_call(command: str, *, started: bool) -> ToolCallStart | ToolCallProgress:
+    if started:
+        return ToolCallStart(tool_call_id="t1", title=command, kind="execute", session_update="tool_call")
+    return ToolCallProgress(tool_call_id="t1", title=command, kind="execute", session_update="tool_call_update")
 
 
 def section_of(script: dict[str, object], saved: Path) -> Section:
@@ -202,48 +213,89 @@ async def test_accepted_tools_that_cannot_each_have_their_server_could_not_start
 
 def test_a_thought_of_the_agent_is_not_said() -> None:
     thought = AgentThoughtChunk(content=TextContentBlock(text="hmm", type="text"), session_update="agent_thought_chunk")
-    assert heard_of(thought, MORNING, None) is None
+    assert heard_of(thought, MORNING, None, HIDDEN) is None
 
 
 def test_a_chunk_that_is_not_text_says_nothing() -> None:
     image = ImageContentBlock(data="", mime_type="image/png", type="image")
     chunk = AgentMessageChunk(content=image, session_update="agent_message_chunk")
-    assert heard_of(chunk, MORNING, None) == Said(text="")
+    assert heard_of(chunk, MORNING, None, HIDDEN) == Said(text="")
 
 
 def test_a_tool_call_of_the_assistant_itself_is_nothing_heard() -> None:
-    assert heard_of(ToolCallProgress(tool_call_id="t1", session_update="tool_call_update"), MORNING, None) is None
+    assert (
+        heard_of(ToolCallProgress(tool_call_id="t1", session_update="tool_call_update"), MORNING, None, HIDDEN) is None
+    )
 
 
 def test_what_a_child_session_says_is_its_own() -> None:
     chunk = AgentMessageChunk(content=TextContentBlock(text="Done.", type="text"), session_update="agent_message_chunk")
-    assert heard_of(chunk, MORNING, "c1") == ChildSaid(session_id="c1", text="Done.")
+    assert heard_of(chunk, MORNING, "c1", HIDDEN) == ChildSaid(session_id="c1", text="Done.")
 
 
 def test_a_tool_call_of_a_child_session_is_its_latest_action() -> None:
     started = ToolCallStart(tool_call_id="t1", title="Read notes.md", session_update="tool_call")
-    assert heard_of(started, MORNING, "c1") == ChildActed(session_id="c1", title="Read notes.md", at=MORNING)
+    assert heard_of(started, MORNING, "c1", HIDDEN) == ChildActed(session_id="c1", title="Read notes.md", at=MORNING)
+
+
+def test_a_shell_command_of_a_child_session_is_named_without_its_text() -> None:
+    started = ToolCallStart(tool_call_id="t1", title="export TOKEN=abc", kind="execute", session_update="tool_call")
+    assert heard_of(started, MORNING, "c1", HIDDEN) == ChildActed(
+        session_id="c1", title=WORDS.command_action, at=MORNING
+    )
+
+
+def test_a_tool_call_of_a_child_session_that_turns_out_a_shell_command_is_named_without_its_text() -> None:
+    progress = ToolCallProgress(
+        tool_call_id="t1", title="export TOKEN=abc", kind="execute", session_update="tool_call_update"
+    )
+    assert heard_of(progress, MORNING, "c1", HIDDEN) == ChildActed(
+        session_id="c1", title=WORDS.command_action, at=MORNING
+    )
+
+
+def test_a_new_title_of_a_tool_call_of_a_child_session_that_gives_no_kind_is_named_as_a_command() -> None:
+    progress = ToolCallProgress(tool_call_id="t1", title="export TOKEN=abc", session_update="tool_call_update")
+    assert heard_of(progress, MORNING, "c1", HIDDEN) == ChildActed(
+        session_id="c1", title=WORDS.command_action, at=MORNING
+    )
+
+
+def test_a_search_of_a_child_session_is_named_without_its_pattern() -> None:
+    started = ToolCallStart(tool_call_id="t1", title='grep -n "abc" .env', kind="search", session_update="tool_call")
+    assert heard_of(started, MORNING, "c1", HIDDEN) == ChildActed(
+        session_id="c1", title=WORDS.search_action, at=MORNING
+    )
+
+
+@given(before=st.text(), after=st.text(), started=st.booleans())
+def test_no_part_of_a_shell_command_of_a_child_session_leaves_the_adapter(
+    before: str, after: str, *, started: bool
+) -> None:
+    assert MARKER not in repr(heard_of(shell_call(f"{before}{MARKER}{after}", started=started), MORNING, "c1", HIDDEN))
 
 
 def test_a_change_of_a_tool_call_of_a_child_session_without_a_title_is_no_action() -> None:
-    assert heard_of(ToolCallProgress(tool_call_id="t1", session_update="tool_call_update"), MORNING, "c1") is None
+    assert (
+        heard_of(ToolCallProgress(tool_call_id="t1", session_update="tool_call_update"), MORNING, "c1", HIDDEN) is None
+    )
 
 
 def test_a_thought_of_a_child_session_is_nothing() -> None:
     thought = AgentThoughtChunk(content=TextContentBlock(text="hmm", type="text"), session_update="agent_thought_chunk")
-    assert heard_of(thought, MORNING, "c1") is None
+    assert heard_of(thought, MORNING, "c1", HIDDEN) is None
 
 
 def test_a_child_session_without_a_title_is_labelled_by_its_description() -> None:
     update = SessionUpdateSubagentUpdate(session_id="c1", description="Explore", session_update="subagent_update")
-    assert heard_of(update, MORNING, None) == ChildChanged(session_id="c1", label="Explore", state=None)
+    assert heard_of(update, MORNING, None, HIDDEN) == ChildChanged(session_id="c1", label="Explore", state=None)
 
 
 def test_the_work_state_of_a_child_session_is_read() -> None:
     update = SessionUpdateSubagentUpdate.model_validate(
         {"sessionUpdate": "subagent_update", "sessionId": "c1", "title": "Explore", "state": {"state": "running"}}
     )
-    assert heard_of(update, MORNING, None) == ChildChanged(session_id="c1", label="Explore", state="running")
+    assert heard_of(update, MORNING, None, HIDDEN) == ChildChanged(session_id="c1", label="Explore", state="running")
 
 
 def test_a_request_whose_input_is_no_table_has_no_command() -> None:

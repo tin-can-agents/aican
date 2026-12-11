@@ -36,6 +36,7 @@ from acp.schema import (
 from aican_kernel.events import Failed, Ready
 from aican_kernel.problems import Category, Problem
 
+from aican_assistant_acp.domain.action import OTHER, Hidden, shown_action
 from aican_assistant_acp.domain.permission import (
     Accepted,
     Option,
@@ -124,17 +125,19 @@ def _of_root(update: object) -> Heard | None:
             return None
 
 
-def _of_child(child: str, update: object, at: datetime) -> Heard | None:
+def _of_child(child: str, update: object, at: datetime, hidden: Hidden) -> Heard | None:
     match update:
         case AgentMessageChunk(content=content):
             return ChildSaid(session_id=child, text=_text(content))
-        case ToolCallStart(title=title) | ToolCallProgress(title=str() as title):
-            return ChildActed(session_id=child, title=title, at=at)
+        case ToolCallStart(title=title, kind=kind):
+            return ChildActed(session_id=child, title=shown_action(title, kind or OTHER, hidden), at=at)
+        case ToolCallProgress(title=str() as title, kind=kind):
+            return ChildActed(session_id=child, title=shown_action(title, kind, hidden), at=at)
         case _:
             return None
 
 
-def heard_of(update: object, at: datetime, child: str | None) -> Heard | None:
+def heard_of(update: object, at: datetime, child: str | None, hidden: Hidden) -> Heard | None:
     match update:
         case SessionUpdateSubagentUpdate(session_id=session_id, title=title, description=description, state=state):
             return ChildChanged(
@@ -143,7 +146,7 @@ def heard_of(update: object, at: datetime, child: str | None) -> Heard | None:
         case _ if child is None:
             return _of_root(update)
         case _:
-            return _of_child(child, update, at)
+            return _of_child(child, update, at, hidden)
 
 
 def _seconds(milliseconds: object) -> float | None:
@@ -231,7 +234,8 @@ class _Client:
         if self.replaying:
             return
         child = None if self.root in {None, session_id} else session_id
-        event = heard_of(update, now(), child)
+        words = self.bridge.words
+        event = heard_of(update, now(), child, Hidden(command=words.command_action, search=words.search_action))
         if event is not None:
             await self.heard(event)
 

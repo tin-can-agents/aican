@@ -143,6 +143,16 @@ async def test_the_bridge_hands_the_refusal_of_a_foreground_command_in_the_words
     assert bridge.words.foreground == language_pack("en").foreground_refusal
 
 
+async def test_the_bridge_hands_the_action_of_a_shell_command_in_the_words_of_the_language() -> None:
+    bridge, _ = await heard_through_the_bridge(ports.TurnStarted())
+    assert bridge.words.command_action == language_pack("en").command_action
+
+
+async def test_the_bridge_hands_the_action_of_a_search_in_the_words_of_the_language() -> None:
+    bridge, _ = await heard_through_the_bridge(ports.TurnStarted())
+    assert bridge.words.search_action == language_pack("en").search_action
+
+
 async def test_the_bridge_hands_the_wait_for_the_voice() -> None:
     bridge, _ = await heard_through_the_bridge(ports.TurnStarted())
     assert bridge.until_voice_ready is until_ready

@@ -96,6 +96,8 @@ class LanguagePack(_Strict):
     new_session: str
     unsaid_reminder: str
     foreground_refusal: str
+    command_action: str
+    search_action: str
     voice_starting: str
     voice_ready: str
     confirmations: ConfirmationWording

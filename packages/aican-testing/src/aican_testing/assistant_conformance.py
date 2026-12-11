@@ -105,6 +105,8 @@ WORDS: Final = Words(
     new_session="A new conversation starts.",
     unsaid="Say it with reply.",
     foreground="Hand it out within {seconds} s.",
+    command_action="runs a command",
+    search_action="searches the files",
 )
 ACCEPTED: Final = AcceptedTools(
     servers=(ToolServer(name=ACCEPTED_SERVER, command=sys.executable, args=("-c", "pass")),),

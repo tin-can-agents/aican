@@ -2,7 +2,8 @@ from dataclasses import dataclass
 from typing import Final
 
 SEARCH: Final = "search"
-SHOWN: Final = frozenset({"read", "edit", "delete", "move", "think", "fetch", "switch_mode", "other"})
+OTHER: Final = "other"
+SHOWN: Final = frozenset({"read", "edit", "delete", "move", "think", "fetch", "switch_mode", OTHER})
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

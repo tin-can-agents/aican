@@ -91,6 +91,8 @@ class Words:
     new_session: str
     unsaid: str
     foreground: str
+    command_action: str
+    search_action: str
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
