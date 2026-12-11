@@ -1,23 +1,24 @@
 import math
 from dataclasses import dataclass
 from functools import cache
-from typing import TYPE_CHECKING, Final, Protocol
+from typing import TYPE_CHECKING, Final, Protocol, override
 
 import numpy as np
 import numpy.typing as npt
 import onnxruntime as ort
 import soxr
 from aican_audio.pcm import Samples, to_float
+from aican_turn_detector.ports import TurnDetector
 from huggingface_hub import hf_hub_download
 from transformers import WhisperFeatureExtractor
+
+from aican_turn_detector_smart_turn.domain.window import RATE, SECONDS, SIZE, missing
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-    from aican_turn_detector_smart_turn.settings import SmartTurnSettings
+    from aican_turn_detector_smart_turn.domain.judgement import Judgement
 
-SMART_TURN_RATE: Final = 16000
-SECONDS: Final = 8
 MEL_BINS: Final = 80
 FRAMES: Final = 800
 NORMALIZATION_FLOOR: Final = 1e-7
@@ -25,7 +26,7 @@ NORMALIZATION_FLOOR: Final = 1e-7
 
 @cache
 def _extractor() -> WhisperFeatureExtractor:
-    return WhisperFeatureExtractor(feature_size=MEL_BINS, sampling_rate=SMART_TURN_RATE, chunk_length=SECONDS)
+    return WhisperFeatureExtractor(feature_size=MEL_BINS, sampling_rate=RATE, chunk_length=SECONDS)
 
 
 class Session(Protocol):
@@ -44,8 +45,7 @@ def load_session(repository: str, file: str, revision: str) -> Session:
 
 
 def _last_seconds(samples: Samples) -> Samples:
-    size = SECONDS * SMART_TURN_RATE
-    return np.pad(samples[-size:], (max(0, size - samples.size), 0))
+    return np.pad(samples[-SIZE:], (missing(samples.size), 0))
 
 
 def _normalized(samples: Samples) -> Samples:
@@ -54,8 +54,8 @@ def _normalized(samples: Samples) -> Samples:
 
 
 def features(pcm: bytes, rate: int) -> npt.NDArray[np.float32]:
-    samples = _normalized(_last_seconds(soxr.resample(to_float(pcm), rate, SMART_TURN_RATE)))
-    extracted = _extractor()(samples, sampling_rate=SMART_TURN_RATE, return_tensors="np")
+    samples = _normalized(_last_seconds(soxr.resample(to_float(pcm), rate, RATE)))
+    extracted = _extractor()(samples, sampling_rate=RATE, return_tensors="np")
     return extracted["input_features"][:, :, :FRAMES].astype(np.float32)
 
 
@@ -64,24 +64,34 @@ def completion(session: Session, pcm: bytes, rate: int) -> float:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class SmartTurnDetector:
+class SmartTurnDetector(TurnDetector):
     session: Session
-    short_pause: float
-    unfinished_silence: float
-    threshold: float
+    judgement: Judgement
 
     @property
+    @override
+    def short_pause(self) -> float:
+        return self.judgement.short_pause
+
+    @property
+    @override
+    def unfinished_silence(self) -> float:
+        return self.judgement.unfinished_silence
+
+    @property
+    @override
+    def threshold(self) -> float:
+        return self.judgement.threshold
+
+    @property
+    @override
     def attributes(self) -> Mapping[str, str | float | bool]:
         return {"aican.hearing.smart_turn": True, "aican.hearing.turn_threshold": self.threshold}
 
+    @override
     def probability(self, pcm: bytes, rate: int, /) -> float:
         return completion(self.session, pcm, rate)
 
 
-def opened_detector(settings: SmartTurnSettings) -> SmartTurnDetector:
-    return SmartTurnDetector(
-        session=load_session(settings.model, settings.file, settings.revision),
-        short_pause=settings.short_pause,
-        unfinished_silence=settings.unfinished_silence,
-        threshold=settings.turn_threshold,
-    )
+def opened_detector(repository: str, file: str, revision: str, judgement: Judgement) -> SmartTurnDetector:
+    return SmartTurnDetector(session=load_session(repository, file, revision), judgement=judgement)

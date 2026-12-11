@@ -3540,6 +3540,7 @@ containers = [
     "aican_transcriber_faster_whisper",
     "aican_transport_pipewire",
     "aican_turn_detector_silence",
+    "aican_turn_detector_smart_turn",
     "aican_voice_detector_silero",
 ]
 layers = [
@@ -3566,6 +3567,7 @@ modules = [
     "aican_transcriber_faster_whisper.implementation.*",
     "aican_transport_pipewire.implementation.*",
     "aican_turn_detector_silence.implementation.*",
+    "aican_turn_detector_smart_turn.implementation.*",
     "aican_voice_detector_silero.implementation.*",
 ]
 
@@ -3586,6 +3588,7 @@ source_modules = [
     "aican_tool_watch_dbus.domain",
     "aican_transcriber_faster_whisper.domain",
     "aican_transport_pipewire.domain",
+    "aican_turn_detector_smart_turn.domain",
     "aican_voice_detector_silero.domain",
 ]
 forbidden_modules = [
@@ -3740,7 +3743,7 @@ name = "Only the adapters that run an ONNX model import ONNX Runtime"
 type = "protected"
 protected_modules = ["onnxruntime"]
 allowed_importers = [
-    "aican_turn_detector_smart_turn.engine",
+    "aican_turn_detector_smart_turn.implementation.onnx.engine",
     "aican_voice_detector_silero.implementation.onnx.engine",
     "aican_encoder_onnx.implementation.onnx.engine",
 ]
@@ -3750,7 +3753,7 @@ name = "Only the adapters that download from Hugging Face import its hub client"
 type = "protected"
 protected_modules = ["huggingface_hub"]
 allowed_importers = [
-    "aican_turn_detector_smart_turn.engine",
+    "aican_turn_detector_smart_turn.implementation.onnx.engine",
     "aican_encoder_onnx.implementation.onnx.engine",
 ]
 
@@ -3759,7 +3762,7 @@ name = "Only the Smart Turn adapter imports transformers"
 type = "protected"
 protected_modules = ["transformers"]
 allowed_importers = [
-    "aican_turn_detector_smart_turn.engine",
+    "aican_turn_detector_smart_turn.implementation.onnx.engine",
 ]
 
 [[tool.importlinter.contracts]]
@@ -3831,7 +3834,7 @@ allowed_importers = [
     "aican_encoder_onnx.implementation.onnx.engine",
     "aican_input_processor_livekit.implementation.pyroomacoustics.engine",
     "aican_transcriber_faster_whisper.implementation.whisper.engine",
-    "aican_turn_detector_smart_turn.engine",
+    "aican_turn_detector_smart_turn.implementation.onnx.engine",
     "aican_voice_detector_silero.implementation.onnx.engine",
 ]
 
@@ -3842,7 +3845,7 @@ protected_modules = ["soxr"]
 allowed_importers = [
     "aican_audio",
     "aican_input_processor_livekit.implementation.pyroomacoustics.engine",
-    "aican_turn_detector_smart_turn.engine",
+    "aican_turn_detector_smart_turn.implementation.onnx.engine",
     "aican_voice_detector_silero.implementation.onnx.engine",
 ]
 

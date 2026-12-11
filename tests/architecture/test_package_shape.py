@@ -42,7 +42,6 @@ UNMIGRATED: Final = frozenset(
         "aican-tool-sound-none",
         "aican-tool-sound-pipewire",
         "aican-transport-mumble",
-        "aican-turn-detector-smart-turn",
     }
 )
 IMPORT_EXCEPTIONS: Final = frozenset(

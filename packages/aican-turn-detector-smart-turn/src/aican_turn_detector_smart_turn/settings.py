@@ -2,6 +2,8 @@ from typing import ClassVar, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from aican_turn_detector_smart_turn.domain.judgement import outlasts
+
 
 class SmartTurnSettings(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(strict=True, frozen=True, extra="forbid")
@@ -31,7 +33,7 @@ class SmartTurnSettings(BaseModel):
 
     @model_validator(mode="after")
     def _an_unfinished_turn_waits_longer_than_the_short_pause(self) -> Self:
-        if self.unfinished_silence <= self.short_pause:
+        if not outlasts(self.unfinished_silence, self.short_pause):
             message = "unfinished_silence must be longer than short_pause"
             raise ValueError(message)
         return self
