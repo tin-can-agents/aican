@@ -3536,6 +3536,7 @@ containers = [
     "aican_tool_watch_dbus",
     "aican_transcriber_faster_whisper",
     "aican_transport_pipewire",
+    "aican_turn_detector_silence",
 ]
 layers = [
     "adapter | (commands)",
@@ -3557,6 +3558,7 @@ modules = [
     "aican_tool_watch_dbus.implementation.*",
     "aican_transcriber_faster_whisper.implementation.*",
     "aican_transport_pipewire.implementation.*",
+    "aican_turn_detector_silence.implementation.*",
 ]
 
 [[tool.importlinter.contracts]]

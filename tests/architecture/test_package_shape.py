@@ -45,7 +45,6 @@ UNMIGRATED: Final = frozenset(
         "aican-tool-sound-none",
         "aican-tool-sound-pipewire",
         "aican-transport-mumble",
-        "aican-turn-detector-silence",
         "aican-turn-detector-smart-turn",
         "aican-voice-detector-silero",
     }
