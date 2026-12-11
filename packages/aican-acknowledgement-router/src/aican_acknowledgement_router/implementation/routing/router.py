@@ -2,7 +2,8 @@ import logging
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from aican_acknowledgement_router.candidates import candidates
+from aican_acknowledgement_router.domain.candidates import candidates, kind_of
+from aican_acknowledgement_router.domain.voices import with_voice
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -35,8 +36,7 @@ class Router:
     async def prepare(self, voice: Voice, /, *, live: str) -> None:
         cache = voice.cache(CACHE)
         pools = {kind: await _voiced(cache, sentences) for kind, sentences in self.sentences.items()}
-        self.voices = {name: kept for name, kept in self.voices.items() if name == live}
-        self.voices[voice.fingerprint] = pools
+        self.voices = with_voice(self.voices, live=live, fingerprint=voice.fingerprint, pools=pools)
         logger.info("%d acknowledgements ready", sum(len(pool) for pool in pools.values()))
         await cache.prune()
 
@@ -48,7 +48,7 @@ class Router:
 
     async def __call__(self, request: Request, /) -> Clip | None:
         pools = self.voices.get(request.voice, {})
-        kind = request.fallback if request.route is None else request.route
+        kind = kind_of(request)
         found = candidates(pools, kind, self.last)
         if not found:
             return None

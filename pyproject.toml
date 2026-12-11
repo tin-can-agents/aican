@@ -3528,6 +3528,7 @@ modules = ["aican.features.*.abilities.*"]
 name = "In a package of the target shape, its entry points rest on its settings, which rest on its techniques, which rest on its domain"
 type = "layers"
 containers = [
+    "aican_acknowledgement_router",
     "aican_assistant_acp",
     "aican_effect_ffmpeg",
     "aican_error_reporter_sentry",
@@ -3550,6 +3551,7 @@ exhaustive = true
 name = "A technique of a package never imports another"
 type = "independence"
 modules = [
+    "aican_acknowledgement_router.implementation.*",
     "aican_assistant_acp.implementation.*",
     "aican_effect_ffmpeg.implementation.*",
     "aican_error_reporter_sentry.implementation.*",
@@ -3567,6 +3569,7 @@ type = "forbidden"
 source_modules = [
     "aican.features.*.domain",
     "aican.features.*.abilities.*.domain",
+    "aican_acknowledgement_router.domain",
     "aican_assistant_acp.domain",
     "aican_effect_ffmpeg.domain",
     "aican_error_reporter_sentry.domain",

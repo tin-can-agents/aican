@@ -26,7 +26,6 @@ MEMBERS: Final = all_members()
 UNMIGRATED: Final = frozenset(
     {
         "aican-acknowledgement-claude-code",
-        "aican-acknowledgement-router",
         "aican-assistant-acp",
         "aican-audio-source-file",
         "aican-audio-source-folder",
