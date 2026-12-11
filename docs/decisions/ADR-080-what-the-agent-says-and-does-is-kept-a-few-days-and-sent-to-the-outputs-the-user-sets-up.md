@@ -1,4 +1,4 @@
-# ADR-082 — What the agent says and does is kept a few days, and sent to the outputs the user sets up
+# ADR-080 — What the agent says and does is kept a few days, and sent to the outputs the user sets up
 
 **Date**: 2026-12-11
 **Status**: accepted

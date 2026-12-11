@@ -529,7 +529,7 @@ The folders are made readable by you only, since they hold your voice. After eac
 
 ## Read what the agent says and does
 
-The bridge keeps what you said to the agent, what it wrote and what it did, one file per conversation, in `~/.local/state/aican/history` ([ADR-082](decisions/ADR-082-what-the-agent-says-and-does-is-kept-a-few-days-and-sent-to-the-outputs-the-user-sets-up.md)). Each line is one message of ACP in JSON, a `session/update` notification, with its moment in `_meta`: the text the agent wrote, its tool calls with their commands and their results, and its replies said aloud, which are its calls to the `reply` tool. To read the last conversation again, with what was said and written:
+The bridge keeps what you said to the agent, what it wrote and what it did, one file per conversation, in `~/.local/state/aican/history` ([ADR-080](decisions/ADR-080-what-the-agent-says-and-does-is-kept-a-few-days-and-sent-to-the-outputs-the-user-sets-up.md)). Each line is one message of ACP in JSON, a `session/update` notification, with its moment in `_meta`: the text the agent wrote, its tool calls with their commands and their results, and its replies said aloud, which are its calls to the `reply` tool. To read the last conversation again, with what was said and written:
 
 ```bash
 cd ~/.local/state/aican/history
