@@ -34,6 +34,8 @@ from aican_telemetry_sink.settings import DEFAULT_ADAPTER as TELEMETRY_DEFAULT_A
 from aican_telemetry_sink.settings import SCHEMA as TELEMETRY_SCHEMA
 from aican_tool_call.settings import DEFAULT_ADAPTER as TOOL_CALL_DEFAULT_ADAPTER
 from aican_tool_call.settings import SCHEMA as TOOL_CALL_SCHEMA
+from aican_tool_server.settings import DEFAULT_ADAPTER as TOOL_SERVER_DEFAULT_ADAPTER
+from aican_tool_server.settings import SCHEMA as TOOL_SERVER_SCHEMA
 from aican_tool_sound.settings import DEFAULT_ADAPTER as TOOL_SOUND_DEFAULT_ADAPTER
 from aican_tool_sound.settings import HELD as TOOL_SOUND_HELD
 from aican_tool_sound.settings import SCHEMA as TOOL_SOUND_SCHEMA
@@ -656,6 +658,12 @@ class ToolCallsSettings(AdaptedSection):
     )
 
 
+class ToolServerSettings(AdaptedSection):
+    adapter: Annotated[str, Field(min_length=1)] = Field(
+        default=TOOL_SERVER_DEFAULT_ADAPTER, description=_shared(TOOL_SERVER_SCHEMA, "adapter")
+    )
+
+
 REMOVED_ACKNOWLEDGEMENT_KEYS: dict[str, str] = {
     "most_words": "acknowledgement.most_words is gone: a written sentence is said whatever its length",
     "wait": "acknowledgement.wait moved to acknowledgement.claude_code.wait",
@@ -1081,6 +1089,11 @@ class Settings(BaseSettings):
     tool_calls: ToolCallsSettings = Field(
         default=ToolCallsSettings(),
         description="What carries your direct orders to your tools.",
+        json_schema_extra=_without_default,
+    )
+    tool_server: ToolServerSettings = Field(
+        default=ToolServerSettings(),
+        description="What presents the commands of your accepted tools to the assistant.",
         json_schema_extra=_without_default,
     )
     grammar: GrammarSettings = Field(

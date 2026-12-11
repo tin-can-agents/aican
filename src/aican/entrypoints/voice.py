@@ -1037,7 +1037,7 @@ def _tool_commands(settings: Settings) -> tuple[ToolCommands, ...]:
         ToolCommands(
             alias=tool.alias,
             commands=tuple(
-                Command(name=each.tool.name, title=each.tool.title or each.tool.name, action=each.action)
+                Command(name=each.name, title=each.title, action=each.action)
                 for each in accepted_commands(settings.command_sheets, tool)
             ),
             auto=declared.auto,

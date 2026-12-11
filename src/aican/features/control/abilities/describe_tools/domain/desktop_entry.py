@@ -4,8 +4,8 @@ from functools import reduce
 from itertools import takewhile
 from typing import TYPE_CHECKING, Final
 
-from aican.features.control.abilities.describe_tools.domain.sheet import NO_HINTS, NO_INPUT, Command, Json
 from aican.features.control.domain.action import DesktopLaunch, Targets
+from aican.features.control.domain.sheet import NO_HINTS, NO_INPUT, Command, Json
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence

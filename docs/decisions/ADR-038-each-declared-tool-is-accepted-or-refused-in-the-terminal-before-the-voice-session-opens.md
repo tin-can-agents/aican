@@ -1,13 +1,13 @@
 # ADR-038 — Each declared tool is accepted or refused in the terminal, never by voice
 
 **Date**: 2026-11-29, amended 2026-12-10 and 2026-12-11
-**Status**: proposed, amends [ADR-036](ADR-036-command-sheets-are-mcp-tool-listings-drawn-up-from-machine-readable-sources-only.md) for when a sheet is drawn up
+**Status**: proposed, amends [ADR-036](ADR-036-command-sheets-are-drawn-up-from-machine-readable-sources-only.md) for when a sheet is drawn up
 
 ## Context
 
 #125 wants the assistant to use the user's own tools by voice without being told they exist, and without ever answering that it is not allowed to: a permission prompt cannot be answered without a screen. It decides that authorizing is a step of its own, behind a port, run in the terminal before the voice session opens and never by voice; that one validation per tool authorizes it for the assistant and leads to its command sheet; that a choice is kept in a state file next to the sheets; that an accepted tool is asked about again only when a new version brings new commands or changes the parameters of one, found by comparing sheets with no language model; and that a tool removed from the list loses its files and its access.
 
-[ADR-036](ADR-036-command-sheets-are-mcp-tool-listings-drawn-up-from-machine-readable-sources-only.md) draws up a sheet by running the tool's description protocol, and `aican tools refresh` ran it on every declared tool. A sheet drawn up before the user's consent would run a program the user may refuse.
+[ADR-036](ADR-036-command-sheets-are-drawn-up-from-machine-readable-sources-only.md) draws up a sheet by running the tool's description protocol, and `aican tools refresh` ran it on every declared tool. A sheet drawn up before the user's consent would run a program the user may refuse.
 
 The bridge has since become a service with no terminal of its own (#392), so nobody can be asked when a session opens: the maintainer decided on 2026-12-07 that a command run by hand on the machine accepts or refuses a tool, one by one, and that the bridge says by voice that a tool waits.
 

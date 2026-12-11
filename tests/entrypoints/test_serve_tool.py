@@ -2,16 +2,21 @@ import io
 import json
 import os
 import sys
+from collections.abc import AsyncGenerator, Awaitable, Callable
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, cast
 
 import anyio
 import pytest
+from aican_kernel.adapter import Context, Schema, Section
+from aican_kernel.problems import Problem
+from aican_tool_server.ports import Catalogue
 from dbus_fast.aio import MessageBus
-from mcp import Client, types
 
 from aican.entrypoints.command_line import aican
-from aican.entrypoints.serve_tool import main, server_for
+from aican.entrypoints.serve_tool import main
 from aican.libraries.console.invocation import Terminal
 
 TRANSPORT: Final = """
@@ -40,6 +45,7 @@ HANDSHAKE: Final = {
     "method": "initialize",
     "params": {"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "claude", "version": "0"}},
 }
+SERVE_TOOL: Final = Path(sys.executable).with_name("aican-serve-tool")
 QUIET: Final = Terminal(incoming=io.StringIO(), outgoing=io.StringIO())
 
 
@@ -66,18 +72,53 @@ def chosen(arguments: list[str], answer: str) -> list[str]:
     return [*arguments, "--alias", "VLC"]
 
 
-async def _listed(arguments: list[str]) -> list[str]:
-    async with server_for(arguments) as server, Client(server) as client:
-        return [tool.name for tool in (await client.list_tools()).tools]
+type Ask[T] = Callable[[Catalogue], Awaitable[T]]
+
+
+@dataclass(frozen=True, slots=True)
+class Asking[T]:
+    ask: Ask[T]
+    heard: list[T]
+
+    async def serve(self, catalogue: Catalogue, /) -> None:
+        self.heard.append(await self.ask(catalogue))
+
+
+@dataclass(frozen=True, slots=True)
+class AskingAdapter[T]:
+    server: Asking[T]
+
+    @property
+    def schema(self) -> Schema:
+        return {"properties": {}}
+
+    def available(self) -> bool:
+        return True
+
+    def problems(self, _section: Section, /) -> list[Problem]:
+        return []
+
+    @asynccontextmanager
+    async def opened(self, _section: Section, _context: Context, /) -> AsyncGenerator[Asking[T]]:
+        yield self.server
+
+
+def asked[T](arguments: list[str], ask: Ask[T]) -> T:
+    heard: list[T] = []
+    main(arguments, find=lambda _name: AskingAdapter(Asking(ask, heard)))
+    return heard[0]
+
+
+async def _names(catalogue: Catalogue) -> list[str]:
+    return [command.name for command in catalogue.commands()]
 
 
 def served(arguments: list[str]) -> list[str]:
-    return anyio.run(_listed, arguments)
+    return asked(arguments, _names)
 
 
-async def _opened(arguments: list[str]) -> None:
-    async with server_for(arguments):
-        pass
+async def _introduced(catalogue: Catalogue) -> tuple[str, str, bool]:
+    return catalogue.alias, catalogue.instructions, bool(catalogue.version)
 
 
 def test_an_accepted_tool_serves_its_sheet(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -108,29 +149,35 @@ def test_an_accepted_tool_whose_sheet_is_gone_serves_nothing(tmp_path: Path, mon
 
 def test_a_tool_that_is_not_declared_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(SystemExit, match=r"not declared in \[\[tools\]\]: ghost"):
-        anyio.run(_opened, [*configured(tmp_path, monkeypatch), "--alias", "ghost"])
+        main([*configured(tmp_path, monkeypatch), "--alias", "ghost"])
 
 
 def test_a_tool_without_a_dbus_name_is_not_served(tmp_path: Path) -> None:
     config = tmp_path / "config.toml"
     _ = config.write_text(f'{TRANSPORT}\n[[tools]]\nalias = "grep"\ncommand = "grep"\n', encoding="utf-8")
     with pytest.raises(SystemExit, match="grep has no dbus name"):
-        anyio.run(_opened, ["--config", str(config), "--alias", "grep"])
+        main(["--config", str(config), "--alias", "grep"])
 
 
-def named_over_stdio(arguments: list[str]) -> str:
-    written = io.StringIO()
-    main(
-        arguments,
-        stdin=anyio.wrap_file(io.StringIO(f"{json.dumps(HANDSHAKE)}\n")),
-        stdout=anyio.wrap_file(written),
+def test_the_service_introduces_the_tool(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert asked(chosen(configured(tmp_path, monkeypatch), "y\n"), _introduced) == (
+        "VLC",
+        (
+            "The commands of VLC the user accepted in the terminal before this session, drawn up from the "
+            "machine-readable descriptions the application publishes; nothing else of the machine is reachable here."
+        ),
+        True,
     )
-    answer = cast("dict[str, dict[str, dict[str, str]]]", json.loads(written.getvalue().splitlines()[0]))
+
+
+async def _answered(arguments: list[str]) -> str:
+    service = await anyio.run_process([str(SERVE_TOOL), *arguments], input=f"{json.dumps(HANDSHAKE)}\n".encode())
+    answer = cast("dict[str, dict[str, dict[str, str]]]", json.loads(service.stdout.splitlines()[0]))
     return answer["result"]["serverInfo"]["name"]
 
 
 def test_the_service_answers_on_stdio_named_after_the_tool(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    assert named_over_stdio(chosen(configured(tmp_path, monkeypatch), "y\n")) == "VLC"
+    assert anyio.run(_answered, chosen(configured(tmp_path, monkeypatch), "y\n")) == "VLC"
 
 
 def launched(home: Path, monkeypatch: pytest.MonkeyPatch, declared: str) -> list[str]:
@@ -155,11 +202,12 @@ def launched(home: Path, monkeypatch: pytest.MonkeyPatch, declared: str) -> list
     return ["--config", str(config)]
 
 
+async def _launched(catalogue: Catalogue) -> str:
+    return (await catalogue.call("launch", {"targets": ["https://example.org/radio.ogg"]})).text
+
+
 async def _launch(arguments: list[str]) -> str:
-    async with server_for(arguments) as server, Client(server) as client:
-        result = await client.call_tool("launch", {"targets": ["https://example.org/radio.ogg"]})
-    content = result.content[0]
-    return content.text if isinstance(content, types.TextContent) else ""
+    return await anyio.to_thread.run_sync(asked, arguments, _launched)
 
 
 async def chosen_launch(home: Path, monkeypatch: pytest.MonkeyPatch, bus: str, declared: str = "") -> list[str]:

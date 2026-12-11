@@ -4,7 +4,7 @@ from aican.features.control.abilities.describe_tools.domain.dbus_signature impor
     MalformedSignature,
     schema_of,
 )
-from aican.features.control.abilities.describe_tools.domain.sheet import Json
+from aican.features.control.domain.sheet import Json
 
 
 def integer(lowest: int, highest: int) -> Json:

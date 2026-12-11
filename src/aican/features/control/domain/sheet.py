@@ -8,7 +8,7 @@ if TYPE_CHECKING:
 
 type Json = bool | int | float | str | Sequence[Json] | Mapping[str, Json] | None
 
-MCP_TOOL_NAME: Final = re.compile(r"[A-Za-z0-9_.-]{1,128}")
+COMMAND_NAME: Final = re.compile(r"[A-Za-z0-9_.-]{1,128}")
 NO_INPUT: Final[Mapping[str, Json]] = {"type": "object", "properties": {}, "additionalProperties": False}
 
 
@@ -51,7 +51,7 @@ class Sheet:
 def _kept(commands: Iterable[Command]) -> tuple[Command, ...]:
     kept: dict[str, Command] = {}
     for command in commands:
-        if MCP_TOOL_NAME.fullmatch(command.name):
+        if COMMAND_NAME.fullmatch(command.name):
             _ = kept.setdefault(command.name, command)
     return tuple(kept.values())
 

@@ -2,8 +2,8 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
-from aican.features.control.abilities.describe_tools.domain.sheet import NO_HINTS, NO_INPUT, Command
 from aican.features.control.domain.action import Argv
+from aican.features.control.domain.sheet import NO_HINTS, NO_INPUT, Command
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

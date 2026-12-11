@@ -8,8 +8,8 @@ from aican.features.control.abilities.describe_tools.domain.dbus_commands import
     Property,
     dbus_commands,
 )
-from aican.features.control.abilities.describe_tools.domain.sheet import NO_HINTS, NO_INPUT, Command, Hints
 from aican.features.control.domain.action import DbusMethod, DbusProperty
+from aican.features.control.domain.sheet import NO_HINTS, NO_INPUT, Command, Hints
 
 VLC: Final = "org.mpris.MediaPlayer2.vlc"
 PATH: Final = "/org/mpris/MediaPlayer2"

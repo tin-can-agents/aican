@@ -1,8 +1,9 @@
 from hypothesis import given
 from hypothesis import strategies as st
 
-from aican.features.control.abilities.describe_tools.domain.sheet import (
-    MCP_TOOL_NAME,
+from aican.features.control.domain.action import Argv
+from aican.features.control.domain.sheet import (
+    COMMAND_NAME,
     NO_HINTS,
     NO_INPUT,
     Attempt,
@@ -11,7 +12,6 @@ from aican.features.control.abilities.describe_tools.domain.sheet import (
     listed,
     sheet_of,
 )
-from aican.features.control.domain.action import Argv
 
 
 def command(name: str) -> Command:
@@ -38,8 +38,8 @@ def names(source: str, commands: list[Command]) -> list[str]:
 
 
 @given(SOURCES, COMMANDS)
-def test_a_listing_keeps_only_names_mcp_accepts(source: str, commands: list[Command]) -> None:
-    assert all(MCP_TOOL_NAME.fullmatch(name) for name in names(source, commands))
+def test_a_listing_keeps_only_names_a_sheet_accepts(source: str, commands: list[Command]) -> None:
+    assert all(COMMAND_NAME.fullmatch(name) for name in names(source, commands))
 
 
 @given(SOURCES, COMMANDS)

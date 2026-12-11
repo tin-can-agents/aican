@@ -1,8 +1,6 @@
 from pathlib import Path
 from typing import Final
 
-from mcp import types
-
 from aican.configuration.language import language_pack
 from aican.configuration.settings import CommandSheetsSettings
 from aican.entrypoints.tools import (
@@ -14,9 +12,10 @@ from aican.entrypoints.tools import (
 )
 from aican.features.control.abilities.authorize_tools.domain.authorization import acceptance, refusal
 from aican.features.control.abilities.authorize_tools.implementation.ledger_file import LedgerFile
-from aican.features.control.domain.action import Argv, document_of
+from aican.features.control.domain.action import Argv
+from aican.features.control.domain.sheet import NO_HINTS, NO_INPUT, Command, Sheet
 from aican.features.control.domain.tool import McpServer, Tool
-from aican.features.control.implementation.served_commands import StaleSheet
+from aican.features.control.implementation.sheet_document import StaleSheet, sheet_document
 
 SCRIPTS: Final = Path("/venv/bin")
 CONFIG: Final = Path("/home/me/.config/aican/config.toml")
@@ -28,15 +27,24 @@ def command_line_tool(alias: str) -> Tool:
     )
 
 
-def sheet_with_key(key: str) -> str:
-    command = types.Tool.model_validate(
-        {
-            "name": "pr.create",
-            "inputSchema": {"type": "object", "properties": {}},
-            "_meta": {key: document_of(Argv(argv=("gh", "pr", "create")))},
-        }
+READABLE: Final = sheet_document(
+    Sheet(
+        alias="github",
+        source="cobra",
+        tried=(),
+        commands=(
+            Command(
+                name="pr.create",
+                title="pr create",
+                description="",
+                input_schema=NO_INPUT,
+                hints=NO_HINTS,
+                action=Argv(argv=("gh", "pr", "create")),
+            ),
+        ),
     )
-    return types.ListToolsResult(tools=[command]).model_dump_json(by_alias=True, exclude_none=True)
+)
+UNREADABLE: Final = '{"tools": []}'
 
 
 def shelved(directory: Path, sheets: dict[str, str], accepted: tuple[str, ...]) -> CommandSheetsSettings:
@@ -57,13 +65,13 @@ def stale_among(directory: Path, sheets: dict[str, str], accepted: tuple[str, ..
     return stale_sheets(settings, tuple(map(command_line_tool, sheets)))
 
 
-def test_an_accepted_tool_whose_sheet_carries_the_old_key_is_found_stale(tmp_path: Path) -> None:
-    sheets = {"github": sheet_with_key("voice-bridge/action"), "lecteur": sheet_with_key("aican/action")}
-    assert stale_among(tmp_path, sheets, ("github", "lecteur")) == (StaleSheet(alias="github", missing="aican/action"),)
+def test_an_accepted_tool_whose_sheet_cannot_be_read_is_found_stale(tmp_path: Path) -> None:
+    sheets = {"github": UNREADABLE, "lecteur": READABLE}
+    assert stale_among(tmp_path, sheets, ("github", "lecteur")) == (StaleSheet(alias="github"),)
 
 
-def test_a_refused_tool_whose_sheet_carries_the_old_key_is_not_reported(tmp_path: Path) -> None:
-    assert stale_among(tmp_path, {"github": sheet_with_key("voice-bridge/action")}, ()) == ()
+def test_a_refused_tool_whose_sheet_cannot_be_read_is_not_reported(tmp_path: Path) -> None:
+    assert stale_among(tmp_path, {"github": UNREADABLE}, ()) == ()
 
 
 def test_an_accepted_tool_without_a_sheet_is_not_reported(tmp_path: Path) -> None:
@@ -72,10 +80,10 @@ def test_an_accepted_tool_without_a_sheet_is_not_reported(tmp_path: Path) -> Non
     assert stale_sheets(settings, (command_line_tool("github"),)) == ()
 
 
-def test_the_warning_of_a_stale_sheet_names_the_tool_the_missing_key_and_the_command_that_draws_it_up() -> None:
-    assert stale_sheet_warning(StaleSheet(alias="github", missing="aican/action")) == (
-        "the sheet of github lists commands but serves none: none of them carries the aican/action key, "
-        "so it was likely drawn up before the rename to aican; draw it up again with `aican tools refresh github`"
+def test_the_warning_of_a_stale_sheet_names_the_tool_and_the_command_that_draws_it_up() -> None:
+    assert stale_sheet_warning(StaleSheet(alias="github")) == (
+        "the sheet of github cannot be read, so it serves no command: an earlier version of aican likely drew it up; "
+        "draw it up again with `aican tools refresh github`"
     )
 
 

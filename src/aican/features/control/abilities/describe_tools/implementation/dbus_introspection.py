@@ -14,7 +14,7 @@ from aican.features.control.abilities.describe_tools.domain.dbus_commands import
     Property,
     dbus_commands,
 )
-from aican.features.control.abilities.describe_tools.domain.sheet import Attempt, failed, listed
+from aican.features.control.domain.sheet import Attempt, failed, listed
 
 if TYPE_CHECKING:
     from aican.features.control.domain.tool import Tool

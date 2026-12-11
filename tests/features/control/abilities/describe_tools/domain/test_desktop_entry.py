@@ -16,8 +16,8 @@ from aican.features.control.abilities.describe_tools.domain.desktop_entry import
     targets_of,
     unescaped,
 )
-from aican.features.control.abilities.describe_tools.domain.sheet import NO_HINTS, NO_INPUT, Command
 from aican.features.control.domain.action import DesktopLaunch
+from aican.features.control.domain.sheet import NO_HINTS, NO_INPUT, Command
 
 VLC: Final = """[Desktop Entry]
 Version=1.0

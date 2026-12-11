@@ -17,9 +17,9 @@ from aican.features.control.abilities.describe_tools.domain.completion import (
     module_files,
     python_interpreter,
 )
-from aican.features.control.abilities.describe_tools.domain.sheet import Attempt, failed, listed
 from aican.features.control.abilities.describe_tools.implementation.command_line import located, walk
 from aican.features.control.abilities.describe_tools.implementation.probe import probe
+from aican.features.control.domain.sheet import Attempt, failed, listed
 
 if TYPE_CHECKING:
     from aican.features.control.domain.tool import Tool

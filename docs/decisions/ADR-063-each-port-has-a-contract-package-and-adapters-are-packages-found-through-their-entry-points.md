@@ -163,6 +163,12 @@ Provisional: the future mixing console (#253) may move where the music is played
 - **Reload.** A change of either section builds the new adapter beside the running one, which stays when the new one cannot start.
 - **Conformance.** `EncoderConformance` and `ToolCallConformance`.
 
+### Tool server (#379)
+
+- **Contract.** `aican-tool-server` is the contract, group `aican.tool_servers`, with `aican-tool-server-mcp` registered as `mcp`. An adapter is handed the catalogue of one tool, with its name, its instructions, its commands and the function that calls one, and serves it until the assistant leaves. `[tool_server]` keeps `adapter`.
+- **Reload.** `aican-serve-tool` reads the settings when the assistant starts it, so a change is taken by the next service started.
+- **Conformance.** `ToolServerConformance`: what is served calls nothing by itself and closes when it is cut short.
+
 ## Consequences
 
 - The kernel and every contract import only the standard library, anyio and, for a contract, the kernel; a test on the import graph, whose contracts are the members of the workspace with that role, fails otherwise.

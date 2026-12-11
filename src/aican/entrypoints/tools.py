@@ -10,7 +10,6 @@ from aican.features.control.abilities.authorize_tools.domain.authorization impor
 from aican.features.control.abilities.authorize_tools.implementation.authorize_tools import Authorization
 from aican.features.control.abilities.authorize_tools.implementation.ledger_file import LedgerFile
 from aican.features.control.abilities.authorize_tools.implementation.program_files import ProgramFiles
-from aican.features.control.abilities.describe_tools.domain.sheet import sheet_of
 from aican.features.control.abilities.describe_tools.implementation.argcomplete import Argcomplete
 from aican.features.control.abilities.describe_tools.implementation.cobra import Cobra
 from aican.features.control.abilities.describe_tools.implementation.dbus_description import DbusDescription
@@ -20,14 +19,10 @@ from aican.features.control.abilities.describe_tools.implementation.dbus_introsp
 from aican.features.control.abilities.describe_tools.implementation.describe_tools import attempts_for, tried
 from aican.features.control.abilities.describe_tools.implementation.mcp_stdio import McpStdio
 from aican.features.control.abilities.describe_tools.implementation.sheet_directory import SheetDirectory
+from aican.features.control.domain.sheet import sheet_of
 from aican.features.control.domain.tool import McpServer, Tool
 from aican.features.control.implementation.documents import HttpsFetch, LinkedDocuments
-from aican.features.control.implementation.served_commands import (
-    ServedCommand,
-    StaleSheet,
-    served_commands,
-    stale_sheet,
-)
+from aican.features.control.implementation.sheet_document import StaleSheet, served_commands, stale_sheet
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -38,7 +33,7 @@ if TYPE_CHECKING:
     from aican.features.control.abilities.authorize_tools.domain.authorization import Signature
     from aican.features.control.abilities.authorize_tools.domain.ports import Consent
     from aican.features.control.abilities.describe_tools.domain.ports import CommandSource
-    from aican.features.control.abilities.describe_tools.domain.sheet import Attempt, Sheet
+    from aican.features.control.domain.sheet import Attempt, Command, Sheet
 
 STATE_FILE: Final = "authorizations.state.json"
 SERVE_TOOL: Final = "aican-serve-tool"
@@ -95,7 +90,7 @@ def _sheet_document(settings: CommandSheetsSettings, alias: str) -> str | None:
     return path.read_text(encoding="utf-8") if path.is_file() else None
 
 
-def accepted_commands(settings: CommandSheetsSettings, tool: Tool) -> tuple[ServedCommand, ...]:
+def accepted_commands(settings: CommandSheetsSettings, tool: Tool) -> tuple[Command, ...]:
     choice = ledger(settings).load().get(tool.alias)
     accepted = frozenset(choice.commands if choice is not None and holds(tool, choice) else ())
 
@@ -126,9 +121,8 @@ def stale_sheets(settings: CommandSheetsSettings, tools: Sequence[Tool]) -> tupl
 
 def stale_sheet_warning(stale: StaleSheet) -> str:
     return (
-        f"the sheet of {stale.alias} lists commands but serves none: none of them carries the {stale.missing} key, "
-        f"so it was likely drawn up before the rename to aican; draw it up again with "
-        f"`aican tools refresh {stale.alias}`"
+        f"the sheet of {stale.alias} cannot be read, so it serves no command: an earlier version of aican likely "
+        f"drew it up; draw it up again with `aican tools refresh {stale.alias}`"
     )
 
 

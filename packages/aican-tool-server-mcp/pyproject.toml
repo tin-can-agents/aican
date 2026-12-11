@@ -1,0 +1,33 @@
+[project]
+name = "aican-tool-server-mcp"
+version = "0.1.0"
+description = "An Aican tool server that presents the commands of a tool over MCP on stdio"
+license = "MIT"
+license-files = ["LICENSE"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Programming Language :: Python :: 3.14",
+    "Typing :: Typed",
+]
+requires-python = ">=3.14"
+dependencies = [
+    "aican-kernel>=0.1,<1",
+    "aican-tool-server>=0.1,<1",
+    "anyio>=4.15.1",
+    "mcp>=2.3.0",
+]
+
+[project.entry-points."aican.tool_servers"]
+mcp = "aican_tool_server_mcp.adapter:McpToolServerAdapter"
+
+[project.urls]
+Repository = "https://github.com/tin-can-agents/aican"
+Issues = "https://github.com/tin-can-agents/aican/issues"
+
+[tool.uv.sources]
+aican-kernel = { workspace = true }
+aican-tool-server = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14"]
+build-backend = "uv_build"

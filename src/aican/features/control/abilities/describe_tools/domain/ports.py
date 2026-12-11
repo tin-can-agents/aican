@@ -1,8 +1,8 @@
 from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
-    from aican.features.control.abilities.describe_tools.domain.sheet import Attempt
     from aican.features.control.domain.documents import DesktopFile, Unreadable
+    from aican.features.control.domain.sheet import Attempt
     from aican.features.control.domain.tool import Tool
 
 

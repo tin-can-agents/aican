@@ -8,7 +8,6 @@ import anyio
 import mcp_types
 import pytest
 
-from aican.features.control.abilities.describe_tools.domain.sheet import NO_HINTS, Command, Hints, failed
 from aican.features.control.abilities.describe_tools.implementation.mcp_stdio import (
     Lister,
     McpStdio,
@@ -17,6 +16,7 @@ from aican.features.control.abilities.describe_tools.implementation.mcp_stdio im
     listing,
 )
 from aican.features.control.domain.action import McpTool
+from aican.features.control.domain.sheet import NO_HINTS, Command, Hints, failed
 from aican.features.control.domain.tool import McpServer, Tool
 
 pytestmark = pytest.mark.anyio
