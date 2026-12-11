@@ -132,6 +132,8 @@ NEWS = NewsWording(
     notification_said="Said a {kind}.",
     notification_missed="Missed a {kind}.",
     order_ran="Ran {order} at {time}.",
+    order_failed="Not run: {reason}.",
+    cut_off="Cut off.",
     ending_held="Held.",
 )
 NOTIFICATION_CLIP = b"\x09\x00" * 480
@@ -602,14 +604,14 @@ async def test_a_transcript_is_prompted_to_the_assistant() -> None:
     async with talking() as talk:
         await talk.say.send(plain_words("How far along are you?", at=LATER))
         forwarded = await talk.forwarded.receive()
-    assert forwarded == Prompt(text="How far along are you?", interrupted=False, failure=None, notes=())
+    assert forwarded == Prompt(text="How far along are you?", interrupted=False, notes=())
 
 
 async def test_words_reach_the_assistant_without_waiting_for_their_acknowledgement() -> None:
     async with talking(never_chosen) as talk:
         await talk.say.send(plain_words("How far along are you?", at=LATER))
         forwarded = await talk.forwarded.receive()
-    assert forwarded == Prompt(text="How far along are you?", interrupted=False, failure=None, notes=())
+    assert forwarded == Prompt(text="How far along are you?", interrupted=False, notes=())
 
 
 async def test_an_acknowledgement_that_cannot_be_made_is_logged(caplog: pytest.LogCaptureFixture) -> None:
@@ -694,7 +696,7 @@ async def test_an_order_that_failed_reaches_the_assistant_with_what_failed() -> 
     async with talking() as talk:
         await talk.say.send(order("Broken pause."))
         forwarded = await talk.forwarded.receive()
-    assert forwarded == Prompt(text="Broken pause.", interrupted=False, failure=NOT_RUNNING, notes=())
+    assert forwarded == Prompt(text="Broken pause.", interrupted=False, notes=(f"Not run: {NOT_RUNNING}.",))
 
 
 async def test_an_order_that_ran_is_told_with_the_next_words_as_already_done_by_the_bridge() -> None:
@@ -704,7 +706,7 @@ async def test_an_order_that_ran_is_told_with_the_next_words_as_already_done_by_
         await talk.say.send(plain_words("Hello.", at=LATER))
         forwarded = await talk.forwarded.receive()
     note = "Ran Player pause. at 2026-12-11T09:30:00+00:00."
-    assert forwarded == Prompt(text="Hello.", interrupted=False, failure=None, notes=(note,))
+    assert forwarded == Prompt(text="Hello.", interrupted=False, notes=(note,))
 
 
 async def test_an_order_told_to_the_assistant_is_logged(caplog: pytest.LogCaptureFixture) -> None:
@@ -722,7 +724,7 @@ async def test_words_said_in_pieces_reach_the_assistant_as_one_prompt() -> None:
         talk.say.send_nowait(plain_words("I would like...", at=LATER))
         talk.say.send_nowait(plain_words("a ticket.", at=LATER))
         forwarded = await talk.forwarded.receive()
-    assert forwarded == Prompt(text="I would like... a ticket.", interrupted=False, failure=None, notes=())
+    assert forwarded == Prompt(text="I would like... a ticket.", interrupted=False, notes=())
 
 
 async def test_words_joined_from_pieces_are_logged(caplog: pytest.LogCaptureFixture) -> None:

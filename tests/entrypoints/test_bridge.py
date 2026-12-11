@@ -35,7 +35,7 @@ from aican.libraries.pid_file.pid_file import written
 
 PATIENCE: Final = 30.0
 GOODBYE: Final = "See you."
-BYE: Final = Prompt(text="Bye.", interrupted=True, failure=None, notes=())
+BYE: Final = Prompt(text="Bye.", interrupted=True, notes=())
 GOODBYE_TOLD: Final = AgentMessageChunk(text=GOODBYE, recording=None, closing=True)
 SAYING_GOODBYE: Final[dict[str, object]] = {"turn": [{"play": {"path": "song.ogg", "label": ""}}, {"goodbye": GOODBYE}]}
 CRASHING: Final[dict[str, object]] = {"turn": [{"crash": 3}]}

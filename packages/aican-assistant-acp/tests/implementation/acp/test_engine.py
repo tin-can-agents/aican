@@ -46,7 +46,7 @@ from hypothesis import strategies as st
 pytestmark = pytest.mark.anyio
 
 MORNING: Final = datetime(2026, 12, 8, 9, 0, tzinfo=UTC)
-HELLO: Final = Prompt(text="Hello.", interrupted=True, failure=None, notes=())
+HELLO: Final = Prompt(text="Hello.", notes=())
 HIDDEN: Final = Hidden(command=WORDS.command_action, search=WORDS.search_action, web=WORDS.web_action)
 MARKER: Final = "Zq7xMarker"
 HIDDEN_KINDS: Final[tuple[ToolKind, ...]] = ("execute", "search", "fetch")
@@ -150,9 +150,9 @@ async def test_what_the_agent_says_is_told_with_the_folder_of_its_session(tmp_pa
     assert {output.directory for output in session.outputs} == {str(tmp_path)}
 
 
-async def test_a_prompt_reaches_the_agent_with_its_meta(tmp_path: Path) -> None:
+async def test_a_prompt_reaches_the_agent_without_meta(tmp_path: Path) -> None:
     session = await held(section_of({"turn": [{"echo": True}]}, tmp_path), prompted)
-    assert session.spoken == ['Hello. {"interrupted": "true"}']
+    assert session.spoken == ["Hello. {}"]
 
 
 async def test_only_the_variables_named_pass_from_the_bridge_s_environment_to_the_agent(
@@ -337,7 +337,7 @@ def test_a_tool_name_that_is_no_text_is_no_tool(meta: dict[str, object]) -> None
 
 
 async def noted(session: Session, assistant: Assistant) -> None:
-    await assistant.prompt(Prompt(text="Hello.", interrupted=False, failure=None, notes=("The music was paused.",)))
+    await assistant.prompt(Prompt(text="Hello.", notes=("The music was paused.",)))
     await session.ended.wait()
     await assistant.close()
 
@@ -590,7 +590,7 @@ async def test_a_foreground_command_of_the_main_agent_without_a_timeout_is_refus
     session = await held(section_of(asking_to_run({"command": "ls"}), tmp_path), prompted)
     assert session.spoken == [
         "not run",
-        'Hello. {"interrupted": "true"}',
+        "Hello. {}",
         "not run",
         "Hand it out within 3 s. {}",
     ]
@@ -598,7 +598,7 @@ async def test_a_foreground_command_of_the_main_agent_without_a_timeout_is_refus
 
 async def test_a_foreground_command_of_the_main_agent_within_the_limit_runs(tmp_path: Path) -> None:
     session = await held(section_of(asking_to_run({"command": "ls", "timeout": 2000}), tmp_path), prompted)
-    assert session.spoken == ["ran", 'Hello. {"interrupted": "true"}']
+    assert session.spoken == ["ran", "Hello. {}"]
 
 
 async def test_the_sign_in_status_the_agent_tells_is_no_error(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:

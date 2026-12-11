@@ -332,42 +332,42 @@ def bridge_of(session: Session) -> Bridge:
 
 
 async def _until_closed(session: Session, assistant: Assistant) -> None:
-    await assistant.prompt(Prompt(text="Hello.", interrupted=False, failure=None, notes=()))
+    await assistant.prompt(Prompt(text="Hello.", notes=()))
     await session.ended.wait()
     await assistant.close()
 
 
 async def _until_left(session: Session, assistant: Assistant) -> None:
-    await assistant.prompt(Prompt(text="Hello.", interrupted=False, failure=None, notes=()))
+    await assistant.prompt(Prompt(text="Hello.", notes=()))
     await session.ended.wait()
 
 
 async def _until_completed(session: Session, assistant: Assistant) -> None:
-    await assistant.prompt(Prompt(text="Hello.", interrupted=False, failure=None, notes=()))
+    await assistant.prompt(Prompt(text="Hello.", notes=()))
     await session.ended.wait()
     await session.completed.wait()
     await assistant.close()
 
 
 async def _asked_again(session: Session, assistant: Assistant) -> None:
-    await assistant.prompt(Prompt(text="Hello.", interrupted=False, failure=None, notes=()))
+    await assistant.prompt(Prompt(text="Hello.", notes=()))
     await session.ended.wait()
-    await assistant.prompt(Prompt(text=QUESTION, interrupted=False, failure=None, notes=()))
+    await assistant.prompt(Prompt(text=QUESTION, notes=()))
     await session.ended_again.wait()
     await assistant.close()
 
 
 async def _cancelled_then_asked_again(session: Session, assistant: Assistant) -> None:
-    await assistant.prompt(Prompt(text="Hello.", interrupted=False, failure=None, notes=()))
+    await assistant.prompt(Prompt(text="Hello.", notes=()))
     await session.ended.wait()
     await assistant.cancel()
-    await assistant.prompt(Prompt(text=QUESTION, interrupted=False, failure=None, notes=()))
+    await assistant.prompt(Prompt(text=QUESTION, notes=()))
     await session.ended_again.wait()
     await assistant.close()
 
 
 async def _forever(_session: Session, assistant: Assistant) -> None:
-    await assistant.prompt(Prompt(text="Hello.", interrupted=False, failure=None, notes=()))
+    await assistant.prompt(Prompt(text="Hello.", notes=()))
     await anyio.sleep_forever()
 
 

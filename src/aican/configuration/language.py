@@ -117,6 +117,8 @@ class LanguagePack(_Strict):
     unsaid_reminder: str
     unreported_reminder: str
     order_ran: str
+    order_failed: str
+    cut_off: str
     foreground_refusal: str
     command_action: str
     search_action: str
