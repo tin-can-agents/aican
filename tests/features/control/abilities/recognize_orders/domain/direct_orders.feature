@@ -63,3 +63,40 @@ Feature: Orders the bridge runs by itself
       Given the configuration sets org.example.Media.Player.GetPosition of the radio to auto
       When the speaker says "radio get position"
       Then the words go to the assistant
+
+  Rule: An order said without a name is one that can be undone
+
+    Scenario: A pause is undone by a play, so it needs no name
+      When the speaker says "pause"
+      Then the bridge runs the order on the tools that play
+
+    Scenario: A pause the radio cannot undo needs its name
+      Given the configuration sets org.example.Media.Player.Play of the radio not to auto
+      When the speaker says "pause"
+      Then the words go to the assistant
+
+  Rule: An order is undone as its standard says, else as the configuration declares
+
+    Scenario: A pause is undone by a play
+      When the speaker says "pause the radio"
+      Then org.example.Media.Player.Play undoes the order
+
+    Scenario: A volume is undone by the one read before
+      When the speaker says "set the radio to 30 %"
+      Then the value of org.example.Media.Player.Volume.Get undoes the order
+
+    Scenario: A stop cannot be undone
+      When the speaker says "stop the radio"
+      Then nothing undoes the order
+
+    Scenario: A command of no standard is undone by the one the configuration declares
+      Given the configuration sets org.example.Media.Raise of the radio to auto
+      And the configuration declares that org.example.Media.Player.Pause undoes org.example.Media.Raise of the radio
+      When the speaker says "radio raise"
+      Then org.example.Media.Player.Pause undoes the order
+
+    Scenario: A command of no standard still needs the name of its tool
+      Given the configuration sets org.example.Media.Raise of the radio to auto
+      And the configuration declares that org.example.Media.Player.Pause undoes org.example.Media.Raise of the radio
+      When the speaker says "raise"
+      Then the words go to the assistant

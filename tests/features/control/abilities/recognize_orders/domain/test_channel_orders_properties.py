@@ -4,10 +4,16 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from aican.features.control.abilities.recognize_orders.domain.channel_orders import aimed_on_channel
-from aican.features.control.abilities.recognize_orders.domain.direct_orders import OnChannel, Repertoire, ToolCommands
+from aican.features.control.abilities.recognize_orders.domain.direct_orders import OnChannel
+from aican.features.control.abilities.recognize_orders.domain.repertoire import Repertoire, ToolCommands
 from aican.features.control.abilities.recognize_orders.domain.unnamed_orders import Aimed, Unaimed
 from aican.features.control.domain.running import Running
-from tests.features.control.abilities.recognize_orders.domain.test_standards import STANDARDS, player, volume
+from tests.features.control.abilities.recognize_orders.domain.test_standards import (
+    STANDARDS,
+    player,
+    volume,
+    volume_read,
+)
 
 ALIASES: Final = ("One", "Two", "Three")
 CHANNELS: Final = {"programs": frozenset({"One", "Two"}), "alarm": frozenset({"Three"})}
@@ -62,7 +68,9 @@ def test_an_order_aimed_at_a_channel_no_tool_is_declared_on_says_which_order_rea
     )
 
 
-LOUDNESS: Final = Repertoire(tools=(ToolCommands(alias="Two", commands=(volume(),), auto={}),), standards=STANDARDS)
+LOUDNESS: Final = Repertoire(
+    tools=(ToolCommands(alias="Two", commands=(volume(), volume_read()), auto={}, undo={}),), standards=STANDARDS
+)
 
 
 def written(aimed: object) -> tuple[object, ...]:

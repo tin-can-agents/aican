@@ -49,7 +49,7 @@ from aican.entrypoints.speaking.voicing import VOICE, AfterTheAgent, wording_of
 from aican.entrypoints.understanding.routing import route_finder, routes_of
 from aican.entrypoints.understanding.text_stages import text_stages
 from aican.entrypoints.understanding.understanding import Scoring
-from aican.features.control.abilities.recognize_orders.domain.direct_orders import Repertoire
+from aican.features.control.abilities.recognize_orders.domain.repertoire import Repertoire
 from aican.features.control.abilities.take_orders.domain.orders import Terms
 from aican.features.control.abilities.take_orders.implementation.take_orders import TakenOrders
 from aican.features.conversation.abilities.hold_conversation.domain.assistant import Prompt, SessionUpdate

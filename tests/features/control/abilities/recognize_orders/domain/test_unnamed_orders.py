@@ -2,13 +2,9 @@ from dataclasses import replace
 from typing import Final
 
 from aican.features.control.abilities.recognize_orders.domain import unnamed_orders
-from aican.features.control.abilities.recognize_orders.domain.direct_orders import (
-    Order,
-    Repertoire,
-    ToolCommands,
-    Unnamed,
-    Unrunnable,
-)
+from aican.features.control.abilities.recognize_orders.domain.direct_orders import Order, Unnamed, Unrunnable
+from aican.features.control.abilities.recognize_orders.domain.repertoire import Repertoire, ToolCommands
+from aican.features.control.abilities.recognize_orders.domain.undoing import on_instance
 from aican.features.control.abilities.recognize_orders.domain.unnamed_orders import Aimed, Unaimed
 from aican.features.control.domain.running import Running
 from tests.features.control.abilities.recognize_orders.domain.test_standards import (
@@ -18,6 +14,7 @@ from tests.features.control.abilities.recognize_orders.domain.test_standards imp
     command,
     player,
     volume,
+    volume_read,
 )
 from tests.features.control.abilities.recognize_orders.domain.test_standards import order as named
 
@@ -26,11 +23,11 @@ TWO: Final = "org.example.Media.two"
 
 
 def with_a_volume(tool: ToolCommands) -> ToolCommands:
-    return replace(tool, commands=(*tool.commands, volume()))
+    return replace(tool, commands=(*tool.commands, volume(), volume_read()))
 
 
 TOOLS: Final = (
-    with_a_volume(player("One", "Pause", "Play", "Next")),
+    with_a_volume(player("One", "Pause", "Play", "Next", "Previous")),
     with_a_volume(player("Two", "Pause", "Play")),
 )
 PAUSE: Final = Unnamed(intent="HassMediaPause", slots=())
@@ -46,7 +43,7 @@ def running(alias: str, name: str, *, active: bool, rank: int | None, main: bool
 
 
 def on(order: Order, name: str) -> Order:
-    return replace(order, call=replace(order.call, instance=name))
+    return replace(order, call=replace(order.call, instance=name), undo=on_instance(order.undo, name))
 
 
 def order(alias: str, name: str, member: str) -> Order:
@@ -155,7 +152,7 @@ def test_next_with_nothing_active_reaches_no_tool() -> None:
 def test_the_volume_reaches_the_latest_active_tool_with_its_level() -> None:
     write = call(volume(), {"value": 0.4}, TWO)
     assert aimed(LOUDER, (TWO_PLAYING,), NOTHING, TOOLS) == Aimed(
-        orders=(Order(alias="Two", command=f"{PLAYER}.Volume.Set", call=write, undoable=True),), refusals=()
+        orders=(replace(order("Two", TWO, "Volume.Set"), call=write),), refusals=()
     )
 
 
@@ -225,5 +222,19 @@ def test_a_pause_does_not_run_on_a_tool_whose_pause_is_not_auto() -> None:
         orders=(order("Two", TWO, "Pause"),),
         refusals=(
             Unrunnable(alias="One", intent="HassMediaPause", reason=f"One does not run {PLAYER}.Pause directly"),
+        ),
+    )
+
+
+def test_a_pause_without_a_name_leaves_a_tool_that_cannot_undo_it() -> None:
+    tools = (replace(TOOLS[0], auto={f"{PLAYER}.Play": False}), TOOLS[1])
+    assert aimed(PAUSE, (ONE_PLAYING, TWO_PLAYING), NOTHING, tools) == Aimed(
+        orders=(order("Two", TWO, "Pause"),),
+        refusals=(
+            Unrunnable(
+                alias="One",
+                intent="HassMediaPause",
+                reason=f"{PLAYER}.Pause cannot be undone, so it needs the name of the tool",
+            ),
         ),
     )

@@ -4,14 +4,15 @@ from typing import TYPE_CHECKING
 from aican.features.control.abilities.recognize_orders.domain.direct_orders import (
     Intent,
     Order,
-    Repertoire,
     Unnamed,
     Unrunnable,
     named_order,
 )
 from aican.features.control.abilities.recognize_orders.domain.standards import Aim, aim_of, standard_intent
+from aican.features.control.abilities.recognize_orders.domain.undoing import on_instance
 
 if TYPE_CHECKING:
+    from aican.features.control.abilities.recognize_orders.domain.repertoire import Repertoire
     from aican.features.control.abilities.recognize_orders.domain.standards import Standards
     from aican.features.control.domain.running import Running
 
@@ -53,13 +54,27 @@ def _targets(aim: Aim, running: tuple[Running, ...], paused: frozenset[str]) -> 
 
 
 def _on(order: Order, name: str) -> Order:
-    return replace(order, call=replace(order.call, instance=name))
+    return replace(order, call=replace(order.call, instance=name), undo=on_instance(order.undo, name))
+
+
+def _needing_its_name(order: Order, intent: str) -> Unrunnable:
+    reason = f"{order.command} cannot be undone, so it needs the name of the tool"
+    return Unrunnable(alias=order.alias, intent=intent, reason=reason)
 
 
 def aimed(
     unnamed: Unnamed, running: tuple[Running, ...], paused: frozenset[str], repertoire: Repertoire
 ) -> Aimed | Unaimed:
-    return aimed_as(unnamed, aim_of(repertoire.standards, unnamed.intent), running, paused, repertoire)
+    reached = aimed_as(unnamed, aim_of(repertoire.standards, unnamed.intent), running, paused, repertoire)
+    if isinstance(reached, Unaimed):
+        return reached
+    return Aimed(
+        orders=tuple(order for order in reached.orders if order.undo is not None),
+        refusals=(
+            *reached.refusals,
+            *(_needing_its_name(order, unnamed.intent) for order in reached.orders if order.undo is None),
+        ),
+    )
 
 
 def aimed_as(

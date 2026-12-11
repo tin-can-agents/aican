@@ -2,13 +2,16 @@ from collections.abc import Mapping
 from dataclasses import replace
 from typing import Final
 
-from aican.features.control.abilities.recognize_orders.domain.direct_orders import Command, Order, ToolCommands
+from aican.features.control.abilities.recognize_orders.domain.direct_orders import Order
+from aican.features.control.abilities.recognize_orders.domain.repertoire import Command, ToolCommands
 from aican.features.control.abilities.recognize_orders.domain.standards import (
     Aim,
     Found,
     Level,
+    RestoredFrom,
     Standard,
     StandardOrder,
+    UndoneBy,
     aim_of,
     asked_by,
     domains_of,
@@ -16,6 +19,7 @@ from aican.features.control.abilities.recognize_orders.domain.standards import (
     standard_domains,
     standard_intent,
 )
+from aican.features.control.abilities.recognize_orders.domain.undoing import Inverse, Restoring, Undo
 from aican.features.control.domain.calls import Call
 
 ROOT: Final = "org.example.Media"
@@ -23,12 +27,18 @@ PLAYER: Final = f"{ROOT}.Player"
 NO_PARAMETER: Final[Mapping[str, object]] = {"type": "object", "properties": {}}
 ONE_VALUE: Final[Mapping[str, object]] = {"type": "object", "required": ["value"]}
 NEXT: Final = StandardOrder(
-    intent="HassMediaNext", command="Next", undoable=True, direct=True, level=None, aim=Aim.LATEST_ACTIVE
+    intent="HassMediaNext",
+    command="Next",
+    undoing=UndoneBy(command=f"{PLAYER}.Previous"),
+    direct=True,
+    level=None,
+    aim=Aim.LATEST_ACTIVE,
 )
 VOLUME: Final = replace(
     NEXT,
     intent="HassSetVolume",
     command="Volume.Set",
+    undoing=RestoredFrom(command=f"{PLAYER}.Volume.Get", parameter="value"),
     level=Level(slot="volume_level", scale=0.01, parameter="value"),
 )
 STANDARDS: Final = (
@@ -36,19 +46,37 @@ STANDARDS: Final = (
         prefix=PLAYER,
         domain="media_player",
         orders=(
-            replace(NEXT, intent="HassMediaPause", command="Pause", aim=Aim.EVERY_ACTIVE),
-            replace(NEXT, intent="HassMediaUnpause", command="Play", aim=Aim.PAUSED_BY_THE_BRIDGE),
-            replace(NEXT, intent=None, command="PlayPause", aim=Aim.NAMED),
+            replace(
+                NEXT,
+                intent="HassMediaPause",
+                command="Pause",
+                undoing=UndoneBy(command=f"{PLAYER}.Play"),
+                aim=Aim.EVERY_ACTIVE,
+            ),
+            replace(
+                NEXT,
+                intent="HassMediaUnpause",
+                command="Play",
+                undoing=UndoneBy(command=f"{PLAYER}.Pause"),
+                aim=Aim.PAUSED_BY_THE_BRIDGE,
+            ),
+            replace(
+                NEXT,
+                intent=None,
+                command="PlayPause",
+                undoing=UndoneBy(command=f"{PLAYER}.PlayPause"),
+                aim=Aim.NAMED,
+            ),
             NEXT,
-            replace(NEXT, intent="HassMediaPrevious", command="Previous"),
+            replace(NEXT, intent="HassMediaPrevious", command="Previous", undoing=UndoneBy(command=f"{PLAYER}.Next")),
             VOLUME,
-            replace(NEXT, intent="stop", command="Stop", undoable=False, aim=Aim.NAMED),
+            replace(NEXT, intent="stop", command="Stop", undoing=None, aim=Aim.NAMED),
         ),
     ),
     Standard(
         prefix=ROOT,
         domain="media_player",
-        orders=(replace(NEXT, intent="quit", command="Quit", undoable=False, direct=False, aim=Aim.NAMED),),
+        orders=(replace(NEXT, intent="quit", command="Quit", undoing=None, direct=False, aim=Aim.NAMED),),
     ),
 )
 
@@ -67,16 +95,37 @@ def volume() -> Command:
     return command(f"{PLAYER}.Volume.Set", ONE_VALUE)
 
 
+def volume_read() -> Command:
+    return command(f"{PLAYER}.Volume.Get", orderable=False)
+
+
 def player(alias: str, *members: str) -> ToolCommands:
-    return ToolCommands(alias=alias, commands=tuple(command(f"{PLAYER}.{member}") for member in members), auto={})
+    return ToolCommands(
+        alias=alias, commands=tuple(command(f"{PLAYER}.{member}") for member in members), auto={}, undo={}
+    )
 
 
 def call(of: Command, arguments: Mapping[str, object] | None = None, instance: str | None = None) -> Call:
     return Call(action=of.action, parameters=of.parameters, arguments=arguments or {}, instance=instance)
 
 
-def order(alias: str, of: Command, *, undoable: bool = True) -> Order:
-    return Order(alias=alias, command=of.name, call=call(of), undoable=undoable)
+def undone_by(member: str) -> Inverse:
+    return Inverse(call=call(command(f"{PLAYER}.{member}")))
+
+
+RESTORED: Final = Restoring(reading=call(volume_read()), writing=call(volume()), parameter="value")
+UNDONE: Final[Mapping[str, Undo]] = {
+    f"{PLAYER}.Pause": undone_by("Play"),
+    f"{PLAYER}.Play": undone_by("Pause"),
+    f"{PLAYER}.PlayPause": undone_by("PlayPause"),
+    f"{PLAYER}.Next": undone_by("Previous"),
+    f"{PLAYER}.Previous": undone_by("Next"),
+    f"{PLAYER}.Volume.Set": RESTORED,
+}
+
+
+def order(alias: str, of: Command) -> Order:
+    return Order(alias=alias, command=of.name, call=call(of), undo=UNDONE.get(of.name))
 
 
 def test_an_intent_asks_for_the_command_of_its_standard() -> None:

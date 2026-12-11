@@ -14,17 +14,14 @@ from aican_tool_watch.tools import Tool as WatchedTool
 
 from aican.entrypoints.adapters import adapter_of, context_of, section_of
 from aican.entrypoints.lifecycle import Cut, published
-from aican.features.control.abilities.recognize_orders.domain.direct_orders import (
-    Intent,
-    Repertoire,
-    level_intents,
-    names_of,
-)
+from aican.features.control.abilities.recognize_orders.domain.direct_orders import Intent, level_intents, names_of
 from aican.features.control.abilities.recognize_orders.domain.standards import (
     Aim,
     Level,
+    RestoredFrom,
     Standard,
     StandardOrder,
+    UndoneBy,
     standard_domains,
 )
 from aican.features.control.abilities.serve_tools.domain.one_instance import Presence
@@ -46,8 +43,8 @@ if TYPE_CHECKING:
 
     from aican.configuration.settings import AdaptedSection, ToolCallsSettings, ToolWatchSettings
     from aican.entrypoints.lifecycle import Switched
-    from aican.features.control.abilities.recognize_orders.domain.direct_orders import ToolCommands
-    from aican.features.control.abilities.recognize_orders.domain.standards import Standards
+    from aican.features.control.abilities.recognize_orders.domain.repertoire import Repertoire, ToolCommands
+    from aican.features.control.abilities.recognize_orders.domain.standards import Standards, Undoing
     from aican.features.control.abilities.take_orders.domain.orders import Notification
     from aican.features.control.domain.calls import Action, Call
     from aican.features.control.domain.ports import Outcome
@@ -226,12 +223,24 @@ def opened_tool_calls(settings: ToolCallsSettings, publish: Publish) -> Abstract
     return published(TOOL_CALLS, opening, publish)
 
 
-def _order(order: standards.StandardOrder) -> StandardOrder:
+def _undoing(prefix: str, undoing: standards.Undoing | None) -> Undoing | None:
+    match undoing:
+        case None:
+            return None
+        case standards.UndoneBy(command=command):
+            return UndoneBy(command=f"{prefix}.{command}")
+        case standards.RestoredFrom(command=command, parameter=parameter):
+            return RestoredFrom(command=f"{prefix}.{command}", parameter=parameter)
+        case _:
+            assert_never(undoing)
+
+
+def _order(prefix: str, order: standards.StandardOrder) -> StandardOrder:
     level = order.level
     return StandardOrder(
         intent=order.intent,
         command=order.command,
-        undoable=order.undoable,
+        undoing=_undoing(prefix, order.undoing),
         direct=order.direct,
         level=None if level is None else Level(slot=level.slot, scale=level.scale, parameter=level.parameter),
         aim=Aim(order.aim.value),
@@ -240,7 +249,9 @@ def _order(order: standards.StandardOrder) -> StandardOrder:
 
 def standards_of(adapter: ports.ToolCallAdapter) -> Standards:
     return tuple(
-        Standard(prefix=each.prefix, domain=each.domain, orders=tuple(map(_order, each.orders)))
+        Standard(
+            prefix=each.prefix, domain=each.domain, orders=tuple(_order(each.prefix, order) for order in each.orders)
+        )
         for each in adapter.standards
     )
 

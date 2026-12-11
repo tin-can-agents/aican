@@ -1,4 +1,4 @@
-from aican_tool_call.standards import Aim, Level, StandardOrder
+from aican_tool_call.standards import Aim, Level, RestoredFrom, StandardOrder, UndoneBy
 from aican_tool_call_dbus.domain.standards import STANDARDS
 
 
@@ -33,11 +33,17 @@ def test_every_command_but_quitting_runs_without_the_assistant_by_default() -> N
     assert [name for name, order in orders().items() if not order.direct] == ["org.mpris.MediaPlayer2.Quit"]
 
 
-def test_stopping_and_quitting_cannot_be_undone() -> None:
-    assert [name for name, order in orders().items() if not order.undoable] == [
-        "org.mpris.MediaPlayer2.Player.Stop",
-        "org.mpris.MediaPlayer2.Quit",
-    ]
+def test_the_standard_says_how_each_order_is_undone() -> None:
+    assert {name.removeprefix("org.mpris.MediaPlayer2."): order.undoing for name, order in orders().items()} == {
+        "Player.Pause": UndoneBy(command="Play"),
+        "Player.Play": UndoneBy(command="Pause"),
+        "Player.PlayPause": UndoneBy(command="PlayPause"),
+        "Player.Next": UndoneBy(command="Previous"),
+        "Player.Previous": UndoneBy(command="Next"),
+        "Player.Volume.Set": RestoredFrom(command="Volume.Get", parameter="value"),
+        "Player.Stop": None,
+        "Quit": None,
+    }
 
 
 def test_the_volume_is_heard_in_percent_and_written_as_a_fraction() -> None:

@@ -1,6 +1,6 @@
 from typing import TYPE_CHECKING
 
-from aican.features.control.abilities.recognize_orders.domain.direct_orders import OnChannel, Repertoire, Unnamed
+from aican.features.control.abilities.recognize_orders.domain.direct_orders import OnChannel, Unnamed
 from aican.features.control.abilities.recognize_orders.domain.hushes import on_channel
 from aican.features.control.abilities.recognize_orders.domain.standards import Aim, aim_of
 from aican.features.control.abilities.recognize_orders.domain.unnamed_orders import (
@@ -13,6 +13,7 @@ from aican.features.control.abilities.recognize_orders.domain.unnamed_orders imp
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    from aican.features.control.abilities.recognize_orders.domain.repertoire import Repertoire
     from aican.features.control.abilities.recognize_orders.domain.standards import Standards
     from aican.features.control.domain.running import Running
 

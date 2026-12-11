@@ -8,13 +8,13 @@ from aican.features.control.abilities.recognize_orders.domain.direct_orders impo
     LimitReached,
     NotAnOrder,
     OnChannel,
+    Order,
     Recognition,
-    Repertoire,
-    ToolCommands,
     Unnamed,
     Unrunnable,
 )
 from aican.features.control.abilities.recognize_orders.domain.ports import Grammar
+from aican.features.control.abilities.recognize_orders.domain.repertoire import Repertoire, ToolCommands
 from aican.features.control.abilities.recognize_orders.implementation.recognize_orders import DirectOrders
 from aican.features.control.domain.calls import Call
 from aican.features.control.domain.ports import Done, Failed, Outcome
@@ -26,6 +26,7 @@ from tests.features.control.abilities.recognize_orders.domain.test_standards imp
     command,
     order,
     volume,
+    volume_read,
 )
 
 pytestmark = pytest.mark.anyio
@@ -36,7 +37,8 @@ MEDIA: Final = "org.example.Media.player"
 PAUSED_THERE: Final = call(PAUSE, instance=MEDIA)
 PLAYED_THERE: Final = call(PLAY, instance=MEDIA)
 TOOLS: Final = Repertoire(
-    tools=(ToolCommands(alias="Player", commands=(PAUSE, PLAY, volume()), auto={}),), standards=STANDARDS
+    tools=(ToolCommands(alias="Player", commands=(PAUSE, PLAY, volume(), volume_read()), auto={}, undo={}),),
+    standards=STANDARDS,
 )
 
 
@@ -294,6 +296,14 @@ async def test_a_hushed_channel_pauses_its_tools_that_play() -> None:
     assert bus.received == [PAUSED_THERE]
 
 
+async def test_a_hushed_channel_pauses_a_tool_that_the_bridge_may_not_resume() -> None:
+    bus = Calls(answer=Done(value=None))
+    direct = unnamed_orders(Players(PLAYING), bus)
+    tool = replace(TOOLS.tools[0], auto={PLAY.name: False})
+    await replace(direct, repertoire=replace(TOOLS, tools=(tool,))).hush(ON_THE_CHANNEL, hushed=True)
+    assert bus.received == [PAUSED_THERE]
+
+
 async def test_a_hushed_channel_leaves_the_tools_of_other_channels_alone() -> None:
     bus = Calls(answer=Done(value=None))
     await unnamed_orders(Players(PLAYING), bus).hush(ELSEWHERE, hushed=True)
@@ -440,3 +450,28 @@ async def test_an_order_of_level_at_a_bound_is_logged(caplog: pytest.LogCaptureF
     caplog.set_level("INFO")
     _ = await level_orders(Levels(moves=False), Calls(answer=Done(value=None))).run_on_channel(LOUDER_VOICE)
     assert caplog.messages == ["direct order: speak_louder left the voice channel at its limit"]
+
+
+def set_to(value: float) -> Call:
+    return call(volume(), {"value": value})
+
+
+@pytest.mark.parametrize(
+    ("order", "answer", "undoing"),
+    [
+        (PAUSING, Done(value=None), call(PLAY)),
+        (LOUDER, Done(value=0.2), set_to(0.2)),
+        (LOUDER, Failed(reason="no such property"), None),
+        (replace(PAUSING, undo=None), Done(value=None), None),
+    ],
+)
+async def test_what_undoes_an_order_is_known_before_it_runs(
+    order: Order, answer: Outcome, undoing: Call | None
+) -> None:
+    assert await orders(None, Calls(answer=answer)).undoing(order) == undoing
+
+
+async def test_the_value_to_restore_is_read_from_the_tool() -> None:
+    bus = Calls(answer=Done(value=0.2))
+    _ = await orders(None, bus).undoing(LOUDER)
+    assert bus.received == [call(volume_read())]

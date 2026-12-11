@@ -9,8 +9,6 @@ from aican.features.control.abilities.recognize_orders.domain.direct_orders impo
     OnChannel,
     Order,
     Recognition,
-    Repertoire,
-    ToolCommands,
     Unnamed,
     Unrunnable,
     level_intents,
@@ -19,6 +17,8 @@ from aican.features.control.abilities.recognize_orders.domain.direct_orders impo
     recognized,
     words_of,
 )
+from aican.features.control.abilities.recognize_orders.domain.repertoire import Repertoire, ToolCommands
+from aican.features.control.abilities.recognize_orders.domain.undoing import Inverse
 from tests.features.control.abilities.recognize_orders.domain.test_standards import (
     ONE_VALUE,
     PLAYER,
@@ -28,9 +28,11 @@ from tests.features.control.abilities.recognize_orders.domain.test_standards imp
     command,
     order,
     volume,
+    volume_read,
 )
 
 PAUSE: Final = command(f"{PLAYER}.Pause")
+PLAY: Final = command(f"{PLAYER}.Play")
 STOP: Final = command(f"{PLAYER}.Stop")
 PLAY_PAUSE: Final = command(f"{PLAYER}.PlayPause")
 QUIT: Final = command(f"{ROOT}.Quit")
@@ -39,20 +41,23 @@ PLAYER_TOOL: Final = ToolCommands(
     alias="Player",
     commands=(
         PAUSE,
+        PLAY,
         STOP,
         PLAY_PAUSE,
         command(f"{PLAYER}.Seek", {"required": ["Offset"]}),
         QUIT,
         volume(),
+        volume_read(),
         command("launch", orderable=False),
         command(f"{PLAYER}.Previous", ONE_VALUE),
     ),
     auto={},
+    undo={},
 )
-TIMER_TOOL: Final = ToolCommands(alias="Timer", commands=(RESET,), auto={})
+TIMER_TOOL: Final = ToolCommands(alias="Timer", commands=(RESET,), auto={}, undo={})
 TOOLS: Final = (PLAYER_TOOL, TIMER_TOOL)
 READING_TOOL: Final = ToolCommands(
-    alias="Player", commands=(command(f"{PLAYER}.GetPosition", orderable=False),), auto={}
+    alias="Player", commands=(command(f"{PLAYER}.GetPosition", orderable=False),), auto={}, undo={}
 )
 
 
@@ -85,13 +90,11 @@ def auto_off(tool: ToolCommands, *names: str) -> ToolCommands:
 
 
 def test_a_command_outside_every_standard_cannot_be_undone() -> None:
-    assert heard_as("Timer reset", None, (auto_on(TIMER_TOOL, "org.example.Timer.Reset"),)) == order(
-        "Timer", RESET, undoable=False
-    )
+    assert heard_as("Timer reset", None, (auto_on(TIMER_TOOL, "org.example.Timer.Reset"),)) == order("Timer", RESET)
 
 
 def test_stopping_a_player_cannot_be_undone() -> None:
-    assert heard_as("Player stop", None, TOOLS) == order("Player", STOP, undoable=False)
+    assert heard_as("Player stop", None, TOOLS) == order("Player", STOP)
 
 
 def test_a_command_that_takes_arguments_is_not_an_order_by_its_title() -> None:
@@ -116,7 +119,7 @@ def test_an_intent_of_the_standard_runs_its_command_on_the_named_tool() -> None:
 
 def test_quitting_set_auto_closes_the_application_and_cannot_be_undone() -> None:
     assert heard_as("quit the player", intent("quit", "Player"), (auto_on(PLAYER_TOOL, f"{ROOT}.Quit"),)) == order(
-        "Player", QUIT, undoable=False
+        "Player", QUIT
     )
 
 
@@ -157,7 +160,7 @@ def test_an_intent_naming_an_unknown_tool_is_not_runnable() -> None:
 
 
 def test_the_title_of_a_command_wins_over_an_intent() -> None:
-    assert heard_as("Player stop", intent("HassMediaPause", "Player"), TOOLS) == order("Player", STOP, undoable=False)
+    assert heard_as("Player stop", intent("HassMediaPause", "Player"), TOOLS) == order("Player", STOP)
 
 
 def test_a_tool_is_named_in_the_domains_of_the_standards_it_follows() -> None:
@@ -209,7 +212,7 @@ def test_an_unnamed_intent_of_a_standard_no_tool_follows_is_not_an_order() -> No
 
 
 def test_a_tool_follows_the_order_of_a_standard_only_with_its_command() -> None:
-    root_only = ToolCommands(alias="Player", commands=(QUIT,), auto={})
+    root_only = ToolCommands(alias="Player", commands=(QUIT,), auto={}, undo={})
     assert heard_as("pause", unnamed("HassMediaPause"), (root_only,)) == NotAnOrder()
 
 
@@ -268,3 +271,32 @@ def test_a_command_that_reads_a_value_is_not_an_order_even_set_auto() -> None:
 def test_a_default_set_to_auto_still_runs() -> None:
     tools = (auto_on(PLAYER_TOOL, f"{PLAYER}.Stop"),)
     assert heard_as("Player stop", None, tools) == heard_as("Player stop", None, TOOLS)
+
+
+def test_an_order_the_named_tool_cannot_undo_is_no_unnamed_order() -> None:
+    tools = (auto_off(PLAYER_TOOL, f"{PLAYER}.Play"),)
+    assert heard_as("pause", unnamed("HassMediaPause"), tools) == NotAnOrder()
+
+
+def test_an_order_the_tool_cannot_undo_still_runs_when_it_is_named() -> None:
+    tools = (auto_off(PLAYER_TOOL, f"{PLAYER}.Play"),)
+    assert heard_as("pause the player", intent("HassMediaPause", "Player"), tools) == replace(
+        order("Player", PAUSE), undo=None
+    )
+
+
+def test_a_declared_inverse_undoes_an_order_outside_the_standards() -> None:
+    tool = replace(auto_on(TIMER_TOOL, RESET.name), undo={RESET.name: RESET.name})
+    assert heard_as("Timer reset", None, (tool,)) == replace(
+        order("Timer", RESET), undo=Inverse(call=order("Timer", RESET).call)
+    )
+
+
+def test_a_declared_inverse_does_not_take_the_name_off_an_order() -> None:
+    tool = replace(auto_on(TIMER_TOOL, RESET.name), undo={RESET.name: RESET.name})
+    assert heard_as("reset", None, (tool,)) == NotAnOrder()
+
+
+def test_a_declared_inverse_does_not_take_the_name_off_a_stop() -> None:
+    tool = replace(PLAYER_TOOL, undo={STOP.name: PLAY.name})
+    assert heard_as("stop", unnamed("stop"), (tool,)) == NotAnOrder()

@@ -12,10 +12,9 @@ from aican.features.control.abilities.recognize_orders.domain.direct_orders impo
     Intent,
     OnChannel,
     Recognition,
-    Repertoire,
-    ToolCommands,
     recognized,
 )
+from aican.features.control.abilities.recognize_orders.domain.repertoire import Repertoire, ToolCommands
 from aican.features.control.abilities.recognize_orders.domain.unnamed_orders import Aimed, Unaimed
 from aican.features.control.domain.running import Running
 from tests.features.control.abilities.recognize_orders.domain.test_standards import STANDARDS, player

@@ -9,16 +9,19 @@ from aican.features.control.abilities.recognize_orders.domain.direct_orders impo
     NotAnOrder,
     Order,
     Recognition,
-    Repertoire,
-    ToolCommands,
+    Unnamed,
     recognized,
 )
+from aican.features.control.abilities.recognize_orders.domain.repertoire import Repertoire, ToolCommands
+from aican.features.control.abilities.recognize_orders.domain.undoing import Inverse, Restoring, Undo
 from tests.features.control.abilities.recognize_orders.domain.test_standards import (
     PLAYER,
     ROOT,
     STANDARDS,
+    call,
     command,
     volume,
+    volume_read,
 )
 
 scenarios("direct_orders.feature")
@@ -26,6 +29,7 @@ scenarios("direct_orders.feature")
 COMMANDS: Final = (
     *(command(f"{PLAYER}.{member}") for member in ("Play", "Pause", "PlayPause", "Stop", "Next", "Previous")),
     volume(),
+    volume_read(),
     command(f"{ROOT}.Quit"),
     command(f"{ROOT}.Raise"),
     command(f"{PLAYER}.GetPosition", orderable=False),
@@ -50,7 +54,7 @@ INTENTS: Final = {
 
 @pytest.fixture
 def radio() -> ToolCommands:
-    return ToolCommands(alias="radio", commands=COMMANDS, auto={})
+    return ToolCommands(alias="radio", commands=COMMANDS, auto={}, undo={})
 
 
 @given(parsers.parse("the configuration sets {command} of the radio to auto"), target_fixture="radio")
@@ -80,3 +84,32 @@ def runs(recognition: Recognition, command: str) -> None:
 @then("the words go to the assistant")
 def to_the_assistant(recognition: Recognition) -> None:
     assert recognition == NotAnOrder()
+
+
+@given(parsers.parse("the configuration declares that {inverse} undoes {command} of the radio"), target_fixture="radio")
+def declares(radio: ToolCommands, inverse: str, command: str) -> ToolCommands:
+    return replace(radio, undo={command: inverse})
+
+
+def undo_of(recognition: Recognition) -> Undo | None:
+    return recognition.undo if isinstance(recognition, Order) else None
+
+
+@then("the bridge runs the order on the tools that play")
+def runs_on_what_plays(recognition: Recognition) -> None:
+    assert isinstance(recognition, Unnamed)
+
+
+@then(parsers.re(r"(?P<inverse>org\S+) undoes the order"))
+def undone_by(recognition: Recognition, inverse: str) -> None:
+    assert undo_of(recognition) == Inverse(call=call(command(inverse)))
+
+
+@then(parsers.parse("the value of {reading} undoes the order"))
+def restored_from(recognition: Recognition, reading: str) -> None:
+    assert undo_of(recognition) == Restoring(reading=call(command(reading)), writing=call(volume()), parameter="value")
+
+
+@then("nothing undoes the order")
+def not_undone(recognition: Recognition) -> None:
+    assert (isinstance(recognition, Order), undo_of(recognition)) == (True, None)

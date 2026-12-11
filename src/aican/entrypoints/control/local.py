@@ -1,6 +1,6 @@
 import logging
 from contextlib import AsyncExitStack, nullcontext
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 from typing import TYPE_CHECKING
 
@@ -21,7 +21,7 @@ from aican.entrypoints.control.orders import (
 from aican.entrypoints.control.tool_launch import runnable_with
 from aican.entrypoints.control.tools import accepted_commands, declared_tools
 from aican.entrypoints.lifecycle import Switched, draining_of, switched
-from aican.features.control.abilities.recognize_orders.domain.direct_orders import Command, Repertoire, ToolCommands
+from aican.features.control.abilities.recognize_orders.domain.repertoire import Command, Repertoire, ToolCommands
 from aican.features.control.abilities.take_orders.domain.orders import Terms
 from aican.features.control.abilities.take_orders.implementation.take_orders import TakenOrders
 
@@ -70,10 +70,19 @@ def _repertoire(settings: Settings) -> Repertoire:
                 for each in accepted_commands(settings.command_sheets, tool, runnable)
             ),
             auto=declared.auto,
+            undo=declared.undo,
         )
         for declared, tool in zip(settings.tools, declared_tools(settings), strict=True)
     )
     return Repertoire(tools=tools, standards=standards_of(adapter))
+
+
+def retuned_repertoire(repertoire: Repertoire, settings: Settings) -> Repertoire:
+    declared = {tool.alias: tool for tool in settings.tools}
+    tools = tuple(
+        replace(tool, auto=declared[tool.alias].auto, undo=declared[tool.alias].undo) for tool in repertoire.tools
+    )
+    return replace(repertoire, tools=tools)
 
 
 def _tool_calls_opened(settings: Settings, bus: Bus) -> AbstractAsyncContextManager[ToolCalls]:

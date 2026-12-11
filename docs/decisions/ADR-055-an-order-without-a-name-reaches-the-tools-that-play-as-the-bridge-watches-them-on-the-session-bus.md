@@ -1,7 +1,7 @@
 # ADR-055 — An order without a name reaches the tools that play, as the bridge watches them on the session bus
 
 **Date**: 2026-11-30
-**Status**: proposed, builds on [ADR-054](ADR-054-the-bridge-runs-an-order-that-names-a-tool-from-its-accepted-sheet-recognised-with-hassil.md) for direct orders and [ADR-037](ADR-037-a-short-word-cuts-what-the-bridge-plays-unless-it-approves.md) for the stop route; amended on 2026-12-09 (#433): an order aimed at a channel reaches the tools declared on it; amended on 2026-12-09 (#252): the voice's channel takes orders aimed at a channel too, carried out by the mix; amended on 2026-12-10 (#385): a pause or a play that names a tool counts in what the bridge paused; amended on 2026-12-11 (#418): the assistant is told of an order that ran with the speaker's next words
+**Status**: proposed, builds on [ADR-054](ADR-054-the-bridge-runs-an-order-that-names-a-tool-from-its-accepted-sheet-recognised-with-hassil.md) for direct orders and [ADR-037](ADR-037-a-short-word-cuts-what-the-bridge-plays-unless-it-approves.md) for the stop route; amended on 2026-12-09 (#433): an order aimed at a channel reaches the tools declared on it; amended on 2026-12-09 (#252): the voice's channel takes orders aimed at a channel too, carried out by the mix; amended on 2026-12-10 (#385): a pause or a play that names a tool counts in what the bridge paused; amended on 2026-12-11 (#418): the assistant is told of an order that ran with the speaker's next words; amended on 2026-12-11 (#310): whether an order can be undone depends on what the tool accepts and declares
 
 ## Context
 
@@ -20,7 +20,7 @@ Home Assistant's sentences without a name, such as « pause » or « mets la mus
 ## Decision
 
 - **A new ability, `control/watch_tools`, watches the accepted tools on the session bus.** It subscribes to `NameOwnerChanged` with `arg0namespace` set to each tool's destination, so that a name below it, the instance name of MPRIS, is the same tool, then lists the names already there. For each tool that follows a standard activity, it reads the property once the name appears and follows `PropertiesChanged` on the tool's path. The activities are data keyed by interface. Since 2026-12-11 (#379) the tool watch adapter holds all that: the names, their owners, the activities and MPRIS's `PlaybackStatus`. It tells the core, without naming D-Bus, the tool that appeared under a name and whether that name is the one the tool declares, the name that left and the one that plays or no longer does, and the domain of the core keeps the order in which each became active while watched.
-- **An unnamed order is recognised by the grammar with the speaker's area in the context**, and only for an intent of the standard tables that can be undone and that an accepted tool follows; anything else is not an order.
+- **An unnamed order is recognised by the grammar with the speaker's area in the context**, and only for an intent of the standard tables that an accepted tool follows and can undo, as ADR-054 says; anything else is not an order. An unnamed order that reaches a tool which cannot undo it does not run there, and its reason reaches the assistant. The hush of a channel is no order said, so it pauses a tool whatever undoes it.
 - **The standard tables say whom an order reaches**: every active tool, the tools the bridge paused, or the tool that became active last. The call goes to the name the tool is seen under, instance included.
 - **A pause or a play that names a tool counts in what the bridge paused** (#385). Once it succeeds, a named pause adds the tool to the tools the bridge paused and a named play removes it, as an unnamed one does, so that « mets musique en pause » then « reprends » plays it again. The named call goes to the destination of the sheet while the bridge remembers the names a tool is seen under: the name remembered is the declared one when the watch sees it, since the call reached that name alone; otherwise the names below it, by the D-Bus namespace rule the watch already follows. Another instance below a destination that runs is left alone, so that a resume never plays an instance the person paused, and nothing is proper to one tool.
 - **Turn taking tells a named order from an unnamed one.** `Transcribed` carries `NAMED`, `UNNAMED` or nothing. An unnamed order runs as a named one does, unless the stop route takes the same words: then they are a stop, as before.
@@ -35,7 +35,7 @@ Home Assistant's sentences without a name, such as « pause » or « mets la mus
 - The bridge reads `PlaybackStatus` on its own, without it being an accepted command: it is only read.
 - A player that does not publish `PlaybackStatus` honestly is missed.
 - The bridge does not yet stop a second instance from being launched: a second `launch` of a tool with a declared command makes a new instance, which the watch sees under its instance name.
-- Not yet done: the `undoable` setting per tool and per command; a language may lack some of Home Assistant's sentences.
+- Not yet done: a language may lack some of Home Assistant's sentences.
 
 ## Alternatives considered
 

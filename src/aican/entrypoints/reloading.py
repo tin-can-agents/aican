@@ -6,7 +6,7 @@ from aican_kernel.events import Ready
 from aican_transport.audio import RATE
 
 from aican.configuration.reload import kept
-from aican.entrypoints.control.local import rebuilt_local
+from aican.entrypoints.control.local import rebuilt_local, retuned_repertoire
 from aican.entrypoints.conversation.assistant import unanswered_after_of
 from aican.entrypoints.conversation.mouth import mouth_of
 from aican.entrypoints.hearing.hearing import end_of_turn_of
@@ -105,6 +105,8 @@ async def retune(tunable: Tunable, settings: Settings) -> Settings:
     )
     if taken.master != running.master:
         pipeline.audio_out.player.master = limiter(ceiling=taken.master.ceiling, rate=RATE)
+    orders = pipeline.before_the_agent.orders
+    orders.repertoire = retuned_repertoire(orders.repertoire, taken)
     pipeline.before_the_agent.understanding.reroute(routes_of(taken, tunable.kit.language))
     await tunable.tunings.send(tuning_of(taken, pipeline.before_the_agent.ports))
     await tunable.events.send(

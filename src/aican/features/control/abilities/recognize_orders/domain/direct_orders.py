@@ -2,21 +2,20 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
-from aican.features.control.abilities.recognize_orders.domain.standards import (
-    Aim,
-    StandardOrder,
-    asked_by,
-    domains_of,
-    running,
+from aican.features.control.abilities.recognize_orders.domain.repertoire import (
+    called,
+    command_named,
+    is_direct,
+    takes,
 )
-from aican.features.control.domain.calls import Call
-from aican.features.control.domain.values import is_listing
+from aican.features.control.abilities.recognize_orders.domain.standards import Aim, asked_by, domains_of
+from aican.features.control.abilities.recognize_orders.domain.undoing import undo_of
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
-
-    from aican.features.control.abilities.recognize_orders.domain.standards import Found, Standards
-    from aican.features.control.domain.calls import Action
+    from aican.features.control.abilities.recognize_orders.domain.repertoire import Command, Repertoire, ToolCommands
+    from aican.features.control.abilities.recognize_orders.domain.standards import Found, StandardOrder
+    from aican.features.control.abilities.recognize_orders.domain.undoing import Undo
+    from aican.features.control.domain.calls import Call
 
 NOT_WORDS: Final = re.compile(r"[^\w]+")
 WORD_START: Final = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
@@ -34,28 +33,6 @@ LEVEL_ORDERS: Final = (
     LevelOrder(intent="speak_louder", channel=VOICE, louder=True),
     LevelOrder(intent="speak_softer", channel=VOICE, louder=False),
 )
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class Command:
-    name: str
-    title: str
-    action: Action
-    parameters: Mapping[str, object]
-    orderable: bool
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ToolCommands:
-    alias: str
-    commands: tuple[Command, ...]
-    auto: Mapping[str, bool]
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class Repertoire:
-    tools: tuple[ToolCommands, ...]
-    standards: Standards
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -77,7 +54,7 @@ class Order:
     alias: str
     command: str
     call: Call
-    undoable: bool
+    undo: Undo | None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -126,29 +103,14 @@ def level_intents() -> frozenset[str]:
     return frozenset(order.intent for order in LEVEL_ORDERS)
 
 
-def _takes(command: Command) -> tuple[str, ...]:
-    required = command.parameters.get("required")
-    return tuple(each for each in required if isinstance(each, str)) if is_listing(required) else ()
-
-
-def is_direct(tool: ToolCommands, command: Command, standards: Standards) -> bool:
-    order = running(standards, command.name)
-    by_default = order is not None and order.direct
-    return tool.auto.get(command.name, by_default) and command.orderable
-
-
-def _called(command: Command, arguments: Mapping[str, object]) -> Call:
-    return Call(action=command.action, parameters=command.parameters, arguments=arguments, instance=None)
-
-
 def _by_title(text: str, repertoire: Repertoire) -> Order | None:
     said = words_of(text)
     return next(
         (
-            _ordered(tool, command, _called(command, {}), running(repertoire.standards, command.name))
+            _ordered(tool, command, called(command, {}), repertoire)
             for tool in repertoire.tools
             for command in tool.commands
-            if not _takes(command)
+            if not takes(command)
             and is_direct(tool, command, repertoire.standards)
             and words_of(f"{tool.alias} {command.title}") == said
         ),
@@ -156,24 +118,21 @@ def _by_title(text: str, repertoire: Repertoire) -> Order | None:
     )
 
 
-def _ordered(tool: ToolCommands, command: Command, call: Call, order: StandardOrder | None) -> Order:
-    return Order(alias=tool.alias, command=command.name, call=call, undoable=order is not None and order.undoable)
+def _ordered(tool: ToolCommands, command: Command, call: Call, repertoire: Repertoire) -> Order:
+    undo = undo_of(tool, command, repertoire.standards)
+    return Order(alias=tool.alias, command=command.name, call=call, undo=undo)
 
 
 def _call(command: Command, order: StandardOrder, intent: Intent) -> Call | str:
     level = order.level
-    if _takes(command) != (() if level is None else (level.parameter,)):
+    if takes(command) != (() if level is None else (level.parameter,)):
         return f"{intent.tool} does not run {intent.name} as the standard says"
     if level is None:
-        return _called(command, {})
+        return called(command, {})
     heard = dict(intent.slots)
     if level.slot not in heard:
         return f"{level.slot} was not heard"
-    return _called(command, {level.parameter: heard[level.slot] * level.scale})
-
-
-def _command_named(tool: ToolCommands, name: str) -> Command | None:
-    return next((each for each in tool.commands if each.name == name), None)
+    return called(command, {level.parameter: heard[level.slot] * level.scale})
 
 
 def named_order(intent: Intent, alias: str, repertoire: Repertoire) -> Order | Unrunnable:
@@ -186,17 +145,17 @@ def named_order(intent: Intent, alias: str, repertoire: Repertoire) -> Order | U
         return unrunnable(f"no tool is named {alias}")
     if found is None:
         return unrunnable(f"no standard order is {intent.name}")
-    command = _command_named(tool, found.command)
+    command = command_named(tool, found.command)
     if command is None:
         return unrunnable(f"{tool.alias} has no accepted command {found.command}")
     if not is_direct(tool, command, repertoire.standards):
         return unrunnable(f"{tool.alias} does not run {command.name} directly")
     call = _call(command, found.order, intent)
-    return unrunnable(call) if isinstance(call, str) else _ordered(tool, command, call, found.order)
+    return unrunnable(call) if isinstance(call, str) else _ordered(tool, command, call, repertoire)
 
 
 def _followed_by(tool: ToolCommands, found: Found | None) -> Command | None:
-    return None if found is None else _command_named(tool, found.command)
+    return None if found is None else command_named(tool, found.command)
 
 
 def _named(intent: Intent, alias: str, repertoire: Repertoire) -> Order | Unrunnable | NotAnOrder:
@@ -224,9 +183,14 @@ def recognized(text: str, intent: Intent | None, repertoire: Repertoire) -> Reco
     return _unnamed(intent, repertoire)
 
 
+def _undoable(tool: ToolCommands, command: Command, repertoire: Repertoire) -> bool:
+    direct = is_direct(tool, command, repertoire.standards)
+    return direct and undo_of(tool, command, repertoire.standards) is not None
+
+
 def _followed(found: Found, repertoire: Repertoire) -> bool:
     commands = ((tool, _followed_by(tool, found)) for tool in repertoire.tools)
-    return any(command is not None and is_direct(tool, command, repertoire.standards) for tool, command in commands)
+    return any(command is not None and _undoable(tool, command, repertoire) for tool, command in commands)
 
 
 def _unnamed(intent: Intent, repertoire: Repertoire) -> Unnamed | NotAnOrder:

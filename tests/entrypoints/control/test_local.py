@@ -130,6 +130,12 @@ async def repertoire_of(settings: Settings) -> list[tuple[str, list[tuple[str, b
     ]
 
 
+async def test_the_repertoire_holds_the_inverses_the_configuration_declares(settings_of: SettingsOf) -> None:
+    settings = settings_of(tools=[{"alias": "lamp", "command": "lamp", "undo": {"on": "off"}}])
+    _, local = await reloaded(settings, settings, wordless())
+    assert [tool.undo for tool in local.repertoire.tools] == [{"on": "off"}]
+
+
 async def test_the_repertoire_holds_the_accepted_commands_of_each_declared_tool(settings_of: SettingsOf) -> None:
     settings = accepted(settings_of(tools=TOOLS))
     assert await repertoire_of(settings) == [("player", [(PAUSE, True)], False)]

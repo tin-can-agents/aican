@@ -12,7 +12,7 @@ from aican_tool_call.standards import Aim, Standard, StandardOrder
 STANDARD = Standard(
     prefix="org.example",
     domain="media_player",
-    orders=(StandardOrder(intent=None, command="Play", undoable=True, direct=True, level=None, aim=Aim.NAMED),),
+    orders=(StandardOrder(intent=None, command="Play", undoing=None, direct=True, level=None, aim=Aim.NAMED),),
 )
 
 

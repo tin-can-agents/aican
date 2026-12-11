@@ -4,11 +4,10 @@ from hypothesis import strategies as st
 from aican.features.control.abilities.recognize_orders.domain.direct_orders import (
     NotAnOrder,
     Order,
-    Repertoire,
-    ToolCommands,
     recognized,
     words_of,
 )
+from aican.features.control.abilities.recognize_orders.domain.repertoire import Repertoire, ToolCommands
 from tests.features.control.abilities.recognize_orders.domain.test_standards import command
 
 WORDS = st.from_regex(r"[A-Za-z][a-z]{0,8}( [A-Za-z][a-z]{0,8}){0,2}", fullmatch=True)
@@ -17,7 +16,9 @@ PUNCTUATION = st.sampled_from(["", ".", ",", "!", "?", " ..."])
 
 
 def tool(alias: str, member: str) -> ToolCommands:
-    return ToolCommands(alias=alias, commands=(command(f"org.example.{member}"),), auto={f"org.example.{member}": True})
+    return ToolCommands(
+        alias=alias, commands=(command(f"org.example.{member}"),), auto={f"org.example.{member}": True}, undo={}
+    )
 
 
 def said(alias: str, member: str, mark: str) -> str:

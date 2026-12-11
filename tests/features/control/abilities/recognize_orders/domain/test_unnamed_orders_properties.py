@@ -3,7 +3,8 @@ from typing import Final
 from hypothesis import given
 from hypothesis import strategies as st
 
-from aican.features.control.abilities.recognize_orders.domain.direct_orders import Repertoire, Unnamed
+from aican.features.control.abilities.recognize_orders.domain.direct_orders import Unnamed
+from aican.features.control.abilities.recognize_orders.domain.repertoire import Repertoire
 from aican.features.control.abilities.recognize_orders.domain.unnamed_orders import (
     Aimed,
     aimed,

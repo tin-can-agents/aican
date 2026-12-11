@@ -176,6 +176,7 @@ It sends `SIGHUP`, the standard signal for a reload, to the bridge named by its 
 - the `gain` and `during_pause` of each channel of `[channels]`, from the next frame, the sound already queued included;
 - the `ceiling` of `[master]`;
 - the effects of every channel but the voice, such as `[channels.clip.effects.ffmpeg]`, from the next piece of sound it receives;
+- `auto` and `undo` of each tool already declared;
 - `hold_music.delay`, `assistant.acp.unanswered_after` and `understanding.threshold`.
 
 A wait already under way, such as the settle after your words, keeps the length it started with. These are rebuilt, and taken between turns, once nothing is said, heard or held:
@@ -282,7 +283,20 @@ dbus = "org.mpris.MediaPlayer2.vlc"
 
 A command that reads a value, a method that returns one, is never run by the bridge, even set to `true`: what it reads is for Claude to tell. A default set to `false` is no longer run by the bridge at all, not even to pause a tool while its channel is quiet. Once you stay silent, the bridge runs the order and says what it did, in the sentence of the language pack's `[confirmations]` for that type of order and the channel it aimed at: « Musique en pause. », « Musique relancée. », « Alarme arrêtée. » in French, « En pause. » for a pause of a tool named, and the general sentence, « C'est fait. », for a command called by its title that follows no standard. An order it cannot run, because the tool has no such accepted command or is not running, or because the call fails, reaches Claude as your words, with the reason in `order_failed`, in the `_meta` of the prompt, so that Claude does it another way. Naming the tool wins over the stop route: « stop VLC » stops the player and leaves Claude's voice alone.
 
-An order said without a name, such as « pause », « mets la musique en pause », « suivant » or « règle le volume à 30 % », is recognised from Home Assistant's sentences without a name, and only for an order that can be undone: stop and quit always need the name ([ADR-055](decisions/ADR-055-an-order-without-a-name-reaches-the-tools-that-play-as-the-bridge-watches-them-on-the-session-bus.md)). The bridge watches, on the session bus, which accepted tools are running, under their own name or under an instance name below it such as `org.mpris.MediaPlayer2.vlc.instance4242`, and which of them play, from the MPRIS `PlaybackStatus`:
+An order can be undone when its standard says how: for an MPRIS media player, a play undoes a pause and the other way round, previous undoes next and the other way round, and the volume goes back to the one read before. For a command that the standard does not say how to undo, or that follows none, the tool's `undo` table names the command that undoes it, both as in its command sheet:
+
+```toml
+[tools.auto]
+"org.example.Light.On" = true
+"org.example.Light.Off" = true
+
+[tools.undo]
+"org.example.Light.On" = "org.example.Light.Off"
+```
+
+The command that undoes must be accepted, take no value, and be one the bridge may run by itself; otherwise the order cannot be undone. A command that takes a value is undone only by the value read before, so a declared command never undoes it. A command that follows no standard always needs the name of its tool, even with a command that undoes it.
+
+An order said without a name, such as « pause », « mets la musique en pause », « suivant » or « règle le volume à 30 % », is recognised from Home Assistant's sentences without a name, and only for an order that can be undone, as below: stop and quit always need the name ([ADR-055](decisions/ADR-055-an-order-without-a-name-reaches-the-tools-that-play-as-the-bridge-watches-them-on-the-session-bus.md)). The bridge watches, on the session bus, which accepted tools are running, under their own name or under an instance name below it such as `org.mpris.MediaPlayer2.vlc.instance4242`, and which of them play, from the MPRIS `PlaybackStatus`:
 
 - « pause » pauses every tool that plays;
 - « resume » plays again only the tools the bridge paused and that are still paused, whether the pause named them or not: after « mets musique en pause », the instance the pause reached, its own name when it runs, else the instance names below it;

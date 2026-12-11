@@ -1002,6 +1002,15 @@ def test_a_tool_sets_no_command_to_auto_by_default() -> None:
     assert ToolSettings(alias="VLC", command="vlc").auto == {}
 
 
+def test_a_tool_declares_no_command_that_undoes_another_by_default() -> None:
+    assert ToolSettings(alias="VLC", command="vlc").undo == {}
+
+
+def test_a_tool_reads_the_command_that_undoes_another() -> None:
+    undo = {"org.example.Light.On": "org.example.Light.Off"}
+    assert ToolSettings.model_validate({"alias": "Lamp", "command": "lamp", "undo": undo}).undo == undo
+
+
 def test_a_tool_reads_whether_each_command_is_auto() -> None:
     auto = {"org.mpris.MediaPlayer2.Quit": True, "org.mpris.MediaPlayer2.Player.Stop": False}
     assert ToolSettings(alias="VLC", command="vlc", auto=auto).auto == auto
