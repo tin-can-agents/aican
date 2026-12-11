@@ -21,7 +21,7 @@ from aican.configuration.reload import (
     tuned,
     voice_changed,
 )
-from aican.configuration.settings import Settings
+from aican.configuration.settings import EndOfTurnRuleSettings, Settings
 
 AGENT: Final = '[assistant.acp]\ncommand = "agent"\n'
 MUMBLE: Final = """
@@ -107,6 +107,27 @@ def changed(before: str, after: str) -> Reloaded:
 
 def test_a_changed_settle_is_applied() -> None:
     assert changed("", "[end_of_turn]\nsettle = 2.0").settings.end_of_turn.settle == 2.0
+
+
+TURN_RULES = """
+[end_of_turn]
+combine = "all_agree"
+
+[[end_of_turn.rules]]
+silence = 2.0
+turn_probability = 0.9
+complete_text = true
+"""
+
+
+def test_changed_rules_of_the_end_of_turn_are_applied() -> None:
+    assert changed("", TURN_RULES).settings.end_of_turn.rules == (
+        EndOfTurnRuleSettings(silence=2.0, turn_probability=0.9, complete_text=True),
+    )
+
+
+def test_the_rules_of_the_end_of_turn_are_named_as_applied() -> None:
+    assert changed("", TURN_RULES).applied == ("end_of_turn.combine", "end_of_turn.rules")
 
 
 def test_the_settings_applied_are_named() -> None:

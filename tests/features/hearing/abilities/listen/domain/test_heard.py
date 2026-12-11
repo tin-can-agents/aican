@@ -84,11 +84,15 @@ def test_enough_voice_is_reported_as_speaking() -> None:
 
 
 def test_a_silent_frame_long_after_the_voice_ends_the_utterance() -> None:
-    assert listened([*voice_from_one_second(3), silent(2.25)])[1] == (Utterance(pcm=b"vvvs", ended=1.25),)
+    assert listened([*voice_from_one_second(3), silent(2.25)])[1] == (
+        Utterance(pcm=b"vvvs", ended=1.25, turn_probability=None),
+    )
 
 
 def test_a_pause_long_after_the_voice_ends_the_utterance() -> None:
-    assert paused(listened(voice_from_one_second(3))[0], 2.25, RULES, None)[1] == (Utterance(pcm=b"vvv", ended=1.25),)
+    assert paused(listened(voice_from_one_second(3))[0], 2.25, RULES, None)[1] == (
+        Utterance(pcm=b"vvv", ended=1.25, turn_probability=None),
+    )
 
 
 def test_a_pause_after_too_little_voice_dismisses_it() -> None:
@@ -126,7 +130,7 @@ def test_a_pause_without_voice_is_not_reported() -> None:
 def test_a_finished_turn_ends_the_utterance_after_a_short_pause() -> None:
     assert paused_after(voice_from_one_second(3), 1.75, judging(0.9))[1] == (
         TurnChecked(probability=0.9, pause=0.5, finished=True),
-        Utterance(pcm=b"vvv", ended=1.25),
+        Utterance(pcm=b"vvv", ended=1.25, turn_probability=0.9),
     )
 
 
@@ -157,5 +161,5 @@ def test_without_a_turn_judge_no_turn_is_checked() -> None:
 def test_a_turn_is_checked_on_a_frame_too() -> None:
     assert listened([*voice_from_one_second(3), silent(1.75)], TURN_RULES, judging(0.9))[1] == (
         TurnChecked(probability=0.9, pause=0.5, finished=True),
-        Utterance(pcm=b"vvvs", ended=1.25),
+        Utterance(pcm=b"vvvs", ended=1.25, turn_probability=0.9),
     )

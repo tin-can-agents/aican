@@ -193,13 +193,13 @@ def test_an_utterance_goes_on_at_exactly_the_silence() -> None:
 
 def test_an_utterance_reaching_exactly_the_longest_duration_is_closed() -> None:
     assert close(heard_quarters(*quarters(0.25, 0.5, 0.75, 1.0, voiced=True)), 1.0, QUARTER, finished=False)[1] == Kept(
-        pcm=b"\x01\x00" * 4, ended=1.0
+        pcm=b"\x01\x00" * 4, ended=1.0, turn_probability=None
     )
 
 
 def test_exactly_the_shortest_voice_is_an_utterance() -> None:
     state = heard_quarters(quarter(voiced=True, at=0.25, pcm=b"a"), quarter(voiced=True, at=0.5, pcm=b"b"))
-    assert close(state, 2.0, QUARTER, finished=False)[1] == Kept(pcm=b"ab", ended=0.5)
+    assert close(state, 2.0, QUARTER, finished=False)[1] == Kept(pcm=b"ab", ended=0.5, turn_probability=None)
 
 
 def test_closing_an_utterance_empties_it() -> None:
@@ -245,13 +245,13 @@ def test_silence_alone_calls_for_no_turn_check() -> None:
 
 def test_a_pause_is_checked_only_once() -> None:
     state, now = listen((VOICE, 50), (SILENCE, 11), rules=TURNS)
-    assert not needs_turn_check(turn_checked(state, finished=False), now + 0.1, TURNS)
+    assert not needs_turn_check(turn_checked(state, probability=0.25, finished=False), now + 0.1, TURNS)
 
 
 def test_a_new_pause_after_more_voice_is_checked_again() -> None:
     state, now = listen((VOICE, 50), (SILENCE, 11), rules=TURNS)
     resumed = hear(
-        hear(turn_checked(state, finished=False), frame(voiced=True, at=now + PACKET), TURNS),
+        hear(turn_checked(state, probability=0.25, finished=False), frame(voiced=True, at=now + PACKET), TURNS),
         frame(voiced=False, at=now + 0.3),
         TURNS,
     )
@@ -278,7 +278,24 @@ PATIENT = replace(SETTINGS_RULES, shortest_voice=0.2, short_pause=0.2, unfinishe
 
 def unfinished(rules: UtteranceRules = PATIENT) -> tuple[Listening, float]:
     state, now = listen((VOICE, 50), (SILENCE, 11), rules=rules)
-    return turn_checked(state, finished=False), now
+    return turn_checked(state, probability=0.25, finished=False), now
+
+
+def kept_probability(state: Listening, now: float) -> float | None:
+    closing = close(state, now, PATIENT, finished=False)[1]
+    assert isinstance(closing, Kept)
+    return closing.turn_probability
+
+
+def test_an_utterance_closed_keeps_the_probability_its_last_pause_was_judged_by() -> None:
+    state, now = unfinished()
+    assert kept_probability(state, now + 1.9) == 0.25
+
+
+def test_an_utterance_that_went_on_after_its_judgement_has_no_probability() -> None:
+    state, now = unfinished()
+    resumed = hear(state, frame(voiced=True, at=now + PACKET), PATIENT)
+    assert kept_probability(resumed, now + 3.0) is None
 
 
 def test_an_unfinished_turn_outlasts_the_silence() -> None:
@@ -298,7 +315,9 @@ def test_without_an_unfinished_silence_the_silence_still_ends_an_unfinished_turn
 
 def test_a_finished_judgement_keeps_the_usual_silence() -> None:
     state, now = listen((VOICE, 50), (SILENCE, 11), rules=PATIENT)
-    assert isinstance(close(turn_checked(state, finished=True), now + 0.7, PATIENT, finished=False)[1], Kept)
+    assert isinstance(
+        close(turn_checked(state, probability=0.75, finished=True), now + 0.7, PATIENT, finished=False)[1], Kept
+    )
 
 
 def test_new_words_after_an_unfinished_turn_bring_back_the_usual_silence() -> None:

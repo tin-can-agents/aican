@@ -1,7 +1,7 @@
 # ADR-012 — Words wait for the speaker's silence before reaching Claude
 
 **Date**: 2026-11-12
-**Status**: accepted
+**Status**: accepted; amended on 2026-12-11 (#261): rules of the settings may choose the silence, the settle staying the default rule
 
 ## Context
 
@@ -16,6 +16,7 @@ Voice agent frameworks wait for the same reason: [LiveKit](https://docs.livekit.
 - Transcribed words wait in the turn-taking domain until the speaker has kept silent for a set time, `hearing.settle`, counted from the end of their voice: the listener tells the conversation when the voice of each utterance ended, before transcribing it, so the silence that ending the utterance already took is not waited again. Words said within that silence join them and reach Claude as one message, and Claude's reply waits as well.
 - The domain also knows the utterances started and not yet transcribed, so that words still being transcribed when the speaker goes on are held back too.
 - A sound dismissed as too short now reaches the conversation as its own event, which carries no moment of voice, so that a noise after a pause can neither hold the words back forever nor delay them. Unlike a transcript filtered as noise, it never resumes a paused reply: a click dismissed while Whisper still transcribes the words that interrupted would resume the reply too early and send those words unmarked, as #24 found.
+- **Rules of the settings may choose another silence.** A pure function of the domain, `silence_before_the_end`, decides it from an ordered list of rules, the text of the last words and the probability the turn detector ([ADR-009](ADR-009-smart-turn-ends-a-sentence-before-the-silence.md)) gave their voice. A rule names its silence, and what must hold for it: a probability, a text that ends as a whole sentence does, both or neither. Either the first rule that holds decides, or all of them once they hold together, by the longest of their silences. The settle is the default rule, always there and tried last: the list is empty by default, and a list that decides nothing can never leave the words waiting. The rules reload with the settle.
 - The acknowledgement plays when the words are pushed, so `hearing.settle` replaces `hearing.acknowledgement_delay`.
 - These rules are scenarios of `tests/features/conversation/domain/turn_taking.feature`; [Diagnose](../diagnose.md) gives the log lines that tell whether the wait is long enough.
 
@@ -27,6 +28,9 @@ Voice agent frameworks wait for the same reason: [LiveKit](https://docs.livekit.
 
 ## Alternatives considered
 
+- **A faster rule by default**, such as 0.3 s when Smart Turn is confident: measured in #44, 23 % of the pieces judged finished at 0.98 or more are followed by the speaker going on, for a gain of at most 0.5 to 0.7 s on a median of 3.97 s. One is added only after the recorded traces were replayed with it (#260).
+- **The default rule in the list, in place of the settle**: a list that can be emptied, or whose rules all fail to hold, then needs a second bound to end the turn, and every existing configuration changes for no gain.
+- **Several kinds of rule, one condition each**: a short silence for a sentence both confident and complete, then needs a third level to combine conditions within a rule and rules between them.
 - **Delay only the acknowledgement**: leaves Claude answering half a sentence, which caused the interruptions of the run.
 - **A higher Smart Turn threshold or a longer short pause**: the model is confident on hesitations, so a higher threshold spares few cuts, and a longer pause delays every turn without covering pauses longer than a second.
 - **Hold words that end with an ellipsis or a connecting word longer**: cheap, but Whisper often closes an unfinished sentence with a full stop; it may come on top of this decision once runs show what the fixed wait misses.

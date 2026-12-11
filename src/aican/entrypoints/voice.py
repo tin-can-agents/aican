@@ -22,6 +22,7 @@ from aican.entrypoints.hearing import (
     Detecting,
     Judging,
     Recognizing,
+    end_of_turn_of,
     opened_transcriber,
     opened_turn_detector,
     opened_voice_detector,
@@ -301,9 +302,9 @@ async def _route(
             await events.send(SpeechStarted(at=at))
         case Speaking(at=at):
             await events.send(VoiceDetected(at=at))
-        case Utterance(pcm=pcm, ended=ended):
+        case Utterance(pcm=pcm, ended=ended, turn_probability=probability):
             player.hear(talking=False)
-            await events.send(SpeechEnded(at=ended))
+            await events.send(SpeechEnded(at=ended, turn_probability=probability))
             await utterances.send(pcm)
         case Dismissed():
             player.hear(talking=False)
@@ -881,7 +882,7 @@ async def _retune(tunable: _Tunable, settings: Settings) -> Settings:
     await tunable.tunings.send(_tuning(taken, pipeline.before_the_agent.ports))
     await tunable.events.send(
         Reconfigured(
-            settle=taken.end_of_turn.settle,
+            end_of_turn=end_of_turn_of(taken.end_of_turn),
             hold_music_delay=taken.hold_music.delay,
             unanswered_after=tunable.running.unanswered_after,
         )
@@ -949,7 +950,7 @@ class _Hearing:
             case Begun(at=at):
                 await self.events.send(SpeechStarted(at=at))
             case Ended(at=at):
-                await self.events.send(SpeechEnded(at=at))
+                await self.events.send(SpeechEnded(at=at, turn_probability=None))
             case Said(text=text):
                 logger.info("kept a dismissed sound, since it asks to stop: %r", text)
                 await self.transcribed(text)
@@ -1172,7 +1173,7 @@ def _base_mouth(settings: Settings, kit: _Kit) -> Mouth:
         announcement=spoken,
         voice_lost=spoken.voice_lost,
         order_done=spoken.order_done,
-        settle=settings.end_of_turn.settle,
+        end_of_turn=end_of_turn_of(settings.end_of_turn),
         hold_music=hold_music,
         hold_music_delay=settings.hold_music.delay,
         unanswered=sentences_of(language.unanswered),

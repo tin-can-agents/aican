@@ -1,3 +1,4 @@
+import json
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -18,6 +19,8 @@ def run_attributes(
         "aican.language": settings.language,
         "aican.hearing.silence": end_of_turn.silence,
         "aican.hearing.settle": end_of_turn.settle,
+        "aican.hearing.rules": json.dumps([rule.model_dump() for rule in end_of_turn.rules]),
+        "aican.hearing.combine": end_of_turn.combine,
         **hearing,
         **speech,
         "aican.speech.speed": settings.post_processing.speed,

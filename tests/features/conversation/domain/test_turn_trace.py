@@ -73,7 +73,7 @@ def heard(
     at: float = 3.0, ended: float = 2.0, closed: float | None = None, text: str = "Where are we?"
 ) -> tuple[Moment, ...]:
     return (
-        (ended if closed is None else closed, SpeechEnded(at=ended)),
+        (ended if closed is None else closed, SpeechEnded(at=ended, turn_probability=None)),
         (at, plain_words(text, at=LATER)),
     )
 
@@ -275,7 +275,7 @@ def test_a_noise_after_the_words_does_not_move_the_end_of_the_voice() -> None:
     assert (
         turn_of(
             *heard(ended=2.0, at=3.0),
-            (3.5, SpeechEnded(at=3.5)),
+            (3.5, SpeechEnded(at=3.5, turn_probability=None)),
             (
                 3.8,
                 Transcribed(ordered=None, text="", at=LATER, noise=True, stops=False, answered=False, approving=False),
@@ -359,7 +359,7 @@ def test_a_reply_before_any_words_belongs_to_no_turn() -> None:
 def test_a_noise_alone_does_not_start_the_next_turn() -> None:
     assert (
         turn_of(
-            (1.0, SpeechEnded(at=1.0)),
+            (1.0, SpeechEnded(at=1.0, turn_probability=None)),
             (
                 1.5,
                 Transcribed(ordered=None, text="", at=LATER, noise=True, stops=False, answered=False, approving=False),
@@ -375,7 +375,7 @@ def test_a_noise_after_words_keeps_the_start_of_the_turn() -> None:
     assert (
         turn_of(
             *heard(ended=2.0),
-            (2.5, SpeechEnded(at=2.5)),
+            (2.5, SpeechEnded(at=2.5, turn_probability=None)),
             (
                 3.5,
                 Transcribed(ordered=None, text="", at=LATER, noise=True, stops=False, answered=False, approving=False),
@@ -388,18 +388,34 @@ def test_a_noise_after_words_keeps_the_start_of_the_turn() -> None:
 
 def test_a_noise_is_not_a_transcription_step() -> None:
     assert step_names(
-        (1.0, SpeechEnded(at=1.0)),
+        (1.0, SpeechEnded(at=1.0, turn_probability=None)),
         (1.5, Transcribed(ordered=None, text="", at=LATER, noise=True, stops=False, answered=False, approving=False)),
         (4.0, FORWARD),
     ) == ["settle"]
 
 
 def test_a_dismissed_sound_alone_does_not_start_the_next_turn() -> None:
-    assert turn_of((1.0, SpeechEnded(at=1.0)), (1.5, SoundDismissed()), *heard(ended=2.0), (4.0, FORWARD)).start == 2.0
+    assert (
+        turn_of(
+            (1.0, SpeechEnded(at=1.0, turn_probability=None)),
+            (1.5, SoundDismissed()),
+            *heard(ended=2.0),
+            (4.0, FORWARD),
+        ).start
+        == 2.0
+    )
 
 
 def test_a_dismissed_sound_after_words_keeps_the_start_of_the_turn() -> None:
-    assert turn_of(*heard(ended=2.0), (2.5, SpeechEnded(at=2.5)), (3.0, SoundDismissed()), (4.0, FORWARD)).start == 2.0
+    assert (
+        turn_of(
+            *heard(ended=2.0),
+            (2.5, SpeechEnded(at=2.5, turn_probability=None)),
+            (3.0, SoundDismissed()),
+            (4.0, FORWARD),
+        ).start
+        == 2.0
+    )
 
 
 def test_closing_without_a_turn_reports_nothing() -> None:
@@ -412,7 +428,7 @@ def turns_of(*moments: Moment) -> list[FinishedTurn]:
 
 def test_words_after_a_noise_are_transcribed_from_their_own_arrival() -> None:
     assert steps_of(
-        (1.0, SpeechEnded(at=1.0)),
+        (1.0, SpeechEnded(at=1.0, turn_probability=None)),
         (1.5, Transcribed(ordered=None, text="", at=LATER, noise=True, stops=False, answered=False, approving=False)),
         (3.0, plain_words("Hello.", at=LATER)),
         (4.0, FORWARD),
@@ -487,7 +503,7 @@ def traced(*moments: Moment) -> Trace:
 
 def test_a_forwarded_utterance_tells_what_was_said_and_understood() -> None:
     trace = traced(
-        (2.0, SpeechEnded(at=1.5)),
+        (2.0, SpeechEnded(at=1.5, turn_probability=None)),
         (3.0, plain_words("Where are we?", at=LATER)),
         (4.0, FORWARD),
     )

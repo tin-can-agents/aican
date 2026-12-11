@@ -2,6 +2,8 @@ from dataclasses import dataclass, replace
 from enum import Enum
 from typing import Final, assert_never
 
+from aican.features.conversation.domain.end_of_turn import EndOfTurn, silence_before_the_end
+
 ANNOUNCED_FROM: Final = 2
 
 
@@ -73,6 +75,7 @@ class SpeechStarted:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SpeechEnded:
     at: float
+    turn_probability: float | None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -182,7 +185,7 @@ class NotificationExpired:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Reconfigured:
-    settle: float
+    end_of_turn: EndOfTurn
     hold_music_delay: float
     unanswered_after: float
 
@@ -566,6 +569,7 @@ class Conversation:
     utterances: int
     reply_heard: bool
     voice_ended_at: float | None
+    turn_probability: float | None
     acknowledged: bool
     awaiting_acknowledgement: int | None
     next_acknowledgement: int
@@ -583,7 +587,7 @@ class Conversation:
     ending: bool
     announcing: Announce | None
     voice_lost: bool
-    settle: float
+    end_of_turn: EndOfTurn
     hold_music_delay: float
     unanswered: tuple[Said, ...]
     unanswered_after: float
@@ -601,7 +605,7 @@ class Conversation:
 def new_conversation(
     *,
     voice_ready: bool,
-    settle: float,
+    end_of_turn: EndOfTurn,
     hold_music_delay: float,
     unanswered: tuple[Said, ...],
     unanswered_after: float,
@@ -620,6 +624,7 @@ def new_conversation(
         utterances=0,
         reply_heard=False,
         voice_ended_at=None,
+        turn_probability=None,
         acknowledged=False,
         awaiting_acknowledgement=None,
         next_acknowledgement=0,
@@ -637,7 +642,7 @@ def new_conversation(
         ending=False,
         announcing=None,
         voice_lost=False,
-        settle=settle,
+        end_of_turn=end_of_turn,
         hold_music_delay=hold_music_delay,
         unanswered=unanswered,
         unanswered_after=unanswered_after,
@@ -973,12 +978,13 @@ def _settle(state: Conversation, commands: tuple[Command, ...]) -> Step:
     if state.utterances > 0:
         return state, commands
     ticket = state.next_silence
+    silence = silence_before_the_end(state.end_of_turn, state.heard[-1], state.turn_probability)
     return replace(state, settling=ticket, next_silence=ticket + 1), (
         *commands,
         AwaitSilence(
             ticket=ticket,
-            until=None if state.voice_ended_at is None else state.voice_ended_at + state.settle,
-            lasting=state.settle,
+            until=None if state.voice_ended_at is None else state.voice_ended_at + silence,
+            lasting=silence,
         ),
     )
 
@@ -1204,8 +1210,8 @@ def _on_speaker(
             return _dismiss(state)
         case SpeechStarted():
             return replace(state, utterances=state.utterances + 1, settling=None), ()
-        case SpeechEnded(at=at):
-            return replace(state, voice_ended_at=at), ()
+        case SpeechEnded(at=at, turn_probability=probability):
+            return replace(state, voice_ended_at=at, turn_probability=probability), ()
         case _:
             assert_never(event)
 
@@ -1322,7 +1328,7 @@ def _interject(state: Conversation, event: Interjected) -> Step:
 def _reconfigure(state: Conversation, event: Reconfigured) -> Step:
     return replace(
         state,
-        settle=event.settle,
+        end_of_turn=event.end_of_turn,
         hold_music_delay=event.hold_music_delay,
         unanswered_after=event.unanswered_after,
     ), ()

@@ -11,6 +11,7 @@ from aican_voice_detector.discovery import voice_detector_adapter
 
 from aican.entrypoints.adapters import adapter_of, context_of, section_of
 from aican.entrypoints.lifecycle import Cut, published
+from aican.features.conversation.domain.end_of_turn import Combination, EndOfTurn, EndRule
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -60,6 +61,17 @@ def opened_turn_detector(settings: EndOfTurnSettings, publish: Publish) -> Abstr
     adapter = adapter_of(turn_detector_adapter, settings, "turn detector")
     opening = adapter.opened(section_of(settings), context_of(END_OF_TURN, publish))
     return published(END_OF_TURN, _bounded(opening, settings.silence), publish)
+
+
+def end_of_turn_of(settings: EndOfTurnSettings) -> EndOfTurn:
+    return EndOfTurn(
+        rules=tuple(
+            EndRule(silence=rule.silence, turn_probability=rule.turn_probability, complete_text=rule.complete_text)
+            for rule in settings.rules
+        ),
+        combine=Combination(settings.combine),
+        settle=settings.settle,
+    )
 
 
 def opened_transcriber(

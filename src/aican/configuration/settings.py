@@ -259,6 +259,27 @@ class VoiceActivitySettings(AdaptedSection):
         return self
 
 
+class EndOfTurnRuleSettings(Section):
+    silence: NonNegativeFloat = Field(
+        description="The silence, in seconds, after the end of your voice before your words reach Claude by this rule."
+    )
+    turn_probability: Annotated[float, Field(ge=0.0, le=1.0)] | None = Field(
+        default=None,
+        description=(
+            "The probability above which the turn detector must have judged your last sentence finished for this rule "
+            "to hold; a sentence it did not judge, as with `silence`, never reaches it. Without this key, any sentence "
+            "does."
+        ),
+    )
+    complete_text: bool = Field(
+        default=False,
+        description=(
+            "Whether this rule holds only when the transcription of your last sentence ends as a whole one does: by a "
+            "full stop, a question mark or an exclamation mark, and not by an ellipsis."
+        ),
+    )
+
+
 class EndOfTurnSettings(AdaptedSection):
     replaced: ClassVar[bool] = True
     adapter: Annotated[str, Field(min_length=1)] = Field(
@@ -274,7 +295,21 @@ class EndOfTurnSettings(AdaptedSection):
             "The silence after the end of your voice before your words reach Claude with their "
             "acknowledgement; speaking again within it holds them back and joins the next words to them, "
             "so a pause mid-thought is neither answered nor sent in pieces. Every reply comes that much "
-            "later."
+            "later. It is the default rule of the end of your turn: it decides whenever `rules` does not."
+        ),
+    )
+    rules: tuple[EndOfTurnRuleSettings, ...] = Field(
+        default=(),
+        description=(
+            "The rules tried before `settle`, in order, each a [[end_of_turn.rules]] table with its own silence and "
+            "what must hold for it. They only choose how long your words are held back once transcribed."
+        ),
+    )
+    combine: Literal["first_wins", "all_agree"] = Field(
+        default="first_wins",
+        description=(
+            "How the rules decide together. `first_wins`: the first one that holds gives its silence. `all_agree`: "
+            "once they all hold, the longest of their silences. When none decides, `settle` does."
         ),
     )
 

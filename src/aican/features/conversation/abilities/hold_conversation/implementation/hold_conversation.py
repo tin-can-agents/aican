@@ -99,6 +99,7 @@ if TYPE_CHECKING:
         VoiceLostWarning,
         VoiceStartingNotice,
     )
+    from aican.features.conversation.domain.end_of_turn import EndOfTurn
     from aican.features.conversation.domain.turn_trace import Report
 
 logger = logging.getLogger(__name__)
@@ -118,7 +119,7 @@ class Mouth:
     understood: Interpreter
     announcement: Announcement
     voice_lost: VoiceLostWarning
-    settle: float
+    end_of_turn: EndOfTurn
     hold_music: HoldMusic | None
     hold_music_delay: float
     unanswered: tuple[str, ...]
@@ -621,7 +622,7 @@ async def hold_conversation(
 ) -> None:
     state = new_conversation(
         voice_ready=mouth.voice_ready,
-        settle=mouth.settle,
+        end_of_turn=mouth.end_of_turn,
         hold_music_delay=mouth.hold_music_delay,
         unanswered=mouth.unanswered,
         unanswered_after=mouth.unanswered_after,
