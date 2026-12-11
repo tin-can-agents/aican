@@ -2,9 +2,12 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, cast
 
-from aican_audio_source.audio import AudioRefused
+from aican_audio_source import audio as contract
 from aican_audio_source.discovery import audio_source_adapter
 from aican_kernel.discovery import Unfit, Unknown
+
+from aican.entrypoints.speaking.decoding import audio_of
+from aican.features.speaking.domain.audio import Audio, AudioRefused
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Mapping
@@ -14,6 +17,7 @@ if TYPE_CHECKING:
     from aican_kernel.adapter import Context
 
     from aican.configuration.settings import AdaptedSection
+    from aican.features.speaking.abilities.play_clip.domain.ports import Clips
 
 CLIP_SOURCE: Final = "clip_source"
 
@@ -39,16 +43,25 @@ def opened_source(settings: AdaptedSection, context: Context) -> AbstractAsyncCo
     return adapter_of(settings).opened(section_of(settings), context)
 
 
-@dataclass(frozen=True, slots=True)
-class NoClips:
-    def find(self, asked: str, /) -> AudioRefused:
-        return AudioRefused(reason=f"{asked} cannot be played: the clips have no audio source")
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ClipsOf:
+    source: AudioSource | None
 
-    def pick(self) -> AudioRefused:
-        return AudioRefused(reason="the clips have no audio source")
+    def find(self, asked: str, /) -> Audio | AudioRefused:
+        if self.source is None:
+            return AudioRefused(reason=f"{asked} cannot be played: the clips have no audio source")
+        match self.source.find(asked):
+            case contract.AudioRefused(reason=reason):
+                return AudioRefused(reason=reason)
+            case contract.AudioAmbiguous(names=names):
+                return AudioRefused(reason=f"{asked} names several files: {', '.join(names)}")
+            case (track,):
+                return audio_of(track)
+            case tracks:
+                return AudioRefused(reason=f"{asked} names {len(tracks)} files, a clip is one of them")
 
 
 @asynccontextmanager
-async def opened_clips(settings: AdaptedSection, context: Context) -> AsyncGenerator[AudioSource]:
+async def opened_clips(settings: AdaptedSection, context: Context) -> AsyncGenerator[Clips]:
     async with opened_source(settings, context) as source:
-        yield NoClips() if source is None else source
+        yield ClipsOf(source=source)

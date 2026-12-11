@@ -1,12 +1,28 @@
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Final
+from typing import override
 
-if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
 
-RATE: Final = 48_000
-WIDTH: Final = 2
-CHANNELS: Final = 1
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Address:
+    location: str
+    shown: str
+
+    @override
+    def __repr__(self) -> str:
+        return f"Address({self.shown!r})"
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Track:
+    title: str
+    artist: str | None
+    address: Address
+    live: bool
+    timeout: float | None
+
+    @property
+    def label(self) -> str:
+        return self.title if self.artist is None else f"{self.artist} - {self.title}"
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -15,19 +31,8 @@ class AudioRefused:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class AudioUnreadable:
-    reason: str
+class AudioAmbiguous:
+    names: tuple[str, ...]
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
-class Audio:
-    name: str
-    frames: Iterator[bytes | AudioUnreadable]
-    live: bool
-
-
-def unreadable(reason: str, /) -> AudioUnreadable:
-    return AudioUnreadable(reason=reason)
-
-
-type Decoder = Callable[[str, int], Iterator[bytes | AudioUnreadable]]
+type Tracks = tuple[Track, ...]

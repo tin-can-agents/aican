@@ -50,7 +50,6 @@ if TYPE_CHECKING:
     from collections.abc import AsyncIterable, Awaitable, Callable
 
     from aican_assistant import ports
-    from aican_audio_source.ports import AudioSource
     from anyio.abc import TaskGroup, TaskStatus
     from anyio.streams.memory import MemoryObjectReceiveStream, MemoryObjectSendStream
 
@@ -58,6 +57,7 @@ if TYPE_CHECKING:
     from aican.entrypoints.voice import Conversing
     from aican.features.conversation.abilities.hold_conversation.domain.assistant import Prompt
     from aican.features.conversation.abilities.hold_conversation.domain.ports import Assistant
+    from aican.features.speaking.abilities.play_clip.domain.ports import Clips
 
 logger = logging.getLogger(__name__)
 
@@ -70,7 +70,7 @@ def now() -> datetime:
     return datetime.now().astimezone()
 
 
-def _clip_check(source: AudioSource) -> Callable[[str], Awaitable[None]]:
+def _clip_check(source: Clips) -> Callable[[str], Awaitable[None]]:
     async def check(path: str) -> None:
         await anyio.to_thread.run_sync(partial(check_clip, path, source=source))
 

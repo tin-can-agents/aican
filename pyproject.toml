@@ -76,6 +76,7 @@ dev = [
     "aican-audio-source-file",
     "aican-audio-source-folder",
     "aican-audio-source-none",
+    "aican-audio-source-playlist",
     "aican-audio-source-stream",
     "aican-audio-source-subsonic",
     "aican-effect-ffmpeg",
@@ -161,6 +162,7 @@ aican-audio-source = { workspace = true }
 aican-audio-source-file = { workspace = true }
 aican-audio-source-folder = { workspace = true }
 aican-audio-source-none = { workspace = true }
+aican-audio-source-playlist = { workspace = true }
 aican-audio-source-stream = { workspace = true }
 aican-audio-source-subsonic = { workspace = true }
 aican-completion = { workspace = true }
@@ -305,6 +307,7 @@ source = [
     "aican_audio_source_file",
     "aican_audio_source_folder",
     "aican_audio_source_none",
+    "aican_audio_source_playlist",
     "aican_audio_source_stream",
     "aican_audio_source_subsonic",
     "aican_completion",
@@ -384,6 +387,7 @@ root_packages = [
     "aican_audio_source_file",
     "aican_audio_source_folder",
     "aican_audio_source_none",
+    "aican_audio_source_playlist",
     "aican_audio_source_stream",
     "aican_audio_source_subsonic",
     "aican_completion",
@@ -467,6 +471,12 @@ type = "layers"
 containers = [
     "aican_acknowledgement_router",
     "aican_assistant_acp",
+    "aican_audio_source_file",
+    "aican_audio_source_folder",
+    "aican_audio_source_none",
+    "aican_audio_source_playlist",
+    "aican_audio_source_stream",
+    "aican_audio_source_subsonic",
     "aican_effect_ffmpeg",
     "aican_encoder_onnx",
     "aican_error_reporter_sentry",
@@ -730,7 +740,7 @@ protected_modules = ["httpx"]
 allowed_importers = [
     "aican_speech_openai.implementation.http",
     "aican_audio_source_subsonic.adapter",
-    "aican_audio_source_subsonic.library",
+    "aican_audio_source_subsonic.implementation.http",
     "aican_tool_description_dbus.implementation.documents",
 ]
 

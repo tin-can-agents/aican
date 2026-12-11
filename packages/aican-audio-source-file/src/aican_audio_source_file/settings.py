@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 if TYPE_CHECKING:
     from pydantic.config import JsonDict
 
-DEFAULT_TRACK: Final = Path(str(files("aican_audio_source_file").joinpath("music", "a-cup-of-tea.mp3")))
+DEFAULT_TRACK: Final = Path(str(files("aican_audio_source_file").joinpath("resources", "a-cup-of-tea.mp3")))
 
 
 def _without_default(schema: JsonDict) -> None:
@@ -22,7 +22,7 @@ class FileSettings(BaseModel):
         strict=False,
         json_schema_extra=_without_default,
         description=(
-            'An audio file, in any format FFmpeg reads, looped. By default, the file "A cup of tea" by TAD, '
+            'An audio file, in any format FFmpeg reads. By default, the file "A cup of tea" by TAD, '
             "CC0, shipped with this package."
         ),
     )

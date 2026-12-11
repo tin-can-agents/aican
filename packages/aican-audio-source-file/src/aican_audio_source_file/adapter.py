@@ -1,33 +1,29 @@
 from contextlib import asynccontextmanager
-from functools import partial
-from typing import TYPE_CHECKING, override
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
-from aican_audio.decoding import decode_audio
-from aican_audio_source.audio import RATE, unreadable
-from aican_audio_source.ports import AudioSource, AudioSourceAdapter
 from aican_kernel.problems import Category, Problem
 from pydantic import ValidationError
 
+from aican_audio_source_file.domain.file import AudioFile
 from aican_audio_source_file.settings import FileSettings
-from aican_audio_source_file.source import AudioFile
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
 
+    from aican_audio_source.ports import AudioSource
     from aican_kernel.adapter import Context, Schema, Section
 
 
-class FileAudioSourceAdapter(AudioSourceAdapter):
+@dataclass(frozen=True, slots=True)
+class FileAudioSourceAdapter:
     @property
-    @override
     def schema(self) -> Schema:
         return FileSettings.model_json_schema()
 
-    @override
     def available(self) -> bool:
         return True
 
-    @override
     def problems(self, section: Section, /) -> list[Problem]:
         try:
             _ = FileSettings.model_validate(dict(section))
@@ -42,12 +38,10 @@ class FileAudioSourceAdapter(AudioSourceAdapter):
             ]
         return []
 
-    @override
     def location(self, section: Section, /) -> str:
         return str(FileSettings.model_validate(dict(section)).path)
 
-    @override
     @asynccontextmanager
-    async def opened(self, section: Section, _context: Context, /) -> AsyncGenerator[AudioSource | None]:
+    async def opened(self, section: Section, _context: Context, /) -> AsyncGenerator[AudioSource]:
         settings = FileSettings.model_validate(dict(section))
-        yield AudioFile(path=settings.path, decode=partial(decode_audio, unreadable=unreadable), rate=RATE)
+        yield AudioFile(path=str(settings.path))

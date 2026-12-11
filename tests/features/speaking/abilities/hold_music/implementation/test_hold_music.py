@@ -5,9 +5,9 @@ from dataclasses import dataclass, field
 import numpy as np
 import pytest
 
-from aican.features.speaking.abilities.hold_music.domain.audio import Audio, AudioRefused, AudioUnreadable
 from aican.features.speaking.abilities.hold_music.domain.ports import AudioSource, Speaker
 from aican.features.speaking.abilities.hold_music.implementation.hold_music import HoldMusic
+from aican.features.speaking.domain.audio import Audio, AudioRefused, AudioUnreadable
 
 pytestmark = pytest.mark.anyio
 

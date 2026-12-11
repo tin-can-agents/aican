@@ -5,12 +5,12 @@ from aican_kernel.adapter import Adapter
 if TYPE_CHECKING:
     from aican_kernel.adapter import Section
 
-    from aican_audio_source.audio import Audio, AudioRefused
+    from aican_audio_source.audio import AudioAmbiguous, AudioRefused, Tracks
 
 
 class AudioSource(Protocol):
-    def find(self, asked: str, /) -> Audio | AudioRefused: ...
-    def pick(self) -> Audio | AudioRefused: ...
+    def tracks(self) -> Tracks | AudioRefused: ...
+    def find(self, asked: str, /) -> Tracks | AudioRefused | AudioAmbiguous: ...
 
 
 @runtime_checkable

@@ -1,17 +1,18 @@
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from typing import override
 
 import pytest
-from aican_audio_source.audio import Audio, AudioRefused, AudioUnreadable
+from aican_audio_source.audio import Address, AudioAmbiguous, AudioRefused, Track, Tracks
 from aican_audio_source.ports import AudioSource
 from aican_kernel.adapter import Context, Schema, Section
 from aican_kernel.problems import Category, Problem
 from aican_testing.audio_source_conformance import (
     AudioSourceConformance,
     found,
+    given,
     nothing_wrong,
-    picked,
     problems,
     undescribed,
     unplaced,
@@ -23,21 +24,26 @@ SCHEMA: Schema = {"properties": {"path": {"description": "The file."}}}
 UNDESCRIBED: Schema = {"properties": {"path": {"description": "The file."}, "loop": {}}}
 
 
+SONG = Track(
+    title="Song", artist=None, address=Address(location="/song.mp3", shown="/song.mp3"), live=False, timeout=None
+)
+REFUSED = AudioRefused(reason="nothing to play")
+
+
 class Scripted:
-    def __init__(self, *frames: bytes | AudioUnreadable, refusing: bool = False, finding: bool = False) -> None:
-        self._frames: tuple[bytes | AudioUnreadable, ...] = frames
-        self._refusing: bool = refusing
-        self._finding: bool = finding
+    def __init__(
+        self,
+        tracks: Tracks | AudioRefused = (SONG,),
+        found: Tracks | AudioRefused | AudioAmbiguous = REFUSED,
+    ) -> None:
+        self._tracks: Tracks | AudioRefused = tracks
+        self._found: Tracks | AudioRefused | AudioAmbiguous = found
 
-    def pick(self) -> Audio | AudioRefused:
-        if self._refusing:
-            return AudioRefused(reason="nothing to play")
-        return Audio(name="scripted", frames=iter(self._frames), live=False)
+    def tracks(self) -> Tracks | AudioRefused:
+        return self._tracks
 
-    def find(self, _asked: str, /) -> Audio | AudioRefused:
-        if self._finding:
-            return self.pick()
-        return AudioRefused(reason="no such file")
+    def find(self, _asked: str, /) -> Tracks | AudioRefused | AudioAmbiguous:
+        return self._found
 
 
 class ScriptedAdapter:
@@ -72,7 +78,7 @@ class SilentScriptedAdapter(ScriptedAdapter):
 class TestAnAudioSourceConforms(AudioSourceConformance):
     @pytest.fixture
     def audio_source_adapter(self) -> SilentScriptedAdapter:
-        return SilentScriptedAdapter(Scripted(b"\x01\x00", AudioUnreadable(reason="cut")))
+        return SilentScriptedAdapter(Scripted())
 
     @pytest.fixture
     def audio_source_section(self) -> Section:
@@ -114,25 +120,35 @@ def test_a_location_named_by_an_empty_string_is_wrong() -> None:
     assert (unplaced("/music"), unplaced("")) == ([], ["the location is an empty string"])
 
 
-def test_a_frame_that_is_not_whole_samples_is_wrong() -> None:
-    assert picked(Scripted(b"\x01\x00", b"\x01")) == ["1 bytes are not whole samples"]
+def test_tracks_with_a_title_and_an_address_are_not_wrong() -> None:
+    assert given(Scripted()) == []
 
 
-def test_a_refusal_to_pick_is_not_wrong() -> None:
-    assert picked(Scripted(refusing=True)) == []
+def test_a_refusal_with_its_reason_is_not_wrong() -> None:
+    assert given(Scripted(REFUSED)) == []
 
 
-def test_an_unreadable_frame_is_not_wrong() -> None:
-    assert picked(Scripted(AudioUnreadable(reason="cut"))) == []
+def test_a_refusal_without_a_reason_is_wrong() -> None:
+    assert given(Scripted(AudioRefused(reason=""))) == ["a refusal gives no reason"]
 
 
-def test_at_most_a_few_frames_are_read() -> None:
-    assert picked(Scripted(b"\x01\x00", b"\x01\x00", b"\x01\x00", b"\x01")) == []
+def test_no_track_at_all_is_wrong() -> None:
+    assert given(Scripted(())) == ["no track is given, rather than a refusal"]
 
 
-def test_a_relative_path_that_is_found_is_wrong() -> None:
-    assert found(Scripted(finding=True)) == ["no/such/file.wav, a relative path to nothing, was found"]
+def test_a_track_without_a_title_or_an_address_is_wrong() -> None:
+    nowhere = replace(SONG, title="", address=Address(location="", shown=""))
+    assert given(Scripted((nowhere,))) == ["a track has no title", " has no address"]
 
 
-def test_a_relative_path_that_is_refused_is_not_wrong() -> None:
+def test_what_names_nothing_and_is_refused_is_not_wrong() -> None:
     assert found(Scripted()) == []
+
+
+def test_what_names_nothing_and_is_found_is_wrong() -> None:
+    assert [wrong.endswith("was found") for wrong in found(Scripted(found=(SONG,)))] == [True]
+
+
+def test_what_names_nothing_and_is_ambiguous_is_wrong() -> None:
+    ambiguous = AudioAmbiguous(names=("one", "two"))
+    assert [wrong.endswith("is ambiguous") for wrong in found(Scripted(found=ambiguous))] == [True]

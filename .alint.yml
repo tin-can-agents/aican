@@ -131,7 +131,6 @@ rules:
       - "!packages/*/src/*/implementation"
       - "!packages/*/src/*/commands"
       - "!packages/*/src/*/resources"
-      - "!packages/aican-audio-source-file/src/aican_audio_source_file/music"
       - "!**/__pycache__"
 
   - id: a-domain-holds-python-only
@@ -287,7 +286,7 @@ rules:
   - id: every-package-has-its-init
     kind: for_each_dir
     level: error
-    message: "Every folder of the code is a package with its __init__.py; only the languages, the resources of a package and the music hold data."
+    message: "Every folder of the code is a package with its __init__.py; only the languages and the resources of a package hold data."
     select:
       - "src/aican"
       - "src/aican/**"
@@ -295,7 +294,6 @@ rules:
       - "packages/*/src/*/**"
       - "!src/aican/configuration/languages"
       - "!src/aican/resources"
-      - "!packages/aican-audio-source-file/src/aican_audio_source_file/music"
       - "!packages/*/src/*/resources"
       - "!packages/*/src/*/resources/**"
       - "!**/__pycache__"
@@ -335,16 +333,15 @@ rules:
     select: "src/aican/{configuration,entrypoints,entrypoints/*,features/*/domain,features/*/implementation,features/*/abilities/*/domain,features/*/abilities/*/implementation,libraries/*}"
     allow: ["*.py"]
 
-  - id: a-package-source-holds-python-its-marker-its-resources-and-the-default-music
+  - id: a-package-source-holds-python-its-marker-and-its-resources
     kind: file_absent
     level: error
-    message: "The source of a package holds Python and its py.typed marker only, its data in its resources, and the file audio source the music of its default track."
+    message: "The source of a package holds Python and its py.typed marker only, and its data in its resources."
     paths:
       - "packages/*/src/**"
       - "!**/*.py"
       - "!packages/*/src/*/py.typed"
       - "!packages/*/src/*/resources/**"
-      - "!packages/aican-audio-source-file/src/aican_audio_source_file/music/*"
       - "!**/__pycache__/**"
 
   - id: a-package-module-holds-python-and-its-marker
@@ -377,18 +374,18 @@ rules:
     select: "src/aican/configuration/languages"
     allow: ["[a-z][a-z].toml", "[a-z][a-z].md"]
 
-  - id: the-music-holds-audio-and-its-licence
+  - id: the-resources-of-the-file-source-hold-audio-and-its-licence
     kind: dir_only_contains
     level: error
-    message: "music holds the audio files shipped with the file audio source, each with its REUSE licence file."
-    select: "packages/aican-audio-source-file/src/aican_audio_source_file/music"
+    message: "The resources of the file audio source hold the audio files it ships, each with its REUSE licence file."
+    select: "packages/aican-audio-source-file/src/aican_audio_source_file/resources"
     allow: ["*.mp3", "*.mp3.license"]
 
   - id: shipped-music-has-its-licence
     kind: for_each_file
     level: error
     message: "Each audio file shipped with the file audio source has its REUSE licence file beside it."
-    select: ["packages/aican-audio-source-file/src/aican_audio_source_file/music/*.mp3"]
+    select: ["packages/aican-audio-source-file/src/aican_audio_source_file/resources/*.mp3"]
     require:
       - kind: file_exists
         paths: "{path}.license"

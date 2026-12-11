@@ -557,11 +557,29 @@ def test_a_hold_music_secret_is_never_shown(config_file: Path, monkeypatch: pyte
     assert "sesame" not in repr(load_settings(config_file).hold_music)
 
 
-def test_a_folders_settings_beside_a_file_adapter_stop_the_start(tmp_path: Path) -> None:
+def test_the_tables_of_several_sources_may_be_filled_at_once(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
     _ = path.write_text(MINIMAL + HOLD_MUSIC_FILE + '[hold_music.folder]\ndirectories = ["/music"]\n', encoding="utf-8")
-    with pytest.raises(SystemExit, match="folder"):
+    assert load_settings(path).hold_music.tables().keys() == {"file", "folder"}
+
+
+def test_the_table_of_a_source_left_unused_is_checked_all_the_same(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    _ = path.write_text(MINIMAL + HOLD_MUSIC_FILE + "[hold_music.folder]\ndirectories = []\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match=r"folder\.directories"):
         _ = load_settings(path)
+
+
+def test_the_hold_music_is_shuffled_and_repeats_by_default(config_file: Path) -> None:
+    music = load_settings(config_file).hold_music
+    assert (music.mode, music.repeat) == ("shuffled", True)
+
+
+def test_the_hold_music_can_be_read_in_order_once(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    _ = path.write_text(MINIMAL + '[hold_music]\nmode = "in_order"\nrepeat = false\n', encoding="utf-8")
+    music = load_settings(path).hold_music
+    assert (music.mode, music.repeat) == ("in_order", False)
 
 
 def test_an_adapter_no_package_registers_stops_the_start(tmp_path: Path) -> None:
@@ -571,17 +589,10 @@ def test_an_adapter_no_package_registers_stops_the_start(tmp_path: Path) -> None
         _ = load_settings(path)
 
 
-def test_the_former_hold_music_source_says_what_replaced_it(tmp_path: Path) -> None:
+def test_the_former_hold_music_source_is_refused(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
     _ = path.write_text(MINIMAL + '[hold_music.source]\nadapter = "none"\n', encoding="utf-8")
-    with pytest.raises(SystemExit, match=r"hold_music\.source is gone: its adapter is hold_music\.adapter"):
-        _ = load_settings(path)
-
-
-def test_the_former_startup_source_says_what_replaced_it(tmp_path: Path) -> None:
-    path = tmp_path / "config.toml"
-    _ = path.write_text(MINIMAL + '[hold_music.startup_source]\nadapter = "none"\n', encoding="utf-8")
-    with pytest.raises(SystemExit, match=r"hold_music\.startup_source is gone: its adapter is hold_music\.startup"):
+    with pytest.raises(SystemExit, match="no adapter named source is installed"):
         _ = load_settings(path)
 
 
@@ -605,22 +616,6 @@ def test_the_clips_adapter_can_be_another_audio_source(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
     _ = path.write_text(MINIMAL + '[clips.source]\nadapter = "none"\n', encoding="utf-8")
     assert load_settings(path).clips.source.adapter == "none"
-
-
-def test_a_clips_table_that_is_not_the_adapters_stops_the_start(tmp_path: Path) -> None:
-    path = tmp_path / "config.toml"
-    _ = path.write_text(
-        MINIMAL + '[clips.source]\nadapter = "none"\n[clips.source.folder]\ndirectories = ["/x"]\n', encoding="utf-8"
-    )
-    with pytest.raises(SystemExit, match=r"source\.folder: not a section"):
-        _ = load_settings(path)
-
-
-def test_the_former_clips_directory_says_what_replaced_it(tmp_path: Path) -> None:
-    path = tmp_path / "config.toml"
-    _ = path.write_text(MINIMAL + '[clips]\ndirectory = "/srv/clips"\n', encoding="utf-8")
-    with pytest.raises(SystemExit, match=r"clips\.directory became directories in \[clips\.source\.folder\]"):
-        _ = load_settings(path)
 
 
 def test_the_former_volume_of_the_clips_says_what_replaced_it(tmp_path: Path) -> None:

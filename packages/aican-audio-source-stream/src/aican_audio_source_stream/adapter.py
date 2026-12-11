@@ -1,32 +1,29 @@
 from contextlib import asynccontextmanager
-from typing import TYPE_CHECKING, override
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
-from aican_audio.decoding import StreamDecoder
-from aican_audio_source.audio import RATE, unreadable
-from aican_audio_source.ports import AudioSource, AudioSourceAdapter
 from aican_kernel.problems import Category, Problem
 from pydantic import ValidationError
 
+from aican_audio_source_stream.domain.stream import AudioStream
 from aican_audio_source_stream.settings import StreamSettings
-from aican_audio_source_stream.source import AudioStream
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
 
+    from aican_audio_source.ports import AudioSource
     from aican_kernel.adapter import Context, Schema, Section
 
 
-class StreamAudioSourceAdapter(AudioSourceAdapter):
+@dataclass(frozen=True, slots=True)
+class StreamAudioSourceAdapter:
     @property
-    @override
     def schema(self) -> Schema:
         return StreamSettings.model_json_schema()
 
-    @override
     def available(self) -> bool:
         return True
 
-    @override
     def problems(self, section: Section, /) -> list[Problem]:
         try:
             _ = StreamSettings.model_validate(dict(section))
@@ -41,15 +38,10 @@ class StreamAudioSourceAdapter(AudioSourceAdapter):
             ]
         return []
 
-    @override
     def location(self, section: Section, /) -> str:
-        url = StreamSettings.model_validate(dict(section)).url
-        return f"{url.host}{url.path or ''}"
+        return StreamSettings.model_validate(dict(section)).name
 
-    @override
     @asynccontextmanager
-    async def opened(self, section: Section, _context: Context, /) -> AsyncGenerator[AudioSource | None]:
+    async def opened(self, section: Section, _context: Context, /) -> AsyncGenerator[AudioSource]:
         settings = StreamSettings.model_validate(dict(section))
-        yield AudioStream(
-            url=str(settings.url), decode=StreamDecoder(timeout=settings.timeout, unreadable=unreadable), rate=RATE
-        )
+        yield AudioStream(location=str(settings.url), name=settings.name, timeout=settings.timeout)

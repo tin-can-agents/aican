@@ -346,7 +346,7 @@ def test_a_startup_music_adapter_that_is_not_installed_is_reported_with_the_ones
     assert wrong == (
         problem(
             "startup.adapter",
-            "no adapter named no-such-adapter is installed; installed: file, folder, none, stream, subsonic",
+            "no adapter named no-such-adapter is installed; installed: file, folder, none, playlist, stream, subsonic",
         ),
     )
 
@@ -371,7 +371,10 @@ def test_the_schema_of_the_hold_music_documents_every_adapter_installed(schema: 
         "fade_out",
         "file",
         "folder",
+        "mode",
         "none",
+        "playlist",
+        "repeat",
         "startup",
         "stream",
         "subsonic",
@@ -384,7 +387,10 @@ def test_the_schema_of_the_startup_music_documents_every_adapter_installed(schem
         "adapter",
         "file",
         "folder",
+        "mode",
         "none",
+        "playlist",
+        "repeat",
         "stream",
         "subsonic",
     ]

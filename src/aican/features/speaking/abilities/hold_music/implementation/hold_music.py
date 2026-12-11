@@ -5,13 +5,13 @@ from typing import TYPE_CHECKING, Final
 import anyio
 from aican_audio.pcm import SAMPLE_BYTES, ramp
 
-from aican.features.speaking.abilities.hold_music.domain.audio import AudioRefused, AudioUnreadable
+from aican.features.speaking.domain.audio import AudioRefused, AudioUnreadable
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
-    from aican.features.speaking.abilities.hold_music.domain.audio import Audio
     from aican.features.speaking.abilities.hold_music.domain.ports import AudioSource, Speaker
+    from aican.features.speaking.domain.audio import Audio
 
 logger = logging.getLogger(__name__)
 

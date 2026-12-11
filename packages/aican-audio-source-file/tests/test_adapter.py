@@ -1,46 +1,42 @@
-import wave
 from pathlib import Path
 
 import pytest
-from aican_audio_source.audio import Audio
 from aican_audio_source_file.adapter import FileAudioSourceAdapter
+from aican_audio_source_file.domain.file import AudioFile
 from aican_audio_source_file.settings import DEFAULT_TRACK
 from aican_kernel.adapter import Section
-from aican_testing.audio_source_conformance import AudioSourceConformance, context
+from aican_testing.audio_source_conformance import AudioSourceConformance
+from aican_testing.conformance import AdapterConformance, Settled, context, said_nothing
 
 pytestmark = pytest.mark.anyio
 
 
-def written(path: Path) -> Path:
-    with wave.open(str(path), "wb") as wav:
-        wav.setnchannels(1)
-        wav.setsampwidth(2)
-        wav.setframerate(48000)
-        wav.writeframes(bytes(9600))
-    return path
-
-
-class TestFileAudioSourceConforms(AudioSourceConformance):
+class TestFileAudioSourceConforms(AudioSourceConformance, AdapterConformance):
     @pytest.fixture
     def audio_source_adapter(self) -> FileAudioSourceAdapter:
         return FileAudioSourceAdapter()
 
     @pytest.fixture
     def audio_source_section(self, tmp_path: Path) -> Section:
-        return {"path": str(written(tmp_path / "hold.wav"))}
+        return {"path": str(tmp_path / "hold.wav")}
+
+    @pytest.fixture
+    def adapter(self, audio_source_adapter: FileAudioSourceAdapter) -> FileAudioSourceAdapter:
+        return audio_source_adapter
+
+    @pytest.fixture
+    def section(self, audio_source_section: Section) -> Section:
+        return audio_source_section
+
+    @pytest.fixture
+    def settled(self) -> Settled:
+        return said_nothing
 
 
-async def test_it_picks_the_file_it_is_given(tmp_path: Path) -> None:
-    section: Section = {"path": str(written(tmp_path / "hold.wav"))}
-    async with FileAudioSourceAdapter().opened(section, context()) as source:
-        assert source is not None
-        picked = source.pick()
-        assert isinstance(picked, Audio)
-        assert picked.name == "hold.wav"
-
-
-def test_the_track_shipped_is_the_default() -> None:
-    assert DEFAULT_TRACK.is_file()
+async def test_it_plays_the_file_it_is_given(tmp_path: Path) -> None:
+    section: Section = {"path": str(tmp_path / "hold.wav")}
+    async with FileAudioSourceAdapter().opened(section, context("audio_source")) as source:
+        assert source.tracks() == AudioFile(path=str(tmp_path / "hold.wav")).tracks()
 
 
 def test_it_plays_the_track_shipped_by_default() -> None:

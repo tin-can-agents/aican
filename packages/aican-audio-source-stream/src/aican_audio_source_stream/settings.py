@@ -21,3 +21,7 @@ class StreamSettings(BaseModel):
             "falls silent; a stream that drops is reconnected within as long."
         ),
     )
+
+    @property
+    def name(self) -> str:
+        return f"{self.url.host}{self.url.path or ''}"

@@ -4,14 +4,15 @@ from dataclasses import dataclass, field
 import numpy as np
 import pytest
 from aican_audio.pcm import level
-from aican_audio_source.audio import Audio, AudioRefused, AudioUnreadable
 
+from aican.features.speaking.abilities.play_clip.domain.ports import Clips
 from aican.features.speaking.abilities.play_clip.implementation.clip_file import (
     ClipRefusedError,
     ClipStream,
     Pace,
     check_clip,
 )
+from aican.features.speaking.domain.audio import Audio, AudioRefused, AudioUnreadable
 
 RATE = 48000
 CLIP = "/clips/sample.wav"
@@ -44,9 +45,6 @@ class FoundSource:
         self.asked.append(asked)
         return Audio(name="sample.wav", frames=self.frames(), live=False)
 
-    def pick(self) -> Audio | AudioRefused:
-        return self.find(CLIP)
-
 
 def holding(*pieces: bytes) -> FoundSource:
     return FoundSource(frames=lambda: iter(pieces))
@@ -55,9 +53,6 @@ def holding(*pieces: bytes) -> FoundSource:
 class RefusingSource:
     def find(self, asked: str, /) -> Audio | AudioRefused:
         return AudioRefused(reason=f"{asked} is not a file")
-
-    def pick(self) -> Audio | AudioRefused:
-        return self.find(CLIP)
 
 
 @dataclass
@@ -81,18 +76,18 @@ class Heard:
         self.pieces.append(pcm)
 
 
-def stream(source: FoundSource | RefusingSource, *, clock: Clock | None = None) -> ClipStream:
+def stream(source: Clips, *, clock: Clock | None = None) -> ClipStream:
     timing = clock or Clock()
     return ClipStream(source=source, rate=RATE, pace=Pace(ahead=1.0, clock=timing.time, sleep=timing.sleep))
 
 
-async def heard(source: FoundSource | RefusingSource, *, clock: Clock | None = None) -> Heard:
+async def heard(source: Clips, *, clock: Clock | None = None) -> Heard:
     hear = Heard()
     _ = await stream(source, clock=clock)(CLIP, hear)
     return hear
 
 
-async def played(source: FoundSource | RefusingSource) -> bool:
+async def played(source: Clips) -> bool:
     return await stream(source)(CLIP, Heard())
 
 

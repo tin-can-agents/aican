@@ -1,19 +1,23 @@
 import time
+from dataclasses import dataclass
+from pathlib import Path
 
 import pytest
-from aican_audio_source.audio import AudioRefused
+from aican_audio_source import audio as contract
+from aican_audio_source.audio import Address, AudioAmbiguous, Track, Tracks
 from aican_kernel.adapter import Context
 from aican_kernel.bus import Bus
 
 from aican.configuration.settings import ClipsSourceSettings, HoldMusicSettings
 from aican.entrypoints.speaking.audio_source import (
-    NoClips,
+    ClipsOf,
     adapter_of,
     location_of,
     opened_clips,
     opened_source,
     section_of,
 )
+from aican.features.speaking.domain.audio import Audio, AudioRefused
 
 pytestmark = pytest.mark.anyio
 
@@ -57,23 +61,46 @@ async def test_the_adapter_opens_to_its_source() -> None:
         assert source is not None
 
 
-async def test_clips_with_no_audio_source_refuse_every_file() -> None:
+async def test_clips_with_no_audio_source_say_why_a_file_is_refused() -> None:
     settings = ClipsSourceSettings.model_validate({"adapter": "none"})
-    async with opened_clips(settings, context()) as source:
-        assert source == NoClips()
+    async with opened_clips(settings, context()) as clips:
+        assert clips.find("/clips/a.wav") == AudioRefused(
+            reason="/clips/a.wav cannot be played: the clips have no audio source"
+        )
 
 
-async def test_clips_read_the_source_the_adapter_gives() -> None:
-    settings = ClipsSourceSettings.model_validate({"adapter": "folder", "folder": {"directories": ["/clips"]}})
-    async with opened_clips(settings, context()) as source:
-        assert source != NoClips()
+async def test_clips_are_found_in_the_source_the_adapter_gives(tmp_path: Path) -> None:
+    (tmp_path / "a.wav").touch()
+    settings = ClipsSourceSettings.model_validate({"adapter": "folder", "folder": {"directories": [str(tmp_path)]}})
+    async with opened_clips(settings, context()) as clips:
+        found = clips.find(str(tmp_path / "a.wav"))
+        assert isinstance(found, Audio)
 
 
-def test_clips_with_no_audio_source_say_why_a_file_is_refused() -> None:
-    assert NoClips().find("/clips/a.wav") == AudioRefused(
-        reason="/clips/a.wav cannot be played: the clips have no audio source"
-    )
+def a_track(title: str) -> Track:
+    return Track(title=title, artist=None, address=Address(location=title, shown=title), live=False, timeout=None)
 
 
-def test_clips_with_no_audio_source_pick_nothing() -> None:
-    assert NoClips().pick() == AudioRefused(reason="the clips have no audio source")
+@dataclass(frozen=True)
+class Found:
+    found: Tracks | contract.AudioRefused | AudioAmbiguous
+
+    def tracks(self) -> Tracks | contract.AudioRefused:
+        return contract.AudioRefused(reason="nothing")
+
+    def find(self, _asked: str, /) -> Tracks | contract.AudioRefused | AudioAmbiguous:
+        return self.found
+
+
+@pytest.mark.parametrize(
+    ("found", "reason"),
+    [
+        (contract.AudioRefused(reason="a is not a file"), "a is not a file"),
+        (AudioAmbiguous(names=("x/a.wav", "y/a.wav")), "a names several files: x/a.wav, y/a.wav"),
+        ((a_track("x"), a_track("y")), "a names 2 files, a clip is one of them"),
+    ],
+)
+def test_a_clip_is_refused_unless_one_file_is_found(
+    found: Tracks | contract.AudioRefused | AudioAmbiguous, reason: str
+) -> None:
+    assert ClipsOf(source=Found(found)).find("a") == AudioRefused(reason=reason)

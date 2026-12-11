@@ -1,5 +1,8 @@
 import logging
 import time
+import wave
+from dataclasses import dataclass
+from pathlib import Path
 
 import pytest
 from aican_audio_source import audio as contract
@@ -7,10 +10,12 @@ from aican_kernel.adapter import Context
 from aican_kernel.bus import Bus
 
 from aican.configuration.settings import HoldMusicSettings
-from aican.entrypoints.speaking.hold_music import Translated, music_opened
-from aican.features.speaking.abilities.hold_music.domain.audio import Audio, AudioRefused, AudioUnreadable
+from aican.entrypoints.speaking.hold_music import Read, music_opened
+from aican.entrypoints.speaking.reading import Reader
+from aican.features.speaking.abilities.hold_music.domain.reading import Mode, Reading
 from aican.features.speaking.abilities.mix.domain.channels import Kind
 from aican.features.speaking.abilities.mix.implementation.player import Outlet, Player
+from aican.features.speaking.domain.audio import Audio, AudioRefused
 
 pytestmark = pytest.mark.anyio
 
@@ -63,32 +68,49 @@ async def test_the_music_says_where_it_plays_from(caplog: pytest.LogCaptureFixtu
     assert "hold music ready: " in caplog.text
 
 
+def a_track(location: str) -> contract.Track:
+    address = contract.Address(location=location, shown="the song")
+    return contract.Track(title="Song", artist="Singer", address=address, live=False, timeout=None)
+
+
+@dataclass(frozen=True)
 class Source:
-    def __init__(self, picked: contract.Audio | contract.AudioRefused) -> None:
-        self._picked: contract.Audio | contract.AudioRefused = picked
+    given: contract.Tracks | contract.AudioRefused
 
-    def find(self, _asked: str, /) -> contract.Audio | contract.AudioRefused:
-        return self._picked
+    def tracks(self) -> contract.Tracks | contract.AudioRefused:
+        return self.given
 
-    def pick(self) -> contract.Audio | contract.AudioRefused:
-        return self._picked
+    def find(self, _asked: str, /) -> contract.Tracks | contract.AudioRefused:
+        return self.given
+
+
+def read(given: contract.Tracks | contract.AudioRefused, *, repeat: bool = True) -> Read:
+    reading = Reading(mode=Mode.IN_ORDER, repeat=repeat)
+    return Read(Reader(source=Source(given), reading=reading), Unchanged)
+
+
+def sound(path: Path) -> str:
+    with wave.open(str(path), "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(48000)
+        wav.writeframes(b"\x01\x00" * 4800)
+    return str(path)
 
 
 def test_a_refusal_of_the_source_is_a_refusal_of_the_music() -> None:
-    assert Translated(Source(contract.AudioRefused(reason="no song")), Unchanged).pick() == AudioRefused(
-        reason="no song"
+    assert read(contract.AudioRefused(reason="no song")).pick() == AudioRefused(reason="no song")
+
+
+def test_the_track_picked_gives_its_name_and_its_sound(tmp_path: Path) -> None:
+    picked = read((a_track(sound(tmp_path / "song.wav")),)).pick()
+    assert isinstance(picked, Audio)
+    assert (picked.name, b"".join(frame for frame in picked.frames if isinstance(frame, bytes))) == (
+        "Singer - Song",
+        b"\x01\x00" * 4800,
     )
 
 
-def test_the_audio_picked_keeps_its_name_and_whether_it_is_live() -> None:
-    picked = contract.Audio(name="radio", frames=iter(()), live=True)
-    translated = Translated(Source(picked), Unchanged).pick()
-    assert isinstance(translated, Audio)
-    assert (translated.name, translated.live) == ("radio", True)
-
-
-def test_the_frames_keep_their_sound_and_say_why_a_track_is_unreadable() -> None:
-    picked = contract.Audio(name="song", frames=iter((b"\x01\x00", contract.AudioUnreadable(reason="cut"))), live=False)
-    translated = Translated(Source(picked), Unchanged).pick()
-    assert isinstance(translated, Audio)
-    assert list(translated.frames) == [b"\x01\x00", AudioUnreadable(reason="cut")]
+def test_the_music_that_does_not_repeat_stops_after_its_last_track() -> None:
+    once = read((a_track("/song.wav"),), repeat=False)
+    assert [isinstance(once.pick(), Audio), once.pick()] == [True, AudioRefused(reason="every track has played")]

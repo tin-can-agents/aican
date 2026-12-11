@@ -14,7 +14,7 @@ class FolderSettings(BaseModel):
     directories: Directories = Field(
         strict=False,
         description=(
-            "Folders whose audio files, subfolders included, are read, at least one, a leading `~` "
-            "standing for the home directory."
+            "Folders whose audio files are read, at least one, a leading `~` standing for the home directory."
         ),
     )
+    subfolders: bool = Field(default=True, description="Whether the files of their subfolders are read too.")
