@@ -311,6 +311,8 @@ class Agent:
         return None
 
     def _remembered(self, step: Mapping[str, object]) -> None:
+        if "pause" in step:
+            time.sleep(cast("float", step["pause"]))
         if "subagent" in step:
             self._run_subagent(cast("Mapping[str, str]", step["subagent"]))
         if "recall" in step:

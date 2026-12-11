@@ -234,6 +234,11 @@ def test_the_fake_agent_takes_the_other_steps_of_a_prompt_that_does_not() -> Non
     assert spoken(sent) == "otherwise"
 
 
+def test_the_fake_agent_pauses_between_steps() -> None:
+    _, sent = played({"turn": [{"pause": 0.01}, {"say": "after"}]}, NEW_SESSION, PROMPT)
+    assert spoken(sent) == "after"
+
+
 def test_the_fake_agent_echoes_a_prompt_and_its_meta() -> None:
     _, sent = played({"turn": [{"echo": True}]}, PROMPT)
     assert spoken(sent) == 'Hi. {"interrupted": "true"}'
