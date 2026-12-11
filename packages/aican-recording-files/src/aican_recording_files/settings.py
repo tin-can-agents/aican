@@ -2,7 +2,6 @@ from pathlib import Path
 from typing import Annotated, ClassVar, Literal
 
 from aican_recording.settings import DEFAULT_JITTER, DEFAULT_RETENTION
-from platformdirs import user_state_path
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, NonNegativeFloat, PositiveInt
 
 
@@ -10,13 +9,12 @@ class FilesSettings(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(strict=True, frozen=True, extra="forbid")
 
     directory: Annotated[Path, Field(strict=False), AfterValidator(Path.expanduser)] = Field(
-        default=user_state_path("aican") / "recordings",
+        default=Path("~/.local/state/aican/recordings"),
         description=(
             "Where the takes are written, one WAV file each, in a folder per day, named after the moment "
             "the take started, to the millisecond, and its stream: `YYYY-MM-DD/HHMMSS.mmm-heard.wav` or "
             "`-played.wav`. The folders are made readable by you only."
         ),
-        json_schema_extra={"default": "~/.local/state/aican/recordings"},
     )
     heard: bool = Field(
         default=True,
@@ -35,7 +33,15 @@ class FilesSettings(BaseModel):
         ),
     )
 
+    @property
+    def chosen_directory(self) -> Path | None:
+        return self.directory if "directory" in self.model_fields_set else None
+
 
 class HandedSettings(FilesSettings):
     retention: PositiveInt | Literal["forever"] = DEFAULT_RETENTION
     jitter: NonNegativeFloat = DEFAULT_JITTER
+
+    @property
+    def days(self) -> int | None:
+        return None if self.retention == "forever" else self.retention

@@ -3770,6 +3770,7 @@ containers = [
     "aican_input_processor_livekit",
     "aican_local_control_dbus",
     "aican_local_control_none",
+    "aican_recording_files",
     "aican_speech_openai",
     "aican_tool_call_dbus",
     "aican_tool_server_mcp",
@@ -3803,6 +3804,7 @@ modules = [
     "aican_input_processor_livekit.implementation.*",
     "aican_local_control_dbus.implementation.*",
     "aican_local_control_none.implementation.*",
+    "aican_recording_files.implementation.*",
     "aican_speech_openai.implementation.*",
     "aican_tool_call_dbus.implementation.*",
     "aican_tool_server_mcp.implementation.*",
@@ -3830,6 +3832,7 @@ source_modules = [
     "aican_grammar_hassil.domain",
     "aican_input_processor_livekit.domain",
     "aican_local_control_dbus.domain",
+    "aican_recording_files.domain",
     "aican_speech_openai.domain",
     "aican_tool_call_dbus.domain",
     "aican_tool_sound_pipewire.domain",
@@ -4166,14 +4169,14 @@ allowed_importers = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "Only the settings and the reload of the core and the settings of the adapters that keep files import platformdirs"
+name = "Only the settings and the reload of the core and the adapters that keep files import platformdirs"
 type = "protected"
 protected_modules = ["platformdirs"]
 allowed_importers = [
     "aican.configuration.settings",
     "aican.entrypoints.reload",
     "aican_assistant_acp.settings",
-    "aican_recording_files.settings",
+    "aican_recording_files.implementation.disk.state",
     "aican_telemetry_sink_opentelemetry.settings",
 ]
 

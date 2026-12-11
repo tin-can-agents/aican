@@ -31,6 +31,12 @@ aican-audio = { workspace = true }
 aican-kernel = { workspace = true }
 aican-recording = { workspace = true }
 
+[tool.mutmut]
+source_paths = ["src/aican_recording_files"]
+only_mutate = ["src/aican_recording_files/domain/*"]
+pytest_add_cli_args = ["--no-cov"]
+pytest_add_cli_args_test_selection = ["tests"]
+
 [build-system]
 requires = ["uv_build>=0.13.7,<0.14"]
 build-backend = "uv_build"

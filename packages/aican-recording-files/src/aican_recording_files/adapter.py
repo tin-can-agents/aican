@@ -1,18 +1,20 @@
 import logging
 import time
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
-from typing import TYPE_CHECKING, override
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from aican_kernel.problems import Category, Problem
-from aican_recording.ports import RecordingAdapter, Stream
 from pydantic import ValidationError
 
+from aican_recording_files.domain.streams import described, kept_streams
+from aican_recording_files.implementation.clock.wall_clock import wall_clock
+from aican_recording_files.implementation.disk.state import directory_of
+from aican_recording_files.implementation.disk.wav_files import WavFiles
 from aican_recording_files.settings import FilesSettings, HandedSettings
-from aican_recording_files.wav_files import WavFiles
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Callable
+    from collections.abc import AsyncGenerator
 
     from aican_kernel.adapter import Context, Schema, Section
     from aican_recording.ports import Takes
@@ -20,26 +22,15 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-def wall_clock(clock: Callable[[], float], now: Callable[[], float]) -> Callable[[float], datetime]:
-    offset = now() - clock()
-
-    def wall(at: float) -> datetime:
-        return datetime.fromtimestamp(at + offset, tz=UTC).astimezone()
-
-    return wall
-
-
-class FilesRecordingAdapter(RecordingAdapter):
+@dataclass(frozen=True, slots=True)
+class FilesRecordingAdapter:
     @property
-    @override
     def schema(self) -> Schema:
         return FilesSettings.model_json_schema()
 
-    @override
     def available(self) -> bool:
         return True
 
-    @override
     def problems(self, section: Section, /) -> list[Problem]:
         try:
             _ = FilesSettings.model_validate(dict(section))
@@ -54,18 +45,16 @@ class FilesRecordingAdapter(RecordingAdapter):
             ]
         return []
 
-    @override
     @asynccontextmanager
     async def opened(self, section: Section, context: Context, /) -> AsyncGenerator[Takes]:
         settings = HandedSettings.model_validate(dict(section))
-        chosen = ((Stream.HEARD, settings.heard), (Stream.PLAYED, settings.played))
-        streams = frozenset(stream for stream, kept in chosen if kept)
-        named = ", ".join(sorted(stream.value for stream in streams)) or "nothing"
-        logger.info("recording %s to %s", named, settings.directory)
+        directory = directory_of(settings.chosen_directory)
+        streams = kept_streams(heard=settings.heard, played=settings.played)
+        logger.info("recording %s to %s", described(streams), directory)
         yield WavFiles(
-            directory=settings.directory,
+            directory=directory,
             streams=streams,
             jitter=settings.jitter,
             wall=wall_clock(context.clock, time.time),
-            kept=None if settings.retention == "forever" else settings.retention,
+            kept=settings.days,
         )
