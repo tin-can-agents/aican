@@ -56,6 +56,10 @@ class Told:
     said: list[str] = field(default_factory=list[str])
     failures: list[tuple[str, str]] = field(default_factory=list[tuple[str, str]])
 
+    @property
+    def ready(self) -> bool:
+        return self.said[-1:] == ["ready"]
+
     async def succeeded(self) -> None:
         self.said.append("ready")
 
@@ -413,6 +417,12 @@ async def test_an_engine_that_does_not_answer_at_start_says_it_is_in_trouble_the
     with stamina.set_testing(True, attempts=2):
         await engine(healthy_after(503, 200, 200), told=told).announce("/health", "Hello.", WHILE_STARTING)
     assert told.said == ["failed", "ready"]
+
+
+async def test_an_engine_already_heard_to_answer_is_not_asked_again() -> None:
+    told = Told(said=["ready"])
+    await engine(healthy_after(), told=told).announce("/health", "Hello.", WHILE_STARTING)
+    assert told.said == ["ready"]
 
 
 async def test_an_engine_not_answering_yet_names_the_health_route_it_asked() -> None:

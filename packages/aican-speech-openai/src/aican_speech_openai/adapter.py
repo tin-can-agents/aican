@@ -11,7 +11,13 @@ from pydantic import ValidationError
 from aican_speech_openai.implementation.bus.readiness import Announcer
 from aican_speech_openai.implementation.disk.cache import Clips
 from aican_speech_openai.implementation.http.client import client, health_answers
-from aican_speech_openai.implementation.http.speech import ONCE_FAILED, WHILE_STARTING, OpenAICompatibleSpeech, Unshaped
+from aican_speech_openai.implementation.http.speech import (
+    ONCE_FAILED,
+    ONCE_LOST,
+    WHILE_STARTING,
+    OpenAICompatibleSpeech,
+    Unshaped,
+)
 from aican_speech_openai.implementation.process.local_server import LOCAL, LocalServer
 from aican_speech_openai.settings import Handed, OpenAISettings, handed, own
 
@@ -20,6 +26,8 @@ if TYPE_CHECKING:
 
     from aican_kernel.adapter import Context, Schema, Section
     from aican_speech.ports import Synthesis
+
+    from aican_speech_openai.implementation.http.client import Connect
 
 
 def _problems(error: ValidationError) -> list[Problem]:
@@ -62,9 +70,21 @@ async def _until_ready(
     await asking(ONCE_FAILED)
 
 
+async def _followed(
+    asking: Callable[[float], Coroutine[None, None, None]],
+    launching: Callable[[], Awaitable[str | None]],
+    announcer: Announcer,
+) -> None:
+    await _until_ready(asking, launching, announcer)
+    while True:
+        await announcer.until_lost()
+        await asking(ONCE_LOST)
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class OpenAISpeechAdapter:
     local: LocalServer = field(default_factory=lambda: LOCAL)
+    connect: Connect = client
 
     @property
     def schema(self) -> Schema:
@@ -88,7 +108,7 @@ class OpenAISpeechAdapter:
         held = self.local.held(launch=settings.launches) if settings.here else nullcontext()
         async with (
             held,
-            client(settings.url, timeout=settings.timeout, connect_timeout=settings.connect_timeout) as http,
+            self.connect(settings.url, timeout=settings.timeout, connect_timeout=settings.connect_timeout) as http,
             anyio.create_task_group() as tasks,
         ):
             speech = OpenAICompatibleSpeech(
@@ -103,7 +123,7 @@ class OpenAISpeechAdapter:
             )
             answering = partial(health_answers, http, settings.health) if settings.health else _unasked
             _ = tasks.start_soon(
-                _until_ready,
+                _followed,
                 partial(speech.announce, settings.health, given.probe_sentence),
                 partial(_launched, self.local, answering) if settings.launches else _not_launched,
                 announcer,

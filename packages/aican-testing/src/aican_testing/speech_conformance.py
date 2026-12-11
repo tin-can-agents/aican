@@ -1,5 +1,6 @@
 import time
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, ClassVar, Final, cast, override
 
 import anyio
@@ -11,6 +12,8 @@ from aican_speech.ports import Cache, Synthesis, SynthesisFailed
 from aican_testing.conformance import cut_short
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from aican_speech.ports import SpeechAdapter
 
 BRICK: Final = "speech"
@@ -36,6 +39,51 @@ class Verdict(Told):
         await super().__call__(event)
         if isinstance(event, Ready | Failed):
             self.given.set()
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Outage:
+    adapter: SpeechAdapter
+    section: Section
+    begins: Callable[[], None]
+    ends: Callable[[], None]
+
+
+class Recovery(Told):
+    def __init__(self) -> None:
+        super().__init__()
+        self._changed: anyio.Event = anyio.Event()
+
+    @override
+    async def __call__(self, event: Event, /) -> None:
+        await super().__call__(event)
+        changed, self._changed = self._changed, anyio.Event()
+        changed.set()
+
+    def _last(self) -> Event | None:
+        return next((event for event in reversed(self.events) if isinstance(event, Ready | Failed)), None)
+
+    async def says(self, verdict: type[Ready | Failed], patience: float) -> bool:
+        with anyio.move_on_after(patience):
+            while not isinstance(self._last(), verdict):
+                await self._changed.wait()
+            return True
+        return False
+
+
+async def unrecovered(outage: Outage, patience: float) -> list[str]:
+    told = Recovery()
+    async with outage.adapter.opened(outage.section, context(told)) as speech:
+        if not await told.says(Ready, patience):
+            return ["the adapter did not say that it is ready with a server that answers"]
+        outage.begins()
+        _ = await speech.whole(SENTENCE)
+        if not await told.says(Failed, patience):
+            return ["the adapter did not say that it failed once its server was down"]
+        outage.ends()
+        if not await told.says(Ready, patience):
+            return ["the adapter did not say by itself that it is ready again once its server was back"]
+    return []
 
 
 async def unfounded(speech: Synthesis, events: list[Event]) -> list[str]:
@@ -116,6 +164,9 @@ class SpeechConformance:
         async with speech_adapter.opened(speech_section, context(told)) as speech:
             nothing_wrong(await verdict(told, PATIENCE))
             nothing_wrong(await unfounded(speech, told.events))
+
+    async def test_an_adapter_whose_server_comes_back_is_ready_again_with_no_request(self, outage: Outage) -> None:
+        nothing_wrong(await unrecovered(outage, PATIENCE))
 
     async def test_the_voice_and_its_cache_have_the_shape_of_the_port(
         self, speech_adapter: SpeechAdapter, speech_section: Section

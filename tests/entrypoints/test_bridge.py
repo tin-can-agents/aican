@@ -11,7 +11,9 @@ from typing import Final
 import anyio
 import anyio.lowlevel
 import pytest
-from aican_kernel.events import Ready
+from aican_kernel.bus import Bus
+from aican_kernel.events import Failed, Ready
+from aican_kernel.problems import Category, Problem
 from aican_testing.acp_agent import launch
 from anyio.abc import TaskStatus
 
@@ -123,6 +125,7 @@ class FakeConversation:
     over: anyio.Event = field(default_factory=anyio.Event)
     loading: Callable[[], Awaitable[None]] = anyio.lowlevel.checkpoint
     sessions: Orders = field(default_factory=Orders)
+    bus: Bus = field(default_factory=lambda: Bus(buffer=1))
 
     async def __call__(
         self,
@@ -134,6 +137,7 @@ class FakeConversation:
         *,
         task_status: TaskStatus[Conversing],
     ) -> None:
+        self.bus = wiring.bus
         await wiring.bus.publish(Ready(brick=SPEECH_SYNTHESIS))
         async with anyio.create_task_group() as tasks:
 
@@ -176,6 +180,15 @@ async def telling_then_leaving(conversation: FakeConversation, side: AssistantSi
     await side.assistant.tell("News.")
     await conversation.until_the_goodbye(side)
     await side.assistant.cancel()
+    await side.assistant.close()
+
+
+async def losing_the_voice(conversation: FakeConversation, side: AssistantSide) -> None:
+    lost = Problem(category=Category.RECOVERING, message="lost", detail="")
+    await conversation.bus.publish(Failed(brick=SPEECH_SYNTHESIS, problem=lost))
+    await anyio.wait_all_tasks_blocked()
+    await conversation.bus.publish(Ready(brick=SPEECH_SYNTHESIS))
+    await conversation.until_the_goodbye(side)
     await side.assistant.close()
 
 
@@ -245,6 +258,12 @@ async def test_a_session_the_agent_lost_is_told_once_the_voice_is_ready(home: Pa
 @pytest.mark.anyio
 async def test_the_assistant_is_told_the_news(home: Path) -> None:
     conversation = await served(configuration_of(home, SAYING_GOODBYE), telling_then_leaving)
+    assert GOODBYE_TOLD in conversation.told
+
+
+@pytest.mark.anyio
+async def test_the_assistant_is_told_that_a_lost_voice_is_back(home: Path) -> None:
+    conversation = await served(configuration_of(home, SAYING_GOODBYE), losing_the_voice)
     assert GOODBYE_TOLD in conversation.told
 
 

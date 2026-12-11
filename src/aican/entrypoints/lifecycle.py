@@ -243,6 +243,10 @@ class Watch:
             await self._changed.wait()
         return self.ready
 
+    async def until_lost(self) -> None:
+        while self.ready is not False:
+            await self._changed.wait()
+
     async def until_ready(self) -> None:
         while self.ready is not True:
             await self._changed.wait()

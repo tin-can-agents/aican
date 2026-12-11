@@ -116,6 +116,7 @@ class LanguagePack(_Strict):
     new_session: str
     unsaid_reminder: str
     unreported_reminder: str
+    voice_back: str
     order_ran: str
     foreground_refusal: str
     command_action: str

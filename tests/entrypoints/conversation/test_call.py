@@ -1,8 +1,10 @@
 import anyio
+import anyio.lowlevel
 import pytest
 
 from aican.configuration.language import language_pack
-from aican.entrypoints.conversation.call import call_ended, call_left, call_started
+from aican.entrypoints.conversation.call import call_ended, call_left, call_started, voice_followed
+from aican.entrypoints.lifecycle import Watch
 from aican.features.conversation.domain.turn_taking import (
     Asked,
     ConversationEnded,
@@ -85,3 +87,29 @@ async def test_a_call_that_ends_takes_nothing_heard_any_more(wire: Wire) -> None
         _ = await started(wired)
         await call_ended(wired.tunable)
         assert (wired.tunable.running.voice_ready, taken(wired.events)) == (False, [ConversationEnded()])
+
+
+async def told_after(*verdicts: bool) -> list[str]:
+    watch, told = Watch(), list[str]()
+
+    async def tell(text: str) -> None:
+        await anyio.lowlevel.checkpoint()
+        told.append(text)
+
+    watch.record(ready=True)
+    async with anyio.create_task_group() as tasks:
+        _ = tasks.start_soon(voice_followed, watch, tell, "Back.")
+        await anyio.wait_all_tasks_blocked()
+        for verdict in verdicts:
+            watch.record(ready=verdict)
+            await anyio.wait_all_tasks_blocked()
+        tasks.cancel_scope.cancel()
+    return told
+
+
+@pytest.mark.parametrize(
+    ("verdicts", "told"),
+    [((), 0), ((True,), 0), ((False,), 0), ((False, True), 1), ((False, False, True), 1), ((False, True) * 2, 2)],
+)
+async def test_the_agent_is_told_each_time_the_voice_comes_back(verdicts: tuple[bool, ...], told: int) -> None:
+    assert await told_after(*verdicts) == ["Back."] * told

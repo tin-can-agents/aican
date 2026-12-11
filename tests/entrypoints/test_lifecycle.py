@@ -563,3 +563,13 @@ async def test_a_watch_waits_for_its_brick_to_be_ready_or_to_give_up() -> None:
         await anyio.wait_all_tasks_blocked()
         watch.record(ready=False, given_up=True)
     assert watch.given_up
+
+
+async def test_a_watch_waits_for_its_brick_to_be_lost() -> None:
+    watch = Watch()
+    watch.record(ready=True)
+    async with anyio.create_task_group() as tasks:
+        _ = tasks.start_soon(watch.until_lost)
+        await anyio.wait_all_tasks_blocked()
+        watch.record(ready=False)
+    assert watch.ready is False

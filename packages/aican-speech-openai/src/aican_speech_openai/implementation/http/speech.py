@@ -27,6 +27,7 @@ SPEECH_ROUTE: Final = "/v1/audio/speech"
 ADAPTER: Final = "openai-compatible"
 WHILE_STARTING: Final = 0.5
 ONCE_FAILED: Final = 30.0
+ONCE_LOST: Final = 5.0
 NOT_ANSWERING_YET: Final = "the speech server does not answer yet"
 NOT_VOICING: Final = "the speech server did not voice a sentence"
 
@@ -59,6 +60,8 @@ class Clips(Protocol):
 
 
 class Readiness(Protocol):
+    @property
+    def ready(self) -> bool: ...
     async def succeeded(self) -> None: ...
     async def failed(self, message: str, detail: str) -> None: ...
 
@@ -179,5 +182,5 @@ class OpenAICompatibleSpeech:
             on=_NotReadyError, attempts=None, timeout=None, wait_max=longest_wait
         ):
             with attempt:
-                if not await self._speaks(health, probe):
+                if not (self.readiness.ready or await self._speaks(health, probe)):
                     raise _NotReadyError

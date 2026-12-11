@@ -29,8 +29,8 @@ LISTEN: Final = "listen"
 CONTROL_LISTENING: Final = "control_listening"
 METHOD_NOT_FOUND: Final = -32601
 VOICE_UNAVAILABLE: Final = (
-    "not said: the speech server does not answer, it may be restarting, so the user heard nothing of this reply. "
-    "Send it again in a minute."
+    "not said: the voice is down, the speech server does not answer, so the user heard nothing of this reply. "
+    "Do not send it again yet: you are told as soon as the voice is back."
 )
 
 type VoiceServer = Server[object]

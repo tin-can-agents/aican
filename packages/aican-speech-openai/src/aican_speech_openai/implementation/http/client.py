@@ -1,11 +1,15 @@
-from typing import Final
+from typing import Final, Protocol
 
 import httpx
 
 HEALTH_TIMEOUT: Final = 2.0
 
 
-def client(url: str, *, timeout: float, connect_timeout: float) -> httpx.AsyncClient:
+class Connect(Protocol):
+    def __call__(self, url: str, /, *, timeout: float, connect_timeout: float) -> httpx.AsyncClient: ...
+
+
+def client(url: str, /, *, timeout: float, connect_timeout: float) -> httpx.AsyncClient:
     return httpx.AsyncClient(base_url=url, timeout=httpx.Timeout(timeout, connect=connect_timeout))
 
 

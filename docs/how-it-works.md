@@ -110,6 +110,14 @@ sequenceDiagram
             bridge->>you: play, paced and resampled
         end
     end
+    opt the speech server stops answering
+        bridge->>you: the voice is lost, recorded at startup
+        Note over bridge: the reply tool refuses to speak
+        loop until a sentence is voiced
+            bridge->>voxtral: health, every few seconds, then a sentence
+        end
+        bridge->>agent: session/prompt: the voice is back, say again what was not heard
+    end
     opt the agent works and stays silent, unless the acknowledgement answered you
         bridge->>you: hold music, until the agent is done
         Note over bridge: never started while you speak, never started twice;<br/>down under every voice, clip or program, back up after a quiet time
