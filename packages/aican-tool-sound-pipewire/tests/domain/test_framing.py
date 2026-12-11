@@ -1,4 +1,4 @@
-from aican_tool_sound_pipewire.framing import whole
+from aican_tool_sound_pipewire.domain.framing import whole
 
 
 def test_whole_samples_pass_unchanged() -> None:
