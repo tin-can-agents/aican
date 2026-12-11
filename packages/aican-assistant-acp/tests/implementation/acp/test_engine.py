@@ -332,6 +332,12 @@ async def test_a_foreground_command_of_the_main_agent_within_the_limit_runs(tmp_
     assert session.spoken == ["ran", 'Hello. {"interrupted": "true"}']
 
 
+async def test_the_sign_in_status_the_agent_tells_is_no_error(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    notification = {"method": "auth/status_update", "params": {"state": "authenticated"}}
+    _ = await held(section_of({"turn": [{"notification": notification}, {"echo": True}]}, tmp_path), prompted)
+    assert [record.getMessage() for record in caplog.records if record.name == "acp.connection"] == []
+
+
 SETTINGS: Final = {"autoCompactEnabled": True, "autoCompactWindow": 200000}
 META: Final = '{"claudeCode": {"options": {"settings": {"autoCompactEnabled": true, "autoCompactWindow": 200000}}}}'
 
