@@ -708,8 +708,8 @@ class UnderstandingSettings(AdaptedSection):
         default=0.6,
         description=(
             "The cosine similarity to its closest example a sentence needs to take a route; the presence "
-            "route asks 0.7, and the end and stop routes 0.75, set in each language's pack. 0.6 sits "
-            "above the 0.5 to 0.65 that MiniLM gives two unrelated sentences."
+            "route asks 0.7, the stop route 0.75 and the end route 0.78, set in each language's pack. 0.6 "
+            "sits above the 0.5 to 0.65 that MiniLM gives two unrelated sentences."
         ),
     )
     end_least_words: int = Field(
