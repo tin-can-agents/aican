@@ -4,6 +4,7 @@ from typing import Final
 import numpy as np
 import numpy.typing as npt
 import soxr
+from aican_input_processor.audio import RATE
 from aican_input_processor.ports import Estimate
 from pyroomacoustics import sync
 
@@ -24,3 +25,7 @@ class PyroomacousticsDelay:
             return None
         lags = sync.correlate(heard_signal, played_signal, phat=True)[len(heard_signal) - 1 : len(played_signal)]
         return Estimate(delay=int(lags.argmax()) / ANALYSED, strength=float(lags.max()))
+
+
+def opened_estimator() -> PyroomacousticsDelay:
+    return PyroomacousticsDelay(rate=RATE)

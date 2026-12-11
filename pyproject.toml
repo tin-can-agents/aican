@@ -3533,6 +3533,7 @@ containers = [
     "aican_effect_ffmpeg",
     "aican_encoder_onnx",
     "aican_error_reporter_sentry",
+    "aican_input_processor_livekit",
     "aican_speech_openai",
     "aican_tool_call_dbus",
     "aican_tool_watch_dbus",
@@ -3558,6 +3559,7 @@ modules = [
     "aican_effect_ffmpeg.implementation.*",
     "aican_encoder_onnx.implementation.*",
     "aican_error_reporter_sentry.implementation.*",
+    "aican_input_processor_livekit.implementation.*",
     "aican_speech_openai.implementation.*",
     "aican_tool_call_dbus.implementation.*",
     "aican_tool_watch_dbus.implementation.*",
@@ -3578,6 +3580,7 @@ source_modules = [
     "aican_effect_ffmpeg.domain",
     "aican_encoder_onnx.domain",
     "aican_error_reporter_sentry.domain",
+    "aican_input_processor_livekit.domain",
     "aican_speech_openai.domain",
     "aican_tool_call_dbus.domain",
     "aican_tool_watch_dbus.domain",
@@ -3808,7 +3811,7 @@ name = "Only the LiveKit adapter imports LiveKit"
 type = "protected"
 protected_modules = ["livekit"]
 allowed_importers = [
-    "aican_input_processor_livekit.engine",
+    "aican_input_processor_livekit.implementation.livekit.engine",
 ]
 
 [[tool.importlinter.contracts]]
@@ -3816,7 +3819,7 @@ name = "Only the pyroomacoustics adapter imports pyroomacoustics"
 type = "protected"
 protected_modules = ["pyroomacoustics"]
 allowed_importers = [
-    "aican_input_processor_livekit.delay",
+    "aican_input_processor_livekit.implementation.pyroomacoustics.engine",
 ]
 
 [[tool.importlinter.contracts]]
@@ -3826,7 +3829,7 @@ protected_modules = ["numpy"]
 allowed_importers = [
     "aican_audio",
     "aican_encoder_onnx.implementation.onnx.engine",
-    "aican_input_processor_livekit.delay",
+    "aican_input_processor_livekit.implementation.pyroomacoustics.engine",
     "aican_transcriber_faster_whisper.implementation.whisper.engine",
     "aican_turn_detector_smart_turn.engine",
     "aican_voice_detector_silero.implementation.onnx.engine",
@@ -3838,7 +3841,7 @@ type = "protected"
 protected_modules = ["soxr"]
 allowed_importers = [
     "aican_audio",
-    "aican_input_processor_livekit.delay",
+    "aican_input_processor_livekit.implementation.pyroomacoustics.engine",
     "aican_turn_detector_smart_turn.engine",
     "aican_voice_detector_silero.implementation.onnx.engine",
 ]

@@ -1,6 +1,6 @@
 import numpy as np
 import pytest
-from aican_input_processor_livekit.delay import PyroomacousticsDelay
+from aican_input_processor_livekit.implementation.pyroomacoustics.engine import PyroomacousticsDelay
 
 RATE = 48000
 ESTIMATOR = PyroomacousticsDelay(rate=RATE)
