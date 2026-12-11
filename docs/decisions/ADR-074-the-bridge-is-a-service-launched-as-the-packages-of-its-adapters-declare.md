@@ -12,6 +12,7 @@ Starting the bridge took a wrapper per adapter, which the person had to know: `s
 ## Decision
 
 - **A package declares how it must be launched.** It registers a `Launch` of the kernel's `launches` module in the entry point group `aican.launches`, under `<port>.<adapter>`: a command prefix, the words put before the bridge's command, and a function giving the environment variables to set from those already set. `aican-transport-pipewire` declares the prefix `pw-jack`, and `aican-transcriber-faster-whisper` the `LD_LIBRARY_PATH` of the CUDA libraries, when they are installed.
+- **ONNX Runtime is launched with its telemetry off.** Its official builds send usage events to Microsoft by default, on Linux too. The four packages that load it, `aican-voice-detector-silero`, `aican-turn-detector-smart-turn`, `aican-encoder-onnx` and `aican-transcriber-faster-whisper`, whose voice filter runs on it, declare `ORT_DISABLE_TELEMETRY=1`, the variable its [privacy notice](https://github.com/microsoft/onnxruntime/blob/main/docs/Privacy.md) documents, which must be there before it is loaded. A value the person set wins.
 - **The core applies the declarations of the adapters chosen.** `aican service run` reads the settings file, loads the declarations, keeps those of the adapters the settings name, and replaces itself by the bridge: one process, which receives the signals. It names no package.
 - **The adapters do not judge their settings before the launch.** An adapter may find its own launch missing, as the PipeWire transport does without `pw-jack`, so the launch only checks the sections the core owns; the bridge, once launched, checks everything, as before.
 - **The service is a systemd user unit, `aican.service`.** It ships in the `resources/` of the `aican` package and runs `aican service run`, so that a service and a terminal launch the bridge the same way. `aican service install`, run from the folder the agent works in, checks the settings, writes the unit in the user's systemd folder with the paths of the installation, that folder and the `PATH` of the terminal, where the agent's command is found, then enables it and the user's lingering, so that it starts with the machine, without a login. `aican service stop` stops it until the machine starts again; `aican service uninstall` stops it, disables it and removes the unit. Each runs `systemctl --user` and `loginctl`.
@@ -30,6 +31,7 @@ Starting the bridge took a wrapper per adapter, which the person had to know: `s
 
 ## Alternatives considered
 
+- **`onnxruntime.disable_telemetry_events()`.** It only holds back non-essential events, and its notice says an initialization event may already have been sent.
 - **A system unit.** It would start before any login too, but as root's to install, outside the user's session bus, PipeWire and Voxtral's own user unit.
 - **An XDG autostart entry.** It only starts with a desktop session, which the machine of a remote voice call may not have.
 - **A setting for the prefix and the variables.** The person would still have to know them, which is what the declaration removes.

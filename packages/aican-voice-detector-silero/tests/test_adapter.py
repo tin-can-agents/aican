@@ -6,10 +6,12 @@ import numpy as np
 import pytest
 from aican_audio.pcm import from_float
 from aican_kernel.adapter import Section
+from aican_kernel.launches import Launch
 from aican_kernel.problems import Category
 from aican_testing.conformance import AdapterConformance, Settled, context, said_nothing
+from aican_testing.launch_conformance import LaunchConformance
 from aican_testing.voice_detector_conformance import VoiceDetectorConformance
-from aican_voice_detector_silero.adapter import SileroVoiceDetectorAdapter
+from aican_voice_detector_silero.adapter import LAUNCH, SileroVoiceDetectorAdapter
 from aican_voice_detector_silero.implementation.onnx.engine import opened_detector
 from aican_voice_detector_silero.settings import SileroSettings
 
@@ -41,6 +43,16 @@ class TestSileroConforms(VoiceDetectorConformance, AdapterConformance):
     @pytest.fixture
     def settled(self) -> Settled:
         return said_nothing
+
+
+class TestTheSileroLaunchConforms(LaunchConformance):
+    @pytest.fixture
+    def launch(self) -> Launch:
+        return LAUNCH
+
+
+def test_the_runtime_is_launched_with_its_telemetry_off() -> None:
+    assert LAUNCH.variables({}) == {"ORT_DISABLE_TELEMETRY": "1"}
 
 
 def test_a_section_with_no_problem_gives_none() -> None:

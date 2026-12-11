@@ -4,10 +4,12 @@ from typing import cast
 
 import pytest
 from aican_kernel.adapter import Section
+from aican_kernel.launches import Launch
 from aican_kernel.problems import Category
 from aican_testing.conformance import AdapterConformance, Settled, context, said_nothing
+from aican_testing.launch_conformance import LaunchConformance
 from aican_testing.turn_detector_conformance import TurnDetectorConformance
-from aican_turn_detector_smart_turn.adapter import SmartTurnDetectorAdapter
+from aican_turn_detector_smart_turn.adapter import LAUNCH, SmartTurnDetectorAdapter
 
 pytestmark = pytest.mark.anyio
 
@@ -35,6 +37,16 @@ class TestSmartTurnConforms(TurnDetectorConformance, AdapterConformance):
     @pytest.fixture
     def settled(self) -> Settled:
         return said_nothing
+
+
+class TestTheSmartTurnLaunchConforms(LaunchConformance):
+    @pytest.fixture
+    def launch(self) -> Launch:
+        return LAUNCH
+
+
+def test_the_runtime_is_launched_with_its_telemetry_off() -> None:
+    assert LAUNCH.variables({}) == {"ORT_DISABLE_TELEMETRY": "1"}
 
 
 def test_the_schema_describes_every_setting() -> None:

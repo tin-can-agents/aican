@@ -42,6 +42,7 @@ case "${1:-}" in
       --property=ExecStartPost="sh -c '$health'" \
       --setenv=VLLM_USE_FLASHINFER_SAMPLER=0 \
       --setenv=HF_HUB_OFFLINE=1 \
+      --setenv=VLLM_NO_USAGE_STATS=1 \
       --setenv=PATH="$PATH" \
       --setenv=UV_PROJECT_ENVIRONMENT="$UV_PROJECT_ENVIRONMENT" \
       uv run --project "$project" --frozen --offline \

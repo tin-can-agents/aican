@@ -22,6 +22,9 @@ dependencies = [
     "soxr>=1.1.0",
 ]
 
+[project.entry-points."aican.launches"]
+"voice_detector.silero" = "aican_voice_detector_silero.adapter:LAUNCH"
+
 [project.entry-points."aican.voice_detectors"]
 silero = "aican_voice_detector_silero.adapter:SileroVoiceDetectorAdapter"
 
