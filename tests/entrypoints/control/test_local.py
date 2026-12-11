@@ -73,11 +73,8 @@ def accepted(settings: Settings, hints: Hints = NO_HINTS) -> Settings:
     return settings
 
 
-def unrung() -> None: ...
-
-
 def asked_of(sending: MemoryObjectSendStream[Event]) -> AskedOfTheConversation:
-    return AskedOfTheConversation(events=sending, called=unrung)
+    return AskedOfTheConversation(events=sending)
 
 
 async def notified(settings: Settings, kind: str) -> tuple[Refused | None, list[Event]]:

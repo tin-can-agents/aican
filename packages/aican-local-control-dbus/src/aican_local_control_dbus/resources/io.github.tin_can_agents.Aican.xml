@@ -39,9 +39,8 @@
     </method>
     <method name="Resume">
       <tp:docstring>
-        Bring the bridge back after its agent has hung up: the bridge launches a new agent and the conversation
-        resumes, as when the speaker joins the call again. While an agent is on the line, resume the listening
-        if it is paused, and say what waited; do nothing if it is not.
+        Resume the listening when it is paused, and say what waited. Does nothing when it is not paused. It brings
+        no call back after a goodbye: the command "aican session start" does.
       </tp:docstring>
     </method>
   </interface>

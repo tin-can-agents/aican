@@ -31,8 +31,8 @@ class Unasked:
         self.asked.append("a resume nobody asked for")
 
 
-def reached(resumed: Unreached | None) -> list[str]:
-    return [] if isinstance(resumed, Unreached) else ["a resume reached a bridge nobody runs"]
+def reached(*asked: Unreached | None) -> list[str]:
+    return ["an order reached a bridge nobody runs" for outcome in asked if not isinstance(outcome, Unreached)]
 
 
 def unfilled(adapter: object) -> list[str]:
@@ -67,9 +67,9 @@ class LocalControlConformance:
             tasks.cancel_scope.cancel()
         nothing_wrong(orders.asked)
 
-    async def test_without_a_bridge_serving_a_resume_reaches_nothing(
+    async def test_without_a_bridge_serving_a_switch_of_the_listening_reaches_nothing(
         self, local_control_adapter: LocalControlAdapter, local_control_section: Section
     ) -> None:
         async with local_control_adapter.opened(local_control_section, context(BRICK)) as control:
-            resumed = await control.resume_bridge()
-        nothing_wrong(reached(resumed))
+            paused, resumed = await control.pause_listening(), await control.resume_listening()
+        nothing_wrong(reached(paused, resumed))

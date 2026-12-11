@@ -83,7 +83,7 @@ async def ran(
         players=players,
         channels={"programs": frozenset({"player"})},
         levels=levels,
-        conversation=conversation or Conversation(),
+        resuming=(conversation or Conversation()).resume,
         written=always_written,
     )
     return await RunningOrders(direct=direct).run("do it")
@@ -148,7 +148,7 @@ async def test_the_orders_of_the_tools_are_reported_at_the_start(
         served = replace(local, repertoire=Repertoire(tools=tools, standards=()))
         caplog.clear()
         with caplog.at_level(logging.INFO):
-            _ = direct_orders_of(served, settings, Levels(player=None), always_written)
+            _ = direct_orders_of(served, settings, Levels(player=None), Conversation().resume, always_written)
     assert [" ".join(message.split()[:4]) for message in caplog.messages] == [
         "direct orders: 2 tools",
         "direct orders: player serves",
@@ -156,10 +156,11 @@ async def test_the_orders_of_the_tools_are_reported_at_the_start(
     ]
 
 
-async def test_the_direct_orders_resume_the_conversation_through_the_orders_the_bridge_takes(
+async def test_the_direct_orders_resume_the_conversation_through_what_the_bridge_gives_them(
     wire: Wire, settings_of: SettingsOf
 ) -> None:
-    settings = settings_of()
+    conversation = Conversation()
     async with wire() as wired:
         local = wired.tunable.kit.sides.local
-        assert direct_orders_of(local, settings, Levels(player=None), always_written).conversation is local.orders
+        direct_orders_of(local, settings_of(), Levels(player=None), conversation.resume, always_written).resume()
+    assert conversation.resumed == 1

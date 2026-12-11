@@ -68,7 +68,7 @@ class DirectOrders:
     players: Players
     channels: Mapping[str, frozenset[str]]
     levels: Levels
-    conversation: Resuming
+    resuming: Resuming
     written: Callable[[], bool]
     paused: frozenset[str] = frozenset()
     hushed: frozenset[str] = frozenset()
@@ -85,7 +85,7 @@ class DirectOrders:
 
     def resume(self) -> None:
         logger.info("resume order heard: the bridge calls the line again")
-        self.conversation.resume()
+        self.resuming()
 
     async def run(self, order: Order) -> Outcome:
         return await self.calls.call(order.call)

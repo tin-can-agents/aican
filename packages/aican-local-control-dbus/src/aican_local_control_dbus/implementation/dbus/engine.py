@@ -67,7 +67,7 @@ def _obeyed(orders: Orders, order: Order) -> str:
             return "the listening paused"
         case _:
             orders.resume()
-            return "the conversation resumed"
+            return "the listening resumed"
 
 
 def _obey(orders: Orders, message: Message, order: Order) -> Message:
@@ -139,8 +139,15 @@ class DbusLocalControl(LocalControl):
         await self._failed(Category.STOPPED_WHILE_RUNNING, "the session bus went away")
 
     @override
-    async def resume_bridge(self) -> Unreached | None:
-        reply = await self.bus.call(Message(destination=NAME, path=PATH, interface=INTERFACE, member="Resume"))
+    async def pause_listening(self) -> Unreached | None:
+        return await self._asked("Pause")
+
+    @override
+    async def resume_listening(self) -> Unreached | None:
+        return await self._asked("Resume")
+
+    async def _asked(self, member: str) -> Unreached | None:
+        reply = await self.bus.call(Message(destination=NAME, path=PATH, interface=INTERFACE, member=member))
         if reply.message_type is MessageType.ERROR:
             return Unreached(reason=f"no bridge answers as {NAME}: {reply.error_name}")
         return None

@@ -335,14 +335,14 @@ async def _local(adapters: AsyncExitStack, events: MemoryObjectSendStream[Event]
         watch=await _entered(adapters, None),
         grammar=await adapters.enter_async_context(switched(no_grammar(), DRAINING)),
         calls=await _entered(adapters, NoCalls()),
-        orders=TakenOrders(bridge=AskedOfTheConversation(events=events, called=unrung), terms=terms),
+        orders=TakenOrders(bridge=AskedOfTheConversation(events=events), terms=terms),
     )
 
 
 def _before(
     running: Running, local: Local, hearing: HearingPorts, scores: Switched[Scores], said: Switched[Acknowledgement]
 ) -> BeforeTheAgent:
-    orders = direct_orders_of(local, running.settings, Levels(player=None), running.writes_words)
+    orders = direct_orders_of(local, running.settings, Levels(player=None), unrung, running.writes_words)
     understanding = Understanding(
         scores=Scoring(switch=scores), routes=routes_of(running.settings, language()), written=running.writes_words
     )

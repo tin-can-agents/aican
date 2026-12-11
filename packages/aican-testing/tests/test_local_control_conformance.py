@@ -15,7 +15,10 @@ class Silent:
     async def serve(self, _orders: Orders, /, *, task_status: TaskStatus[None] = anyio.TASK_STATUS_IGNORED) -> None:
         task_status.started()
 
-    async def resume_bridge(self) -> Unreached | None:
+    async def pause_listening(self) -> Unreached | None:
+        return Unreached(reason="no bridge runs")
+
+    async def resume_listening(self) -> Unreached | None:
         return Unreached(reason="no bridge runs")
 
 
@@ -67,5 +70,5 @@ def test_what_nobody_asked_for_is_told() -> None:
     ]
 
 
-def test_a_resume_that_reaches_a_bridge_nobody_runs_is_told() -> None:
-    assert reached(None) == ["a resume reached a bridge nobody runs"]
+def test_an_order_that_reaches_a_bridge_nobody_runs_is_told() -> None:
+    assert reached(None) == ["an order reached a bridge nobody runs"]

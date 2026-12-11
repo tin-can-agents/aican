@@ -37,8 +37,7 @@ flowchart LR
     ears -->|"voice detected"| turns
     ears -->|"voice started, sentence ended"| player
     output["Aican outputs<br/>PipeWire, one per entry"] -->|"raw PCM, one stream per entry"| relay -->|"programs, alarm or notification channel"| player
-    programs["Your programs"] -->|"Cut, Pause, Resume, Announce"| orders -->|"cut, pause, resume, notification of a known kind"| turns
-    orders -->|"resume: a new agent after a hang up"| assistant
+    programs["Your programs"] -->|"Cut, Pause, Resume, Announce"| orders -->|"cut, pause and resume of the listening, notification of a known kind"| turns
     turns -->|"what a program did, in fixed sentences"| assistant
     player -->|"live channels hushed or heard again"| stages
     whisper -->|"text"| stages -->|"words, an order, or noise"| turns
@@ -124,7 +123,7 @@ src/aican/
     pid_file/      a PID file held with flock while its process runs, which tells a running process from a stale file
   resources/       the systemd unit of the service
   configuration/   settings (pydantic-settings), their sections, languages, default instructions, and what a reloaded file changes
-  entrypoints/     the aican command (service install, run, stop and uninstall, tools allow, deny, list, refresh, settings reload, and the commands adapters register), aican-bridge, aican-serve-tool, and the wiring of the bridge
+  entrypoints/     the aican command (service install, run, stop and uninstall, session start and stop, listening pause and resume, tools allow, deny, list, refresh, settings reload, and the commands adapters register), aican-bridge, aican-serve-tool, and the wiring of the bridge
     hearing/, understanding/, conversation/, speaking/, control/   the wiring of each feature to the adapters the settings choose
     commands/      the verbs of the aican command
 ```

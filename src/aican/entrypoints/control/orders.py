@@ -36,7 +36,7 @@ if TYPE_CHECKING:
     from aican_grammar.ports import GrammarAdapter, Recognizer
     from aican_kernel.adapter import Publish, Section
     from aican_kernel.events import Event as KernelEvent
-    from aican_local_control.ports import LocalControlAdapter, Orders, Unreached
+    from aican_local_control.ports import LocalControl, LocalControlAdapter, Orders, Unreached
     from aican_tool_watch.ports import ToolWatchAdapter
     from anyio.streams.memory import MemoryObjectSendStream
 
@@ -60,7 +60,6 @@ logger = logging.getLogger(__name__)
 @dataclass(frozen=True, slots=True, kw_only=True)
 class AskedOfTheConversation:
     events: MemoryObjectSendStream[Event]
-    called: Callable[[], None]
 
     def cut(self) -> None:
         self.events.send_nowait(CutAsked(at=anyio.current_time()))
@@ -79,7 +78,6 @@ class AskedOfTheConversation:
         )
 
     def resume(self) -> None:
-        self.called()
         self.events.send_nowait(ResumeAsked(spoken=False, at=anyio.current_time()))
 
 
@@ -97,10 +95,19 @@ async def controlled(
 async def _unpublished(_event: KernelEvent, /) -> None: ...
 
 
-async def resumed_bridge(settings: AdaptedSection) -> Unreached | None:
+def _reached(settings: AdaptedSection) -> AbstractAsyncContextManager[LocalControl]:
     adapter = adapter_of(local_control_adapter, settings, "local control")
-    async with adapter.opened(section_of(settings), context_of(LOCAL_CONTROL, _unpublished)) as control:
-        return await control.resume_bridge()
+    return adapter.opened(section_of(settings), context_of(LOCAL_CONTROL, _unpublished))
+
+
+async def listening_paused(settings: AdaptedSection) -> Unreached | None:
+    async with _reached(settings) as control:
+        return await control.pause_listening()
+
+
+async def listening_resumed(settings: AdaptedSection) -> Unreached | None:
+    async with _reached(settings) as control:
+        return await control.resume_listening()
 
 
 def watched_tools(settings: ToolWatchSettings, tools: tuple[ToolCommands, ...]) -> tuple[WatchedTool, ...]:

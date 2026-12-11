@@ -26,6 +26,7 @@ if TYPE_CHECKING:
     from aican.configuration.settings import Settings
     from aican.entrypoints.control.local import Local
     from aican.entrypoints.speaking.mixing import Levels
+    from aican.features.control.abilities.recognize_orders.domain.ports import Resuming
     from aican.features.control.abilities.recognize_orders.domain.repertoire import ToolCommands
 
 logger = logging.getLogger(__name__)
@@ -42,7 +43,9 @@ def _report_sheets(tools: tuple[ToolCommands, ...], settings: Settings) -> None:
         logger.warning("%s", stale_sheet_warning(stale))
 
 
-def direct_orders_of(local: Local, settings: Settings, levels: Levels, written: Callable[[], bool]) -> DirectOrders:
+def direct_orders_of(
+    local: Local, settings: Settings, levels: Levels, resuming: Resuming, written: Callable[[], bool]
+) -> DirectOrders:
     _report_sheets(local.repertoire.tools, settings)
     return DirectOrders(
         grammar=RecognizingOrders(switch=local.grammar),
@@ -51,7 +54,7 @@ def direct_orders_of(local: Local, settings: Settings, levels: Levels, written: 
         players=Players(switch=local.watch),
         channels=channel_aliases(settings.tools),
         levels=levels,
-        conversation=local.orders,
+        resuming=resuming,
         written=written,
     )
 

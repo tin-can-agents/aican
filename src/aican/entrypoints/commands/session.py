@@ -12,8 +12,8 @@ STOP: Final = signal.SIGUSR2
 
 @click.command(
     help=(
-        "Wake the sleeping bridge and start a voice session, or call it again after a goodbye. With the microphone "
-        "and speakers of this machine, nothing else starts one: bind it to a keyboard shortcut."
+        "Start a voice session: wake the bridge if it sleeps, or call it again after a goodbye. With the microphone "
+        "and speakers of this machine, nothing else wakes it: bind it to a keyboard shortcut."
     )
 )
 def start() -> None:
