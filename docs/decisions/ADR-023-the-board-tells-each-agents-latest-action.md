@@ -13,14 +13,14 @@ An agent reached over ACP announces each subagent as a child session and sends t
 
 - **A tool call of a subagent becomes an action.** The assistant's adapter tells the port a `ToolCallUpdate` with the agent's id, the title of the call and the moment the bridge heard it. A tool call of the main agent is no action.
 - **The board keeps the latest action of each agent**, ordered by that moment, and the `board` tool returns it.
-- **The text of a command never leaves the adapter.** The action is the agent's own title only for the ACP kinds whose title names a file, a page, a task or a tool: `read`, `edit`, `delete`, `move`, `think`, `fetch`, `switch_mode` and `other`, the kind a tool call that gives none takes. A shell call, kind `execute`, is named by a label of the language pack, as is a search, kind `search`, whose title `claude-agent-acp` writes as the grep command line it equals; any other kind, and a new title that gives no kind, is named as a shell call. The same text stays out of the log line of a refused foreground command.
+- **The text of a command, an address or a query never leaves the adapter.** The action is the agent's own title only for the ACP kinds whose title names a file, a task or a tool: `read`, `edit`, `delete`, `move`, `think`, `switch_mode` and `other`, the kind a tool call that gives none takes. A shell call, kind `execute`, is named by a label of the language pack, as is a search, kind `search`, whose title `claude-agent-acp` writes as the grep command line it equals, and a call of kind `fetch`, which `claude-agent-acp` gives both a page fetched, titled with its address, and a web search, titled with its query; any other kind, and a new title that gives no kind, is named as a shell call. The same text stays out of the log line of a refused foreground command.
 
 ## Consequences
 
 - The agent can answer « what is it doing? » with the latest action and how long ago it happened.
 - The action is the call about to run: a command that runs for minutes, such as watching the CI, stays the latest action until the agent's next call, which is what the person wants to hear.
-- A password, a token or a path written in a command or a search pattern stays out of the board, the log and the voice; the agent can only say that a subagent runs a command or searches the files, not which.
-- The path of a file, the address of a page fetched and the words of a web search still reach the board; an address or a query that carries a secret would leak there.
+- A password, a token or a path written in a command, a search pattern, the address of a page or the words of a web search stays out of the board, the log and the voice; the agent can only say that a subagent runs a command, searches the files or browses the web, not which.
+- The path of a file read or edited, and the name of a tool, `server: tool` for an MCP tool, still reach the board; a path that carries a secret would leak there.
 - An agent that changes a title without giving its kind has the call named as a shell call, even when it is not one.
 
 ## Alternatives considered

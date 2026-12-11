@@ -8,6 +8,7 @@ unsaid_reminder = "Dieser Zug hat Text geschrieben, ohne ihn mit reply zu sagen:
 foreground_refusal = "In einer Sprachsitzung darf ein Befehl das Gespräch höchstens {seconds} Sekunden aufhalten, deshalb wurde dieser abgelehnt: Führe ihn im Hintergrund aus oder übergib ihn einem Hintergrund-Agenten, beende deinen Zug sofort und bleib ansprechbar."
 command_action = "führt einen Befehl aus"
 search_action = "durchsucht die Dateien"
+web_action = "schaut im Web nach"
 voice_starting = "Der Sprachsynthesizer wird gestartet."
 voice_ready = "Bereit zum Start."
 reply_tool_description = "Eine Antwort laut im Kopfhörer des Nutzers sprechen"

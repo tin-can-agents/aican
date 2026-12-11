@@ -8,6 +8,7 @@ unsaid_reminder = "Questo turno ha scritto del testo senza dirlo con reply: la p
 foreground_refusal = "In una sessione vocale un comando può bloccare la conversazione al massimo per {seconds} secondi, quindi questo è stato rifiutato: eseguilo in background o affidalo a un agente in background, termina subito il tuo turno e resta disponibile a parlare."
 command_action = "esegue un comando"
 search_action = "cerca nei file"
+web_action = "consulta il web"
 voice_starting = "Avvio del sintetizzatore vocale in corso."
 voice_ready = "Pronto a partire."
 reply_tool_description = "Dire una risposta ad alta voce nelle cuffie dell'utente"

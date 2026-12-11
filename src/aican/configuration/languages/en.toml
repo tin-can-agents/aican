@@ -8,6 +8,7 @@ unsaid_reminder = "This turn wrote text without saying it with reply: the user h
 foreground_refusal = "In a voice session a command may hold the conversation for at most {seconds} seconds, so this one was refused: run it in the background or hand it to a background agent, end your turn at once and stay available to talk."
 command_action = "runs a command"
 search_action = "searches the files"
+web_action = "browses the web"
 voice_starting = "Starting the speech synthesizer."
 voice_ready = "Ready to start."
 reply_tool_description = "Speak a reply aloud in the user's headset"

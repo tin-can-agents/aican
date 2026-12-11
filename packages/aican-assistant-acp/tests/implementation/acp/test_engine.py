@@ -18,6 +18,7 @@ from acp.schema import (
     ToolCallProgress,
     ToolCallStart,
     ToolCallUpdate,
+    ToolKind,
     UsageUpdate,
 )
 from aican_assistant.ports import (
@@ -46,16 +47,17 @@ pytestmark = pytest.mark.anyio
 
 MORNING: Final = datetime(2026, 12, 8, 9, 0, tzinfo=UTC)
 HELLO: Final = Prompt(text="Hello.", interrupted=True, failure=None)
-HIDDEN: Final = Hidden(command=WORDS.command_action, search=WORDS.search_action)
+HIDDEN: Final = Hidden(command=WORDS.command_action, search=WORDS.search_action, web=WORDS.web_action)
 MARKER: Final = "Zq7xMarker"
+HIDDEN_KINDS: Final[tuple[ToolKind, ...]] = ("execute", "search", "fetch")
 
 type Talk = Callable[[Session, Assistant], Awaitable[None]]
 
 
-def shell_call(command: str, *, started: bool) -> ToolCallStart | ToolCallProgress:
+def hidden_call(title: str, kind: ToolKind, *, started: bool) -> ToolCallStart | ToolCallProgress:
     if started:
-        return ToolCallStart(tool_call_id="t1", title=command, kind="execute", session_update="tool_call")
-    return ToolCallProgress(tool_call_id="t1", title=command, kind="execute", session_update="tool_call_update")
+        return ToolCallStart(tool_call_id="t1", title=title, kind=kind, session_update="tool_call")
+    return ToolCallProgress(tool_call_id="t1", title=title, kind=kind, session_update="tool_call_update")
 
 
 def section_of(script: dict[str, object], saved: Path) -> Section:
@@ -269,6 +271,15 @@ def test_a_command_of_the_assistant_itself_tells_its_tool_and_its_background_und
     )
 
 
+def test_a_web_page_fetched_by_the_assistant_itself_is_called_without_its_address() -> None:
+    started = ToolCallStart(
+        tool_call_id="t1", title="Fetch https://example.org/?token=abc", kind="fetch", session_update="tool_call"
+    )
+    assert heard_of(started, MORNING, None, HIDDEN) == Called(
+        tool_call_id="t1", title=WORDS.web_action, tool=None, background=False, status=None, exited=False
+    )
+
+
 def test_the_end_of_a_command_s_terminal_is_its_exit() -> None:
     update = {
         "sessionUpdate": "tool_call_update",
@@ -313,11 +324,12 @@ def counted_work(session: Session) -> list[object]:
     return [update for update in session.updates if isinstance(update, ToolCall | ToolCallCompleted)]
 
 
-@given(before=st.text(), after=st.text(), started=st.booleans())
-def test_no_part_of_a_shell_command_of_the_assistant_itself_leaves_the_adapter(
-    before: str, after: str, *, started: bool
+@given(before=st.text(), after=st.text(), kind=st.sampled_from(HIDDEN_KINDS), started=st.booleans())
+def test_no_part_of_a_hidden_call_of_the_assistant_itself_leaves_the_adapter(
+    before: str, after: str, kind: ToolKind, *, started: bool
 ) -> None:
-    assert MARKER not in repr(heard_of(shell_call(f"{before}{MARKER}{after}", started=started), MORNING, None, HIDDEN))
+    call = hidden_call(f"{before}{MARKER}{after}", kind, started=started)
+    assert MARKER not in repr(heard_of(call, MORNING, None, HIDDEN))
 
 
 async def test_a_command_the_agent_leaves_in_the_background_is_at_work_until_its_session_closes(
@@ -376,11 +388,26 @@ def test_a_search_of_a_child_session_is_named_without_its_pattern() -> None:
     )
 
 
-@given(before=st.text(), after=st.text(), started=st.booleans())
-def test_no_part_of_a_shell_command_of_a_child_session_leaves_the_adapter(
-    before: str, after: str, *, started: bool
+def test_a_web_page_fetched_by_a_child_session_is_named_without_its_address() -> None:
+    started = ToolCallStart(
+        tool_call_id="t1", title="Fetch https://example.org/?token=abc", kind="fetch", session_update="tool_call"
+    )
+    assert heard_of(started, MORNING, "c1", HIDDEN) == ChildActed(session_id="c1", title=WORDS.web_action, at=MORNING)
+
+
+def test_a_web_search_of_a_child_session_is_named_without_its_query() -> None:
+    progress = ToolCallProgress(
+        tool_call_id="t1", title='Search "abc reset"', kind="fetch", session_update="tool_call_update"
+    )
+    assert heard_of(progress, MORNING, "c1", HIDDEN) == ChildActed(session_id="c1", title=WORDS.web_action, at=MORNING)
+
+
+@given(before=st.text(), after=st.text(), kind=st.sampled_from(HIDDEN_KINDS), started=st.booleans())
+def test_no_part_of_a_hidden_call_of_a_child_session_leaves_the_adapter(
+    before: str, after: str, kind: ToolKind, *, started: bool
 ) -> None:
-    assert MARKER not in repr(heard_of(shell_call(f"{before}{MARKER}{after}", started=started), MORNING, "c1", HIDDEN))
+    call = hidden_call(f"{before}{MARKER}{after}", kind, started=started)
+    assert MARKER not in repr(heard_of(call, MORNING, "c1", HIDDEN))
 
 
 def test_a_change_of_a_tool_call_of_a_child_session_without_a_title_is_no_action() -> None:

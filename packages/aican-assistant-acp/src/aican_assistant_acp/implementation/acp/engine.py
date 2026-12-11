@@ -276,7 +276,8 @@ class _Client:
             return
         child = None if self.root in {None, session_id} else session_id
         words = self.bridge.words
-        event = heard_of(update, now(), child, Hidden(command=words.command_action, search=words.search_action))
+        hidden = Hidden(command=words.command_action, search=words.search_action, web=words.web_action)
+        event = heard_of(update, now(), child, hidden)
         if event is not None:
             await self.heard(event)
 

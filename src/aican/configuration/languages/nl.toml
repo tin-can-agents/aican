@@ -8,6 +8,7 @@ unsaid_reminder = "Deze beurt schreef tekst zonder die met reply te zeggen: de g
 foreground_refusal = "In een spraaksessie mag een opdracht het gesprek hoogstens {seconds} seconden ophouden, dus deze is geweigerd: voer hem op de achtergrond uit of geef hem aan een achtergrondagent, beëindig je beurt meteen en blijf beschikbaar om te praten."
 command_action = "voert een opdracht uit"
 search_action = "doorzoekt de bestanden"
+web_action = "raadpleegt het web"
 voice_starting = "De spraaksynthesizer wordt gestart."
 voice_ready = "Klaar om te beginnen."
 reply_tool_description = "Een antwoord hardop uitspreken in de koptelefoon van de gebruiker"

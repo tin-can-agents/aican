@@ -149,6 +149,11 @@ async def test_the_bridge_hands_the_action_of_a_search_in_the_words_of_the_langu
     assert bridge.words.search_action == language_pack("en").search_action
 
 
+async def test_the_bridge_hands_the_action_of_a_web_fetch_or_search_in_the_words_of_the_language() -> None:
+    bridge, _ = await heard_through_the_bridge(ports.TurnStarted())
+    assert bridge.words.web_action == language_pack("en").web_action
+
+
 async def test_the_bridge_hands_the_wait_for_the_voice() -> None:
     bridge, _ = await heard_through_the_bridge(ports.TurnStarted())
     assert bridge.until_voice_ready is until_ready
