@@ -9,6 +9,7 @@ from aican.features.conversation.domain.turn_taking import (
     AssistantIdle,
     AwaitAnswer,
     AwaitClipBack,
+    AwaitExpiry,
     AwaitHold,
     AwaitSilence,
     CancelSynthesis,
@@ -23,6 +24,8 @@ from aican.features.conversation.domain.turn_taking import (
     Interjected,
     Leave,
     NotificationAsked,
+    NotificationExpired,
+    NotificationVoiced,
     OrderFailed,
     Ordering,
     Play,
@@ -1363,3 +1366,20 @@ def test_a_phrase_paused_is_not_forgotten_by_the_next() -> None:
     assert state_after(first, PlaybackPaused(at=2.0), second).uninterruptible == (
         Uninterruptible(lasting=3.0, until=3.0),
     )
+
+
+TEA = NotificationAsked(sentence=FIRST, kind="timer", expires_after=60.0, uninterruptible_for=0.0)
+
+
+def test_a_notification_voiced_is_forgotten_once_it_expires() -> None:
+    assert (
+        state_after(
+            VoiceDetected(at=0.0), TEA, NotificationVoiced(ticket=0, pcm=SOUND), NotificationExpired(ticket=0)
+        ).notifications
+        == ()
+    )
+
+
+def test_each_notification_expires_under_its_own_ticket() -> None:
+    waits = [command for command in commands_of(TEA, TEA) if isinstance(command, AwaitExpiry)]
+    assert [wait.ticket for wait in waits] == [0, 1]

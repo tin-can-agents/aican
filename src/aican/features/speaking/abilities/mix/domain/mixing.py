@@ -113,9 +113,7 @@ def _latest(pcm: bytes, held: int | None) -> bytes:
 
 def _still_ahead(sound: Sound) -> tuple[Span, ...]:
     return tuple(
-        Span(start=max(span.start - sound.position, 0), end=span.end - sound.position)
-        for span in sound.uninterruptible
-        if span.end > sound.position
+        Span(start=max(span.start - sound.position, 0), end=span.end - sound.position) for span in sound.uninterruptible
     )
 
 
