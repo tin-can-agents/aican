@@ -112,7 +112,6 @@ CALLS: Final = st.builds(
     Called,
     tool_call_id=st.sampled_from(["b1", "b2"]),
     title=st.none() | st.just("`sleep 60`"),
-    description=st.none() | st.just("Wait"),
     tool=st.sampled_from([None, "Bash", "Agent"]),
     background=st.booleans(),
     status=st.sampled_from([None, "pending", "in_progress", "completed", "failed"]),

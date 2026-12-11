@@ -254,8 +254,7 @@ def test_the_notice_sent_as_a_prompt_does_not_open_a_new_turn_that_hands_it_agai
 def called(*, status: str | None, exited: bool) -> Called:
     return Called(
         tool_call_id="b1",
-        title="`sleep 60`",
-        description="Wait for the build",
+        title="Runs a command",
         tool="Bash",
         background=True,
         status=status,
@@ -274,10 +273,8 @@ def finished(tool_call_id: str = "b1") -> ToolCallCompleted:
     return ToolCallCompleted(tool_call_id=tool_call_id, content="", agents=None)
 
 
-EXITED: Final = Called(
-    tool_call_id="b1", title=None, description=None, tool=None, background=False, status=None, exited=True
-)
-STARTED: Final = ToolCall(tool_call_id="b1", title="Wait for the build")
+EXITED: Final = Called(tool_call_id="b1", title=None, tool=None, background=False, status=None, exited=True)
+STARTED: Final = ToolCall(tool_call_id="b1", title="Runs a command")
 
 
 def test_a_command_left_running_in_the_background_starts_an_agent() -> None:
@@ -291,12 +288,6 @@ def test_a_command_told_to_run_in_the_background_by_a_later_update_starts_an_age
         replace(called(status="completed", exited=False), background=False),
     )
     assert heard(QUIET, *events) == (STARTED,)
-
-
-def test_a_command_without_a_description_is_titled_by_its_call() -> None:
-    assert heard(QUIET, replace(called(status="completed", exited=False), description=None)) == (
-        ToolCall(tool_call_id="b1", title="`sleep 60`"),
-    )
 
 
 def test_a_command_first_seen_without_a_title_is_an_untitled_command() -> None:
@@ -320,7 +311,6 @@ def test_a_call_first_seen_by_its_exit_is_kept_as_an_untitled_call_in_the_foregr
     unknown = Call(
         tool_call_id="b1",
         title=UNTITLED_COMMAND,
-        description=None,
         tool=None,
         background=False,
         phase=Phase.CALLED,

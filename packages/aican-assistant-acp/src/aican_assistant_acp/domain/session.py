@@ -42,7 +42,6 @@ class Phase(Enum):
 class Call:
     tool_call_id: str
     title: str
-    description: str | None
     tool: str | None
     background: bool
     phase: Phase
@@ -116,7 +115,6 @@ class ChildActed:
 class Called:
     tool_call_id: str
     title: str | None
-    description: str | None
     tool: str | None
     background: bool
     status: str | None
@@ -247,7 +245,6 @@ def _call(session: Session, tool_call_id: str) -> Call:
     unknown = Call(
         tool_call_id=tool_call_id,
         title=UNTITLED_COMMAND,
-        description=None,
         tool=None,
         background=False,
         phase=Phase.CALLED,
@@ -259,7 +256,6 @@ def _merged(call: Call, event: Called) -> Call:
     return replace(
         call,
         title=event.title or call.title,
-        description=event.description or call.description,
         tool=event.tool or call.tool,
         background=event.background or call.background,
     )
@@ -282,7 +278,7 @@ def _called(session: Session, event: Called) -> tuple[Session, tuple[Update, ...
     if call.phase is not Phase.CALLED:
         return _kept_call(session, replace(call, phase=Phase.EXITED) if event.exited else call), ()
     if _launched(call, event):
-        started = ToolCall(tool_call_id=call.tool_call_id, title=call.description or call.title)
+        started = ToolCall(tool_call_id=call.tool_call_id, title=call.title)
         return _kept_call(session, replace(call, phase=Phase.RUNNING)), (started,)
     if event.status in ENDED_CALLS:
         return replace(session, calls=_others(session, call)), ()

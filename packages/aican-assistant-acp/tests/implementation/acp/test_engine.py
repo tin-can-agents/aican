@@ -235,7 +235,7 @@ def test_a_chunk_that_is_not_text_says_nothing() -> None:
 def test_a_bare_change_of_a_tool_call_of_the_assistant_itself_tells_only_its_id() -> None:
     assert heard_of(
         ToolCallProgress(tool_call_id="t1", session_update="tool_call_update"), MORNING, None, HIDDEN
-    ) == Called(tool_call_id="t1", title=None, description=None, tool=None, background=False, status=None, exited=False)
+    ) == Called(tool_call_id="t1", title=None, tool=None, background=False, status=None, exited=False)
 
 
 BACKGROUND_CALL: Final = {
@@ -248,11 +248,10 @@ BACKGROUND_CALL: Final = {
 }
 
 
-def test_a_command_of_the_assistant_itself_tells_its_tool_its_description_and_its_background() -> None:
+def test_a_command_of_the_assistant_itself_tells_its_tool_and_its_background_under_the_name_of_a_command() -> None:
     assert heard_of(ToolCallProgress.model_validate(BACKGROUND_CALL), MORNING, None, HIDDEN) == Called(
         tool_call_id="b1",
         title=WORDS.command_action,
-        description="Wait",
         tool="Bash",
         background=True,
         status="completed",
@@ -267,7 +266,7 @@ def test_the_end_of_a_command_s_terminal_is_its_exit() -> None:
         "_meta": {"terminal_exit": {"terminal_id": "b1"}},
     }
     assert heard_of(ToolCallProgress.model_validate(update), MORNING, None, HIDDEN) == Called(
-        tool_call_id="b1", title=None, description=None, tool=None, background=False, status=None, exited=True
+        tool_call_id="b1", title=None, tool=None, background=False, status=None, exited=True
     )
 
 
@@ -276,7 +275,6 @@ def test_a_tool_call_started_by_the_assistant_itself_is_called() -> None:
     assert heard_of(started, MORNING, None, HIDDEN) == Called(
         tool_call_id="t1",
         title="Read notes.md",
-        description=None,
         tool=None,
         background=False,
         status=None,
@@ -288,14 +286,7 @@ def test_a_tool_call_started_by_the_assistant_itself_is_called() -> None:
 def test_a_tool_name_that_is_no_text_is_no_tool(meta: dict[str, object]) -> None:
     update = {"sessionUpdate": "tool_call_update", "toolCallId": "b1", "_meta": meta}
     assert heard_of(ToolCallProgress.model_validate(update), MORNING, None, HIDDEN) == Called(
-        tool_call_id="b1", title=None, description=None, tool=None, background=False, status=None, exited=False
-    )
-
-
-def test_a_description_that_is_no_text_is_no_description() -> None:
-    update = {"sessionUpdate": "tool_call_update", "toolCallId": "b1", "rawInput": {"description": 1}}
-    assert heard_of(ToolCallProgress.model_validate(update), MORNING, None, HIDDEN) == Called(
-        tool_call_id="b1", title=None, description=None, tool=None, background=False, status=None, exited=False
+        tool_call_id="b1", title=None, tool=None, background=False, status=None, exited=False
     )
 
 
@@ -325,7 +316,7 @@ async def test_a_command_the_agent_leaves_in_the_background_is_at_work_until_its
     launched: list[object] = [{"update": {**BACKGROUND_CALL, "status": "pending"}}, {"update": BACKGROUND_CALL}]
     session = await held(section_of({"turn": launched}, tmp_path), prompted)
     assert counted_work(session) == [
-        ToolCall(tool_call_id="b1", title="Wait"),
+        ToolCall(tool_call_id="b1", title=WORDS.command_action),
         ToolCallCompleted(tool_call_id="b1", content="", agents=None),
     ]
 

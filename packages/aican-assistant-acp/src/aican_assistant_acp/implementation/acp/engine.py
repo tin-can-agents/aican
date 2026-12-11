@@ -147,7 +147,6 @@ def _called(update: ToolCallStart | ToolCallProgress, hidden: Hidden) -> Called:
     return Called(
         tool_call_id=update.tool_call_id,
         title=_shown(update, hidden),
-        description=_string(given.get("description")),
         tool=_string(_table(meta.get("claudeCode")).get("toolName")),
         background=given.get("run_in_background") is True,
         status=update.status,
