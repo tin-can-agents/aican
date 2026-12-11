@@ -851,6 +851,7 @@ def test_a_conversation_starts_silent_idle_and_with_the_rules_it_is_given() -> N
         next_notification=0,
         rebuilt=False,
         ordering=False,
+        untold=(),
         held_since=None,
         voice_ready=True,
         loading=False,
@@ -960,7 +961,8 @@ def ordered(text: str, *, at: float) -> Transcribed:
 
 AN_ORDER_RAN = (ordered("Pause the music.", at=5.0), SilenceLasted(ticket=0, at=5.0))
 WORDS_AFTER = (plain_words("Hello.", at=6.0), SilenceLasted(ticket=1, at=6.0))
-FORWARDED_ALONE = Forward(text="Hello.", interrupted=False, pieces=1, failure=None)
+WORDS_FORWARDED = (plain_words("Hello.", at=6.0), SilenceLasted(ticket=0, at=6.0))
+FORWARDED_ALONE = Forward(text="Hello.", interrupted=False, pieces=1, failure=None, ran=())
 
 
 def test_words_after_an_order_reach_the_assistant_alone() -> None:
@@ -986,6 +988,10 @@ def test_an_order_that_ran_leaves_the_conversation_neither_hearing_nor_ordering(
     assert (ran.hearing, ran.ordering) == (False, False)
 
 
+def test_words_forwarded_after_a_reply_have_no_reply_yet() -> None:
+    assert state_after(Asked(sentences=(FIRST,), ending=False), *WORDS_FORWARDED).replied is False
+
+
 def test_a_failed_order_reaches_the_assistant_and_waits_for_its_answer() -> None:
     assert step(
         new_conversation(
@@ -993,7 +999,7 @@ def test_a_failed_order_reaches_the_assistant_and_waits_for_its_answer() -> None
         ),
         OrderFailed(text="Pause the music.", reason="no player", at=5.0),
     )[1] == (
-        Forward(text="Pause the music.", interrupted=False, pieces=1, failure="no player"),
+        Forward(text="Pause the music.", interrupted=False, pieces=1, failure="no player", ran=()),
         AwaitHold(ticket=0, after=0.0),
         AwaitAnswer(ticket=1, after=10.0),
     )

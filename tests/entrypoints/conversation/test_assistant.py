@@ -42,7 +42,7 @@ from aican.libraries.console.invocation import Terminal
 pytestmark = pytest.mark.anyio
 
 MORNING = datetime(2026, 11, 15, 9, 0, tzinfo=UTC)
-HELLO = Prompt(text="Hello.", interrupted=False, failure=None)
+HELLO = Prompt(text="Hello.", interrupted=False, failure=None, notes=())
 PATIENCE = 5.0
 NOTHING_ACCEPTED = ports.AcceptedTools(servers=(), commands=())
 STOPWATCH: Final = """
@@ -202,12 +202,12 @@ class Listening:
 async def test_the_conversation_speaks_to_the_assistant_through_its_port() -> None:
     listening = Listening()
     spoken = Spoken(assistant=listening)
-    await spoken.prompt(Prompt(text="hi", interrupted=True, failure=None))
+    await spoken.prompt(Prompt(text="hi", interrupted=True, failure=None, notes=("Paused.",)))
     await spoken.tell("news")
     await spoken.cancel()
     await spoken.close()
     assert listening.said == [
-        ports.Prompt(text="hi", interrupted=True, failure=None),
+        ports.Prompt(text="hi", interrupted=True, failure=None, notes=("Paused.",)),
         "news",
         "cancelled",
         "closed",

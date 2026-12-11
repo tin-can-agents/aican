@@ -62,7 +62,7 @@ def test_words_are_interpreted_by_their_route_or_else_by_their_form(
 async def prompted(settings: Settings, text: str) -> tuple[bool, list[str]]:
     agent, flag = Agent(), Raised()
     assistant = FollowingStops(assistant=agent, understanding=understanding_of(settings), flag=flag)
-    await assistant.prompt(Prompt(text=text, interrupted=False, failure=None))
+    await assistant.prompt(Prompt(text=text, interrupted=False, failure=None, notes=()))
     await assistant.tell("news")
     await assistant.cancel()
     await assistant.close()

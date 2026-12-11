@@ -1,3 +1,4 @@
+import re
 from collections.abc import Callable
 from typing import Final
 
@@ -58,6 +59,11 @@ def test_every_language_names_the_tool_that_waits(language: Language) -> None:
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_every_language_names_the_tools_that_wait(language: Language) -> None:
     assert "{tools}" in language_pack(language).waiting_tools
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_every_language_tells_which_order_ran_and_when(language: Language) -> None:
+    assert set(re.findall(r"{\w+}", language_pack(language).order_ran)) == {"{time}", "{order}"}
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
@@ -216,6 +222,14 @@ def test_french_names_the_music_the_alarm_and_the_notification() -> None:
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_every_language_tells_the_assistant_what_a_failed_order_means(language: Language) -> None:
     assert "order_failed" in language_pack(language).instructions
+
+
+def test_english_tells_an_order_that_ran_as_a_past_fact_of_the_bridge_and_no_request() -> None:
+    assert language_pack("en").order_ran == (
+        'These are not the user\'s words: at {time}, the bridge already carried out by itself the order "{order}", '
+        "which the user had just given. It is done: do not carry it out again and do not answer it, only take it into "
+        "account."
+    )
 
 
 def test_english_says_that_claude_code_does_not_answer_in_english() -> None:
@@ -429,6 +443,7 @@ waiting_tools = "{tools} wait."
 new_session = "New."
 unsaid_reminder = "Say it."
 unreported_reminder = "Say the result."
+order_ran = "{order} ran at {time}."
 foreground_refusal = "Hand it out."
 command_action = "runs a command"
 search_action = "searches the files"

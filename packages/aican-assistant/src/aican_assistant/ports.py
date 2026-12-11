@@ -13,6 +13,7 @@ class Prompt:
     text: str
     interrupted: bool
     failure: str | None
+    notes: tuple[str, ...]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

@@ -8,6 +8,7 @@ waiting_tools = "Há ferramentas que esperam sua aprovação no terminal: {tools
 new_session = "É uma conversa nova: não consegui retomar a anterior."
 unsaid_reminder = "Este turno escreveu texto sem o dizer com reply: a pessoa não tem tela e não o ouviu. Diga-o agora com reply, escrito para o ouvido. Se você escolheu ficar em silêncio, termine o turno sem escrever nada."
 unreported_reminder = "Um trabalho em segundo plano acabou de terminar e você não disse nada: a pessoa não sabe disso. Se for um resultado que ela espera, diga-o agora com reply, escrito para o ouvido. Se for apenas uma etapa de um trabalho que continua, ou se você já o disse, termine o turno sem escrever nada."
+order_ran = "Estas não são palavras da pessoa: às {time}, a ponte já executou sozinha a ordem “{order}”, que a pessoa tinha acabado de dar. Já está feito: não a execute de novo nem responda a ela, apenas leve-a em conta."
 foreground_refusal = "Em uma sessão de voz, um comando pode prender a conversa por no máximo {seconds} segundos, então este foi recusado: execute-o em segundo plano ou passe-o a um agente em segundo plano, termine seu turno na hora e fique disponível para conversar."
 command_action = "executa um comando"
 search_action = "procura nos arquivos"

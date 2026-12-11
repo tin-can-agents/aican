@@ -37,12 +37,15 @@ from aican.features.conversation.domain.turn_taking import (
     NotificationSaid,
     NotificationUnvoiced,
     NotificationVoiced,
+    OrderDone,
     OrderFailed,
     Ordering,
+    OrderRan,
     Play,
     PlayAcknowledgement,
     PlaybackPaused,
     PlaybackResumed,
+    RanOrder,
     Rebuilt,
     Reconfigured,
     Recording,
@@ -130,6 +133,13 @@ EVENTS: st.SearchStrategy[Event] = st.one_of(
     st.builds(Reconfigured, end_of_turn=ENDS_OF_TURN, hold_music_delay=MOMENTS, unanswered_after=MOMENTS),
     st.builds(Rebuilt),
     st.builds(OrderFailed, text=st.text(), reason=st.text(min_size=1), at=MOMENTS),
+    st.builds(
+        OrderRan,
+        text=st.text(),
+        done=st.just(OrderDone(order=None, channel=None, at_limit=False)),
+        at=MOMENTS,
+        ran_at=st.datetimes(),
+    ),
     st.builds(VoiceLoading),
     st.builds(VoiceReady, sentences=st.lists(st.text(min_size=1), max_size=2).map(tuple)),
     st.builds(ConversationEnded),
@@ -504,6 +514,20 @@ def test_words_heard_and_not_yet_forwarded_are_still_being_heard(events: list[Ev
 @given(st.lists(EVENTS, max_size=50))
 def test_a_silence_is_awaited_only_after_words_heard(events: list[Event]) -> None:
     assert [state for state in states_of(events) if state.settling is not None and not state.heard] == []
+
+
+def orders_ran(events: list[Event]) -> list[RanOrder]:
+    return [RanOrder(text=event.text, at=event.ran_at) for event in events if isinstance(event, OrderRan)]
+
+
+def orders_told(events: list[Event]) -> list[RanOrder]:
+    return [ran for command in commands_from(START, events) if isinstance(command, Forward) for ran in command.ran]
+
+
+@given(st.lists(EVENTS.filter(lambda event: not isinstance(event, ConversationEnded)), max_size=50))
+def test_every_order_that_ran_is_told_once_in_its_order_or_waits_to_be(events: list[Event]) -> None:
+    waiting = list(reduce(lambda state, event: step(state, event)[0], events, START).untold)
+    assert orders_told(events) + waiting == orders_ran(events)
 
 
 def acknowledged_otherwise(events: list[Event]) -> list[Event]:

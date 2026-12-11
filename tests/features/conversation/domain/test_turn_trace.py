@@ -35,7 +35,7 @@ type Moment = tuple[float, Event | Command]
 type History = tuple[Trace, tuple[Report, ...]]
 
 LATER = 100.0
-FORWARD = Forward(text="Where are we?", interrupted=False, pieces=1, failure=None)
+FORWARD = Forward(text="Where are we?", interrupted=False, pieces=1, failure=None, ran=())
 QUESTION = Understood(route="question", ranking=(("question", 0.8), ("idea", 0.4)), fallback=None)
 
 
@@ -517,7 +517,7 @@ def test_a_forwarded_utterance_tells_what_was_said_and_understood() -> None:
 
 
 def test_a_forwarded_utterance_tells_it_interrupted_claude() -> None:
-    interrupting = Forward(text="Stop.", interrupted=True, pieces=1, failure=None)
+    interrupting = Forward(text="Stop.", interrupted=True, pieces=1, failure=None, ran=())
     assert forwarded(traced((4.0, interrupting)), 4.0, interrupting, QUESTION).interrupted
 
 

@@ -8,6 +8,7 @@ waiting_tools = "Er wachten hulpmiddelen in de terminal op je goedkeuring: {tool
 new_session = "Dit is een nieuw gesprek: ik kon het vorige niet hervatten."
 unsaid_reminder = "Deze beurt schreef tekst zonder die met reply te zeggen: de gebruiker heeft geen scherm en hoorde die niet. Zeg het nu met reply, geschreven voor het oor. Als je ervoor koos te zwijgen, beëindig de beurt zonder iets te schrijven."
 unreported_reminder = "Werk op de achtergrond is zojuist klaar en je hebt niets gezegd: de gebruiker weet het niet. Als het een resultaat is waarop die wacht, zeg het nu met reply, geschreven voor het oor. Als het slechts een stap is van werk dat doorgaat, of als je het al hebt gezegd, beëindig de beurt zonder iets te schrijven."
+order_ran = "Dit zijn niet de woorden van de gebruiker: om {time} heeft de brug de opdracht “{order}”, die de gebruiker net had gegeven, al zelf uitgevoerd. Het is gebeurd: voer die niet opnieuw uit en antwoord er niet op, houd er alleen rekening mee."
 foreground_refusal = "In een spraaksessie mag een opdracht het gesprek hoogstens {seconds} seconden ophouden, dus deze is geweigerd: voer hem op de achtergrond uit of geef hem aan een achtergrondagent, beëindig je beurt meteen en blijf beschikbaar om te praten."
 command_action = "voert een opdracht uit"
 search_action = "doorzoekt de bestanden"

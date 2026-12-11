@@ -1,11 +1,14 @@
-from aican.features.conversation.abilities.hold_conversation.domain.news import NewsWording, told
-from aican.features.conversation.domain.turn_taking import BridgeCut, NotificationMissed, NotificationSaid
+from datetime import UTC, datetime
+
+from aican.features.conversation.abilities.hold_conversation.domain.news import NewsWording, order_told, told
+from aican.features.conversation.domain.turn_taking import BridgeCut, NotificationMissed, NotificationSaid, RanOrder
 
 WORDING = NewsWording(
     cut_while_talking="Cut while talking.",
     cut_while_silent="Cut while silent.",
     notification_said="A {kind} notification was said.",
     notification_missed="A {kind} notification was missed.",
+    order_ran="{order} ran at {time}.",
 )
 
 
@@ -23,3 +26,8 @@ def test_a_notification_said_is_told_with_its_kind() -> None:
 
 def test_a_notification_missed_is_told_with_its_kind() -> None:
     assert told(NotificationMissed(kind="task"), WORDING) == "A task notification was missed."
+
+
+def test_an_order_that_ran_is_told_with_its_words_and_the_time_it_ran() -> None:
+    order = RanOrder(text="VLC pause.", at=datetime(2026, 12, 11, 9, 30, 5, 250, tzinfo=UTC))
+    assert order_told(order, WORDING) == "VLC pause. ran at 2026-12-11T09:30:05+00:00."

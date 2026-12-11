@@ -7,7 +7,7 @@ import anyio
 from aican_audio.pcm import SAMPLE_BYTES, duration
 
 from aican.features.conversation.abilities.hold_conversation.domain.assistant import Prompt
-from aican.features.conversation.abilities.hold_conversation.domain.news import told
+from aican.features.conversation.abilities.hold_conversation.domain.news import order_told, told
 from aican.features.conversation.domain.turn_taking import (
     Acknowledge,
     AcknowledgementMissed,
@@ -75,6 +75,7 @@ from aican.features.conversation.domain.turn_trace import (
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterable, Awaitable, Callable, Generator
+    from datetime import datetime
 
     from anyio.abc import ObjectSendStream, TaskGroup, TaskStatus
     from anyio.streams.memory import MemoryObjectReceiveStream
@@ -114,6 +115,7 @@ class Mouth:
     assistant: Assistant
     rate: int
     clock: Callable[[], float]
+    now: Callable[[], datetime]
     sleep: Callable[[float], Awaitable[None]]
     acknowledgement: Acknowledgement
     understood: Interpreter
@@ -225,7 +227,12 @@ async def _forward(mouth: Mouth, shell: _Shell, command: Forward) -> None:
     if command.pieces > 1:
         logger.info("joined %d pieces said with pauses", command.pieces)
     mouth.telemetry(forwarded(shell.trace, mouth.clock(), command, mouth.understood(command.text)))
-    await mouth.assistant.prompt(Prompt(text=command.text, interrupted=command.interrupted, failure=command.failure))
+    notes = tuple(order_told(order, mouth.news) for order in command.ran)
+    if notes:
+        logger.info("orders the bridge ran told to the assistant: %d", len(notes))
+    await mouth.assistant.prompt(
+        Prompt(text=command.text, interrupted=command.interrupted, failure=command.failure, notes=notes)
+    )
 
 
 async def _reach(mouth: Mouth, shell: _Shell, command: Forward | CancelTurn) -> None:
@@ -262,7 +269,7 @@ async def _run_order(mouth: Mouth, emit: ObjectSendStream[Event], order: RunOrde
     match await mouth.orders.run(order.text):
         case OrderDone() as done:
             logger.info("ran the order %r", order.text)
-            await emit.send(OrderRan(text=order.text, done=done, at=mouth.clock()))
+            await emit.send(OrderRan(text=order.text, done=done, at=mouth.clock(), ran_at=mouth.now()))
         case failure:
             logger.info("the order %r failed, the assistant takes it: %s", order.text, failure)
             await emit.send(OrderFailed(text=order.text, reason=failure, at=mouth.clock()))

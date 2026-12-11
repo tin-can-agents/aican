@@ -166,7 +166,7 @@ sequenceDiagram
         bridge->>bridge: once you stayed silent, run the command on the session bus
         alt done
             bridge->>you: what was done, recorded at startup, such as « Musique en pause. »
-            Note over bridge: the agent takes no turn
+            Note over bridge: the agent takes no turn, and is told<br/>of the order that ran with your next words
         else not runnable or failed
             bridge->>agent: session/prompt, with what failed in order_failed
         end

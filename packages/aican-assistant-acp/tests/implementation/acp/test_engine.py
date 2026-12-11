@@ -46,7 +46,7 @@ from hypothesis import strategies as st
 pytestmark = pytest.mark.anyio
 
 MORNING: Final = datetime(2026, 12, 8, 9, 0, tzinfo=UTC)
-HELLO: Final = Prompt(text="Hello.", interrupted=True, failure=None)
+HELLO: Final = Prompt(text="Hello.", interrupted=True, failure=None, notes=())
 HIDDEN: Final = Hidden(command=WORDS.command_action, search=WORDS.search_action, web=WORDS.web_action)
 MARKER: Final = "Zq7xMarker"
 HIDDEN_KINDS: Final[tuple[ToolKind, ...]] = ("execute", "search", "fetch")
@@ -314,6 +314,17 @@ def test_a_tool_name_that_is_no_text_is_no_tool(meta: dict[str, object]) -> None
     assert heard_of(ToolCallProgress.model_validate(update), MORNING, None, HIDDEN) == Called(
         tool_call_id="b1", title=None, tool=None, background=False, status=None, exited=False
     )
+
+
+async def noted(session: Session, assistant: Assistant) -> None:
+    await assistant.prompt(Prompt(text="Hello.", interrupted=False, failure=None, notes=("The music was paused.",)))
+    await session.ended.wait()
+    await assistant.close()
+
+
+async def test_the_notes_of_the_bridge_reach_the_agent_before_the_words(tmp_path: Path) -> None:
+    session = await held(section_of({"turn": [{"echo": True}]}, tmp_path), noted)
+    assert session.spoken == ["The music was paused. Hello. {}"]
 
 
 def test_the_usage_of_a_turn_that_ends_with_its_cost_bills_it() -> None:

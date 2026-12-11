@@ -293,11 +293,11 @@ def test_what_the_bridge_tells_is_said_and_does_not_count_as_the_assistant_speak
 
 
 def test_a_plain_prompt_carries_no_meta() -> None:
-    assert prompt_meta(Prompt(text="hi", interrupted=False, failure=None)) == {}
+    assert prompt_meta(Prompt(text="hi", interrupted=False, failure=None, notes=())) == {}
 
 
 def test_a_prompt_tells_its_interruption_and_its_failed_order() -> None:
-    prompt = Prompt(text="hi", interrupted=True, failure="no player")
+    prompt = Prompt(text="hi", interrupted=True, failure="no player", notes=())
     assert prompt_meta(prompt) == {"interrupted": "true", "order_failed": "no player"}
 
 
