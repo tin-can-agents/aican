@@ -39,6 +39,7 @@ from aican.entrypoints.speaking.background import entered_music
 from aican.entrypoints.speaking.effects import CLIP, ChannelEffects, EffectedRecordings, entered_effects
 from aican.entrypoints.speaking.mixing import Levels, mix_of, told_hushes, told_pauses
 from aican.entrypoints.speaking.speech import SPEECH_SYNTHESIS, Revoicing, Voices, opened_speech
+from aican.entrypoints.speaking.text_stages import reply_stages
 from aican.entrypoints.speaking.tool_sound import channel_aliases, entries
 from aican.entrypoints.speaking.tool_sound import entered as tool_sound_entered
 from aican.entrypoints.speaking.voicing import VOICE, AfterTheAgent, Spoken, entered_speakers
@@ -257,7 +258,7 @@ def _before_the_agent(language: LanguagePack, entered: _Entered) -> BeforeTheAge
     )
 
 
-def _after_the_agent(entered: _Entered, clips: Clips, bus: Bus) -> AfterTheAgent:
+def _after_the_agent(language: LanguagePack, entered: _Entered, clips: Clips, bus: Bus) -> AfterTheAgent:
     voices = entered.spoken.voices
     return AfterTheAgent(
         voices=voices,
@@ -266,6 +267,7 @@ def _after_the_agent(entered: _Entered, clips: Clips, bus: Bus) -> AfterTheAgent
         recordings=EffectedRecordings(
             recordings=ClipStream(source=clips, rate=RATE), started=partial(entered.effects.started, CLIP)
         ),
+        stages=reply_stages(language),
     )
 
 
@@ -319,7 +321,7 @@ def _run(tunable: Tunable, flows: _Flows, settings: Settings, spoke: Callable[[]
         Rescuing(stops=hearing.stops, tell=hearing.told),
     )
     _ = tasks.start_soon(hold_conversation, tunable.base, flows.events_out, flows.events_in.clone(), flows.rebuilds_out)
-    _ = tasks.start_soon(relay_updates, pipeline.agent, flows.events_in)
+    _ = tasks.start_soon(relay_updates, pipeline.agent, pipeline.after_the_agent.stages, flows.events_in)
 
 
 async def converse(
@@ -356,7 +358,7 @@ async def converse(
             audio_in=entered.input_processing,
             before_the_agent=_before_the_agent(language, entered),
             agent=side,
-            after_the_agent=_after_the_agent(entered, wiring.clips, bus),
+            after_the_agent=_after_the_agent(language, entered, wiring.clips, bus),
             audio_out=await _entered_audio_out(adapters, settings, player, entered, bus),
             superseded=superseded,
         )

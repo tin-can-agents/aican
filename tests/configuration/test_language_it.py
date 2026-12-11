@@ -4,6 +4,8 @@ import pytest
 
 from aican.configuration.language import language_pack
 from aican.configuration.settings import Language
+from aican.entrypoints.speaking.text_stages import reply_stages
+from aican.features.speaking.domain.text_stages import through
 
 type RouteOf = Callable[[Language, str], str]
 
@@ -100,3 +102,7 @@ def test_italian_asking_whether_the_assistant_still_works_is_never_closed_by_the
 ) -> None:
     answered = {route.name for route in language_pack("it").acknowledgements if route.answers}
     assert route_of("it", "Stai ancora lavorando o aspetto per niente?") not in answered
+
+
+def test_italian_drops_the_opening_acknowledgement_of_a_reply() -> None:
+    assert through(reply_stages(language_pack("it")), "D'accordo, ma il test fallisce.").text == "Il test fallisce."

@@ -45,6 +45,7 @@ from aican.entrypoints.speaking.background import entered_music
 from aican.entrypoints.speaking.effects import CLIP, EffectedRecordings, entered_effects
 from aican.entrypoints.speaking.mixing import Levels, mix_of
 from aican.entrypoints.speaking.speech import Revoicing, Voices
+from aican.entrypoints.speaking.text_stages import reply_stages
 from aican.entrypoints.speaking.voicing import VOICE, AfterTheAgent, wording_of
 from aican.entrypoints.transport import Exchange
 from aican.entrypoints.understanding.routing import route_finder, routes_of
@@ -370,6 +371,7 @@ async def _after(adapters: AsyncExitStack, started: Callable[[], Effect], bus: B
         revoicing=Revoicing(voices, await _entered(adapters, engine), partial(bus.publish, Ready(brick=VOICE))),
         announcements=announcements,
         recordings=EffectedRecordings(recordings=_no_clip, started=started),
+        stages=reply_stages(language()),
     )
 
 

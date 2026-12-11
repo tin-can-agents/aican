@@ -65,6 +65,35 @@ approvals = [
   "cierto",
   "ya veo",
 ]
+reply_openings = [
+  "de acuerdo",
+  "vale",
+  "entendido",
+  "comprendido",
+  "anotado",
+  "perfecto",
+  "muy bien",
+  "ok",
+  "okay",
+  "claro",
+  "por supuesto",
+  "tienes razón",
+  "tiene razón",
+  "sí",
+  "listo",
+]
+reply_conjunctions = [
+  "y",
+  "e",
+  "o",
+  "u",
+  "ni",
+  "pero",
+  "sino",
+  "pues",
+  "entonces",
+  "luego",
+]
 neutral_acknowledgements = [
   "Recibido.",
   "Bien recibido.",

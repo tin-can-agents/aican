@@ -23,6 +23,7 @@ ASSEMBLY: Final = tuple(
         "hearing.listening",
         "speaking.audio_out",
         "speaking.mixing",
+        "speaking.text_stages",
         "speaking.voicing",
         "speaking.waking",
         "understanding.acknowledging",

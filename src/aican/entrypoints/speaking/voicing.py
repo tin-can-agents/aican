@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from aican.configuration.language import LanguagePack
     from aican.configuration.settings import Settings
     from aican.entrypoints.speaking.effects import EffectedRecordings
+    from aican.features.speaking.domain.text_stages import TextStage
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +54,7 @@ class AfterTheAgent:
     revoicing: Revoicing
     announcements: Announcements
     recordings: EffectedRecordings
+    stages: tuple[TextStage, ...]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
