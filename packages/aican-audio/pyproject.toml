@@ -20,6 +20,12 @@ dependencies = [
 Repository = "https://github.com/tin-can-agents/aican"
 Issues = "https://github.com/tin-can-agents/aican/issues"
 
+[tool.mutmut]
+source_paths = ["src/aican_audio"]
+only_mutate = ["src/aican_audio/domain/*"]
+pytest_add_cli_args = ["--no-cov"]
+pytest_add_cli_args_test_selection = ["tests"]
+
 [build-system]
 requires = ["uv_build>=0.13.7,<0.14"]
 build-backend = "uv_build"

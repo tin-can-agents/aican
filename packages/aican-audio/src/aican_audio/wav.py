@@ -1,23 +1,20 @@
 import io
 import wave
-from typing import Final
 
 import numpy as np
 
+from aican_audio.domain.wav import UnsupportedWidth, encoding_of
 from aican_audio.pcm import SAMPLE_BYTES, Samples, from_float, resample
-
-UNSIGNED_8_BIT_CENTER: Final = 128.0
-FULL_SCALE_BY_WIDTH: Final = {1: 128.0, 2: 32768.0, 4: 2147483648.0}
-DTYPE_BY_WIDTH: Final = {1: np.uint8, 2: np.int16, 4: np.int32}
 
 
 def _to_float(frames: bytes, width: int) -> Samples:
-    if width not in DTYPE_BY_WIDTH:
-        message = f"{width}-byte samples are not supported"
-        raise ValueError(message)
-    samples = np.frombuffer(frames, dtype=DTYPE_BY_WIDTH[width]).astype(np.float32)
-    centered = samples - UNSIGNED_8_BIT_CENTER if width == 1 else samples
-    return centered / FULL_SCALE_BY_WIDTH[width]
+    match encoding_of(width):
+        case UnsupportedWidth(width=unsupported):
+            message = f"{unsupported}-byte samples are not supported"
+            raise ValueError(message)
+        case encoding:
+            samples = np.frombuffer(frames, dtype=encoding.sample_type).astype(np.float32)
+            return (samples - encoding.center) / encoding.full_scale
 
 
 def read(data: bytes) -> tuple[bytes, int]:
