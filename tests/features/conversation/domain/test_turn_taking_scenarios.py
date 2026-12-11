@@ -388,32 +388,32 @@ def the_hold_music_plays() -> Turn:
 
 @given(parsers.re(r"an agent started and (?P<count>\d+) (?:is|are) at work"), target_fixture="turn")
 def an_agent_started(turn: Turn, count: str) -> Turn:
-    return after(turn, AgentsChanged(at_work=int(count)))
+    return after(turn, AgentsChanged(at_work=int(count), at=SILENT_AT))
 
 
 @when(parsers.re(r"an agent starts and (?P<count>\d+) (?:is|are) at work"), target_fixture="turn")
 def an_agent_starts(turn: Turn, count: str) -> Turn:
-    return after(turn, AgentsChanged(at_work=int(count)))
+    return after(turn, AgentsChanged(at_work=int(count), at=SILENT_AT))
 
 
 @given(parsers.re(r"an agent finished and (?P<count>\d+) (?:is|are) left at work"), target_fixture="turn")
 def an_agent_finished(turn: Turn, count: str) -> Turn:
-    return after(turn, AgentsChanged(at_work=int(count)))
+    return after(turn, AgentsChanged(at_work=int(count), at=SILENT_AT))
 
 
 @when(parsers.re(r"an agent finishes and (?P<count>\d+) (?:is|are) left at work"), target_fixture="turn")
 def an_agent_finishes(turn: Turn, count: str) -> Turn:
-    return after(turn, AgentsChanged(at_work=int(count)))
+    return after(turn, AgentsChanged(at_work=int(count), at=SILENT_AT))
 
 
 @given(parsers.re(r"an agent was resumed and (?P<count>\d+) (?:is|are) at work"), target_fixture="turn")
 def an_agent_was_resumed(turn: Turn, count: str) -> Turn:
-    return after(turn, AgentsChanged(at_work=int(count)))
+    return after(turn, AgentsChanged(at_work=int(count), at=SILENT_AT))
 
 
 @when(parsers.re(r"an agent is resumed and (?P<count>\d+) (?:is|are) at work"), target_fixture="turn")
 def an_agent_is_resumed(turn: Turn, count: str) -> Turn:
-    return after(turn, AgentsChanged(at_work=int(count)))
+    return after(turn, AgentsChanged(at_work=int(count), at=SILENT_AT))
 
 
 @given("the speaker cut in", target_fixture="turn")

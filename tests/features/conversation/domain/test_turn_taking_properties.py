@@ -95,7 +95,7 @@ EVENTS: st.SearchStrategy[Event] = st.one_of(
     st.builds(SilenceLasted, ticket=TICKETS, at=MOMENTS),
     st.builds(HoldLasted, ticket=TICKETS),
     st.builds(AnswerLasted, ticket=TICKETS),
-    st.builds(AgentsChanged, at_work=st.integers(min_value=0, max_value=8)),
+    st.builds(AgentsChanged, at_work=st.integers(min_value=0, max_value=8), at=MOMENTS),
     st.builds(Interjected, duration=st.floats(min_value=0.0, max_value=5.0), at=MOMENTS),
     st.builds(CutAsked, at=MOMENTS),
     st.builds(

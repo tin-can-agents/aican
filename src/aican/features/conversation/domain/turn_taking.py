@@ -143,6 +143,7 @@ class ClipStopAsked:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class AgentsChanged:
     at_work: int
+    at: float
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -1253,8 +1254,14 @@ def _on_activity(
             assert_never(event)
 
 
+def _hold_for_agents(state: Conversation, commands: tuple[Command, ...], at: float) -> Step:
+    if not _is_quiet(state) or state.holding or state.awaiting_hold is not None:
+        return state, commands
+    return _await_hold_after_voice(state, commands, at)
+
+
 def _on_agents(state: Conversation, event: AgentsChanged) -> Step:
-    counted, commands = _quit_holding(replace(state, at_work=event.at_work))
+    counted, commands = _hold_for_agents(*_quit_holding(replace(state, at_work=event.at_work)), event.at)
     if event.at_work < ANNOUNCED_FROM:
         return replace(counted, announcing=None), commands
     return _announce(replace(counted, announcing=Announce(at_work=event.at_work)), commands)

@@ -726,7 +726,7 @@ async def test_words_claude_code_never_answered_are_told_it_does_not_answer() ->
 
 async def test_a_second_agent_starting_is_announced() -> None:
     async with talking() as talk:
-        await talk.say.send(AgentsChanged(at_work=2))
+        await talk.say.send(AgentsChanged(at_work=2, at=0.0))
         played = await talk.played.receive()
     assert played == ANNOUNCEMENT_CLIP
 
@@ -734,14 +734,14 @@ async def test_a_second_agent_starting_is_announced() -> None:
 async def test_the_announcement_is_logged(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level("INFO")
     async with talking() as talk:
-        await talk.say.send(AgentsChanged(at_work=2))
+        await talk.say.send(AgentsChanged(at_work=2, at=0.0))
         _ = await talk.played.receive()
     assert "announced 'Two at work.'" in caplog.text
 
 
 async def test_an_announcement_not_ready_is_not_played() -> None:
     async with talking() as talk:
-        await talk.say.send(AgentsChanged(at_work=3))
+        await talk.say.send(AgentsChanged(at_work=3, at=0.0))
         await talk.say.send(Asked(sentences=("Hello.",), ending=False))
         played = await talk.played.receive()
     assert played == SOUND
@@ -750,7 +750,7 @@ async def test_an_announcement_not_ready_is_not_played() -> None:
 async def test_an_announcement_not_ready_is_logged(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level("INFO")
     async with talking() as talk:
-        await talk.say.send(AgentsChanged(at_work=3))
+        await talk.say.send(AgentsChanged(at_work=3, at=0.0))
         await talk.say.send(Asked(sentences=("Hello.",), ending=False))
         _ = await talk.played.receive()
     assert "no announcement ready for 3 agents at work" in caplog.text

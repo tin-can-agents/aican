@@ -900,6 +900,33 @@ Feature: Turn taking
       When the wait goes on
       Then nothing happens
 
+    Scenario: An agent starting again once the assistant is done brings the hold music
+      Given the assistant is working on "Where are we?"
+      And the assistant is done
+      When an agent is resumed and 1 is at work
+      Then the bridge waits for the hold music from now on
+
+    Scenario: An agent starting again while a reply is heard brings the hold music after that voice
+      Given the assistant is silent
+      And the assistant is saying "Let me look at your notes."
+      When an agent is resumed and 1 is at work
+      Then the hold music waits for the end of that voice
+
+    Scenario: An agent starting while the hold music is already waited for does not put it off
+      Given the assistant is working on "Where are we?"
+      When an agent starts and 1 is at work
+      Then nothing happens
+
+    Scenario: An agent starting while the hold music plays does not start it again
+      Given the hold music plays
+      When an agent starts and 1 is at work
+      Then nothing happens
+
+    Scenario: An agent starting again while the speaker talks brings no music yet
+      Given the speaker is talking
+      When an agent is resumed and 1 is at work
+      Then nothing happens
+
     Scenario: The last agent finishing while the assistant works keeps the hold music
       Given the hold music plays
       And an agent started and 1 is at work
