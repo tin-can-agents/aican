@@ -33,6 +33,11 @@ def test_nothing_queued_is_not_over() -> None:
     assert not over(nothing, ONCE)
 
 
+def test_nothing_queued_holds_no_track() -> None:
+    nothing: Queue[str] = nothing_queued()
+    assert nothing == Queue(whole=(), ahead=(), last=None)
+
+
 def test_a_pass_read_once_is_over_after_its_last_track() -> None:
     assert over(queue(last="c"), ONCE)
 
