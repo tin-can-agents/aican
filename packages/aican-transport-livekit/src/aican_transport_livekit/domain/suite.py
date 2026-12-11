@@ -10,6 +10,7 @@ class Suite:
     kem: int
     kdf: int
     aead: int
+    signature: str
 
 
 type Suites = Mapping[int, Suite]
@@ -17,7 +18,8 @@ type Suites = Mapping[int, Suite]
 MLKEM1024_P384: Final = 0x0051
 HKDF_SHA384: Final = 0x0002
 AES_256_GCM: Final = 0x0002
-SUITES: Final[Suites] = {1: Suite(kem=MLKEM1024_P384, kdf=HKDF_SHA384, aead=AES_256_GCM)}
+ML_DSA_87: Final = "ML-DSA-87"
+SUITES: Final[Suites] = {1: Suite(kem=MLKEM1024_P384, kdf=HKDF_SHA384, aead=AES_256_GCM, signature=ML_DSA_87)}
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

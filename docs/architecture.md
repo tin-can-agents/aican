@@ -161,7 +161,7 @@ packages/
   aican-audio-source/          the contract of the audio source port, read by the hold music and by `play`: its protocols, the audio and the discovery of its adapters
   aican-audio-source-file/     the adapter that loops a file, with the track shipped by default; -folder, -stream, -subsonic and -none give a shuffled folder, a live stream, the songs of a Subsonic server and no audio
   aican-transport-mumble/  the Mumble transport, registered as `mumble`: pinned server certificate, reconnection, one speaker per certificate (pymumble-rev)
-  aican-transport-livekit/      the LiveKit transport, registered as `livekit`: encrypted end to end, its key sealed for each paired phone under HPKE, refuses to start without one (livekit, cryptography, PyJWT)
+  aican-transport-livekit/      the LiveKit transport, registered as `livekit`: encrypted end to end, its key sealed for each paired phone under HPKE and signed by the bridge, refuses to start without one (livekit, cryptography, PyJWT)
   aican-transport-pipewire/     the adapter of this machine's microphone and speakers, through PipeWire's JACK interface
   aican-voice-detector/                    the contract of the voice detection port: its protocols, the key of [voice_activity] its adapters share, and the discovery of its adapters
   aican-voice-detector-silero/             Silero VAD on ONNX Runtime, registered as `silero`

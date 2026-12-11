@@ -6,7 +6,9 @@ from hypothesis import strategies as st
 
 IDENTIFIERS: Final = st.integers(min_value=0, max_value=0xFFFF)
 VERSIONS: Final = st.integers(min_value=1, max_value=9)
-SUITES: Final = st.dictionaries(VERSIONS, st.builds(Suite, kem=IDENTIFIERS, kdf=IDENTIFIERS, aead=IDENTIFIERS))
+SUITES: Final = st.dictionaries(
+    VERSIONS, st.builds(Suite, kem=IDENTIFIERS, kdf=IDENTIFIERS, aead=IDENTIFIERS, signature=st.text())
+)
 
 
 def is_common(choice: Chosen | NoCommonSuite, suites: dict[int, Suite], offered: frozenset[int]) -> bool:
