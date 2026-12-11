@@ -58,6 +58,8 @@ def test_every_tool_of_the_bridge_carries_the_hints_of_the_settings() -> None:
         "board": HINT,
         "play": HINT,
         "stop_clip": HINT,
+        "listen": HINT,
+        "control_listening": HINT,
     }
 
 
@@ -83,6 +85,28 @@ async def test_a_clip_the_bridge_refuses_is_refused_with_its_reason() -> None:
     assert await text_of("play", {"path": "/etc/passwd"}, bridge) == ("/etc/passwd is not in a folder of clips", True)
 
 
+async def test_what_the_user_names_is_listened_to() -> None:
+    assert await text_of("listen", {"name": "Jazz", "shuffled": True}) == ("listening to Jazz", False)
+
+
+async def test_a_listening_the_bridge_refuses_is_refused_with_its_reason() -> None:
+    assert await text_of("listen", {}) == ("listening to ", True)
+
+
+async def test_a_listening_asked_wrongly_is_refused() -> None:
+    _, refused = await text_of("listen", {"name": 3})
+    assert refused
+
+
+async def test_what_is_listened_to_is_controlled() -> None:
+    assert await text_of("control_listening", {"order": "in_order"}) == ("in_order", False)
+
+
+async def test_an_order_the_bridge_does_not_know_is_refused() -> None:
+    _, refused = await text_of("control_listening", {"order": "dance"})
+    assert refused
+
+
 async def test_an_unknown_tool_is_refused() -> None:
     assert await text_of("dance", {}) == ("unknown tool: dance", True)
 
@@ -97,7 +121,15 @@ async def test_the_agent_lists_the_tools_of_the_bridge() -> None:
     async with relayed(voice_server(voice_of(bridge_of(Session()), Heard()), "voice")) as relay:
         listed = await relay("tools/list", {"_meta": MCP_ENVELOPE})
     tools = cast("list[dict[str, object]]", cast("dict[str, object]", listed)["tools"])
-    assert [tool["name"] for tool in tools] == ["reply", "end_session", "board", "play", "stop_clip"]
+    assert [tool["name"] for tool in tools] == [
+        "reply",
+        "end_session",
+        "board",
+        "play",
+        "stop_clip",
+        "listen",
+        "control_listening",
+    ]
 
 
 async def test_a_method_the_bridge_does_not_serve_is_an_mcp_error() -> None:

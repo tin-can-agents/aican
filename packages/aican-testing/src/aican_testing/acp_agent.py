@@ -256,6 +256,8 @@ class Agent:
             _ = self._call("stop_clip", {})
         if "instructions" in step:
             self._say(self._discovered())
+        if "listen" in step:
+            self._say(self._call("listen", cast("Message", step["listen"])))
 
     def _declared_meta(self, step: Mapping[str, object]) -> None:
         if "meta" in step:

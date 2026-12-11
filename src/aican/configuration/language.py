@@ -117,6 +117,9 @@ class LanguagePack(_Strict):
     play_path_description: str
     play_label_description: str
     stop_clip_tool_description: str
+    listen_tool_description: str
+    listen_name_description: str
+    control_listening_tool_description: str
     hallucinations: frozenset[str]
     hallucination_prefixes: tuple[str, ...]
     approvals: frozenset[str]

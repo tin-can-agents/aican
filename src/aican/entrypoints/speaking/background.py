@@ -162,6 +162,7 @@ class Music:
     fading: Fading
     hold: SourceSwitch
     listening: SourceSwitch
+    listening_reading: Reading
 
     def holding(self, name: str) -> Holding:
         return Holding(background=self.background, name=name)
@@ -200,6 +201,7 @@ async def entered_music(
         fading=fading,
         hold=await entered(HOLD_MUSIC, settings.hold_music),
         listening=await entered(LISTENING, settings.listening),
+        listening_reading=reading_of(settings.listening),
     )
     startup = await entered(STARTUP_MUSIC, settings.hold_music.startup)
     reading = reading_of(settings.hold_music.startup)

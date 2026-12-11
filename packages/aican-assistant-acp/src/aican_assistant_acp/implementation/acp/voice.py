@@ -5,7 +5,7 @@ from pathlib import PurePath
 from typing import TYPE_CHECKING, Final, Protocol, cast
 
 import anyio
-from aican_assistant.ports import AgentMessageChunk, ClipStopRequested, Recording
+from aican_assistant.ports import AgentMessageChunk, ClipStopRequested, Listen, ListeningOrder, Recording
 from mcp import types
 from mcp.server.lowlevel.server import Server
 from mcp.server.runner import modern_on_request
@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
 
     from aican_assistant import ports
+    from aican_assistant.ports import Listened
     from mcp.server.context import ServerRequestContext
 
 REPLY: Final = "reply"
@@ -24,6 +25,8 @@ END_SESSION: Final = "end_session"
 BOARD: Final = "board"
 PLAY: Final = "play"
 STOP_CLIP: Final = "stop_clip"
+LISTEN: Final = "listen"
+CONTROL_LISTENING: Final = "control_listening"
 METHOD_NOT_FOUND: Final = -32601
 VOICE_UNAVAILABLE: Final = (
     "not said: the speech server does not answer, it may be restarting, so the user heard nothing of this reply. "
@@ -62,6 +65,16 @@ class _Clip(BaseModel):
     label: str = ""
 
 
+class _Listen(BaseModel):
+    name: str = ""
+    shuffled: bool | None = None
+    repeat: bool | None = None
+
+
+class _Order(BaseModel):
+    order: ListeningOrder
+
+
 def _done(text: str) -> types.CallToolResult:
     return types.CallToolResult(content=[types.TextContent(type="text", text=text)])
 
@@ -90,12 +103,27 @@ def tools_of(words: ports.Words, meta: Mapping[str, object]) -> list[types.Tool]
         },
         "required": ["path"],
     }
+    listen: dict[str, object] = {
+        "type": "object",
+        "properties": {
+            "name": {"type": "string", "description": words.listen_name},
+            "shuffled": {"type": "boolean"},
+            "repeat": {"type": "boolean"},
+        },
+    }
+    order: dict[str, object] = {
+        "type": "object",
+        "properties": {"order": {"type": "string", "enum": [each.value for each in ListeningOrder]}},
+        "required": ["order"],
+    }
     return [
         _tool(REPLY, words.reply, _texted(words.reply_text), meta),
         _tool(END_SESSION, words.end_session, _texted(words.end_session_text), meta),
         _tool(BOARD, words.board, empty, meta),
         _tool(PLAY, words.play, clip, meta),
         _tool(STOP_CLIP, words.stop_clip, empty, meta),
+        _tool(LISTEN, words.listen, listen, meta),
+        _tool(CONTROL_LISTENING, words.control_listening, order, meta),
     ]
 
 
@@ -137,29 +165,57 @@ async def _played(voice: Voice, arguments: Mapping[str, object]) -> types.CallTo
     return _done("sent")
 
 
-async def _clip_stopped(voice: Voice) -> types.CallToolResult:
+async def _clip_stopped(voice: Voice, _arguments: Mapping[str, object]) -> types.CallToolResult:
     logger.info("clip stop asked by the agent")
     await voice.bridge.heard(ClipStopRequested())
     return _done("stopping the clip")
 
 
-def _board(voice: Voice) -> types.CallToolResult:
+async def _listened(voice: Voice, arguments: Mapping[str, object]) -> types.CallToolResult:
+    try:
+        asked = _Listen.model_validate(dict(arguments))
+    except ValidationError as error:
+        return _error(str(error))
+    logger.info("listening asked by the agent: %r", asked.name)
+    return _outcome(await voice.bridge.listen(Listen(name=asked.name, shuffled=asked.shuffled, repeat=asked.repeat)))
+
+
+async def _listening_controlled(voice: Voice, arguments: Mapping[str, object]) -> types.CallToolResult:
+    try:
+        asked = _Order.model_validate(dict(arguments))
+    except ValidationError as error:
+        return _error(str(error))
+    logger.info("listening controlled by the agent: %s", asked.order.value)
+    return _outcome(await voice.bridge.control_listening(asked.order))
+
+
+def _outcome(listened: Listened) -> types.CallToolResult:
+    return _error(listened.text) if listened.refused else _done(listened.text)
+
+
+async def _board(voice: Voice, _arguments: Mapping[str, object]) -> types.CallToolResult:
     logger.info("board read by the agent")
+    await anyio.lowlevel.checkpoint()
     return _done(voice.bridge.board())
 
 
+type Tool = Callable[[Voice, Mapping[str, object]], Awaitable[types.CallToolResult]]
+
+TOOLS: Final[Mapping[str, Tool]] = {
+    REPLY: _replied,
+    END_SESSION: _ended,
+    BOARD: _board,
+    PLAY: _played,
+    STOP_CLIP: _clip_stopped,
+    LISTEN: _listened,
+    CONTROL_LISTENING: _listening_controlled,
+}
+
+
 async def called(voice: Voice, name: str, arguments: Mapping[str, object]) -> types.CallToolResult:
-    if name == BOARD:
-        return _board(voice)
-    if name == STOP_CLIP:
-        return await _clip_stopped(voice)
-    if name == PLAY:
-        return await _played(voice, arguments)
-    if name == END_SESSION:
-        return await _ended(voice, arguments)
-    if name == REPLY:
-        return await _replied(voice, arguments)
-    return _error(f"unknown tool: {name}")
+    if name not in TOOLS:
+        return _error(f"unknown tool: {name}")
+    return await TOOLS[name](voice, arguments)
 
 
 def voice_server(voice: Voice, name: str) -> VoiceServer:

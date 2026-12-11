@@ -12,6 +12,9 @@ from aican_assistant.ports import (
     AssistantPeer,
     Bridge,
     ClipStopRequested,
+    Listen,
+    Listened,
+    ListeningOrder,
     Prompt,
     Recording,
     ToolCall,
@@ -101,6 +104,9 @@ WORDS: Final = Words(
     play_path="The path",
     play_label="The label",
     stop_clip="Stop the clip",
+    listen="Listen to music",
+    listen_name="The name",
+    control_listening="Control what is listened to",
     refused_tool="{tool} is refused",
     new_session="A new conversation starts.",
     unsaid="Say it with reply.",
@@ -151,6 +157,11 @@ class PlayingAClip:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class StoppingTheClip:
     pass
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ListeningTo:
+    name: str
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -218,6 +229,7 @@ type Scenario = (
     | ReadingTheInstructions
     | PlayingAClip
     | StoppingTheClip
+    | ListeningTo
     | CallingATool
     | AskingForACommand
     | AskingForAServerTool
@@ -287,6 +299,16 @@ async def _checked(_path: str) -> None:
     await anyio.lowlevel.checkpoint()
 
 
+async def _listened(asked: Listen) -> Listened:
+    await anyio.lowlevel.checkpoint()
+    return Listened(text=f"listening to {asked.name}", refused=not asked.name)
+
+
+async def _controlled(order: ListeningOrder) -> Listened:
+    await anyio.lowlevel.checkpoint()
+    return Listened(text=order.value, refused=False)
+
+
 async def _until_ready() -> None:
     await anyio.lowlevel.checkpoint()
 
@@ -300,6 +322,8 @@ def bridge_of(session: Session) -> Bridge:
         voice_ready=_ready,
         until_voice_ready=_until_ready,
         check_clip=_checked,
+        listen=_listened,
+        control_listening=_controlled,
         accepted=ACCEPTED,
     )
 
@@ -625,3 +649,9 @@ class AssistantSessionConformance:
         self, assistant_adapter: AssistantAdapter, assistant_scripted: Scripted
     ) -> None:
         nothing_wrong(unstopped(await held(assistant_adapter, assistant_scripted(StoppingTheClip()))))
+
+    async def test_the_assistant_listens_to_what_the_user_names(
+        self, assistant_adapter: AssistantAdapter, assistant_scripted: Scripted
+    ) -> None:
+        session = await held(assistant_adapter, assistant_scripted(ListeningTo(name="Jazz")))
+        nothing_wrong(unsaid(session, ["listening to Jazz"]))

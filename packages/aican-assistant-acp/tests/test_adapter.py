@@ -15,6 +15,7 @@ from aican_testing.assistant_conformance import (
     Cancelling,
     Crashing,
     Forgetting,
+    ListeningTo,
     PlayingAClip,
     ReadingTheBoard,
     ReadingTheInstructions,
@@ -50,6 +51,7 @@ type Stepped = (
     | ReadingTheInstructions
     | PlayingAClip
     | StoppingTheClip
+    | ListeningTo
     | CallingATool
     | AskingForACommand
     | AskingForAServerTool
@@ -58,7 +60,7 @@ type Stepped = (
 
 
 def voiced(
-    scenario: SayingGoodbye | ReadingTheBoard | ReadingTheInstructions | PlayingAClip | StoppingTheClip,
+    scenario: SayingGoodbye | ReadingTheBoard | ReadingTheInstructions | PlayingAClip | StoppingTheClip | ListeningTo,
 ) -> dict[str, object]:
     match scenario:
         case SayingGoodbye(text=text):
@@ -71,6 +73,8 @@ def voiced(
             return {"play": {"path": path, "label": label}}
         case StoppingTheClip():
             return {"stop_clip": True}
+        case ListeningTo(name=name):
+            return {"listen": {"name": name}}
         case _:
             assert_never(scenario)
 
@@ -79,7 +83,14 @@ def step_of(scenario: Stepped) -> dict[str, object]:
     match scenario:
         case Replying(text=text):
             return {"say": text}
-        case SayingGoodbye() | ReadingTheBoard() | ReadingTheInstructions() | PlayingAClip() | StoppingTheClip():
+        case (
+            SayingGoodbye()
+            | ReadingTheBoard()
+            | ReadingTheInstructions()
+            | PlayingAClip()
+            | StoppingTheClip()
+            | ListeningTo()
+        ):
             return voiced(scenario)
         case CallingATool(tool_call_id=tool_call_id, title=title, content=content):
             return {"tool": {"id": tool_call_id, "title": title, "content": content}}

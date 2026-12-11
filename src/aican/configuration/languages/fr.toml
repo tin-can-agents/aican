@@ -25,6 +25,9 @@ play_tool_description = "Faire écouter un fichier audio dans le casque de l'uti
 play_path_description = "Le chemin absolu du fichier audio (WAV, MP3, FLAC, Ogg, Opus, M4A ou AAC), qui doit se trouver dans l'un de ces dossiers : {directories}"
 play_label_description = "Facultatif : quelques mots dits juste avant le fichier, comme son nom ou ce qu'il faut écouter, rédigés pour l'oreille"
 stop_clip_tool_description = "Arrêter le fichier audio en cours, quand l'utilisateur le demande avec ses propres mots ; les phrases qui attendaient sa fin suivent aussitôt"
+listen_tool_description = "Faire écouter de la musique ou une radio derrière la conversation, à la place de la musique d'attente, jusqu'à ce qu'elle finisse ou que l'utilisateur l'arrête : ce qu'il nomme, comme une playlist, un album, un artiste ou un dossier. La lecture se fait dans l'ordre, une fois, sauf si shuffled ou repeat dit autre chose. Si plusieurs choses portent ce nom, ou aucune, demande à l'utilisateur laquelle il veut"
+listen_name_description = "Le nom simple donné par l'utilisateur, comme celui d'une playlist ; ne le donne pas pour écouter toute la source"
+control_listening_tool_description = "Changer l'écoute en cours, quand l'utilisateur le demande : pause, resume pour reprendre là où elle en était, ou au début une fois arrêtée, stop, shuffle pour l'ordre aléatoire, in_order pour l'ordre normal, repeat pour répéter ou once pour une seule fois, pour le moment"
 hallucinations = [
   "",
   "je vous prie",

@@ -461,3 +461,9 @@ def test_a_notification_of_the_script_is_sent_as_it_is() -> None:
     notification = {"method": "auth/status_update", "params": {"state": "authenticated"}}
     _, sent = played({"turn": [{"notification": notification}]}, PROMPT)
     assert {"jsonrpc": "2.0", **notification} in sent
+
+
+def test_the_fake_agent_says_what_it_listens_to() -> None:
+    answer = answered("asked-1", text_result("listening to Jazz"))
+    _, sent = played({"turn": [{"listen": {"name": "Jazz"}}]}, PROMPT, answer)
+    assert (called(sent)[0]["arguments"], spoken(sent)) == ({"name": "Jazz"}, "listening to Jazz")

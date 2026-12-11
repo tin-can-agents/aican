@@ -105,6 +105,16 @@ async def checked(_path: str) -> None:
     await anyio.lowlevel.checkpoint()
 
 
+async def listened(asked: ports.Listen) -> ports.Listened:
+    await anyio.lowlevel.checkpoint()
+    return ports.Listened(text=asked.name, refused=False)
+
+
+async def controlled(order: ports.ListeningOrder) -> ports.Listened:
+    await anyio.lowlevel.checkpoint()
+    return ports.Listened(text=order.value, refused=False)
+
+
 async def until_ready() -> None:
     await anyio.lowlevel.checkpoint()
 
@@ -115,7 +125,14 @@ def board() -> str:
 
 async def heard_through_the_bridge(update: ports.Update) -> tuple[ports.Bridge, SessionUpdate]:
     heard_in, heard_out = anyio.create_memory_object_stream[SessionUpdate](1)
-    asking = Asking(board=board, voice_ready=ready, until_voice_ready=until_ready, check_clip=checked)
+    asking = Asking(
+        board=board,
+        voice_ready=ready,
+        until_voice_ready=until_ready,
+        check_clip=checked,
+        listen=listened,
+        control_listening=controlled,
+    )
     bridge = bridge_of(language_pack("en"), "/clips", asking, heard_in.send, NOTHING_ACCEPTED)
     async with heard_in, heard_out:
         await bridge.heard(update)
@@ -125,6 +142,13 @@ async def heard_through_the_bridge(update: ports.Update) -> tuple[ports.Bridge, 
 async def test_the_bridge_hands_what_it_hears_to_the_conversation() -> None:
     _, heard = await heard_through_the_bridge(ports.TurnStarted())
     assert heard == TurnStarted()
+
+
+async def test_the_bridge_hands_what_is_listened_to_over() -> None:
+    bridge, _ = await heard_through_the_bridge(ports.TurnStarted())
+    asked = await bridge.listen(ports.Listen(name="Jazz", shuffled=None, repeat=None))
+    ordered = await bridge.control_listening(ports.ListeningOrder.STOP)
+    assert (asked.text, ordered.text) == ("Jazz", "stop")
 
 
 async def test_the_bridge_tells_where_the_clips_are_in_the_words_of_the_language() -> None:

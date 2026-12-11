@@ -25,6 +25,9 @@ play_tool_description = "Eine Audiodatei im Headset des Nutzers abspielen, etwa 
 play_path_description = "Der absolute Pfad der Audiodatei (WAV, MP3, FLAC, Ogg, Opus, M4A oder AAC), die in einem dieser Verzeichnisse liegen muss: {directories}"
 play_label_description = "Optional: ein paar Worte direkt vor der Datei, etwa ihr Name oder worauf zu achten ist, fürs Ohr geschrieben"
 stop_clip_tool_description = "Die laufende Audiodatei anhalten, wenn der Nutzer es mit eigenen Worten verlangt; die Sätze, die auf ihr Ende warteten, folgen sofort"
+listen_tool_description = "Musik oder ein Radio hinter dem Gespräch abspielen, anstelle der Wartemusik, bis sie endet oder der Nutzer sie anhält: was er nennt, etwa eine Playlist, ein Album, einen Künstler oder einen Ordner. Sie läuft der Reihe nach, einmal, sofern shuffled oder repeat nichts anderes sagt. Tragen mehrere Dinge den Namen oder keines, frage den Nutzer, welches er möchte"
+listen_name_description = "Der einfache Name, den der Nutzer genannt hat, etwa der einer Playlist; weglassen, um die ganze Quelle zu hören"
+control_listening_tool_description = "Ändern, was gerade gehört wird, wenn der Nutzer es verlangt: pause, resume an der gleichen Stelle oder nach dem Anhalten von vorn, stop, shuffle für zufällig, in_order der Reihe nach, repeat für Wiederholung oder once für einmal, für den Moment"
 hallucinations = [
   "",
   "vielen dank fürs zuschauen",

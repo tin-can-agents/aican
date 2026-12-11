@@ -10,6 +10,8 @@ from aican_assistant.ports import (
     Bridge,
     ClipStopRequested,
     Converse,
+    Listen,
+    ListeningOrder,
     Recording,
     ToolCall,
     ToolCallCompleted,
@@ -215,8 +217,11 @@ def test_a_closed_session_told_as_failed_is_told() -> None:
 async def test_the_bridge_of_a_session_has_a_board_a_ready_voice_and_takes_every_clip() -> None:
     bridge = bridge_of(Session())
     await bridge.check_clip("/clip.wav")
+    listened = await bridge.listen(Listen(name="Jazz", shuffled=None, repeat=None))
+    controlled = await bridge.control_listening(ListeningOrder.STOP)
     await bridge.until_voice_ready()
     assert (bridge.board(), await bridge.voice_ready()) == (BOARD, True)
+    assert (listened.text, controlled.text) == ("listening to Jazz", "stop")
 
 
 def test_an_agent_prompted_another_number_of_times_is_told() -> None:

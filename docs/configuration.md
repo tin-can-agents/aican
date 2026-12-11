@@ -55,6 +55,19 @@ url = "https://icecast.example.org/jazz"
 
 `mode`, `shuffled` by default or `in_order`, and `repeat` hold for every source but a live stream.
 
+What you ask by voice to listen to comes from the source of `[listening]`, in the same form, read in order and once by default. Without one, it comes from that of the hold music, so that a library is named once for both:
+
+```toml
+[listening]
+adapter = "subsonic"
+
+[listening.subsonic]
+url = "https://navidrome.example.org"
+user = "marc"
+```
+
+Its password is then read from `AICAN_LISTENING__SUBSONIC__PASSWORD`.
+
 The music is played in the call, by the player built in, or by a media player of yours that speaks [MPRIS](https://specifications.freedesktop.org/mpris-spec/latest/), such as VLC started with `cvlc --control dbus`:
 
 ```toml

@@ -76,6 +76,7 @@ if TYPE_CHECKING:
 
     from aican.configuration.language import LanguagePack
     from aican.configuration.settings import Settings
+    from aican.entrypoints.speaking.listening import ListeningDesk
     from aican.features.control.abilities.recognize_orders.implementation.recognize_orders import DirectOrders
     from aican.features.control.abilities.take_orders.domain.ports import Bridge
     from aican.features.speaking.abilities.play_clip.domain.ports import Clips
@@ -97,6 +98,7 @@ class Wiring:
     called: Callable[[], None]
     bus: Bus
     clips: Clips
+    listening: ListeningDesk
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -357,6 +359,7 @@ async def converse(
             local=entered.local,
             voice_watch=entered.voice_watch,
         )
+        wiring.listening.music = pipeline.audio_out.music
         kit = Kit(pipeline=pipeline, sides=sides, language=language)
         readies = await adapters.enter_async_context(bus.subscribed(Ready))
         tasks = await adapters.enter_async_context(anyio.create_task_group())

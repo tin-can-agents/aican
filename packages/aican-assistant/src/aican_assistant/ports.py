@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from enum import Enum
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from aican_kernel.adapter import Adapter
@@ -79,6 +80,9 @@ class Words:
     play_path: str
     play_label: str
     stop_clip: str
+    listen: str
+    listen_name: str
+    control_listening: str
     refused_tool: str
     new_session: str
     unsaid: str
@@ -87,6 +91,29 @@ class Words:
     command_action: str
     search_action: str
     web_action: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Listen:
+    name: str
+    shuffled: bool | None
+    repeat: bool | None
+
+
+class ListeningOrder(Enum):
+    PAUSE = "pause"
+    RESUME = "resume"
+    STOP = "stop"
+    SHUFFLE = "shuffle"
+    IN_ORDER = "in_order"
+    REPEAT = "repeat"
+    ONCE = "once"
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Listened:
+    text: str
+    refused: bool
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -111,6 +138,8 @@ class Bridge:
     voice_ready: Callable[[], Awaitable[bool]]
     until_voice_ready: Callable[[], Awaitable[None]]
     check_clip: Callable[[str], Awaitable[None]]
+    listen: Callable[[Listen], Awaitable[Listened]]
+    control_listening: Callable[[ListeningOrder], Awaitable[Listened]]
     accepted: AcceptedTools
 
 

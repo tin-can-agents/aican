@@ -25,6 +25,9 @@ play_tool_description = "Een audiobestand afspelen in de headset van de gebruike
 play_path_description = "Het absolute pad van het audiobestand (WAV, MP3, FLAC, Ogg, Opus, M4A of AAC), dat in een van deze mappen moet staan: {directories}"
 play_label_description = "Optioneel: een paar woorden vlak voor het bestand, zoals de naam of waarop te letten, geschreven voor het oor"
 stop_clip_tool_description = "Het audiobestand dat speelt stoppen, als de gebruiker daar in eigen woorden om vraagt; de zinnen die op het einde wachtten volgen meteen"
+listen_tool_description = "Muziek of een radio achter het gesprek afspelen, in plaats van de wachtmuziek, tot ze eindigt of de gebruiker ze stopt: wat de gebruiker noemt, zoals een afspeellijst, een album, een artiest of een map. Ze speelt op volgorde, één keer, tenzij shuffled of repeat iets anders zegt. Dragen meerdere dingen die naam, of geen enkel, vraag de gebruiker dan welk"
+listen_name_description = "De gewone naam die de gebruiker noemde, zoals die van een afspeellijst; laat hem weg om de hele bron te horen"
+control_listening_tool_description = "Veranderen wat er wordt beluisterd, als de gebruiker daarom vraagt: pause, resume waar het was, of vanaf het begin na het stoppen, stop, shuffle voor willekeurig, in_order voor op volgorde, repeat voor herhalen of once voor één keer, voor dit moment"
 hallucinations = [
   "",
   "bedankt voor het kijken",

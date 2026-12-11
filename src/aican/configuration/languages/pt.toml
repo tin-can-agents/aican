@@ -25,6 +25,9 @@ play_tool_description = "Tocar um arquivo de áudio no fone do usuário, como um
 play_path_description = "O caminho absoluto do arquivo de áudio (WAV, MP3, FLAC, Ogg, Opus, M4A ou AAC), que deve estar em uma destas pastas: {directories}"
 play_label_description = "Opcional: algumas palavras ditas logo antes do arquivo, como o nome dele ou o que ouvir, escritas para o ouvido"
 stop_clip_tool_description = "Parar o arquivo de áudio que está tocando, quando o usuário pedir com suas próprias palavras; as frases que esperavam o seu fim seguem logo"
+listen_tool_description = "Tocar música ou uma rádio por trás da conversa, no lugar da música de espera, até que acabe ou o usuário a pare: o que ele nomear, como uma playlist, um álbum, um artista ou uma pasta. Toca em ordem, uma vez, a não ser que shuffled ou repeat digam outra coisa. Se várias coisas têm esse nome, ou nenhuma, pergunte ao usuário qual ele quer"
+listen_name_description = "O nome simples dito pelo usuário, como o de uma playlist; omita-o para ouvir a fonte inteira"
+control_listening_tool_description = "Mudar o que se ouve, quando o usuário pedir: pause, resume de onde estava, ou do início depois de parado, stop, shuffle para a ordem aleatória, in_order para a ordem normal, repeat para repetir ou once para uma só vez, por enquanto"
 hallucinations = [
   "",
   "obrigado por assistir",
