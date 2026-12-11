@@ -8,13 +8,12 @@ from typing import Final, cast
 import anyio
 import pytest
 from aican_acknowledgement.ports import Bridge, Clip, Outcome, Prepare, Refused, Request
-from aican_acknowledgement_claude_code.adapter import GRACE, ClaudeCodeAcknowledgementAdapter, claude_code_setup
-from aican_acknowledgement_claude_code.phrased import Phrased
-from aican_acknowledgement_claude_code.sessions import ClaudeCode, ClaudeCodeSetup
-from aican_acknowledgement_claude_code.settings import ClaudeCodeSettings
+from aican_acknowledgement_claude_code.adapter import ClaudeCodeAcknowledgementAdapter
+from aican_acknowledgement_claude_code.implementation.claude_code.phrased import Phrased
+from aican_acknowledgement_claude_code.implementation.claude_code.sessions import ClaudeCode
 from aican_kernel.adapter import Section
 from aican_testing.acknowledgement_conformance import AcknowledgementConformance
-from aican_testing.conformance import context
+from aican_testing.conformance import AdapterConformance, Settled, context, said_nothing
 
 pytestmark = pytest.mark.anyio
 
@@ -29,7 +28,7 @@ for line in sys.stdin:
 """
 
 
-class TestClaudeCodeConforms(AcknowledgementConformance):
+class TestClaudeCodeConforms(AcknowledgementConformance, AdapterConformance):
     @pytest.fixture
     def acknowledgement_adapter(self) -> ClaudeCodeAcknowledgementAdapter:
         return ClaudeCodeAcknowledgementAdapter()
@@ -37,6 +36,18 @@ class TestClaudeCodeConforms(AcknowledgementConformance):
     @pytest.fixture
     def acknowledgement_section(self) -> Section:
         return {"executable": "/nonexistent/claude"}
+
+    @pytest.fixture
+    def adapter(self, acknowledgement_adapter: ClaudeCodeAcknowledgementAdapter) -> ClaudeCodeAcknowledgementAdapter:
+        return acknowledgement_adapter
+
+    @pytest.fixture
+    def section(self) -> Section:
+        return {"executable": "/nonexistent/claude", **WORDING}
+
+    @pytest.fixture
+    def settled(self) -> Settled:
+        return said_nothing
 
 
 def fake_claude(directory: Path) -> str:
@@ -97,22 +108,6 @@ async def warm(phrased: Phrased) -> None:
             if writing.spares.statistics().tasks_waiting_send > 0:
                 return
             await anyio.sleep(0.01)
-
-
-def test_the_claude_code_setup_takes_the_settings_and_the_wording_of_the_language() -> None:
-    settings = ClaudeCodeSettings(model="sonnet", timeout=10.0, warm_up_timeout=20.0)
-    assert claude_code_setup(settings, "Acknowledge.", "Hello.") == ClaudeCodeSetup(
-        executable="claude",
-        model="sonnet",
-        effort="low",
-        prompt="Acknowledge.",
-        warm_up="Hello.",
-        turns=5,
-        timeout=10.0,
-        warm_up_timeout=20.0,
-        retry=30.0,
-        grace=GRACE,
-    )
 
 
 async def test_claude_code_writes_the_acknowledgement_and_closes_when_left(tmp_path: Path) -> None:

@@ -1,6 +1,14 @@
-from typing import Annotated, ClassVar, Literal
+from typing import TYPE_CHECKING, Annotated, ClassVar, Final, Literal
 
+from aican_acknowledgement.settings import HANDED
 from pydantic import BaseModel, ConfigDict, Field, NonNegativeFloat, PositiveFloat, PositiveInt
+
+from aican_acknowledgement_claude_code.domain.session import ClaudeCodeSetup
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+GRACE: Final = 5.0
 
 type ClaudeModel = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9.-]*(\[1m\])?$")]
 type Effort = Literal["low", "medium", "high", "xhigh", "max"]
@@ -58,3 +66,24 @@ class Wording(BaseModel):
 
     prompt: str | None = None
     warm_up: str | None = None
+
+
+def own(section: Mapping[str, object]) -> dict[str, object]:
+    return {key: value for key, value in section.items() if key not in HANDED}
+
+
+def setup_of(settings: ClaudeCodeSettings, wording: Wording) -> ClaudeCodeSetup | None:
+    if wording.prompt is None or wording.warm_up is None:
+        return None
+    return ClaudeCodeSetup(
+        executable=settings.executable,
+        model=settings.model,
+        effort=settings.effort,
+        prompt=wording.prompt,
+        warm_up=wording.warm_up,
+        turns=settings.turns,
+        timeout=settings.timeout,
+        warm_up_timeout=settings.warm_up_timeout,
+        retry=settings.retry,
+        grace=GRACE,
+    )

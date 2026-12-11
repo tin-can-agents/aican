@@ -501,6 +501,7 @@ modules = ["aican.features.*.abilities.*"]
 name = "In a package of the target shape, its entry points rest on its settings, which rest on its techniques, which rest on its domain"
 type = "layers"
 containers = [
+    "aican_acknowledgement_claude_code",
     "aican_acknowledgement_router",
     "aican_agent_output_file",
     "aican_agent_output_socket",

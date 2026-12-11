@@ -23,11 +23,6 @@ from tests.integration.test_adapter_loading import ENGINES
 ROOT: Final = Path(__file__).parents[2]
 ADAPTERS: Final = adapter_members()
 MEMBERS: Final = all_members()
-UNMIGRATED: Final = frozenset(
-    {
-        "aican-acknowledgement-claude-code",
-    }
-)
 IMPORT_EXCEPTIONS: Final = frozenset(
     (importer, imported) for importer, imported in cast("list[list[str]]", architecture("imports")["exceptions"])
 )
@@ -106,10 +101,6 @@ def _escapes(member: Member) -> list[str]:
 
 def _name(member: Member) -> str:
     return member.name
-
-
-def _migrated() -> list[tuple[Member, Member]]:
-    return [(adapter, contract) for adapter, contract in ADAPTERS if adapter.name not in UNMIGRATED]
 
 
 def _within(module: str, package: str) -> bool:
@@ -193,7 +184,7 @@ def _imports_outside_their_base(graph: grimp.ImportGraph, adapter: Member, contr
 
 
 def _all_imports_outside_their_base(graph: grimp.ImportGraph) -> list[tuple[str, str]]:
-    return [pair for adapter, contract in _migrated() for pair in _imports_outside_their_base(graph, adapter, contract)]
+    return [pair for adapter, contract in ADAPTERS for pair in _imports_outside_their_base(graph, adapter, contract)]
 
 
 def _in_an_engine_module(importer: str, package: str) -> bool:
@@ -285,20 +276,11 @@ def test_the_rules_find_the_adapters_and_their_contracts() -> None:
     assert ("aican-speech-openai", "aican-speech") in {(adapter.name, contract.name) for adapter, contract in ADAPTERS}
 
 
-def test_an_adapter_not_yet_migrated_is_named_by_its_package() -> None:
-    assert {adapter.name for adapter, _ in ADAPTERS} >= UNMIGRATED
-
-
-@pytest.mark.parametrize("adapter", [adapter for adapter, _ in _migrated()], ids=_name)
+@pytest.mark.parametrize("adapter", [adapter for adapter, _ in ADAPTERS], ids=_name)
 def test_an_adapter_has_the_shape_of_a_package_runs_the_common_conformance_and_is_in_the_contracts(
     adapter: Member,
 ) -> None:
     assert _escapes(adapter) == []
-
-
-@pytest.mark.parametrize("adapter", [adapter for adapter, _ in ADAPTERS if adapter.name in UNMIGRATED], ids=_name)
-def test_an_adapter_named_as_not_yet_migrated_still_escapes_the_shape(adapter: Member) -> None:
-    assert _escapes(adapter) != []
 
 
 def test_the_rules_see_a_package_that_escapes_the_shape() -> None:
@@ -336,14 +318,14 @@ def test_the_bases_let_a_technique_import_its_own_tool() -> None:
     assert _may_import("implementation.http", "httpx", "aican_speech_openai", "aican_speech")
 
 
-@pytest.mark.parametrize("adapter", [adapter for adapter, _ in _migrated()], ids=_name)
+@pytest.mark.parametrize("adapter", [adapter for adapter, _ in ADAPTERS], ids=_name)
 def test_a_heavy_engine_is_imported_only_by_the_engine_module_of_a_technique(
     graph: grimp.ImportGraph, adapter: Member
 ) -> None:
     assert _engines_outside_an_engine_module(graph, adapter) == []
 
 
-@pytest.mark.parametrize(("adapter", "contract"), _migrated(), ids=[adapter.name for adapter, _ in _migrated()])
+@pytest.mark.parametrize(("adapter", "contract"), ADAPTERS, ids=[adapter.name for adapter, _ in ADAPTERS])
 def test_a_test_imports_only_what_its_unit_may_import_and_the_test_tools(adapter: Member, contract: Member) -> None:
     assert _test_imports_outside_their_unit(adapter, contract) == []
 

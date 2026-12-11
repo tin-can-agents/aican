@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 import anyio
 import pytest
 from aican_acknowledgement.ports import Clip, Outcome, Refused, Request
-from aican_acknowledgement_claude_code.phrased import Phrased
+from aican_acknowledgement_claude_code.implementation.claude_code.phrased import Phrased
 
 pytestmark = pytest.mark.anyio
 

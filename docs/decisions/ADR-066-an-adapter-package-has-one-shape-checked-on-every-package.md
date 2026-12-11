@@ -1,7 +1,7 @@
 # ADR-066 — An adapter package has one shape, checked on every package
 
 **Date**: 2026-12-08, revised 2026-12-11
-**Status**: accepted; amended on 2026-12-10 (#354): a domain no longer imports the audio functions of `aican-audio`; amended on 2026-12-11 (#399): outside `adapter.py`, a class may declare the port it satisfies by inheriting from its protocol, two absent ports share nothing, and a shared package keeps its pure decisions in a domain too, and one with none says why
+**Status**: accepted; amended on 2026-12-10 (#354): a domain no longer imports the audio functions of `aican-audio`; amended on 2026-12-11 (#399): outside `adapter.py`, a class may declare the port it satisfies by inheriting from its protocol, two absent ports share nothing, and a shared package keeps its pure decisions in a domain too, and one with none says why, and every adapter has the shape, the list of those not yet migrated gone
 
 ## Context
 
@@ -36,7 +36,7 @@ On 2026-12-07 the maintainer decided that every rule of the bridge holds for the
 - `aican-rotation`: when to rotate and which copies to keep are the standard library's `TimedRotatingFileHandler`; what it adds, a fixed `.gz` suffix and the gzip copy of a file, is a constant and a file operation.
 - `aican-testing`: its fakes, samples and conformance suites are the oracles of the tests of the core and of every adapter, which run them; they decide nothing for the bridge, and mutating them would test the tests.
 
-**Scope from the workspace.** Every check takes its packages from the members of the workspace, not from a hand-written list. The adapters not yet migrated are named in `UNMIGRATED` of `tests/architecture/test_package_shape.py`, a test fails for a named one that no longer escapes the shape, and #399 removes them one package at a time. The alint rules apply to every package; the music of the file audio source is their one exception, until it moves to `resources/`, and a test fails once such an exception names a path that no longer exists.
+**Scope from the workspace.** Every check takes its packages from the members of the workspace, not from a hand-written list, and holds every adapter: #399 migrated them one package at a time, each leaving a list of the adapters not yet migrated, which went with the last one. The alint rules apply to every package; the music of the file audio source is their one exception, until it moves to `resources/`, and a test fails once such an exception names a path that no longer exists.
 
 ## Consequences
 

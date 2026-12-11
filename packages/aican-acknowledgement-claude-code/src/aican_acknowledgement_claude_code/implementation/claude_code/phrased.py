@@ -5,6 +5,8 @@ from typing import TYPE_CHECKING, Final
 import anyio
 from aican_acknowledgement.ports import Outcome, Refused
 
+from aican_acknowledgement_claude_code.domain.phrasing import skipped
+
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
@@ -42,11 +44,7 @@ class Phrased:
     closed: bool = False
 
     def _skipped(self, request: Request) -> str | None:
-        if self.closed:
-            return "closed"
-        if request.route in self.routed:
-            return "kept by the router"
-        return None
+        return skipped(closed=self.closed, route=request.route, routed=self.routed)
 
     def anticipate(self, request: Request, /) -> None:
         if request.words in self.speculations or self._skipped(request) is not None:
