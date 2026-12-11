@@ -1049,7 +1049,7 @@ def _forward(state: Conversation, ticket: int, at: float) -> Step:
         reply_heard=False,
         acknowledged=state.acknowledged or acknowledging,
         working=state.working or not answered,
-        closing=answered,
+        closing=answered and not state.working,
         replied=False,
     )
     asked, commands = _acknowledge(forwarded, (forward,), words=text) if acknowledging else (forwarded, (forward,))

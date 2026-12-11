@@ -648,7 +648,8 @@ Feature: Turn taking
     Presence, thanks and compliments reach the assistant like any words. When their acknowledgement, which
     answers them, plays before the assistant has replied, the bridge cancels the assistant's turn and drops
     whatever it says until that turn is over. When the assistant replied first, nothing is cancelled and
-    both are heard; when the acknowledgement cannot be played, the turn goes on.
+    both are heard; when the acknowledgement cannot be played, the turn goes on. Nor is anything cancelled
+    when the assistant was already working, for its work would be lost with the turn.
 
     Scenario: Words the acknowledgement answers reach the assistant
       Given the assistant is silent
@@ -701,6 +702,14 @@ Feature: Turn taking
       And the speaker said "Can you hear me?", which its acknowledgement answers
       And the speaker stayed silent
       When the acknowledgement cannot be made
+      Then the bridge cancels nothing
+
+    Scenario: An acknowledgement that answers words said while the assistant works cancels nothing
+      Given the assistant is working on "Where are we?"
+      And the assistant said "Let me look at your notes."
+      And the speaker said "Can you hear me?", which its acknowledgement answers
+      And the speaker stayed silent
+      When the acknowledgement is ready
       Then the bridge cancels nothing
 
     Scenario: An acknowledgement that does not answer the words cancels nothing
