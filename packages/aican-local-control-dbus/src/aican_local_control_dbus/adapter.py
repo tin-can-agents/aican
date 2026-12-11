@@ -1,43 +1,40 @@
 from contextlib import asynccontextmanager
-from typing import TYPE_CHECKING, Final, cast, override
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Final, cast
 
 import anyio
 from aican_kernel.discovery import deferred
 from aican_kernel.problems import Category, Problem
-from aican_local_control.ports import LocalControl, LocalControlAdapter
 
-from aican_local_control_dbus.settings import SCHEMA
+from aican_local_control_dbus.settings import SCHEMA, unknown
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable
     from contextlib import AbstractAsyncContextManager
 
     from aican_kernel.adapter import Context, Schema, Section
+    from aican_local_control.ports import LocalControl
 
-ENGINE: Final = "aican_local_control_dbus.engine:opened_control"
+ENGINE: Final = "aican_local_control_dbus.implementation.dbus.engine:opened_control"
 
 
-class DbusLocalControlAdapter(LocalControlAdapter):
-    def __init__(self, address: str | None = None) -> None:
-        self.address: str | None = address
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DbusLocalControlAdapter:
+    address: str | None = None
 
     @property
-    @override
     def schema(self) -> Schema:
         return SCHEMA
 
-    @override
     def available(self) -> bool:
         return True
 
-    @override
     def problems(self, section: Section, /) -> list[Problem]:
         return [
             Problem(category=Category.COULD_NOT_START, message="this local control has no setting", detail=key)
-            for key in sorted(section)
+            for key in unknown(section)
         ]
 
-    @override
     @asynccontextmanager
     async def opened(self, _section: Section, context: Context, /) -> AsyncGenerator[LocalControl]:
         opening = cast(

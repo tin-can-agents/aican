@@ -1,0 +1,33 @@
+import pytest
+from aican_local_control_dbus.domain.orders import Order, error_name, order_of
+
+BRIDGE = "io.github.tin_can_agents.Aican"
+INTROSPECTABLE = "org.freedesktop.DBus.Introspectable"
+
+
+@pytest.mark.parametrize(
+    ("interface", "member", "signature", "order"),
+    [
+        (BRIDGE, "Cut", "", Order.CUT),
+        (BRIDGE, "Announce", "ss", Order.ANNOUNCE),
+        (INTROSPECTABLE, "Introspect", "", Order.DESCRIBE),
+    ],
+)
+def test_a_call_of_the_bridge_is_an_order(interface: str, member: str, signature: str, order: Order) -> None:
+    assert order_of(interface, member, signature) is order
+
+
+@pytest.mark.parametrize(
+    ("member", "signature"), [("Cut", "s"), ("Announce", "s"), ("Reload", ""), ("", ""), (None, "")]
+)
+def test_another_call_of_its_interface_is_unknown(member: str | None, signature: str) -> None:
+    assert order_of(BRIDGE, member, signature) is Order.UNKNOWN
+
+
+@pytest.mark.parametrize("interface", [None, "", "org.freedesktop.DBus.Peer", INTROSPECTABLE])
+def test_a_call_of_another_interface_is_not_for_the_bridge(interface: str | None) -> None:
+    assert order_of(interface, "Cut", "") is None
+
+
+def test_a_refusal_is_an_error_of_the_bridge() -> None:
+    assert error_name("UnknownKind") == "io.github.tin_can_agents.Aican.Error.UnknownKind"

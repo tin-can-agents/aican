@@ -1,14 +1,25 @@
 import logging
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Final, cast
+from typing import TYPE_CHECKING, Final, cast, override
 
 import anyio
 from aican_kernel.events import Failed
 from aican_kernel.problems import Category, Problem
+from aican_local_control.ports import LocalControl
 from dbus_fast import ArgDirection, DBusFastError, ErrorType, Message, MessageType, NameFlag, RequestNameReply
 from dbus_fast.aio import MessageBus
 from dbus_fast.introspection import Arg, Interface, Method, Node
+
+from aican_local_control_dbus.domain.orders import (
+    INTERFACE,
+    INTROSPECTABLE,
+    NAME,
+    PATH,
+    Order,
+    error_name,
+    order_of,
+)
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable
@@ -17,10 +28,6 @@ if TYPE_CHECKING:
     from aican_local_control.ports import Orders
     from anyio.abc import TaskStatus
 
-NAME: Final = "io.github.tin_can_agents.Aican"
-PATH: Final = "/io/github/tin_can_agents/Aican"
-INTERFACE: Final = NAME
-INTROSPECTABLE: Final = "org.freedesktop.DBus.Introspectable"
 OWNED: Final = frozenset({RequestNameReply.PRIMARY_OWNER, RequestNameReply.ALREADY_OWNER})
 
 logger = logging.getLogger(__name__)
@@ -61,20 +68,21 @@ def _announce(orders: Orders, message: Message) -> Message:
         logger.info("local control: a %s notification asked by %s: %r", kind, message.sender, sentence)
         return Message.new_method_return(message)
     logger.info("local control: a notification of %s refused: %s", message.sender, refused.reason)
-    return Message.new_error(message, f"{NAME}.Error.{refused.name}", refused.reason)
+    return Message.new_error(message, error_name(refused.name), refused.reason)
 
 
 def _answer(orders: Orders, message: Message) -> Message | None:
-    called = (message.interface, message.member, message.signature)
-    if called == (INTERFACE, "Cut", ""):
-        return _cut(orders, message)
-    if called == (INTERFACE, "Announce", "ss"):
-        return _announce(orders, message)
-    if called == (INTROSPECTABLE, "Introspect", ""):
-        return Message.new_method_return(message, "s", [description()])
-    if message.interface == INTERFACE:
-        return Message.new_error(message, ErrorType.UNKNOWN_METHOD, f"{message.member}({message.signature})")
-    return None
+    match order_of(message.interface, message.member, message.signature):
+        case Order.CUT:
+            return _cut(orders, message)
+        case Order.ANNOUNCE:
+            return _announce(orders, message)
+        case Order.DESCRIBE:
+            return Message.new_method_return(message, "s", [description()])
+        case Order.UNKNOWN:
+            return Message.new_error(message, ErrorType.UNKNOWN_METHOD, f"{message.member}({message.signature})")
+        case _:
+            return None
 
 
 def answering(orders: Orders) -> Callable[[Message], Message | None]:
@@ -95,7 +103,7 @@ async def _until_gone(bus: MessageBus) -> None:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class DbusLocalControl:
+class DbusLocalControl(LocalControl):
     bus: MessageBus
     context: Context
 
@@ -103,6 +111,7 @@ class DbusLocalControl:
         problem = Problem(category=category, message=message, detail=NAME)
         await self.context.publish(Failed(brick=self.context.brick, problem=problem))
 
+    @override
     async def serve(self, orders: Orders, /, *, task_status: TaskStatus[None] = anyio.TASK_STATUS_IGNORED) -> None:
         self.bus.add_message_handler(answering(orders))
         if await self.bus.request_name(NAME, NameFlag.DO_NOT_QUEUE) not in OWNED:

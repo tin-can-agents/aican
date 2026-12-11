@@ -10,7 +10,8 @@ from aican_kernel.adapter import Context
 from aican_kernel.events import Event, Failed
 from aican_kernel.problems import Category
 from aican_local_control.ports import Orders
-from aican_local_control_dbus.engine import INTERFACE, NAME, PATH, opened_control
+from aican_local_control_dbus.domain.orders import INTERFACE, NAME, PATH
+from aican_local_control_dbus.implementation.dbus.engine import opened_control
 from aican_testing.session_bus import running_bus
 from anyio.abc import Process
 from dbus_fast import Message, MessageType
@@ -19,7 +20,8 @@ from dbus_fast.introspection import Node
 
 pytestmark = pytest.mark.anyio
 
-PUBLISHED: Final = Path(__file__).parents[3] / "interfaces" / f"{NAME}.xml"
+INTERFACES: Final = (parent / "interfaces" / f"{NAME}.xml" for parent in Path(__file__).parents)
+PUBLISHED: Final = next(path for path in INTERFACES if path.is_file())
 
 
 @pytest.fixture
