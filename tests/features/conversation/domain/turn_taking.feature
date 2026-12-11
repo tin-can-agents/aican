@@ -767,7 +767,7 @@ Feature: Turn taking
     The assistant works from the words it was given, or from a turn it started on its own,
     until the assistant tells the bridge it is done; its own replies change nothing to it.
     It also works while the board shows an agent at work, even once its turn is done, until
-    the last one finishes; shells and monitors left in the background are not agents.
+    the last one finishes; a command left running in the background is one of them, a monitor is not.
     Words that the acknowledgement fully answers, such as "Can you hear me?", give the assistant
     nothing to do: they bring no music, unless they were said in pieces, over the assistant's voice,
     or while the assistant was already at work. Once it plays, the music is never stopped for a voice,

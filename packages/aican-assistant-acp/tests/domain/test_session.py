@@ -14,16 +14,22 @@ from aican_assistant.ports import (
 from aican_assistant_acp.domain.session import (
     QUIET,
     UNTITLED,
+    UNTITLED_COMMAND,
     Answered,
+    Billed,
     Blocked,
+    Call,
+    Called,
     Child,
     ChildActed,
     ChildChanged,
     ChildSaid,
+    Closed,
     Delegate,
     Heard,
     Noticed,
     Outcome,
+    Phase,
     Prompted,
     Remind,
     Said,
@@ -52,6 +58,12 @@ def heard(session: Session, *events: Heard) -> tuple[Outcome, ...]:
         session, updates = step(session, event)
         told = (*told, *updates)
     return told
+
+
+def after(session: Session, *events: Heard) -> Session:
+    for event in events:
+        session, _ = step(session, event)
+    return session
 
 
 def said(text: str) -> AgentMessageChunk:
@@ -237,6 +249,141 @@ def test_the_next_turn_may_hand_the_notice_again() -> None:
 
 def test_the_notice_sent_as_a_prompt_does_not_open_a_new_turn_that_hands_it_again() -> None:
     assert heard(QUIET, Prompted(), Blocked(), Prompted(), Blocked()).count(Delegate()) == 1
+
+
+def called(*, status: str | None, exited: bool) -> Called:
+    return Called(
+        tool_call_id="b1",
+        title="Runs a command",
+        tool="Bash",
+        background=True,
+        status=status,
+        exited=exited,
+    )
+
+
+def launched(tool_call_id: str = "b1") -> tuple[Heard, ...]:
+    return (
+        replace(called(status="pending", exited=False), tool_call_id=tool_call_id),
+        replace(called(status="completed", exited=False), tool_call_id=tool_call_id),
+    )
+
+
+def finished(tool_call_id: str = "b1") -> ToolCallCompleted:
+    return ToolCallCompleted(tool_call_id=tool_call_id, content="", agents=None)
+
+
+EXITED: Final = Called(tool_call_id="b1", title=None, tool=None, background=False, status=None, exited=True)
+STARTED: Final = ToolCall(tool_call_id="b1", title="Runs a command")
+
+
+def test_a_command_left_running_in_the_background_starts_an_agent() -> None:
+    assert heard(QUIET, *launched()) == (STARTED,)
+
+
+def test_a_command_told_to_run_in_the_background_by_a_later_update_starts_an_agent() -> None:
+    events = (
+        replace(called(status="pending", exited=False), background=False),
+        called(status=None, exited=False),
+        replace(called(status="completed", exited=False), background=False),
+    )
+    assert heard(QUIET, *events) == (STARTED,)
+
+
+def test_a_command_first_seen_without_a_title_is_an_untitled_command() -> None:
+    event = replace(EXITED, title=None, tool="Bash", background=True, status="completed", exited=False)
+    assert heard(QUIET, event) == (ToolCall(tool_call_id="b1", title=UNTITLED_COMMAND),)
+
+
+def test_a_background_command_already_ended_at_its_launch_starts_no_agent() -> None:
+    assert heard(QUIET, called(status="pending", exited=False), called(status="completed", exited=True)) == ()
+
+
+def test_a_refused_background_command_starts_no_agent() -> None:
+    assert heard(QUIET, called(status="pending", exited=False), called(status="failed", exited=False)) == ()
+
+
+def test_a_refused_call_is_forgotten() -> None:
+    assert after(QUIET, called(status="pending", exited=False), called(status="failed", exited=False)) == QUIET
+
+
+def test_a_call_first_seen_by_its_exit_is_kept_as_an_untitled_call_in_the_foreground() -> None:
+    unknown = Call(
+        tool_call_id="b1",
+        title=UNTITLED_COMMAND,
+        tool=None,
+        background=False,
+        phase=Phase.CALLED,
+    )
+    assert after(QUIET, EXITED) == replace(QUIET, calls=(unknown,))
+
+
+def test_a_later_change_of_a_background_command_still_running_does_not_end_it() -> None:
+    assert heard(QUIET, *launched(), called(status="completed", exited=False), Billed()) == (STARTED,)
+
+
+def test_a_command_in_the_foreground_starts_no_agent() -> None:
+    assert heard(QUIET, replace(called(status="completed", exited=False), background=False)) == ()
+
+
+def test_another_tool_left_in_the_background_starts_no_agent() -> None:
+    assert heard(QUIET, replace(called(status="completed", exited=False), tool="Agent")) == ()
+
+
+def test_a_call_still_running_starts_no_agent() -> None:
+    assert heard(QUIET, called(status="in_progress", exited=False)) == ()
+
+
+def test_a_background_command_that_ends_stays_at_work_until_a_turn_is_billed() -> None:
+    assert heard(QUIET, *launched(), EXITED) == (STARTED,)
+
+
+def test_the_first_turn_billed_once_a_background_command_ended_finishes_its_agent() -> None:
+    assert heard(QUIET, *launched(), EXITED, Billed()) == (STARTED, finished())
+
+
+def test_a_turn_billed_while_a_background_command_runs_finishes_nothing() -> None:
+    assert heard(QUIET, *launched(), Billed()) == (STARTED,)
+
+
+def test_a_background_command_ended_after_a_billed_turn_is_finished_by_the_next() -> None:
+    assert heard(QUIET, *launched(), Billed(), EXITED, Billed()) == (STARTED, finished())
+
+
+def test_a_finished_command_is_forgotten() -> None:
+    assert after(QUIET, *launched(), EXITED, Billed()) == QUIET
+
+
+def test_a_call_that_completed_is_forgotten() -> None:
+    assert heard(QUIET, called(status="completed", exited=True), EXITED, Billed()) == ()
+
+
+def test_a_billed_turn_forgets_the_calls_it_left_unfinished() -> None:
+    assert after(QUIET, called(status="pending", exited=False), Billed()) == QUIET
+
+
+def test_an_exit_of_a_call_never_seen_finishes_nothing() -> None:
+    assert heard(QUIET, EXITED, Billed()) == ()
+
+
+def test_two_background_commands_are_two_agents() -> None:
+    assert heard(QUIET, *launched("b1"), *launched("b2")) == (STARTED, replace(STARTED, tool_call_id="b2"))
+
+
+def test_a_closed_session_finishes_every_background_command_still_counted() -> None:
+    assert heard(QUIET, *launched("b1"), *launched("b2"), EXITED, Closed()) == (
+        STARTED,
+        replace(STARTED, tool_call_id="b2"),
+        finished("b2"),
+        finished("b1"),
+    )
+
+
+def test_a_closed_session_forgets_every_call() -> None:
+    assert (
+        after(QUIET, *launched("b1"), replace(called(status="pending", exited=False), tool_call_id="b2"), Closed())
+        == QUIET
+    )
 
 
 def test_no_settings_of_the_session_send_no_meta() -> None:

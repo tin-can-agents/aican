@@ -5,8 +5,11 @@ from aican_assistant.ports import AgentMessageChunk, ToolCall, ToolCallCompleted
 from aican_assistant_acp.domain.session import (
     QUIET,
     Answered,
+    Billed,
+    Called,
     ChildChanged,
     ChildSaid,
+    Closed,
     Heard,
     Outcome,
     Prompted,
@@ -103,6 +106,34 @@ def test_nothing_a_child_session_says_is_said_aloud(texts: list[str]) -> None:
     announced = [ChildChanged(session_id="c1", label="Explore", state="running")]
     _, told = played([*announced, *(ChildSaid(session_id="c1", text=text) for text in texts)])
     assert count(told, AgentMessageChunk) == 0
+
+
+CALLS: Final = st.builds(
+    Called,
+    tool_call_id=st.sampled_from(["b1", "b2"]),
+    title=st.none() | st.just("`sleep 60`"),
+    tool=st.sampled_from([None, "Bash", "Agent"]),
+    background=st.booleans(),
+    status=st.sampled_from([None, "pending", "in_progress", "completed", "failed"]),
+    exited=st.booleans(),
+)
+CALL_EVENTS: Final = st.lists(CALLS | st.just(Billed()))
+
+
+def at_work(told: tuple[Outcome, ...]) -> int:
+    return count(told, ToolCall) - count(told, ToolCallCompleted)
+
+
+@given(events=CALL_EVENTS)
+def test_background_commands_are_never_finished_more_often_than_they_started(events: list[Heard]) -> None:
+    _, told = played(events)
+    assert at_work(told) >= 0
+
+
+@given(events=CALL_EVENTS)
+def test_a_closed_session_leaves_no_background_command_at_work(events: list[Heard]) -> None:
+    session, told = played([*events, Closed()])
+    assert (at_work(told), session) == (0, QUIET)
 
 
 JSON: Final = st.recursive(

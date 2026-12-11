@@ -191,6 +191,7 @@ class Agent:
     prompts: int = 0
     later: list[Mapping[str, str]] = field(default_factory=list)
     session_meta: object = None
+    client_meta: object = None
 
     def _opened(self, endpoint: Endpoint) -> str:
         if self.instructions is None:
@@ -253,6 +254,12 @@ class Agent:
         if "instructions" in step:
             self._say(self._discovered())
 
+    def _declared_meta(self, step: Mapping[str, object]) -> None:
+        if "meta" in step:
+            self._say(json.dumps(self.session_meta))
+        if "client_meta" in step:
+            self._say(json.dumps(self.client_meta))
+
     def _run_subagent(self, subagent: Mapping[str, str]) -> None:
         if not self.subagents:
             tool = {"id": subagent["id"], "title": subagent["title"], "content": subagent["message"]}
@@ -272,8 +279,7 @@ class Agent:
             self._say(", ".join(self.servers))
         if "echo" in step:
             self._say(_echo(message))
-        if "meta" in step:
-            self._say(json.dumps(self.session_meta))
+        self._declared_meta(step)
         if "cancelled" in step:
             self._say("cancelled" if self.cancelled else "running")
         if "update" in step:
@@ -312,7 +318,9 @@ class Agent:
 
     def _initialize(self, message: Message) -> None:
         params = cast("Mapping[str, Mapping[str, object]]", message["params"])
-        self.subagents = params.get("clientCapabilities", {}).get("subagents") is not None
+        client = params.get("clientCapabilities", {})
+        self.subagents = client.get("subagents") is not None
+        self.client_meta = client.get("_meta")
         sessions: Message = {"resume": {}} if self.script.get("resumes") else {}
         capabilities: Message = {
             "loadSession": bool(self.script.get("loads")),

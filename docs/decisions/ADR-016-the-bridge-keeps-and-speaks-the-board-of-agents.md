@@ -1,6 +1,6 @@
 # ADR-016 — The bridge keeps and speaks the board of agents
 
-**Date**: 2026-11-13, amended 2026-12-08 and 2026-12-10
+**Date**: 2026-11-13, amended 2026-12-08, 2026-12-10 and 2026-12-11
 **Status**: accepted
 
 ## Context
@@ -11,9 +11,11 @@ The speaker does not want to hear what each agent does, only that work goes on a
 
 On 2026-12-08, #390 lets the bridge launch its agent over the Agent Client Protocol (ACP) v1. There, an agent that knows the client understands subagents announces each one as a child session, with its title, its work state, its own tool calls and its own messages; `claude-agent-acp` 0.115.1 does so for Claude Code's subagents, background ones included.
 
+The agent also runs shell commands in the background, which the voice instructions and the refusal of long commands in the foreground push it to. `claude-agent-acp` marks such a call completed as soon as the command is handed off, so the bridge saw no work while the agent waited for it, and the hold music stopped. A client that declares `terminal_output` in the `_meta` of its capabilities gets the terminal of the command kept open after its result, and a `tool_call_update` carrying `terminal_exit` when the command ends; Claude Code then starts a turn on its own to read the result, which ends with a usage update carrying its cost.
+
 ## Decision
 
-- The board's source is the assistant's adapter, through the port's tool calls. Over ACP, it is the agent's child sessions: a child announced at work starts an agent, titled with its title, else its description; its latest tool call is its latest action; its last message is the text it said since that action; an idle state ends it, even after the end of the prompt turn that started it. The agent's own tool calls are not agents.
+- The board's source is the assistant's adapter, through the port's tool calls. Over ACP, it is the agent's child sessions: a child announced at work starts an agent, titled with its title, else its description; its latest tool call is its latest action; its last message is the text it said since that action; an idle state ends it, even after the end of the prompt turn that started it. A Bash or PowerShell call of the main agent asked to run in the background, completed without `terminal_exit`, starts an agent too, named with the generic label of a shell command, never by its text or its description; its `terminal_exit` ends it at the first usage update with a cost that follows, the end of the turn that reads its result, and the close of the session ends every one still at work. The agent's other tool calls are not agents.
 - The board is a pure domain in the conversation feature: the agents at work, each with its id, type, start time and the description of its task once the assistant tells it, and a bounded number of the latest finished, each with its end time and last message. Which starts and stops change it is tested in `tests/features/conversation/domain/test_board.py`.
 - Each change of the agents at work becomes an `AgentsChanged` event of turn taking. Turn taking keeps the latest one in a single slot and answers it with an `Announce` command once the conversation is quiet; when that is, and what becomes of the hold music, are scenarios of `tests/features/conversation/domain/turn_taking.feature`.
 - The shell plays a clip voiced at startup: each language's TOML pack has an `announcements` table, voiced when Voxtral is ready and cached on disk under `speech_synthesis.cache_directory`, as the acknowledgements are. Only counts are said.
@@ -27,10 +29,13 @@ On 2026-12-08, #390 lets the bridge launch its agent over the Agent Client Proto
 - The board starts empty with the bridge: an agent started before it is never counted, and its end changes nothing.
 - The board lives in memory: it is lost when the bridge stops. The agent's subagents stop with it, and a reloaded session's history announces none of its past agents.
 - The word « agent » is said aloud by the bridge only: the default instructions keep asking the agent never to speak of agents or delegation, so the counts are the one place the speaker hears of them, as Marc asked.
-- An agent that announces no child session leaves the board empty.
+- An agent that announces no child session and leaves no command in the background leaves the board empty.
+- A command in the background holds the hold music until the agent has read its result, not only until it ends, but its end depends on `terminal_exit`, an extension of `claude-agent-acp` outside the ACP schema: an agent that never sends it keeps the command at work until its session closes.
 
 ## Alternatives considered
 
+- **End a command in the background at its `terminal_exit`**: the count falls to zero before the turn that reads its result starts, and the music stops for the gap between them.
+- **Follow the commands through the asynchronous tasks of `claude-agent-acp`**: that lifecycle is sent only to a client of its AIR extension, a larger protocol of its own, where `terminal_output` asks for a single flag.
 - **Let the agent announce the agents**: it depends on the agent following an instruction, which [ADR-014](ADR-014-the-assistant-tells-when-it-works.md) set aside for the hold music, and forgets after a summary.
 - **Synthesize each announcement when it is due**: no startup cost, but it waits for Voxtral, about a second, competes with the agent's sentences, and turn taking would have to tell the bridge's sentences from the agent's to know what an interruption cut.
 - **Announce what each agent does**: the speaker asked not to hear it; the descriptions stay on the board for the agent to read when asked.

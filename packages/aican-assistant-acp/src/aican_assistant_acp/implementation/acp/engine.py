@@ -12,6 +12,7 @@ from acp.schema import (
     AllowedOutcome,
     AudioContentBlock,
     ClientCapabilities,
+    Cost,
     DeniedOutcome,
     EmbeddedResourceContentBlock,
     HttpHeader,
@@ -32,6 +33,7 @@ from acp.schema import (
     ToolCallProgress,
     ToolCallStart,
     ToolCallUpdate,
+    UsageUpdate,
 )
 from aican_kernel.events import Failed, Ready
 from aican_kernel.problems import Category, Problem
@@ -59,10 +61,13 @@ from aican_assistant_acp.domain.servers import (
 from aican_assistant_acp.domain.session import (
     QUIET,
     Answered,
+    Billed,
     Blocked,
+    Called,
     ChildActed,
     ChildChanged,
     ChildSaid,
+    Closed,
     Delegate,
     Noticed,
     Prompted,
@@ -97,6 +102,7 @@ CLIENT_NAME: Final = "aican"
 OWN_SERVER_ID: Final = "aican-voice"
 UNKNOWN_SERVER: Final = -32602
 MILLISECONDS: Final = 1000
+TERMINAL_OUTPUT: Final = {"terminal_output": True}
 
 type Block = (
     TextContentBlock | ImageContentBlock | AudioContentBlock | ResourceContentBlock | EmbeddedResourceContentBlock
@@ -117,10 +123,45 @@ def _text(content: object) -> str:
             return ""
 
 
-def _of_root(update: object) -> Heard | None:
+def _table(value: object) -> dict[str, object]:
+    return cast("dict[str, object]", value) if isinstance(value, dict) else {}
+
+
+def _string(value: object) -> str | None:
+    return value if isinstance(value, str) else None
+
+
+def _shown(update: ToolCallStart | ToolCallProgress, hidden: Hidden) -> str | None:
+    match update:
+        case ToolCallStart(title=title, kind=kind):
+            return shown_action(title, kind or OTHER, hidden)
+        case ToolCallProgress(title=str() as title, kind=kind):
+            return shown_action(title, kind, hidden)
+        case _:
+            return None
+
+
+def _called(update: ToolCallStart | ToolCallProgress, hidden: Hidden) -> Called:
+    meta = _table(update.field_meta)
+    given = _table(cast("object", update.raw_input))
+    return Called(
+        tool_call_id=update.tool_call_id,
+        title=_shown(update, hidden),
+        tool=_string(_table(meta.get("claudeCode")).get("toolName")),
+        background=given.get("run_in_background") is True,
+        status=update.status,
+        exited="terminal_exit" in meta,
+    )
+
+
+def _of_root(update: object, hidden: Hidden) -> Heard | None:
     match update:
         case AgentMessageChunk(content=content):
             return Said(text=_text(content))
+        case ToolCallStart() | ToolCallProgress():
+            return _called(update, hidden)
+        case UsageUpdate(cost=Cost()):
+            return Billed()
         case _:
             return None
 
@@ -129,10 +170,9 @@ def _of_child(child: str, update: object, at: datetime, hidden: Hidden) -> Heard
     match update:
         case AgentMessageChunk(content=content):
             return ChildSaid(session_id=child, text=_text(content))
-        case ToolCallStart(title=title, kind=kind):
-            return ChildActed(session_id=child, title=shown_action(title, kind or OTHER, hidden), at=at)
-        case ToolCallProgress(title=str() as title, kind=kind):
-            return ChildActed(session_id=child, title=shown_action(title, kind, hidden), at=at)
+        case ToolCallStart() | ToolCallProgress():
+            shown = _shown(update, hidden)
+            return None if shown is None else ChildActed(session_id=child, title=shown, at=at)
         case _:
             return None
 
@@ -144,7 +184,7 @@ def heard_of(update: object, at: datetime, child: str | None, hidden: Hidden) ->
                 session_id=session_id, label=title or description, state=None if state is None else state.state
             )
         case _ if child is None:
-            return _of_root(update)
+            return _of_root(update, hidden)
         case _:
             return _of_child(child, update, at, hidden)
 
@@ -155,8 +195,7 @@ def _seconds(milliseconds: object) -> float | None:
 
 
 def request_of(tool_call: ToolCallUpdate, options: list[PermissionOption], *, main: bool) -> Request:
-    raw = cast("object", tool_call.raw_input)
-    given = cast("dict[str, object]", raw) if isinstance(raw, dict) else {}
+    given = _table(cast("object", tool_call.raw_input))
     command = given.get("command")
     return Request(
         title=tool_call.title or "",
@@ -297,6 +336,7 @@ class _Agent:
     async def close(self) -> None:
         self.watch.cancel()
         await _requested(self.connection.close_session(session_id=self.session_id), "the close of its session")
+        await self.client.heard(Closed())
         logger.info("ending the agent")
         self.tasks.cancel_scope.cancel()
 
@@ -338,7 +378,9 @@ async def _watched(process: Process, agent: _Agent, context: Context) -> None:
 async def _initialized(connection: ClientSideConnection, bridge: ports.Bridge) -> InitializeResponse:
     return await connection.initialize(
         protocol_version=PROTOCOL_VERSION,
-        client_capabilities=ClientCapabilities(terminal=False, subagents=SubagentCapabilities()),
+        client_capabilities=ClientCapabilities(
+            terminal=False, subagents=SubagentCapabilities(), field_meta=TERMINAL_OUTPUT
+        ),
         client_info=Implementation(name=CLIENT_NAME, version=bridge.version),
     )
 
