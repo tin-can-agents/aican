@@ -1,6 +1,6 @@
 from dataclasses import dataclass, replace
 from enum import Enum
-from typing import TYPE_CHECKING, Final, assert_never
+from typing import TYPE_CHECKING, Final
 
 from aican_assistant.ports import (
     AgentMessageChunk,
@@ -53,12 +53,24 @@ class Session:
     wrote: bool
     spoke: bool
     reminding: bool
+    aloud: bool
+    unreported: bool
     delegated: bool
     children: tuple[Child, ...]
     calls: tuple[Call, ...]
 
 
-QUIET: Final = Session(running=0, wrote=False, spoke=False, reminding=False, delegated=False, children=(), calls=())
+QUIET: Final = Session(
+    running=0,
+    wrote=False,
+    spoke=False,
+    reminding=False,
+    aloud=False,
+    unreported=False,
+    delegated=False,
+    children=(),
+    calls=(),
+)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -123,7 +135,7 @@ class Called:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Billed:
-    pass
+    reports: bool
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -136,9 +148,14 @@ class Blocked:
     pass
 
 
+class Unheard(Enum):
+    TEXT = "text"
+    RESULT = "result"
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Remind:
-    pass
+    unheard: Unheard
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -168,17 +185,27 @@ def _spoken(text: str) -> AgentMessageChunk:
     return AgentMessageChunk(text=text, recording=None, closing=False)
 
 
-def _unsaid(session: Session, *, stopped: bool) -> bool:
-    return session.wrote and not session.spoke and not session.reminding and not stopped
+def _unheard(session: Session, *, stopped: bool) -> Unheard | None:
+    if session.reminding or stopped:
+        return None
+    if session.unreported:
+        return Unheard.RESULT
+    return Unheard.TEXT if session.wrote and not session.spoke else None
+
+
+def _reminded(session: Session, unheard: Unheard) -> tuple[Session, Remind]:
+    return replace(session, running=1, reminding=True), Remind(unheard=unheard)
 
 
 def _answered(session: Session, event: Answered) -> tuple[Session, tuple[Outcome, ...]]:
     running = max(session.running - 1, 0)
     if running:
         return replace(session, running=running), ()
-    if _unsaid(session, stopped=event.stopped):
-        return replace(session, running=1, wrote=False, reminding=True), (Remind(),)
-    ended = replace(session, running=0, wrote=False, spoke=False, reminding=False)
+    unheard = _unheard(session, stopped=event.stopped)
+    if unheard is not None:
+        reminded, remind = _reminded(session, unheard)
+        return reminded, (remind,)
+    ended = replace(session, running=0, wrote=False, spoke=False, reminding=False, aloud=False, unreported=False)
     return ended, (TurnEnded(working=False),)
 
 
@@ -289,10 +316,21 @@ def _finished(calls: tuple[Call, ...]) -> tuple[Update, ...]:
     return tuple(ToolCallCompleted(tool_call_id=call.tool_call_id, content="") for call in calls)
 
 
-def _billed(session: Session) -> tuple[Session, tuple[Update, ...]]:
+def _reported(session: Session, *, unreported: bool) -> tuple[Session, tuple[Outcome, ...]]:
+    if not unreported:
+        return session, ()
+    if session.running:
+        return replace(session, unreported=True), ()
+    reminded, remind = _reminded(session, Unheard.RESULT)
+    return reminded, (TurnStarted(), remind)
+
+
+def _billed(session: Session, event: Billed) -> tuple[Session, tuple[Outcome, ...]]:
     running = tuple(call for call in session.calls if call.phase is Phase.RUNNING)
     exited = tuple(call for call in session.calls if call.phase is Phase.EXITED)
-    return replace(session, calls=running), _finished(exited)
+    unreported = event.reports and not session.aloud and not session.reminding
+    reported, outcomes = _reported(replace(session, calls=running, aloud=False), unreported=unreported)
+    return reported, (*_finished(exited), *outcomes)
 
 
 def _closed(session: Session) -> tuple[Session, tuple[Update, ...]]:
@@ -300,12 +338,12 @@ def _closed(session: Session) -> tuple[Session, tuple[Update, ...]]:
     return replace(session, calls=()), _finished(counted)
 
 
-def _for_calls(session: Session, event: Called | Billed | Closed) -> tuple[Session, tuple[Update, ...]]:
+def _for_calls(session: Session, event: Called | Billed | Closed) -> tuple[Session, tuple[Outcome, ...]]:
     match event:
         case Called():
             return _called(session, event)
         case Billed():
-            return _billed(session)
+            return _billed(session, event)
         case _:
             return _closed(session)
 
@@ -315,17 +353,15 @@ def _for_root(session: Session, event: Said | Spoke | Told | Noticed) -> tuple[S
         case Said(text=text):
             return replace(session, wrote=session.wrote or (session.running > 0 and bool(text.strip()))), ()
         case Spoke(chunk=chunk):
-            return replace(session, spoke=True), (chunk,)
-        case Told(text=text) | Noticed(text=text):
-            return session, (_spoken(text),)
+            return replace(session, spoke=True, aloud=True), (chunk,)
         case _:
-            assert_never(event)
+            return session, (_spoken(event.text),)
 
 
 def _prompted(session: Session) -> tuple[Session, tuple[Outcome, ...]]:
     if session.running:
         return replace(session, running=session.running + 1), ()
-    return replace(session, running=1, wrote=False, spoke=False, delegated=False), (TurnStarted(),)
+    return replace(session, running=1, spoke=False, delegated=False), (TurnStarted(),)
 
 
 def _blocked(session: Session) -> tuple[Session, tuple[Outcome, ...]]:

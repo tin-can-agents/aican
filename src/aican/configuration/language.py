@@ -97,6 +97,7 @@ class LanguagePack(_Strict):
     waiting_tools: str
     new_session: str
     unsaid_reminder: str
+    unreported_reminder: str
     foreground_refusal: str
     command_action: str
     search_action: str
