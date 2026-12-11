@@ -1,0 +1,68 @@
+id: only-the-core-configures-logging
+valid:
+  - |
+    import logging
+  - |
+    logger = logging.getLogger(__name__)
+  - |
+    logger = getLogger(__name__)
+  - |
+    logger.info("heard %s", words)
+  - |
+    logger.exception("stopped on an unexpected error")
+  - |
+    from logging import FileHandler, getLogger
+  - |
+    from logging.handlers import TimedRotatingFileHandler
+  - |
+    config = settings.config
+invalid:
+  - |
+    logging.basicConfig(level=logging.INFO)
+  - |
+    logging.getLogger(__name__).addHandler(handler)
+  - |
+    logger.addHandler(handler)
+  - |
+    logger.removeHandler(handler)
+  - |
+    logger.setLevel(logging.DEBUG)
+  - |
+    add = logger.addHandler
+  - |
+    logger.propagate = False
+  - |
+    logging.getLogger().setLevel(logging.DEBUG)
+  - |
+    root = logging.getLogger()
+  - |
+    other = logging.getLogger("httpx")
+  - |
+    root = getLogger()
+  - |
+    root = logging.root
+  - |
+    import logging.config
+  - |
+    from logging.config import dictConfig
+  - |
+    from logging import config
+  - |
+    from logging import (
+        basicConfig,
+        getLogger,
+    )
+  - |
+    logging.config.dictConfig({"version": 1})
+  - |
+    logging.config.fileConfig("logging.ini")
+  - |
+    logging.captureWarnings(capture=True)
+  - |
+    logging.disable(logging.INFO)
+  - |
+    logging.setLoggerClass(Quiet)
+  - |
+    logging.setLogRecordFactory(record_of)
+  - |
+    logging.addLevelName(5, "TRACE")

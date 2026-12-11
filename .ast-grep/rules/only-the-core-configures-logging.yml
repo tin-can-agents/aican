@@ -1,0 +1,38 @@
+id: only-the-core-configures-logging
+language: python
+severity: error
+message: Only the core configures logging, every other module emits its records through logging.getLogger(__name__) (ADR-041).
+files: ["src/**/*.py", "packages/*/src/**/*.py"]
+ignores:
+  - "src/aican/configuration/**"
+  - "src/aican/entrypoints/**"
+rule:
+  any:
+    - kind: import_statement
+      regex: \blogging\.config\b
+    - kind: import_from_statement
+      regex: ^from\s+logging\.config\s
+    - kind: import_from_statement
+      regex: (?s)^from\s+logging\s+import\s.*\b(config|root|disable|basicConfig|captureWarnings|setLoggerClass|setLogRecordFactory|addLevelName)\b
+    - kind: attribute
+      regex: ^logging\.(config|root|disable)$
+    - kind: attribute
+      has:
+        field: attribute
+        regex: ^(basicConfig|dictConfig|fileConfig|captureWarnings|setLoggerClass|setLogRecordFactory|addLevelName|addHandler|removeHandler|setLevel)$
+    - kind: assignment
+      has:
+        field: left
+        kind: attribute
+        has:
+          field: attribute
+          regex: ^propagate$
+    - all:
+        - kind: call
+        - has:
+            field: function
+            regex: ^(logging\.)?getLogger$
+        - not:
+            has:
+              field: arguments
+              regex: ^\(__name__\)$
