@@ -47,6 +47,12 @@ def uri_of(location: str) -> str:
     return location if "://" in location else Path(location).absolute().as_uri()
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _Left:
+    track: Track
+    at: int
+
+
 @dataclass(slots=True)
 class _Following:
     playback: Playback = NOT_STARTED
@@ -86,6 +92,7 @@ class MprisPlayer:
     name: str
     patience: float
     following: _Following | None = None
+    left: _Left | None = None
 
     def heard(self, message: Message) -> None:
         if self.following is not None and message.message_type is MessageType.SIGNAL:
@@ -123,25 +130,47 @@ class MprisPlayer:
             case _:
                 return
 
-    async def _told(self, member: str) -> None:
-        answer = await self._ask(member)
+    async def _told(self, member: str, signature: str = "", *body: object) -> None:
+        answer = await self._ask(member, signature, *body)
         if isinstance(answer, str):
             logger.warning("%s of %s refused: %s", member, self.name, answer)
 
-    async def play(self, track: Track, /, *, rising: bool) -> Ended:
+    def _taken_up(self, track: Track) -> int:
+        left, self.left = self.left, None
+        return left.at if left is not None and left.track == track else 0
+
+    async def _position(self, following: _Following, start: int) -> int:
+        if following.playback.started:
+            match await self._ask("Get", "ss", INTERFACE, "Position", interface=PROPERTIES):
+                case Message(body=[Variant(value=int() as position)]):
+                    return position
+                case _:
+                    return start
+        return start
+
+    async def _leave(self, track: Track, following: _Following, start: int) -> None:
+        at = start
+        with anyio.move_on_after(LAST_WORD, shield=True):
+            at = await self._position(following, start)
+        self.left = _Left(track=track, at=at)
+
+    async def play(self, track: Track, /, *, rising: bool, resumed: bool) -> Ended:
         del rising
         following = _Following()
         self.following = following
+        start = self._taken_up(track) if resumed else 0
         try:
-            return await self._played(track, following)
+            return await self._played(track, following, start)
         except anyio.get_cancelled_exc_class():
+            if resumed:
+                await self._leave(track, following, start)
             with anyio.move_on_after(LAST_WORD, shield=True):
                 await self._told("Stop")
             raise
         finally:
             self.following = None
 
-    async def _played(self, track: Track, following: _Following) -> Ended:
+    async def _played(self, track: Track, following: _Following, start: int) -> Ended:
         for key, value in (("LoopStatus", Variant("s", "None")), ("Shuffle", Variant("b", value=False))):
             _ = await self._ask("Set", "ssv", INTERFACE, key, value, interface=PROPERTIES)
         answer = await self._ask("OpenUri", "s", uri_of(track.location))
@@ -153,6 +182,8 @@ class MprisPlayer:
         if not following.playback.started:
             await self._told("Stop")
             return Ended(heard=False, reason=f"{self.name} did not start {track.shown}")
+        if start > 0:
+            await self._told("Seek", "x", start)
         await following.until(_over)
         return Ended(heard=True, reason=None)
 

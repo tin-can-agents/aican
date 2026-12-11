@@ -126,6 +126,18 @@ def test_a_file_is_decoded_as_mono_pcm_at_the_rate_asked(tmp_path: Path) -> None
     assert len(pcm) / 2 == pytest.approx(RATE, rel=0.01)
 
 
+def test_a_file_is_decoded_from_the_moment_asked(tmp_path: Path) -> None:
+    path = str(written(tmp_path / "music.wav", 44100, 3.0))
+    pcm = b"".join(pcm_of(frame) for frame in decode_audio(path, RATE, unreadable, start=2.0))
+    assert duration(pcm, RATE) == pytest.approx(1.0, abs=0.1)
+
+
+def test_a_file_is_decoded_from_the_moment_asked_after_its_damaged_start(tmp_path: Path) -> None:
+    path = str(damaged(tmp_path / "damaged.mp3"))
+    pcm = b"".join(pcm_of(frame) for frame in decode_audio(path, RATE, unreadable, start=0.5))
+    assert 0.3 < duration(pcm, RATE) < 0.7
+
+
 def test_a_file_is_decoded_frame_by_frame(tmp_path: Path) -> None:
     frames = list(decode_audio(str(written(tmp_path / "music.wav", 44100, 1.0)), RATE, unreadable))
     assert len(frames) > 1

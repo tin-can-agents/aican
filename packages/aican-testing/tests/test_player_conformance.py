@@ -32,8 +32,8 @@ class ScriptedPlayer:
     def __init__(self, ended: Ended | None) -> None:
         self._ended: Ended | None = ended
 
-    async def play(self, _track: Track, /, *, rising: bool) -> Ended:
-        del rising
+    async def play(self, _track: Track, /, *, rising: bool, resumed: bool) -> Ended:
+        del rising, resumed
         await anyio.lowlevel.checkpoint()
         return await _never() if self._ended is None else self._ended
 

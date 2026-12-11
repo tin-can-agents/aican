@@ -20,8 +20,8 @@ def _broken(reason: str, *, track: Track) -> Broken:
     return Broken(reason=reason.replace(track.location, track.shown))
 
 
-def decoded(track: Track) -> Iterator[bytes | Broken]:
+def decoded(track: Track, start: float) -> Iterator[bytes | Broken]:
     broken = partial(_broken, track=track)
     if track.timeout is None:
-        return decode_audio(track.location, RATE, broken)
-    return StreamDecoder(timeout=track.timeout, unreadable=broken)(track.location, RATE)
+        return decode_audio(track.location, RATE, broken, start=start)
+    return StreamDecoder(timeout=track.timeout, unreadable=broken)(track.location, RATE, start=start)

@@ -52,7 +52,7 @@ def connected(players: Players) -> Player:
 
 async def heard_from_nowhere(player: Player, patience: float = PATIENCE) -> list[str]:
     with anyio.move_on_after(patience):
-        return _ended(await player.play(NOWHERE, rising=False))
+        return _ended(await player.play(NOWHERE, rising=False, resumed=False))
     return ["a track that is nowhere never ended"]
 
 
@@ -96,5 +96,5 @@ class PlayerConformance:
         async with player_adapter.opened(player_section, context(BRICK)) as players:
             player = connected(players)
             with anyio.move_on_after(0):
-                _ = await player.play(NOWHERE, rising=True)
+                _ = await player.play(NOWHERE, rising=True, resumed=True)
             nothing_wrong(await heard_from_nowhere(player))

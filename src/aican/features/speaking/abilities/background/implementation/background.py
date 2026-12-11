@@ -7,9 +7,11 @@ import anyio
 from aican.features.speaking.abilities.background.domain.reading import (
     Mode,
     Queue,
+    alone,
     nothing_queued,
     over,
     passing,
+    put_back,
     reordered,
     taken,
 )
@@ -35,6 +37,7 @@ class Reader[T: Track]:
     name: str
     source: Source[T]
     reading: Reading
+    resumes: bool
     draw: Callable[[tuple[T, ...]], tuple[T, ...]]
     queue: Queue[T] = field(default_factory=lambda: Queue(whole=(), ahead=(), last=None))
 
@@ -49,6 +52,13 @@ class Reader[T: Track]:
         if mode is not self.reading.mode:
             self.queue = reordered(self.queue, mode, self.draw, _key)
         self.reading = replace(self.reading, mode=mode, repeat=repeat)
+
+    def picks_up(self) -> bool:
+        live = self.queue.last is not None and self.queue.last.live
+        return self.resumes and alone(self.queue) and not live
+
+    def cut(self) -> None:
+        self.queue = put_back(self.queue)
 
     def _over(self) -> bool:
         live = self.queue.last is not None and self.queue.last.live
@@ -163,7 +173,13 @@ class Background[T: Track]:
 
     async def _heard(self, reader: Reader[T], track: T, *, rising: bool) -> bool:
         await self._rested()
-        ended = await self.player.play(track, rising=rising)
+        picks_up = reader.picks_up()
+        try:
+            ended = await self.player.play(track, rising=rising, resumed=picks_up)
+        except anyio.get_cancelled_exc_class():
+            if picks_up:
+                reader.cut()
+            raise
         if not ended.heard:
             logger.warning("%s: %s gave no sound: %s", reader.name, track.label, ended.reason or "it is empty")
         elif ended.reason is not None:

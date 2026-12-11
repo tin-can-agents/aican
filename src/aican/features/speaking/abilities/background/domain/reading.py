@@ -54,6 +54,14 @@ def taken[T](queue: Queue[T]) -> Queue[T]:
     return replace(queue, ahead=tuple(ahead), last=last)
 
 
+def alone[T](queue: Queue[T]) -> bool:
+    return len(queue.whole) == 1
+
+
+def put_back[T](queue: Queue[T]) -> Queue[T]:
+    return queue if queue.last is None else replace(queue, ahead=(queue.last, *queue.ahead))
+
+
 def reordered[T](
     queue: Queue[T], mode: Mode, draw: Callable[[tuple[T, ...]], tuple[T, ...]], key: Callable[[T], str]
 ) -> Queue[T]:

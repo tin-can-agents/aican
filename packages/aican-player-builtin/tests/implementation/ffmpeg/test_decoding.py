@@ -5,7 +5,7 @@ from aican_player_builtin.implementation.ffmpeg.decoding import Broken, decoded
 
 
 def reason(location: str, timeout: float | None) -> str:
-    (broken,) = decoded(Track(location=location, shown="the song", live=False, timeout=timeout))
+    (broken,) = decoded(Track(location=location, shown="the song", live=False, timeout=timeout), 0.0)
     assert isinstance(broken, Broken)
     return broken.reason
 

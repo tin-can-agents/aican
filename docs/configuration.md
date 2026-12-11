@@ -53,7 +53,7 @@ path = "~/Music/jazz.m3u"
 url = "https://icecast.example.org/jazz"
 ```
 
-`mode`, `shuffled` by default or `in_order`, and `repeat` hold for every source but a live stream.
+`mode`, `shuffled` by default or `in_order`, and `repeat` hold for every source but a live stream. Each wait starts at the next track; when the source holds a single one, it goes on from where the last wait left it, until the bridge restarts or sleeps.
 
 What you ask by voice to listen to comes from the source of `[listening]`, in the same form, read in order and once by default. Without one, it comes from that of the hold music, so that a library is named once for both:
 
