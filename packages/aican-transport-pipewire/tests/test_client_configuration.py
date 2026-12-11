@@ -14,21 +14,35 @@ def named() -> str:
     return Path(os.environ[VARIABLE]).read_text(encoding="utf-8")
 
 
-def test_the_private_configuration_is_the_shipped_one_with_two_properties_added() -> None:
+def named_twice() -> list[str]:
     with private_configuration(SHIPPED):
-        own = named().replace("\n    node.always-process = false\n    jack.default-as-system = true", "")
-    assert own == SHIPPED.read_text(encoding="utf-8")
+        first = named()
+    with private_configuration(SHIPPED):
+        return [first, named()]
+
+
+def test_the_private_configuration_is_the_shipped_one_adapted_with_a_group_of_its_own() -> None:
+    with private_configuration(SHIPPED):
+        group = Path(os.environ[VARIABLE]).parent.name
+        own = named()
+    assert own == adapted(SHIPPED.read_text(encoding="utf-8"), group)
+
+
+def test_two_private_configurations_share_no_group() -> None:
+    first, second = named_twice()
+    assert first != second
 
 
 def test_the_properties_are_set_among_those_of_jack() -> None:
-    assert adapted("jack.properties = {\n}\n") == (
-        "jack.properties = {\n    node.always-process = false\n    jack.default-as-system = true\n}\n"
+    assert adapted("jack.properties = {\n}\n", "aican-jack-1") == (
+        "jack.properties = {\n    node.always-process = false\n    jack.default-as-system = true\n"
+        "    node.group = aican-jack-1\n}\n"
     )
 
 
 def test_a_configuration_without_jack_properties_is_refused() -> None:
     with pytest.raises(OSError, match="holds no"):
-        _ = adapted("context.properties = {\n}\n")
+        _ = adapted("context.properties = {\n}\n", "aican-jack-1")
 
 
 def test_a_variable_that_was_unset_is_unset_again(monkeypatch: pytest.MonkeyPatch) -> None:
