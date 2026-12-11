@@ -34,7 +34,6 @@ UNMIGRATED: Final = frozenset(
         "aican-audio-source-subsonic",
         "aican-input-processor-none",
         "aican-recording-none",
-        "aican-transport-mumble",
     }
 )
 IMPORT_EXCEPTIONS: Final = frozenset(
@@ -313,8 +312,8 @@ def test_an_adapter_named_as_not_yet_migrated_still_escapes_the_shape(adapter: M
     assert _escapes(adapter) != []
 
 
-def test_the_rules_see_an_adapter_that_escapes_the_shape() -> None:
-    assert _escapes(next(adapter for adapter, _ in ADAPTERS if adapter.name == "aican-transport-mumble"))
+def test_the_rules_see_a_package_that_escapes_the_shape() -> None:
+    assert _escapes(next(member for member in MEMBERS if member.name == "aican-transport"))
 
 
 def test_the_layers_contract_holds_only_members_of_the_workspace() -> None:

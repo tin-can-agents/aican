@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import Final
 
 import pytest
-from aican_transport_mumble.tls import pinned_context
+from aican_transport_mumble.implementation.mumble.tls import pinned_context
 
 CHUNKS: Final = (
     "3082031d30820205a00302010202145699e8f5cc7e93bc59bf3caf1ad72cf5e8cdbc78300d06092a864886f70d01010b",

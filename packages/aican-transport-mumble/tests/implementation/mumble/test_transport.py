@@ -8,19 +8,7 @@ from aican_kernel.events import Event, Failed, Ready
 from aican_kernel.problems import Category, Problem
 from aican_transport.capabilities import NO_CAPABILITIES
 from aican_transport.received import Frame, Received, Speaker, SpeakerJoined, SpeakerLeft, Stalled, TransmissionEnded
-from aican_transport_mumble.transport import (
-    Client,
-    Counted,
-    Heard,
-    Mumble,
-    Recovery,
-    Stall,
-    pump,
-    recovered,
-    skipped,
-    speaker_of,
-    stall,
-)
+from aican_transport_mumble.implementation.mumble.transport import Client, Counted, Mumble, pump, speaker_of
 from pymumble_rev import ServerState, User, events, opus
 from pymumble_rev.audio import AudioSource
 
@@ -181,62 +169,6 @@ async def test_the_speaker_can_talk_again_after_a_pause() -> None:
 async def test_a_user_who_left_has_no_stall_when_they_come_back() -> None:
     left = events.UserLeft(user=USERS[1], actor=None, reason="", ban=False)
     assert await stalls_of(audio_from(1, 0), left, audio_from(1, 0), arrivals=(1.0, 5.0)) == []
-
-
-def arrived(at: float, frame_number: int, *, last: bool = False) -> Heard:
-    return Heard(samples=len(TWENTY_MS) // 2, at=at, frame_number=frame_number, last=last)
-
-
-def test_the_first_frame_is_never_a_stall() -> None:
-    assert stall(None, arrived(1.0, 0)) is None
-
-
-def test_frames_arriving_every_twenty_milliseconds_are_not_a_stall() -> None:
-    assert stall(arrived(1.0, 0), arrived(1.02, 2)) is None
-
-
-def test_a_long_wait_in_the_middle_of_speech_is_a_stall() -> None:
-    assert stall(arrived(1.0, 0), arrived(1.5, 2)) == Stall(waited=0.5, frames_skipped=0)
-
-
-def test_a_stall_tells_the_frames_skipped() -> None:
-    assert stall(arrived(1.0, 0), arrived(1.5, 8)) == Stall(waited=0.5, frames_skipped=6)
-
-
-def test_the_pause_after_the_end_of_a_transmission_is_not_a_stall() -> None:
-    assert stall(arrived(1.0, 0, last=True), arrived(5.0, 2)) is None
-
-
-def test_nothing_is_skipped_before_the_first_frame() -> None:
-    assert skipped(None, arrived(1.0, 7)) == 0
-
-
-def test_nothing_is_skipped_after_the_end_of_a_transmission() -> None:
-    assert skipped(arrived(1.0, 0, last=True), arrived(1.02, 9)) == 0
-
-
-def test_a_frame_number_that_goes_back_skips_nothing() -> None:
-    assert skipped(arrived(1.0, 10), arrived(1.02, 0)) == 0
-
-
-def test_the_recovery_starts_with_the_audio_of_the_frame_after_the_stall() -> None:
-    assert Recovery.after(arrived(1.5, 2)) == Recovery(since=1.5, audio=0.02)
-
-
-def test_a_frame_within_the_window_adds_its_audio_to_the_recovery() -> None:
-    assert recovered(Recovery(since=1.5, audio=0.02), arrived(1.52, 4)) == Recovery(since=1.5, audio=0.04)
-
-
-def test_a_frame_after_the_window_ends_the_recovery() -> None:
-    assert recovered(Recovery(since=1.5, audio=0.02), arrived(1.8, 4)) is None
-
-
-def test_audio_arriving_at_its_own_pace_recovers_at_real_time() -> None:
-    assert Recovery(since=1.5, audio=0.2).pace == pytest.approx(1.0)
-
-
-def test_held_back_audio_arriving_in_a_burst_recovers_faster_than_real_time() -> None:
-    assert Recovery(since=1.5, audio=2.4).pace == pytest.approx(12.0)
 
 
 async def test_the_audio_that_follows_a_stall_is_logged(caplog: pytest.LogCaptureFixture) -> None:
