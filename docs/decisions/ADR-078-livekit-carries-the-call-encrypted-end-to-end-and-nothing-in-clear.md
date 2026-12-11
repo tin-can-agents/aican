@@ -33,7 +33,7 @@ These decisions are one pure state machine, `step(state, event) -> (state, comma
 
 **LiveKit sets the pace.** The bridge pulls 20 ms at once from its player ([ADR-030](ADR-030-the-transport-pulls-what-it-sends-from-one-player.md)) and hands them to `capture_frame`, which waits when the queue is full; the adapter runs no clock. The queue is short, since an interruption must be heard at once, and `discard` empties it. While the connection is interrupted nothing is pulled and the queue is emptied.
 
-**The key is drawn for each call and sealed for each paired phone.** The bridge draws 256 random bits each time it joins the room, written as text since the Android SDK takes a key as a string, and seals them under HPKE (RFC 9180) for the public key of each phone, with `cryptography`, which provides the whole suite: the hybrid KEM X-Wing (`MLKEM768_X25519`, `0x647a`), HKDF-SHA256 and AES-256-GCM. The envelopes go in the bridge's participant attributes, which the server sees and cannot open; each is bound to its phone and its room.
+**The key is drawn for each call and sealed for each paired phone.** The bridge draws 256 random bits each time it joins the room, written as text since the Android SDK takes a key as a string, and seals them under HPKE (RFC 9180) for the public key of each phone, with `cryptography`, which provides the whole suite: the hybrid KEM `MLKEM1024-P384` (`0x0051` of IANA's registry), HKDF-SHA384 and AES-256-GCM. It holds as long as either ML-KEM-1024 or P-384 does. On Android, Bouncy Castle has the same KEM from version 1.87 of 2026-11-11, not before (`org.bouncycastle.crypto.hpke.HPKE`, `kem_MLKEM1024_P384`): an envelope sealed by `cryptography` 50.0.2 was opened by Bouncy Castle 1.87 on a JVM on 2026-12-11. The envelopes go in the bridge's participant attributes, which the server sees and cannot open; each is bound to its phone and its room.
 
 **A suite has a version.** The versions are a table of IANA's identifiers, the version is in the name of each envelope and in what it is bound to, each phone says which versions it knows, and the latest one both sides know is taken: adding a suite is one line of the table, and a phone that does not know it keeps its own. A phone that shares none gets no envelope, and the log says so.
 
@@ -51,11 +51,11 @@ These decisions are one pure state machine, `step(state, event) -> (state, comma
 - The very first frames of a voice may be lost, until the one that proves the key is known.
 - A phone can tell that an envelope was made for it, not that the bridge made it: HPKE's base mode, the only one of `cryptography`, does not authenticate the sender. A server that lies could hand the phone a key of its own and pass for the bridge, though never be heard by the bridge. The pairing has to give the phone a proof of who sealed the envelope before a call is trusted.
 - A revoked phone keeps the key of the call under way, until the bridge joins the room again.
-- X-Wing is still a draft of the IETF: its encoding may change, and would take a new version.
+- The KEM is still a draft of the IETF (`draft-ietf-hpke-pq`, `draft-irtf-cfrg-concrete-hybrid-kems`): its encoding may change, and would take a new version. Owncall needs Bouncy Castle 1.87 or later.
 - The secret of an API key pair of LiveKit opens every room of the server; the encryption bounds what its theft gives to rooms, never to sounds.
 - The duration of the Opus packets is LiveKit's own: neither SDK lets it be set.
 - The server still sees who calls, when, and how much each one speaks.
-- A key wrapped with 256 bits protects frames encrypted with 128, until the Python SDK lets the size be chosen.
+- **Known limit, provisional**: the sound itself is encrypted with AES-128-GCM, though its key is drawn and sealed with 256 bits, since the Python SDK offers no choice of size. It is lifted, by choosing AES-256 on both sides at once, as soon as the Python SDK offers it ([livekit/rust-sdks#1627](https://github.com/livekit/rust-sdks/issues/1627), open in its pull request 1807); the Android SDK merged its side in [client-sdk-android#1061](https://github.com/livekit/client-sdk-android/pull/1061).
 - The SDK's callbacks are asyncio's, forwarded into one anyio stream.
 
 ## Alternatives considered
@@ -63,6 +63,7 @@ These decisions are one pure state machine, `step(state, event) -> (state, comma
 - **A clock of the adapter's own**, every 10 or 20 ms. LiveKit's queue would drift from it.
 - **Trusting the identity the server gives**, as the Mumble adapter trusts the certificate's hash. Mumble's hash proves a private key; LiveKit's identity proves only a token, and any holder of the server's API secret can make one.
 - **Encryption as a setting, on by default.** A setting can be turned off, and a call in clear would then look like any other.
+- **HPKE with X-Wing** (ML-KEM-768 and X25519), the suite first chosen. Its ML-KEM is the middle size of the standard; no X-Wing exists at the larger one.
 - **HPKE with P-256**, whose private key can stay in the phone's secure element. It does not resist a quantum computer, and a call recorded today could be opened then.
 - **The key in LiveKit's data messages.** They are themselves encrypted with that key.
 - **The envelopes in the token.** The token travels in an address, which a few phones would make too long.
