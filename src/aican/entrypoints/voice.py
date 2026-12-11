@@ -12,6 +12,7 @@ from aican_transport.received import Frame
 
 from aican.entrypoints.control.direct_orders import direct_orders_of
 from aican.entrypoints.control.local import Local, entered_local, open_listeners
+from aican.entrypoints.control.orders import AskedOfTheConversation
 from aican.entrypoints.conversation.call import call_ended, call_started
 from aican.entrypoints.conversation.mouth import base_mouth
 from aican.entrypoints.conversation.updates import AssistantSide, relay_updates
@@ -75,6 +76,7 @@ if TYPE_CHECKING:
     from aican.configuration.language import LanguagePack
     from aican.configuration.settings import Settings
     from aican.features.control.abilities.recognize_orders.implementation.recognize_orders import DirectOrders
+    from aican.features.control.abilities.take_orders.domain.ports import Bridge
     from aican.features.speaking.abilities.play_clip.domain.ports import Clips
     from aican.features.understanding.abilities.understand.implementation.understand import Understanding
 
@@ -171,13 +173,13 @@ class _Entered:
 async def _entered(
     adapters: AsyncExitStack,
     language: LanguagePack,
-    events: MemoryObjectSendStream[Event],
+    bridge: Bridge,
     running: Running,
     bus: Bus,
 ) -> _Entered:
     settings = running.settings
     scores, understanding = await entered_understanding(adapters, settings, language, bus)
-    local = await entered_local(adapters, events, running, language, bus)
+    local = await entered_local(adapters, bridge, running, language, bus)
     levels = Levels(player=None)
     orders = direct_orders_of(local, settings, levels)
     recording = Recorded(
@@ -329,7 +331,8 @@ async def converse(
     )
 
     async with _flows() as flows, AsyncExitStack() as adapters:
-        entered = await _entered(adapters, language, flows.events_in, running, bus)
+        orders = AskedOfTheConversation(events=flows.events_in, called=wiring.called)
+        entered = await _entered(adapters, language, orders, running, bus)
         player = Player(
             clock=anyio.current_time,
             master=limiter(ceiling=settings.master.ceiling, rate=RATE),

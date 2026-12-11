@@ -20,6 +20,9 @@ class FakeBridge:
     def notify(self, notification: Notification, /) -> None:
         self.asked.append(notification)
 
+    def resume(self) -> None:
+        self.asked.append("resume")
+
 
 def terms() -> Mapping[str, Terms]:
     return TERMS
@@ -33,6 +36,12 @@ def test_a_cut_reaches_the_bridge() -> None:
     bridge = FakeBridge()
     taken(bridge).cut()
     assert bridge.asked == ["cut"]
+
+
+def test_a_resume_reaches_the_bridge() -> None:
+    bridge = FakeBridge()
+    taken(bridge).resume()
+    assert bridge.asked == ["resume"]
 
 
 def test_a_notification_of_a_known_kind_reaches_the_bridge_on_its_terms() -> None:

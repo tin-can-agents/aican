@@ -34,7 +34,7 @@ from aican.features.control.domain.ports import Done, Failed
 from aican.features.conversation.domain.turn_taking import CutAsked, NotificationAsked
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Mapping
+    from collections.abc import AsyncGenerator, Callable, Mapping
     from contextlib import AbstractAsyncContextManager
 
     from aican_grammar.ports import GrammarAdapter, Recognizer
@@ -62,6 +62,7 @@ logger = logging.getLogger(__name__)
 @dataclass(frozen=True, slots=True, kw_only=True)
 class AskedOfTheConversation:
     events: MemoryObjectSendStream[Event]
+    called: Callable[[], None]
 
     def cut(self) -> None:
         self.events.send_nowait(CutAsked(at=anyio.current_time()))
@@ -75,6 +76,9 @@ class AskedOfTheConversation:
                 uninterruptible_for=notification.terms.uninterruptible_for,
             )
         )
+
+    def resume(self) -> None:
+        self.called()
 
 
 @asynccontextmanager

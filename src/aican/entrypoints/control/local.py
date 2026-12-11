@@ -5,7 +5,6 @@ from typing import TYPE_CHECKING
 from aican.configuration.reload import kept
 from aican.entrypoints.adapters import section_of
 from aican.entrypoints.control.orders import (
-    AskedOfTheConversation,
     no_grammar,
     opened_grammar,
     opened_local_control,
@@ -31,13 +30,12 @@ if TYPE_CHECKING:
     from aican_grammar.ports import Recognizer
     from aican_kernel.bus import Bus
     from aican_tool_call.ports import ToolCalls
-    from anyio.streams.memory import MemoryObjectSendStream
 
     from aican.configuration.language import LanguagePack
     from aican.configuration.settings import AdaptedSection, Settings
     from aican.entrypoints.running import Running
+    from aican.features.control.abilities.take_orders.domain.ports import Bridge
     from aican.features.control.abilities.watch_tools.implementation.tool_watch import ToolWatch
-    from aican.features.conversation.domain.turn_taking import Event
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -79,7 +77,7 @@ def _tool_calls_opened(settings: Settings, bus: Bus) -> AbstractAsyncContextMana
 
 async def entered_local(
     adapters: AsyncExitStack,
-    events: MemoryObjectSendStream[Event],
+    bridge: Bridge,
     running: Running,
     language: LanguagePack,
     bus: Bus,
@@ -104,7 +102,7 @@ async def entered_local(
         calls=await adapters.enter_async_context(
             switched(_tool_calls_opened(running.settings, bus), draining_of(running.settings, "tool_calls"))
         ),
-        orders=TakenOrders(bridge=AskedOfTheConversation(events=events), terms=terms),
+        orders=TakenOrders(bridge=bridge, terms=terms),
     )
     _ = await _open_grammar(local, running.settings, language, bus)
     return local
