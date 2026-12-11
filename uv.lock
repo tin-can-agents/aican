@@ -799,14 +799,10 @@ version = "0.1.0"
 source = { editable = "packages/aican-recording-none" }
 dependencies = [
     { name = "aican-kernel" },
-    { name = "aican-recording" },
 ]
 
 [package.metadata]
-requires-dist = [
-    { name = "aican-kernel", editable = "packages/aican-kernel" },
-    { name = "aican-recording", editable = "packages/aican-recording" },
-]
+requires-dist = [{ name = "aican-kernel", editable = "packages/aican-kernel" }]
 
 [[package]]
 name = "aican-rotation"

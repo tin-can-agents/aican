@@ -32,7 +32,6 @@ UNMIGRATED: Final = frozenset(
         "aican-audio-source-none",
         "aican-audio-source-stream",
         "aican-audio-source-subsonic",
-        "aican-recording-none",
     }
 )
 IMPORT_EXCEPTIONS: Final = frozenset(
