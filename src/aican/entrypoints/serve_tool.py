@@ -13,11 +13,11 @@ from aican_tool_server.discovery import tool_server_adapter
 from aican.configuration.sections import load_settings
 from aican.configuration.settings import default_config_file
 from aican.entrypoints.adapters import adapter_of, context_of, section_of
+from aican.entrypoints.control.orders import TOOL_CALLS, Calling, opened_tool_calls, tool_calls_of
+from aican.entrypoints.control.tool_launch import opened_launchers, runnable_with
+from aican.entrypoints.control.tools import accepted_commands, declared_tool
 from aican.entrypoints.lifecycle import Draining, published, switched, unheard
-from aican.entrypoints.orders import TOOL_CALLS, Calling, opened_tool_calls, tool_calls_of
-from aican.entrypoints.tool_launch import opened_launchers, runnable_with
-from aican.entrypoints.tool_sound import entry_of, sound_output
-from aican.entrypoints.tools import accepted_commands, declared_tool
+from aican.entrypoints.speaking.tool_sound import entry_of, sound_output
 from aican.features.control.abilities.serve_tools.implementation.one_instance import OneInstance
 from aican.features.control.abilities.serve_tools.implementation.serve_tools import Runners, ServedTool
 from aican.features.control.domain.calls import environment_for

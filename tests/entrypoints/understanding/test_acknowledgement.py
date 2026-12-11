@@ -12,7 +12,8 @@ from aican_kernel.bus import Bus
 
 from aican.configuration.language import LanguagePack, PhrasingWording, language_pack
 from aican.configuration.settings import AcknowledgementSettings
-from aican.entrypoints.acknowledgement import (
+from aican.entrypoints.lifecycle import Draining, switched
+from aican.entrypoints.understanding.acknowledgement import (
     Acknowledged,
     Opening,
     adapter_of,
@@ -22,7 +23,6 @@ from aican.entrypoints.acknowledgement import (
     review_of,
     section_of,
 )
-from aican.entrypoints.lifecycle import Draining, switched
 from aican.features.conversation.domain.turn_trace import AcknowledgementChosen, Report
 
 pytestmark = pytest.mark.anyio

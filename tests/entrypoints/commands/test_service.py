@@ -8,7 +8,7 @@ from aican_kernel.launches import Launch, no_variables
 from click.testing import CliRunner, Result
 
 from aican.entrypoints.command_line import aican
-from aican.entrypoints.service import launched, launches_of, run_bridge, unit
+from aican.entrypoints.commands.service import launched, launches_of, run_bridge, unit
 
 if TYPE_CHECKING:
     from aican_kernel.launches import Environment

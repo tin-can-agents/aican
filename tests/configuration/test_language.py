@@ -12,7 +12,7 @@ from aican.configuration.language import (
     parse_language_pack,
 )
 from aican.configuration.settings import Language, ToolCallsSettings, UnderstandingSettings
-from aican.entrypoints.orders import tool_calls_of
+from aican.entrypoints.control.orders import tool_calls_of
 from aican.features.control.abilities.recognize_orders.domain.direct_orders import level_intents
 from aican.features.speaking.abilities.mix.domain.channels import Kind
 

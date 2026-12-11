@@ -11,8 +11,8 @@ from aican_tool_sound.entries import Entry
 from aican_tool_sound.ports import ToolSound, ToolSoundAdapter
 
 from aican.configuration.settings import ToolSettings, ToolSoundSettings
-from aican.entrypoints import tool_sound
-from aican.entrypoints.tool_sound import (
+from aican.entrypoints.speaking import tool_sound
+from aican.entrypoints.speaking.tool_sound import (
     KINDS,
     EntrySound,
     adapter_of,

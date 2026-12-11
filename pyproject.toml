@@ -5496,7 +5496,7 @@ type = "protected"
 protected_modules = ["platformdirs"]
 allowed_importers = [
     "aican.configuration.settings",
-    "aican.entrypoints.reload",
+    "aican.entrypoints.commands.reload",
     "aican_assistant_acp.settings",
     "aican_recording_files.implementation.disk.state",
     "aican_telemetry_sink_opentelemetry.implementation.disk.state",

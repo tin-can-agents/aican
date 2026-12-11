@@ -7,7 +7,7 @@ from aican_kernel.adapter import Context
 from aican_kernel.bus import Bus
 
 from aican.configuration.settings import HoldMusicSettings
-from aican.entrypoints.hold_music import Translated, music_opened
+from aican.entrypoints.speaking.hold_music import Translated, music_opened
 from aican.features.speaking.abilities.hold_music.domain.audio import Audio, AudioRefused, AudioUnreadable
 from aican.features.speaking.abilities.mix.domain.channels import Kind
 from aican.features.speaking.abilities.mix.implementation.player import Outlet, Player

@@ -115,7 +115,9 @@ src/aican/
     pid_file/      a PID file held with flock while its process runs, which tells a running process from a stale file
   resources/       the systemd unit of the service
   configuration/   settings (pydantic-settings), their sections, languages, default instructions, and what a reloaded file changes
-  entrypoints/     the aican command (service install, run, stop and uninstall, tools allow, deny, list, refresh, settings reload, and the commands adapters register), aican-bridge, aican-serve-tool
+  entrypoints/     the aican command (service install, run, stop and uninstall, tools allow, deny, list, refresh, settings reload, and the commands adapters register), aican-bridge, aican-serve-tool, and the wiring of the bridge
+    hearing/, understanding/, conversation/, speaking/, control/   the wiring of each feature to the adapters the settings choose
+    commands/      the verbs of the aican command
 ```
 
 The bridge is moving to adapters that live in packages of their own, found by name through their entry points, as [ADR-063](decisions/ADR-063-each-port-has-a-contract-package-and-adapters-are-packages-found-through-their-entry-points.md) decides. The packages sit in a uv workspace under `packages/`, each with its `src` and `tests`; the adapters move there one port at a time:

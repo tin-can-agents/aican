@@ -9,7 +9,7 @@ from aican_kernel.bus import Bus
 from aican_transport.received import Frame, Speaker
 
 from aican.configuration.settings import DelayFollowingSettings, InputProcessingSettings
-from aican.entrypoints.input_processing import Estimating, Processing, opened_input_processor
+from aican.entrypoints.hearing.input_processing import Estimating, Processing, opened_input_processor
 from aican.entrypoints.lifecycle import Draining, switched
 from aican.features.hearing.abilities.listen.domain.echo_delay import Estimate as Followed
 from aican.features.hearing.abilities.listen.domain.echo_delay import Following, started
