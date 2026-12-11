@@ -1,7 +1,8 @@
 import itertools
+from datetime import UTC, datetime
 
 from aican_recording.ports import Sound, Stream, Take
-from aican_recording_files.laying import expired, laid
+from aican_recording_files.domain.laying import expired, file_name, laid, longest_gap
 from hypothesis import given
 from hypothesis import strategies as st
 
@@ -55,3 +56,14 @@ days = st.lists(st.dates().map(lambda day: day.isoformat()), unique=True)
 @given(days, st.integers(min_value=1, max_value=5))
 def test_the_days_kept_are_the_latest_ones(each: list[str], kept: int) -> None:
     assert sorted(set(each) - set(expired(tuple(each), kept))) == sorted(each)[-kept:]
+
+
+@given(takes)
+def test_no_gap_between_two_sounds_is_longer_than_the_longest(take: Take) -> None:
+    assert longest_gap(take) <= take.sounds[-1].at - take.start
+
+
+@given(takes, st.datetimes(min_value=datetime(1000, 1, 1, tzinfo=UTC).replace(tzinfo=None)))
+def test_a_take_is_filed_under_a_day_that_expires(take: Take, started: datetime) -> None:
+    day, _ = file_name(take, started).split("/")
+    assert expired((day,), 0) == (day,)

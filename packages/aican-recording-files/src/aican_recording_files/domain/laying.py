@@ -1,6 +1,5 @@
 import itertools
 import re
-from pathlib import PurePath
 from typing import TYPE_CHECKING, Final
 
 from aican_recording.audio import WIDTH
@@ -32,10 +31,9 @@ def laid(take: Take, rate: int, jitter: float) -> bytes:
     return b"".join(piece for _, piece in itertools.accumulate(sounds, placed, initial=(0, b"")))
 
 
-def file_name(take: Take, started: datetime) -> PurePath:
-    return PurePath(
-        f"{started:%Y-%m-%d}", f"{started:%H%M%S}.{started.microsecond // 1000:03d}-{take.stream.value}.wav"
-    )
+def file_name(take: Take, started: datetime) -> str:
+    moment = f"{started:%H%M%S}.{started.microsecond // 1000:03d}"
+    return f"{started:%Y-%m-%d}/{moment}-{take.stream.value}.wav"
 
 
 def expired(folders: tuple[str, ...], kept: int | None) -> tuple[str, ...]:

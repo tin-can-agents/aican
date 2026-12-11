@@ -6,8 +6,8 @@ import anyio
 import pytest
 from aican_audio.wav import decode
 from aican_recording.ports import Sound, Stream, Take, Takes
-from aican_recording_files.laying import file_name
-from aican_recording_files.wav_files import WavFiles
+from aican_recording_files.domain.laying import file_name
+from aican_recording_files.implementation.disk.wav_files import WavFiles
 
 TWENTY_MS = b"\x01\x00" * 960
 

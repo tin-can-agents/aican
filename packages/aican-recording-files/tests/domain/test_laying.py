@@ -1,9 +1,8 @@
 from datetime import UTC, datetime
-from pathlib import PurePath
 
 import pytest
 from aican_recording.ports import Sound, Stream, Take
-from aican_recording_files.laying import expired, file_name, laid, longest_gap
+from aican_recording_files.domain.laying import expired, file_name, laid, longest_gap
 
 TWENTY_MS = bytes(1920)
 
@@ -46,12 +45,12 @@ def test_sounds_that_arrive_together_are_laid_one_after_the_other() -> None:
 
 def test_a_take_is_filed_under_the_day_it_started() -> None:
     started = datetime(2026, 11, 10, 7, 5, 9, 120_000, tzinfo=UTC)
-    assert file_name(take_of(sound(1.0)), started).parent == PurePath("2026-11-10")
+    assert file_name(take_of(sound(1.0)), started).split("/")[0] == "2026-11-10"
 
 
 def test_a_take_is_named_after_the_time_it_started_to_the_millisecond_and_its_stream() -> None:
     started = datetime(2026, 11, 10, 7, 5, 9, 500_400, tzinfo=UTC)
-    assert file_name(take_of(sound(1.0), stream=Stream.PLAYED), started).name == "070509.500-played.wav"
+    assert file_name(take_of(sound(1.0), stream=Stream.PLAYED), started).split("/")[1] == "070509.500-played.wav"
 
 
 DAYS = ("2026-11-28", "2026-11-30", "2026-11-29")

@@ -8,7 +8,7 @@ from aican_audio.pcm import duration
 from aican_audio.wav import encode
 from aican_recording.audio import RATE
 
-from aican_recording_files.laying import expired, file_name, laid, longest_gap
+from aican_recording_files.domain.laying import expired, file_name, laid, longest_gap
 
 if TYPE_CHECKING:
     from collections.abc import Callable
