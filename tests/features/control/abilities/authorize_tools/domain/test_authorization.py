@@ -8,6 +8,7 @@ from aican.features.control.abilities.authorize_tools.domain.authorization impor
     state_of,
     step_for,
     stored_declaration,
+    waiting,
 )
 from aican.features.control.domain.tool import McpServer, Tool
 
@@ -130,3 +131,9 @@ def test_a_tool_never_chosen_is_pending() -> None:
 
 def test_a_tool_accepted_as_declared_another_way_is_pending() -> None:
     assert state_of(replace(CHRONO, command="chrono"), acceptance(CHRONO, None, ())) == "pending"
+
+
+def test_the_tools_neither_accepted_nor_refused_wait() -> None:
+    radio, lamp = replace(CHRONO, alias="radio"), replace(CHRONO, alias="lamp")
+    choices = {CHRONO.alias: acceptance(CHRONO, None, ()), "radio": refusal(radio)}
+    assert waiting((CHRONO, radio, lamp), choices) == (lamp,)

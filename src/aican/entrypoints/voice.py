@@ -60,6 +60,7 @@ from aican.entrypoints.tools import (
     declared_tools,
     stale_sheet_warning,
     stale_sheets,
+    waiting_notice,
 )
 from aican.entrypoints.transport import Told, carry, with_pauses
 from aican.entrypoints.understanding import Scoring, opened_scores
@@ -932,7 +933,10 @@ async def _started(tunable: _Tunable) -> None:
     running.voice_ready = True
     logger.info("the speech server is ready: what is heard is taken from now on")
     await tunable.events.send(VoiceReady(sentences=sentences_of(kit.language.voice_ready)))
-    await tunable.events.send(Asked(sentences=sentences_of(greeting), ending=False))
+    notice = waiting_notice(running.settings.command_sheets, declared_tools(running.settings), kit.language)
+    if notice:
+        logger.info("told when greeting: %s", notice)
+    await tunable.events.send(Asked(sentences=(*sentences_of(greeting), *sentences_of(notice)), ending=False))
     voices = kit.pipeline.after_the_agent.voices
     if not voices.ready:
         voices.ready = True

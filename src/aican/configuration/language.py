@@ -93,6 +93,8 @@ class LanguagePack(_Strict):
     unanswered: str
     voice_lost: str
     refused_tool: str
+    waiting_tool: str
+    waiting_tools: str
     new_session: str
     unsaid_reminder: str
     foreground_refusal: str
