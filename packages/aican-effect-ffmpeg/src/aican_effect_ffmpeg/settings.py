@@ -13,7 +13,8 @@ class LoudnessSettings(_Table):
     effect: Literal["loudness"] = Field(
         description=(
             "One loudness for every sound, measured as EBU R128 says, by FFmpeg's `ebur128`: a whole clip by itself, "
-            "a sound heard as it arrives by all that came before it. The first one is heard once it is whole."
+            "a sound heard as it arrives by all that came before it. The first one is heard once it is whole, or three "
+            "seconds long, so a live channel would lose the start of its first sound."
         )
     )
     target: Annotated[float, Field(ge=-40.0, le=-10.0)] = Field(
@@ -30,7 +31,12 @@ class LoudnessSettings(_Table):
 
 
 class SpeedSettings(_Table):
-    effect: Literal["speed"] = Field(description="A change of pace at the same pitch, by FFmpeg's `atempo`.")
+    effect: Literal["speed"] = Field(
+        description=(
+            "A change of pace at the same pitch, by FFmpeg's `atempo`; on a live channel, such as the programs', the "
+            "sound would run short, or fall behind."
+        )
+    )
     factor: Annotated[float, Field(ge=0.5, le=2.0)] = Field(
         description="The pace, from 0.5 to 2.0: 1.2 speaks a fifth faster at the same pitch (ADR-022)."
     )

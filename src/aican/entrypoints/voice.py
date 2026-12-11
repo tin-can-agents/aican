@@ -19,6 +19,7 @@ from aican.configuration.telemetry import run_attributes
 from aican.entrypoints.acknowledgement import Acknowledged, Opening, bridge_of, request_of
 from aican.entrypoints.adapters import section_of
 from aican.entrypoints.assistant import unanswered_after_of
+from aican.entrypoints.effects import CLIP, ChannelEffects, EffectedRecordings, EffectedSound, entered_effects
 from aican.entrypoints.hearing import (
     Detecting,
     Judging,
@@ -541,7 +542,7 @@ class _AfterTheAgent:
     voices: Voices
     revoicing: Revoicing
     announcements: Announcements
-    recordings: ClipStream
+    recordings: EffectedRecordings
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -549,6 +550,7 @@ class _AudioOut:
     player: Player
     hold_music: Switched[HoldMusic | None]
     startup_music: HoldMusic | None
+    effects: ChannelEffects
     tool_sound: ToolSound | None
     entries: tuple[Entry, ...]
 
@@ -646,17 +648,21 @@ async def _rebuilt_into_the_mouth(readies: AsyncIterable[Ready], tunable: _Tunab
             await tunable.events.send(Rebuilt())
 
 
-def _hold_music_opening(settings: Settings, speaker: Outlet, bus: Bus) -> AbstractAsyncContextManager[HoldMusic | None]:
+def _hold_music_opening(
+    settings: Settings, speaker: Outlet, effects: ChannelEffects, bus: Bus
+) -> AbstractAsyncContextManager[HoldMusic | None]:
     context = Context(brick=HOLD_MUSIC, clock=anyio.current_time, publish=bus.publish)
-    opening = music_opened(settings.hold_music, settings.hold_music, speaker, context, "hold music")
+    started = partial(effects.started, HOLD_MUSIC)
+    opening = music_opened(settings.hold_music, settings.hold_music, speaker, started, context)
     return published(HOLD_MUSIC, opening, bus.publish)
 
 
 def _startup_music_opening(
-    settings: Settings, speaker: Outlet, bus: Bus
+    settings: Settings, speaker: Outlet, effects: ChannelEffects, bus: Bus
 ) -> AbstractAsyncContextManager[HoldMusic | None]:
     context = Context(brick=STARTUP_MUSIC, clock=anyio.current_time, publish=bus.publish)
-    opening = music_opened(settings.hold_music.startup, settings.hold_music, speaker, context, "startup music")
+    started = partial(effects.started, STARTUP_MUSIC)
+    opening = music_opened(settings.hold_music.startup, settings.hold_music, speaker, started, context)
     return published(STARTUP_MUSIC, opening, bus.publish)
 
 
@@ -665,7 +671,7 @@ async def _rebuild_hold_music(tunable: _Tunable, running: Settings, settings: Se
         return
     audio_out = tunable.kit.pipeline.audio_out
     speaker = audio_out.player.output(Kind.HOLD_MUSIC)
-    await audio_out.hold_music.switch(_hold_music_opening(settings, speaker, tunable.kit.sides.bus))
+    await audio_out.hold_music.switch(_hold_music_opening(settings, speaker, audio_out.effects, tunable.kit.sides.bus))
     logger.info("hold music rebuilt: %s", settings.hold_music.adapter)
 
 
@@ -856,6 +862,8 @@ async def _rebuild(tunable: _Tunable, running: Settings, settings: Settings) -> 
     heard = await _rebuild_input(
         tunable, running, await _rebuild_local(tunable, running, await _rebuild_hearing(tunable, running, settings))
     )
+    if not await tunable.kit.pipeline.audio_out.effects.reload(running.channels, heard.channels):
+        heard = kept(heard, running, "channels")
     await _rebuild_hold_music(tunable, running, heard)
     taken, swapped = await _rebuild_voice(tunable, running, heard)
     taken = await _rebuild_telemetry(tunable, running, taken)
@@ -1301,6 +1309,7 @@ class _Entered:
     levels: _Levels
     recording: _Recorded
     tool_sound: ToolSound | None
+    effects: ChannelEffects
     input_processing: Processing
     voice_watch: Watch
     voice: Switched[Synthesis]
@@ -1329,6 +1338,7 @@ async def _entered(
         )
     )
     tool_sound = await tool_sound_entered(adapters, settings.tool_sound, bus.publish)
+    effects = await entered_effects(adapters, settings.channels, drain_after=settings.drain_after, publish=bus.publish)
     input_processing = Processing(
         await adapters.enter_async_context(
             switched(
@@ -1358,6 +1368,7 @@ async def _entered(
         levels=levels,
         recording=recording,
         tool_sound=tool_sound,
+        effects=effects,
         input_processing=input_processing,
         voice_watch=voice_watch,
         voice=voice,
@@ -1388,21 +1399,24 @@ def _after_the_agent(entered: _Entered, clips: AudioSource, bus: Bus) -> _AfterT
         voices=voices,
         revoicing=Revoicing(voices, entered.voice, partial(bus.publish, Ready(brick=VOICE))),
         announcements=entered.spoken.announcements,
-        recordings=ClipStream(source=clips, rate=RATE),
+        recordings=EffectedRecordings(
+            recordings=ClipStream(source=clips, rate=RATE), started=partial(entered.effects.started, CLIP)
+        ),
     )
 
 
 async def _entered_audio_out(
-    adapters: AsyncExitStack, settings: Settings, player: Player, tool_sound: ToolSound | None, bus: Bus
+    adapters: AsyncExitStack, settings: Settings, player: Player, entered: _Entered, bus: Bus
 ) -> _AudioOut:
     music = player.output(Kind.HOLD_MUSIC)
     return _AudioOut(
         player=player,
         hold_music=await adapters.enter_async_context(
-            switched(_hold_music_opening(settings, music, bus), _draining(settings, "hold_music"))
+            switched(_hold_music_opening(settings, music, entered.effects, bus), _draining(settings, "hold_music"))
         ),
-        startup_music=await adapters.enter_async_context(_startup_music_opening(settings, music, bus)),
-        tool_sound=tool_sound,
+        startup_music=await adapters.enter_async_context(_startup_music_opening(settings, music, entered.effects, bus)),
+        effects=entered.effects,
+        tool_sound=entered.tool_sound,
         entries=entries(settings.tools),
     )
 
@@ -1450,7 +1464,10 @@ def _run(tunable: _Tunable, flows: _Flows, settings: Settings) -> None:
 def _fed_into_the_mix(tasks: TaskGroup, audio_out: _AudioOut) -> None:
     if audio_out.tool_sound is not None:
         for entry in audio_out.entries:
-            sound = EntrySound(sound=audio_out.tool_sound, entry=entry)
+            sound = EffectedSound(
+                sound=EntrySound(sound=audio_out.tool_sound, entry=entry),
+                started=partial(audio_out.effects.started, entry.value),
+            )
             _ = tasks.start_soon(relay_tools, sound, audio_out.player.output(KINDS[entry]))
 
 
@@ -1487,7 +1504,7 @@ async def converse(
             before_the_agent=_before_the_agent(language, entered),
             agent=side,
             after_the_agent=_after_the_agent(entered, wiring.clips, bus),
-            audio_out=await _entered_audio_out(adapters, settings, player, entered.tool_sound, bus),
+            audio_out=await _entered_audio_out(adapters, settings, player, entered, bus),
             superseded=superseded,
         )
         sides = _SideChannels(

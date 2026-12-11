@@ -410,6 +410,11 @@ def test_the_ceiling_of_the_master_is_applied() -> None:
     assert changed("", "[master]\nceiling = -1.0").applied == ("master.ceiling",)
 
 
+def test_the_effects_of_any_channel_are_applied() -> None:
+    reload = changed("", '[[channels.hold_music.effects.ffmpeg.chain]]\neffect = "compressor"')
+    assert reload.applied == ("channels.hold_music.effects.ffmpeg.chain",)
+
+
 def test_the_channels_are_applied() -> None:
     reload = changed("", '[channels.clip]\ngain = 0.5\n[channels.alarm]\nduring_pause = "waits"')
     assert reload.applied == ("channels.alarm.during_pause", "channels.clip.gain")
