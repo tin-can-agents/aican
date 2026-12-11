@@ -3,7 +3,7 @@ from dataclasses import dataclass, field
 
 import pytest
 from aican_acknowledgement.ports import Request
-from aican_acknowledgement_router.router import Router
+from aican_acknowledgement_router.implementation.routing.router import Router
 
 pytestmark = pytest.mark.anyio
 

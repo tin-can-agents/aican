@@ -7,14 +7,14 @@ from aican_acknowledgement.ports import Bridge, Outcome, Prepare, Refused
 from aican_acknowledgement_router.adapter import RouterAcknowledgementAdapter
 from aican_kernel.adapter import Section
 from aican_testing.acknowledgement_conformance import AcknowledgementConformance
-from aican_testing.conformance import context
+from aican_testing.conformance import AdapterConformance, Settled, context, said_nothing
 
 pytestmark = pytest.mark.anyio
 
 NOTHING: Section = {}
 
 
-class TestRouterConforms(AcknowledgementConformance):
+class TestRouterConforms(AcknowledgementConformance, AdapterConformance):
     @pytest.fixture
     def acknowledgement_adapter(self) -> RouterAcknowledgementAdapter:
         return RouterAcknowledgementAdapter()
@@ -22,6 +22,18 @@ class TestRouterConforms(AcknowledgementConformance):
     @pytest.fixture
     def acknowledgement_section(self) -> Section:
         return NOTHING
+
+    @pytest.fixture
+    def adapter(self, acknowledgement_adapter: RouterAcknowledgementAdapter) -> RouterAcknowledgementAdapter:
+        return acknowledgement_adapter
+
+    @pytest.fixture
+    def section(self) -> Section:
+        return {"sentences": {}}
+
+    @pytest.fixture
+    def settled(self) -> Settled:
+        return said_nothing
 
 
 @dataclass(slots=True)
