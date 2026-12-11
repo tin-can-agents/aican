@@ -66,6 +66,7 @@ members = [
     "aican-transcriber",
     "aican-transcriber-faster-whisper",
     "aican-transport",
+    "aican-transport-livekit",
     "aican-transport-mumble",
     "aican-transport-pipewire",
     "aican-turn-detector",
@@ -174,6 +175,7 @@ dev = [
     { name = "aican-tool-sound-pipewire" },
     { name = "aican-tool-watch-dbus" },
     { name = "aican-transcriber-faster-whisper" },
+    { name = "aican-transport-livekit" },
     { name = "aican-transport-mumble" },
     { name = "aican-transport-pipewire" },
     { name = "aican-turn-detector-silence" },
@@ -287,6 +289,7 @@ dev = [
     { name = "aican-tool-sound-pipewire", editable = "packages/aican-tool-sound-pipewire" },
     { name = "aican-tool-watch-dbus", editable = "packages/aican-tool-watch-dbus" },
     { name = "aican-transcriber-faster-whisper", editable = "packages/aican-transcriber-faster-whisper" },
+    { name = "aican-transport-livekit", editable = "packages/aican-transport-livekit" },
     { name = "aican-transport-mumble", editable = "packages/aican-transport-mumble" },
     { name = "aican-transport-pipewire", editable = "packages/aican-transport-pipewire" },
     { name = "aican-turn-detector-silence", editable = "packages/aican-turn-detector-silence" },
@@ -1300,6 +1303,29 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [{ name = "aican-kernel", editable = "packages/aican-kernel" }]
+
+[[package]]
+name = "aican-transport-livekit"
+version = "0.1.0"
+source = { editable = "packages/aican-transport-livekit" }
+dependencies = [
+    { name = "aican-kernel" },
+    { name = "aican-transport" },
+    { name = "anyio" },
+    { name = "livekit" },
+    { name = "pydantic" },
+    { name = "stamina" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aican-kernel", editable = "packages/aican-kernel" },
+    { name = "aican-transport", editable = "packages/aican-transport" },
+    { name = "anyio", specifier = ">=4.15.1" },
+    { name = "livekit", specifier = ">=1.3.0" },
+    { name = "pydantic", specifier = ">=2.14.2" },
+    { name = "stamina", specifier = ">=26.1.0" },
+]
 
 [[package]]
 name = "aican-transport-mumble"

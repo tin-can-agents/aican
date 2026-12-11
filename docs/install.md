@@ -24,6 +24,8 @@ Left unnamed, the microphone and the speakers are the system's default ones, fol
 
 With loudspeakers, load PipeWire's [`module-echo-cancel`](https://docs.pipewire.org/page_module_echo_cancel.html) and name its source and sink in `transport.pipewire.capture` and `transport.pipewire.playback`.
 
+`aican-transport-livekit` carries the call over a [LiveKit](https://livekit.io/) server, encrypted end to end ([ADR-078](decisions/ADR-078-livekit-carries-the-call-encrypted-end-to-end-and-nothing-in-clear.md)). It cannot be used yet: it refuses to start without a key, which comes from pairing a phone, and no phone can be paired yet.
+
 `uv sync` installs the client of Voxtral, `aican-speech-openai`, never its server. Voxtral runs in an environment of its own, outside the workspace, locked in `packages/aican-speech-openai/src/aican_speech_openai/resources/uv.lock`, which ships in the package with its script, with vLLM 0.32.0 and Python 3.12; the environment lives in `$XDG_DATA_HOME/aican/voxtral`, `~/.local/share/aican/voxtral` by default. Install it, and download the model, about 8 GB, once, with the network:
 
 ```bash
