@@ -5,9 +5,10 @@ import logging
 import math
 import os
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Final, assert_never, cast
+from typing import TYPE_CHECKING, Final, assert_never, cast, override
 
 import anyio
+from aican_agent_output.ports import AgentOutput
 
 from aican_agent_output_socket.domain.requests import (
     Ignored,
@@ -137,9 +138,10 @@ async def _served(arrived: AsyncIterable[Client]) -> None:
 
 
 @dataclass(frozen=True, slots=True)
-class SocketServer:
+class SocketServer(AgentOutput):
     path: Path
 
+    @override
     async def follow(self, feed: Feed, /) -> None:
         await _private(self.path.parent)
         if await _answers(self.path):

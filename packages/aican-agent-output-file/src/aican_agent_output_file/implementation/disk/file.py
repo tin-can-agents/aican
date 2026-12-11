@@ -1,8 +1,9 @@
 import os
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, override
 
 import anyio
+from aican_agent_output.ports import AgentOutput
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -19,9 +20,10 @@ def _append(path: Path, line: str) -> None:
 
 
 @dataclass(frozen=True, slots=True)
-class AppendedFile:
+class AppendedFile(AgentOutput):
     path: Path
 
+    @override
     async def follow(self, feed: Feed, /) -> None:
         async with feed.live() as lines:
             async for line in lines:

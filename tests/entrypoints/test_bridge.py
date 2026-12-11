@@ -16,7 +16,7 @@ from anyio.abc import TaskStatus
 from aican.configuration.language import LanguagePack, language_pack
 from aican.configuration.reload import Configuration, Loaded
 from aican.configuration.sections import validated
-from aican.configuration.settings import Settings, default_config_file
+from aican.configuration.settings import Settings, default_config_file, history_directory
 from aican.entrypoints.bridge import Reloading, config_file, main, now, relogged, serve, watched
 from aican.entrypoints.commands.reload import pid_file
 from aican.entrypoints.conversation.updates import AssistantSide
@@ -217,6 +217,12 @@ session_file = "{home}/session"
 
 def toml_of(home: Path, command: str, args: tuple[str, ...]) -> str:
     return TOML.format(home=home, command=command, args=json.dumps(list(args)))
+
+
+@pytest.mark.anyio
+async def test_the_conversation_is_kept_in_the_history(home: Path) -> None:
+    _ = await served(configuration_of(home, SAYING_GOODBYE), telling_then_leaving)
+    assert [path.name async for path in anyio.Path(history_directory()).iterdir()] == ["scripted.jsonl"]
 
 
 @pytest.mark.anyio
