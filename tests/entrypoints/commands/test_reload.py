@@ -19,6 +19,7 @@ from pathlib import Path
 from aican.libraries.pid_file.pid_file import written
 
 _ = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGHUP})
+_ = signal.signal(signal.SIGHUP, lambda _number, _frame: None)
 with written(Path(sys.argv[1])):
     print("ready", flush=True)
     print(signal.Signals(signal.sigwait({signal.SIGHUP})).name, flush=True)
