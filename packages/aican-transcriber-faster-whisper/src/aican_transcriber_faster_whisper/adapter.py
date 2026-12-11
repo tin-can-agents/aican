@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING, Final, cast
 
 import anyio
 from aican_kernel.discovery import deferred
-from aican_kernel.launches import Launch
+from aican_kernel.launches import Launch, unless_set
 from aican_kernel.problems import Category, Problem
 from pydantic import ValidationError
 
@@ -16,12 +16,20 @@ if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable, Coroutine
 
     from aican_kernel.adapter import Context, Schema, Section
+    from aican_kernel.launches import Environment
     from aican_transcriber.ports import Transcriber
 
     from aican_transcriber_faster_whisper.implementation.bus.recognizer import Recognizer
 
 ENGINE: Final = "aican_transcriber_faster_whisper.implementation.whisper.engine:load_whisper"
-LAUNCH: Final = Launch(prefix=(), variables=cuda_variables)
+RUNTIME: Final = {"ORT_DISABLE_TELEMETRY": "1"}
+
+
+def _variables(environment: Environment, /) -> Environment:
+    return {**cuda_variables(environment), **unless_set(RUNTIME, environment)}
+
+
+LAUNCH: Final = Launch(prefix=(), variables=_variables)
 
 
 @dataclass(frozen=True, slots=True)

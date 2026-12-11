@@ -23,6 +23,9 @@ dependencies = [
     "transformers>=5.22.2",
 ]
 
+[project.entry-points."aican.launches"]
+"turn_detector.smart_turn" = "aican_turn_detector_smart_turn.adapter:LAUNCH"
+
 [project.entry-points."aican.turn_detectors"]
 smart_turn = "aican_turn_detector_smart_turn.adapter:SmartTurnDetectorAdapter"
 

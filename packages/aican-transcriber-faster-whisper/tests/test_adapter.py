@@ -13,6 +13,7 @@ from aican_testing.launch_conformance import LaunchConformance
 from aican_testing.samples import silence
 from aican_testing.transcriber_conformance import TranscriberConformance
 from aican_transcriber_faster_whisper.adapter import LAUNCH, FasterWhisperRecognizerAdapter
+from aican_transcriber_faster_whisper.implementation.cuda.libraries import cuda_variables
 
 pytestmark = pytest.mark.anyio
 
@@ -47,6 +48,14 @@ class TestTheFasterWhisperLaunchConforms(LaunchConformance):
     @pytest.fixture
     def launch(self) -> Launch:
         return LAUNCH
+
+
+def test_the_runtime_of_the_voice_filter_is_launched_with_its_telemetry_off() -> None:
+    assert LAUNCH.variables({})["ORT_DISABLE_TELEMETRY"] == "1"
+
+
+def test_the_libraries_of_cuda_are_still_searched() -> None:
+    assert cuda_variables({}).items() <= LAUNCH.variables({}).items()
 
 
 def test_the_schema_describes_every_setting() -> None:

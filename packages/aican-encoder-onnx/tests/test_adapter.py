@@ -1,12 +1,14 @@
 import numpy as np
 import pytest
 from aican_encoder.discovery import encoder_adapter
-from aican_encoder_onnx.adapter import OnnxEncoderAdapter
+from aican_encoder_onnx.adapter import LAUNCH, OnnxEncoderAdapter
 from aican_encoder_onnx.implementation.onnx.engine import OnnxEncoder, loaded
 from aican_encoder_onnx.settings import OnnxSettings
 from aican_kernel.adapter import Section
+from aican_kernel.launches import Launch
 from aican_testing.conformance import AdapterConformance, Settled, said_nothing
 from aican_testing.encoder_conformance import EncoderConformance
+from aican_testing.launch_conformance import LaunchConformance
 
 
 @pytest.fixture
@@ -34,6 +36,16 @@ class TestConforms(EncoderConformance, AdapterConformance):
     @pytest.fixture
     def settled(self) -> Settled:
         return said_nothing
+
+
+class TestTheOnnxEncoderLaunchConforms(LaunchConformance):
+    @pytest.fixture
+    def launch(self) -> Launch:
+        return LAUNCH
+
+
+def test_the_runtime_is_launched_with_its_telemetry_off() -> None:
+    assert LAUNCH.variables({}) == {"ORT_DISABLE_TELEMETRY": "1"}
 
 
 def test_the_adapter_is_found_by_the_name_onnx() -> None:

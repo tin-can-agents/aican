@@ -1,9 +1,11 @@
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING, Final, cast
 
 import anyio
 from aican_kernel.discovery import deferred
+from aican_kernel.launches import Launch, unless_set
 from aican_kernel.problems import Category, Problem
 from pydantic import ValidationError
 
@@ -16,6 +18,7 @@ if TYPE_CHECKING:
     from aican_kernel.adapter import Context, Schema, Section
 
 ENGINE: Final = "aican_encoder_onnx.implementation.onnx.engine:loaded"
+LAUNCH: Final = Launch(prefix=(), variables=partial(unless_set, {"ORT_DISABLE_TELEMETRY": "1"}))
 
 
 @dataclass(frozen=True, slots=True)

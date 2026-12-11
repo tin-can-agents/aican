@@ -12,3 +12,7 @@ class Launch:
 
 def no_variables(_environment: Environment, /) -> Environment:
     return {}
+
+
+def unless_set(variables: Environment, environment: Environment, /) -> Environment:
+    return {name: value for name, value in variables.items() if name not in environment}

@@ -24,6 +24,9 @@ dependencies = [
 [project.entry-points."aican.encoders"]
 onnx = "aican_encoder_onnx.adapter:OnnxEncoderAdapter"
 
+[project.entry-points."aican.launches"]
+"encoder.onnx" = "aican_encoder_onnx.adapter:LAUNCH"
+
 [project.urls]
 Repository = "https://github.com/tin-can-agents/aican"
 Issues = "https://github.com/tin-can-agents/aican/issues"

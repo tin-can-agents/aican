@@ -517,7 +517,7 @@ Nothing leaves the machine by default. With the `otel` extra installed and an OT
 The bridge exports only when `OTEL_EXPORTER_OTLP_ENDPOINT`, or `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` or `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT`, is set, or when `OTEL_TRACES_EXPORTER`, `OTEL_METRICS_EXPORTER` or `OTEL_LOGS_EXPORTER` names an exporter other than `none` ([ADR-013](decisions/ADR-013-telemetry-behind-a-port-and-the-otel-extra.md)); it then writes no file. The SDK, the exporters and the log handler come from [zero-code instrumentation](https://opentelemetry.io/docs/zero-code/python/): with an endpoint among the [tools' variables](#one-tool-per-signal), start the bridge with the `otel` extra and under `opentelemetry-instrument`, naming the service:
 
 ```bash
-OTEL_SERVICE_NAME=aican ~/path/to/aican/scripts/with-cuda.sh uv run --project ~/path/to/aican --extra cuda --extra otel opentelemetry-instrument aican-bridge
+ORT_DISABLE_TELEMETRY=1 OTEL_SERVICE_NAME=aican ~/path/to/aican/scripts/with-cuda.sh uv run --project ~/path/to/aican --extra cuda --extra otel opentelemetry-instrument aican-bridge
 ```
 
 For Prometheus to scrape the metrics without a collector, choose its exporter and turn off the signals with nowhere to go, since `opentelemetry-instrument` otherwise sends them over OTLP to `localhost:4317`; `OTEL_EXPORTER_PROMETHEUS_HOST` and `OTEL_EXPORTER_PROMETHEUS_PORT` move the endpoint:
