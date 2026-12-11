@@ -8,7 +8,7 @@ from aican_testing.conformance import context
 
 from aican.configuration.language import language_pack
 from aican.configuration.settings import Language, ToolCallsSettings
-from aican.entrypoints.orders import standards_of, tool_calls_of
+from aican.entrypoints.control.orders import standards_of, tool_calls_of
 from aican.features.control.abilities.recognize_orders.domain.standards import standard_domains
 
 pytestmark = pytest.mark.anyio

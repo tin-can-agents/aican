@@ -14,12 +14,13 @@ rules:
   - id: allowed-source-folders
     kind: dir_absent
     level: error
-    message: "This folder is not part of the architecture: a feature holds a domain, an implementation and abilities, each with a domain and an implementation; libraries hold one folder each."
+    message: "This folder is not part of the architecture: a feature holds a domain, an implementation and abilities, each with a domain and an implementation; libraries hold one folder each; the entry points one folder per piece of the wiring."
     paths:
       - "src/aican/**"
       - "!src/aican/configuration"
       - "!src/aican/configuration/languages"
       - "!src/aican/entrypoints"
+      - "!src/aican/entrypoints/{commands,control,conversation,hearing,speaking,understanding}"
       - "!src/aican/features"
       - "!src/aican/features/*"
       - "!src/aican/features/*/abilities"
@@ -42,6 +43,7 @@ rules:
       - "!tests/architecture"
       - "!tests/configuration"
       - "!tests/entrypoints"
+      - "!tests/entrypoints/{commands,control,conversation,hearing,speaking,understanding}"
       - "!tests/features"
       - "!tests/features/*"
       - "!tests/features/*/abilities"
@@ -330,7 +332,7 @@ rules:
     kind: dir_only_contains
     level: error
     message: "The code holds Python only; the languages hold their TOML pack and their instructions in Markdown."
-    select: "src/aican/{configuration,entrypoints,features/*/domain,features/*/implementation,features/*/abilities/*/domain,features/*/abilities/*/implementation,libraries/*}"
+    select: "src/aican/{configuration,entrypoints,entrypoints/*,features/*/domain,features/*/implementation,features/*/abilities/*/domain,features/*/abilities/*/implementation,libraries/*}"
     allow: ["*.py"]
 
   - id: a-package-source-holds-python-its-marker-its-resources-and-the-default-music

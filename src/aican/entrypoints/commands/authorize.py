@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING, Final
 import anyio
 import click
 
-from aican.entrypoints.tools import authorization, chosen_tools, declared_tools, ledger, loaded
+from aican.entrypoints.control.tools import authorization, chosen_tools, declared_tools, ledger, loaded
 from aican.features.control.abilities.authorize_tools.domain.authorization import state_of
 from aican.features.control.abilities.authorize_tools.implementation.authorize_tools import recheck, reconsider, settle
 from aican.features.control.abilities.authorize_tools.implementation.terminal_consent import (

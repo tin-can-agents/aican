@@ -19,8 +19,7 @@ from aican_tool_watch.tools import Tool as WatchedTool
 from anyio.abc import TaskStatus
 
 from aican.configuration.settings import GrammarSettings, LocalControlSettings, ToolCallsSettings, ToolWatchSettings
-from aican.entrypoints.lifecycle import Draining, switched
-from aican.entrypoints.orders import (
+from aican.entrypoints.control.orders import (
     AskedOfTheConversation,
     Calling,
     Players,
@@ -39,6 +38,7 @@ from aican.entrypoints.orders import (
     watched,
     watched_tools,
 )
+from aican.entrypoints.lifecycle import Draining, switched
 from aican.features.control.abilities.recognize_orders.domain.direct_orders import (
     Command,
     Intent,

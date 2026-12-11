@@ -10,8 +10,8 @@ from aican_kernel.problems import Problem
 from aican_tool_launch import ports, targets
 
 from aican.configuration.settings import ToolCallsSettings, ToolLaunchSettings
-from aican.entrypoints.orders import tool_calls_of
-from aican.entrypoints.tool_launch import Launching, launch_adapters, opened_launchers, runnable_with
+from aican.entrypoints.control.orders import tool_calls_of
+from aican.entrypoints.control.tool_launch import Launching, launch_adapters, opened_launchers, runnable_with
 from aican.features.control.abilities.serve_tools.domain.ports import Refused
 from aican.features.control.domain.ports import Done, Failed
 

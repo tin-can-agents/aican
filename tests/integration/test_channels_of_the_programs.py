@@ -6,7 +6,7 @@ from typing import Final
 import pytest
 from aican_tool_sound.entries import Entry
 
-from aican.entrypoints.tool_sound import KINDS, EntrySound
+from aican.entrypoints.speaking.tool_sound import KINDS, EntrySound
 from aican.features.speaking.abilities.mix.domain.channels import Kind, Pausing, Treatment, channels
 from aican.features.speaking.abilities.mix.domain.ducking import DuckingRules
 from aican.features.speaking.abilities.mix.domain.levels import FIXED

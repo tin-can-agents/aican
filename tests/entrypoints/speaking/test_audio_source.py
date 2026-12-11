@@ -6,7 +6,14 @@ from aican_kernel.adapter import Context
 from aican_kernel.bus import Bus
 
 from aican.configuration.settings import ClipsSourceSettings, HoldMusicSettings
-from aican.entrypoints.audio_source import NoClips, adapter_of, location_of, opened_clips, opened_source, section_of
+from aican.entrypoints.speaking.audio_source import (
+    NoClips,
+    adapter_of,
+    location_of,
+    opened_clips,
+    opened_source,
+    section_of,
+)
 
 pytestmark = pytest.mark.anyio
 

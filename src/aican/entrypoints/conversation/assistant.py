@@ -8,7 +8,7 @@ from aican_assistant.discovery import assistant_adapter
 from aican_kernel.discovery import version_of
 
 from aican.entrypoints.adapters import adapter_of, context_of, section_of
-from aican.entrypoints.tools import declared_tools, ledger, own_tool_servers
+from aican.entrypoints.control.tools import declared_tools, ledger, own_tool_servers
 from aican.features.control.abilities.authorize_tools.domain.authorization import reachable
 from aican.features.conversation.abilities.hold_conversation.domain.assistant import (
     AgentMessageChunk,

@@ -16,9 +16,9 @@ from aican_speech.ports import Cache, Shaping, SpeechAdapter, Synthesis, Synthes
 
 from aican.configuration.language import language_pack
 from aican.configuration.settings import Settings, SpeechSynthesisSettings
-from aican.entrypoints import speech
 from aican.entrypoints.lifecycle import Draining, Refusal, Retirements, switched
-from aican.entrypoints.speech import (
+from aican.entrypoints.speaking import speech
+from aican.entrypoints.speaking.speech import (
     SPEECH_SYNTHESIS,
     Revoicing,
     Voices,

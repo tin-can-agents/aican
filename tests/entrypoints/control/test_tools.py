@@ -3,7 +3,7 @@ from typing import Final
 
 from aican.configuration.language import language_pack
 from aican.configuration.settings import CommandSheetsSettings
-from aican.entrypoints.tools import (
+from aican.entrypoints.control.tools import (
     STATE_FILE,
     own_tool_servers,
     stale_sheet_warning,

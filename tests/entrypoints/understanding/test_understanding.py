@@ -3,7 +3,7 @@ from aican_kernel.events import Event
 
 from aican.configuration.settings import UnderstandingSettings
 from aican.entrypoints.lifecycle import Draining, switched
-from aican.entrypoints.understanding import Scoring, opened_scores
+from aican.entrypoints.understanding.understanding import Scoring, opened_scores
 
 pytestmark = pytest.mark.anyio
 

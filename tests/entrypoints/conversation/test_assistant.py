@@ -14,7 +14,8 @@ from aican_kernel.events import Event
 from aican.configuration.language import language_pack
 from aican.configuration.sections import load_settings
 from aican.configuration.settings import AssistantSettings
-from aican.entrypoints.assistant import (
+from aican.entrypoints.command_line import aican
+from aican.entrypoints.conversation.assistant import (
     Asking,
     Line,
     Spoken,
@@ -24,7 +25,6 @@ from aican.entrypoints.assistant import (
     unanswered_after_of,
     update_of,
 )
-from aican.entrypoints.command_line import aican
 from aican.features.conversation.abilities.hold_conversation.domain.assistant import (
     AgentMessageChunk,
     ClipStopRequested,

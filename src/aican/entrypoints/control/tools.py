@@ -7,8 +7,8 @@ import click
 from aican.configuration.declarations import described_by
 from aican.configuration.sections import Refused, report, validated
 from aican.configuration.settings import read_config
+from aican.entrypoints.control.tool_description import opened_sources, tool_of
 from aican.entrypoints.lifecycle import unheard
-from aican.entrypoints.tool_description import opened_sources, tool_of
 from aican.features.control.abilities.authorize_tools.domain.authorization import holds, reachable, signature, waiting
 from aican.features.control.abilities.authorize_tools.implementation.authorize_tools import Authorization
 from aican.features.control.abilities.authorize_tools.implementation.ledger_file import LedgerFile

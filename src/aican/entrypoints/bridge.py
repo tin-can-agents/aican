@@ -19,7 +19,8 @@ from aican.configuration.log_config import logging_of, reapply_logging
 from aican.configuration.reload import Configuration, Loaded, kept_logging, logging_changed
 from aican.configuration.sections import Refused, report, validated
 from aican.configuration.settings import Settings, default_config_file, read_config
-from aican.entrypoints.assistant import (
+from aican.entrypoints.commands.reload import pid_file as bridge_pid_file
+from aican.entrypoints.conversation.assistant import (
     ASSISTANT,
     Asking,
     Line,
@@ -29,14 +30,13 @@ from aican.entrypoints.assistant import (
     for_a_new_call,
     opened_assistant,
 )
-from aican.entrypoints.audio_source import CLIP_SOURCE, location_of, opened_clips
 from aican.entrypoints.crashes import crash_file_of, watching_crashes, watching_hangs
 from aican.entrypoints.error_reporting import reporting_errors
 from aican.entrypoints.hangup import ending_on_termination, reload_on
 from aican.entrypoints.lifecycle import published, watching
 from aican.entrypoints.logs import configure_logging, run_logged
-from aican.entrypoints.reload import pid_file as bridge_pid_file
-from aican.entrypoints.speech import SPEECH_SYNTHESIS
+from aican.entrypoints.speaking.audio_source import CLIP_SOURCE, location_of, opened_clips
+from aican.entrypoints.speaking.speech import SPEECH_SYNTHESIS
 from aican.entrypoints.transport import TRANSPORT, opened_transport
 from aican.entrypoints.voice import AssistantSide, Wiring, converse
 from aican.features.conversation.abilities.hold_conversation.domain.assistant import SessionUpdate

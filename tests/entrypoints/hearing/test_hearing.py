@@ -15,7 +15,7 @@ from aican_turn_detector.ports import TurnDetector
 from aican_voice_detector.ports import VoiceDetector
 
 from aican.configuration.settings import EndOfTurnSettings, SpeechRecognitionSettings, VoiceActivitySettings
-from aican.entrypoints.hearing import (
+from aican.entrypoints.hearing.hearing import (
     Detecting,
     Judging,
     Recognizing,
@@ -32,7 +32,7 @@ pytestmark = pytest.mark.anyio
 
 RATE: Final = 48_000
 TINY_REVISION: Final = (
-    (Path(__file__).parents[1] / "fixtures" / "whisper_tiny.revision").read_text(encoding="utf-8").strip()
+    (Path(__file__).parents[2] / "fixtures" / "whisper_tiny.revision").read_text(encoding="utf-8").strip()
 )
 
 DRAINING = Draining(port="speech_recognition", after=60.0)

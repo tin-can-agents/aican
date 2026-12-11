@@ -8,7 +8,7 @@ from aican_kernel.adapter import Section
 from aican_kernel.commands import Arguments, Command, Done, Failed, Kind, Parameter
 from click.testing import CliRunner, Result
 
-from aican.entrypoints.adapter_commands import adapter_groups
+from aican.entrypoints.commands.adapter_commands import adapter_groups
 from aican.libraries.console.invocation import Invocation, Terminal
 
 MUMBLE: Final = """

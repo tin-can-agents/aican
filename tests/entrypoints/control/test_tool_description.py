@@ -7,7 +7,7 @@ from aican_tool_description import commands, tools
 
 from aican.configuration.declarations import described_by
 from aican.configuration.settings import CommandSheetsSettings, ToolSettings
-from aican.entrypoints.tool_description import Source, opened_sources, tool_of
+from aican.entrypoints.control.tool_description import Source, opened_sources, tool_of
 from aican.features.control.domain.documents import Publications, Unreadable
 from aican.features.control.domain.sheet import Attempt, Command, Hints
 from aican.features.control.domain.tool import Server, Tool

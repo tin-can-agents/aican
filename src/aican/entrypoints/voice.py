@@ -16,24 +16,8 @@ from aican_transport.received import Frame
 
 from aican.configuration.reload import hold_music_changed, kept, kept_voice, voice_changed
 from aican.configuration.telemetry import run_attributes
-from aican.entrypoints.acknowledgement import Acknowledged, Opening, bridge_of, request_of
 from aican.entrypoints.adapters import section_of
-from aican.entrypoints.assistant import unanswered_after_of
-from aican.entrypoints.effects import CLIP, ChannelEffects, EffectedRecordings, EffectedSound, entered_effects
-from aican.entrypoints.hearing import (
-    Detecting,
-    Judging,
-    Recognizing,
-    end_of_turn_of,
-    opened_transcriber,
-    opened_turn_detector,
-    opened_voice_detector,
-    refusal_of,
-)
-from aican.entrypoints.hold_music import music_opened
-from aican.entrypoints.input_processing import Processing, opened_input_processor
-from aican.entrypoints.lifecycle import Draining, Refusal, Retirements, Switched, Watch, published, switched, watching
-from aican.entrypoints.orders import (
+from aican.entrypoints.control.orders import (
     AskedOfTheConversation,
     Calling,
     Players,
@@ -48,16 +32,11 @@ from aican.entrypoints.orders import (
     vocabulary_of,
     watched_tools,
 )
-from aican.entrypoints.orders import (
+from aican.entrypoints.control.orders import (
     Recognizing as RecognizingOrders,
 )
-from aican.entrypoints.recording import RECORDING, opened_recording
-from aican.entrypoints.speech import SPEECH_SYNTHESIS, Revoicing, Voices, opened_speech, voice_of, voice_streamed
-from aican.entrypoints.telemetry import opened_telemetry, told
-from aican.entrypoints.tool_launch import runnable_with
-from aican.entrypoints.tool_sound import KINDS, EntrySound, channel_aliases, entries
-from aican.entrypoints.tool_sound import entered as tool_sound_entered
-from aican.entrypoints.tools import (
+from aican.entrypoints.control.tool_launch import runnable_with
+from aican.entrypoints.control.tools import (
     accepted_commands,
     accepted_tools,
     declared_tools,
@@ -65,8 +44,36 @@ from aican.entrypoints.tools import (
     stale_sheets,
     waiting_notice,
 )
+from aican.entrypoints.conversation.assistant import unanswered_after_of
+from aican.entrypoints.hearing.hearing import (
+    Detecting,
+    Judging,
+    Recognizing,
+    end_of_turn_of,
+    opened_transcriber,
+    opened_turn_detector,
+    opened_voice_detector,
+    refusal_of,
+)
+from aican.entrypoints.hearing.input_processing import Processing, opened_input_processor
+from aican.entrypoints.lifecycle import Draining, Refusal, Retirements, Switched, Watch, published, switched, watching
+from aican.entrypoints.recording import RECORDING, opened_recording
+from aican.entrypoints.speaking.effects import CLIP, ChannelEffects, EffectedRecordings, EffectedSound, entered_effects
+from aican.entrypoints.speaking.hold_music import music_opened
+from aican.entrypoints.speaking.speech import (
+    SPEECH_SYNTHESIS,
+    Revoicing,
+    Voices,
+    opened_speech,
+    voice_of,
+    voice_streamed,
+)
+from aican.entrypoints.speaking.tool_sound import KINDS, EntrySound, channel_aliases, entries
+from aican.entrypoints.speaking.tool_sound import entered as tool_sound_entered
+from aican.entrypoints.telemetry import opened_telemetry, told
 from aican.entrypoints.transport import Told, carry, with_pauses
-from aican.entrypoints.understanding import Scoring, opened_scores
+from aican.entrypoints.understanding.acknowledgement import Acknowledged, Opening, bridge_of, request_of
+from aican.entrypoints.understanding.understanding import Scoring, opened_scores
 from aican.features.control.abilities.recognize_orders.domain.direct_orders import (
     Command,
     LimitReached,

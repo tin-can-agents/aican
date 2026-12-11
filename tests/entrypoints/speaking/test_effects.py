@@ -7,8 +7,8 @@ import pytest
 from aican_kernel.events import Event
 
 from aican.configuration.settings import ChannelsSettings
-from aican.entrypoints import effects
-from aican.entrypoints.effects import (
+from aican.entrypoints.speaking import effects
+from aican.entrypoints.speaking.effects import (
     CHANNELS,
     CLIP,
     HOLD_MUSIC,

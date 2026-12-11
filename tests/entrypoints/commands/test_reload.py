@@ -10,7 +10,7 @@ import pytest
 from anyio.abc import Process
 from click.testing import CliRunner, Result
 
-from aican.entrypoints.reload import reload
+from aican.entrypoints.commands.reload import reload
 
 BRIDGE: Final = """
 import signal
