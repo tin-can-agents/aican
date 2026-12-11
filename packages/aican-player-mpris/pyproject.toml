@@ -1,0 +1,44 @@
+[project]
+name = "aican-player-mpris"
+version = "0.1.0"
+description = "The Aican player that drives a media player of yours over MPRIS"
+license = "MIT"
+license-files = ["LICENSE"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3.14",
+    "Typing :: Typed",
+]
+requires-python = ">=3.14"
+dependencies = [
+    "aican-kernel>=0.1,<1",
+    "aican-player>=0.1,<1",
+    "anyio>=4.15.1",
+    "dbus-fast>=5.2.0",
+    "pydantic>=2.14.2",
+]
+
+[project.entry-points."aican.players"]
+mpris = "aican_player_mpris.adapter:MprisPlayerAdapter"
+
+[project.urls]
+Repository = "https://github.com/tin-can-agents/aican"
+Issues = "https://github.com/tin-can-agents/aican/issues"
+
+[tool.uv.sources]
+aican-kernel = { workspace = true }
+aican-player = { workspace = true }
+
+[tool.mutmut]
+source_paths = ["src/aican_player_mpris"]
+only_mutate = ["src/aican_player_mpris/domain/*"]
+pytest_add_cli_args = ["--no-cov"]
+pytest_add_cli_args_test_selection = ["tests"]
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14"]
+build-backend = "uv_build"
+
+[tool.aican.tests]
+system-packages = ["dbus-daemon"]

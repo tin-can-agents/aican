@@ -21,6 +21,7 @@ dependencies = [
     "aican-input-processor>=0.1,<1",
     "aican-grammar>=0.1,<1",
     "aican-local-control>=0.1,<1",
+    "aican-player>=0.1,<1",
     "aican-tool-watch>=0.1,<1",
     "aican-tool-call>=0.1,<1",
     "aican-tool-description>=0.1,<1",
@@ -67,6 +68,7 @@ aican-audio-source = { workspace = true }
 aican-error-reporter = { workspace = true }
 aican-grammar = { workspace = true }
 aican-local-control = { workspace = true }
+aican-player = { workspace = true }
 aican-tool-watch = { workspace = true }
 aican-effect = { workspace = true }
 aican-encoder = { workspace = true }

@@ -32,7 +32,6 @@ CHANNELS: Final[Mapping[str, str]] = {
     "alarm": "alarm",
     "notification": "notification",
     HOLD_MUSIC: "hold_music",
-    STARTUP_MUSIC: "hold_music",
 }
 
 

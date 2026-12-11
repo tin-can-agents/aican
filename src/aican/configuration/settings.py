@@ -348,9 +348,8 @@ class HoldMusicSettings(AdaptedSection):
             "radio, `subsonic`, a playlist or songs drawn at random from a server such as Navidrome, or `none`, no "
             "music at all. Its settings sit in the table named after it, such as `[hold_music.folder]`; the tables of "
             "other adapters may stay beside it, unused. The "
-            "audio is decoded as it plays, and each hold picks up where the last one stopped, except a live "
-            "stream, opened again at each hold; a change of this section starts the music again with a new "
-            'pick. By default, the file "A cup of tea" by TAD, CC0, shipped with the `file` adapter, looped.'
+            "audio is read as it plays, and each hold starts at the next track; a change of this section is taken by "
+            'the next hold. By default, the file "A cup of tea" by TAD, CC0, shipped with the `file` adapter, looped.'
         ),
     )
     mode: Mode = Field(default="shuffled", description=MODE_DESCRIPTION)
@@ -378,6 +377,36 @@ class HoldMusicSettings(AdaptedSection):
     @classmethod
     def _removed_keys_say_what_replaced_them(cls, data: object) -> object:
         return _refused_if_removed(data, REMOVED_HOLD_MUSIC_KEYS)
+
+
+class ListeningSettings(AdaptedSection):
+    any_installed: ClassVar[bool] = True
+    adapter: Annotated[str, Field(min_length=1)] = Field(
+        default="none",
+        description=(
+            "Name of the audio source adapter, as its package registers it in the entry point group "
+            "`aican.audio_sources`, of what you ask by voice to listen to, as a playlist by its name. Its settings sit "
+            "in the table named after it, such as `[listening.subsonic]`; the tables of other adapters may stay beside "
+            "it, unused. `none`, the default, listens to the source of the hold music, so that a library is named "
+            "once. A change needs a restart."
+        ),
+    )
+    mode: Mode = Field(default="in_order", description=MODE_DESCRIPTION)
+    repeat: bool = Field(default=False, description=REPEAT_DESCRIPTION)
+
+
+class PlayerSettings(AdaptedSection):
+    any_installed: ClassVar[bool] = True
+    adapter: Annotated[str, Field(min_length=1)] = Field(
+        default="builtin",
+        description=(
+            "Name of the player adapter, as its package registers it in the entry point group `aican.players`, of the "
+            "hold music and of what you ask to listen to: `builtin`, the default, plays in the call what FFmpeg "
+            "decodes; `mpris` drives a media player of yours, such as VLC, over the MPRIS interface of the session "
+            "bus, and its sound comes into the call as that of your other programs does. Its settings sit in the table "
+            "named after it, such as `[player.mpris]`. A change needs a restart."
+        ),
+    )
 
 
 REMOVED_TOOL_SOUND_KEYS: dict[str, str] = {
@@ -951,6 +980,16 @@ class Settings(BaseSettings):
     hold_music: HoldMusicSettings = Field(
         default=HoldMusicSettings(),
         description="The music played while you wait for a reply.",
+        json_schema_extra=_without_default,
+    )
+    listening: ListeningSettings = Field(
+        default=ListeningSettings(),
+        description="What you ask by voice to listen to, in place of the hold music until it stops.",
+        json_schema_extra=_without_default,
+    )
+    player: PlayerSettings = Field(
+        default=PlayerSettings(),
+        description="What plays the hold music and what you ask to listen to.",
         json_schema_extra=_without_default,
     )
     clips: ClipsSettings = Field(

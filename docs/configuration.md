@@ -55,9 +55,21 @@ url = "https://icecast.example.org/jazz"
 
 `mode`, `shuffled` by default or `in_order`, and `repeat` hold for every source but a live stream.
 
+The music is played in the call, by the player built in, or by a media player of yours that speaks [MPRIS](https://specifications.freedesktop.org/mpris-spec/latest/), such as VLC started with `cvlc --control dbus`:
+
+```toml
+[player]
+adapter = "mpris"
+
+[player.mpris]
+name = "vlc"
+```
+
+`name` is what follows `org.mpris.MediaPlayer2.` in the player's name on the session bus. The bridge gives it one track at a time and stops it at the end of the hold; its sound comes into the call as that of [your other programs](how-it-works.md) does, so it must be pointed at the bridge's output. An MPRIS player may publish the address it plays in its metadata, which any program of your session can read: with a Subsonic server, that address carries a token of your account.
+
 ## Hold music from a Subsonic server
 
-Navidrome, and any other server of the [Subsonic API](https://www.subsonic.org/pages/api.jsp), can give the hold music: the bridge plays the `playlist` named there or, without one, asks `getRandomSongs` for a batch of songs, plays each from its `stream`, and asks for another batch when it runs out; each hold picks up the song where the last one stopped ([ADR-044](decisions/ADR-044-hold-music-from-a-live-stream-or-a-subsonic-server-falls-silent-when-they-fail.md)).
+Navidrome, and any other server of the [Subsonic API](https://www.subsonic.org/pages/api.jsp), can give the hold music: the bridge plays the `playlist` named there or, without one, asks `getRandomSongs` for a batch of songs, plays each from its `stream`, and asks for another batch when it runs out; each hold starts at the next song ([ADR-044](decisions/ADR-044-hold-music-from-a-live-stream-or-a-subsonic-server-falls-silent-when-they-fail.md)).
 
 ```toml
 [hold_music]
@@ -156,7 +168,7 @@ It sends `SIGHUP`, the standard signal for a reload, to the bridge named by its 
 A wait already under way, such as the settle after your words, keeps the length it started with. These are rebuilt, and taken between turns, once nothing is said, heard or held:
 
 - the voice: `speech_synthesis.cache_directory` and everything in `[speech_synthesis.openai]`, the address of the server included, and the effects of its channel, `[channels.voice.effects.ffmpeg]`. Any of them opens a new instance of the speech adapter beside the running one, with its own connection, which says it is ready once it has voiced a sentence: when it cannot, as with a model Voxtral does not serve, the running voice stays and the log gives its reason. Otherwise, when the new voice is not the running one, every acknowledgement and announcement is voiced again in the background, from the cache when it already holds them; the old voice says the replies and the old clips play until the whole set is ready, and only then is the cache pruned of the old voice's clips, so switching back voices them again, and the new instance takes over. A change that leaves the voice as it is, such as a timeout, takes over at once;
-- the hold music: `hold_music.adapter`, its tables, `mode`, `repeat`, `fade_in` and `fade_out`; the new music is made ready before it replaces the running one, and it starts again with a new pick rather than where the last one stopped; one that cannot be read gives silence, as at start. `[hold_music.startup]` needs a restart;
+- the hold music, outside of turn taking: `hold_music.adapter`, its tables, `mode`, `repeat`, `fade_in` and `fade_out`; the new music is made ready at once and the next hold starts it, while a hold under way ends with the one it started; one that cannot be read gives silence, as at start. `[hold_music.startup]`, `[listening]` and `[player]` need a restart;
 - the voice detector, the end of turn and the speech recognizer, each as a whole section: a change to `[voice_activity]`, `[end_of_turn]` or `[speech_recognition]`, its `adapter` or its table (`voice_activity.silero.voice_probability`, the `short_pause`, `unfinished_silence` and `turn_threshold` of Smart Turn, the model of Whisper) loads the new adapter while the old one goes on listening or transcribing, then swaps it in. One that cannot start, for a model that does not download or a `short_pause` that is not shorter than `silence`, leaves the whole section as it was, and the log says why;
 - `input_processing.adapter` and the adapter's table, such as `[input_processing.livekit]`, whose processor is rebuilt while the old one keeps processing: a new canceller learns the echo anew;
 - `[logging]` and `log_retention`, at once: a section `dictConfig` refuses keeps the running logging, and the log says why;

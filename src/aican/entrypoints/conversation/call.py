@@ -45,4 +45,5 @@ async def call_started(tunable: Tunable) -> None:
 
 async def call_ended(tunable: Tunable) -> None:
     tunable.running.voice_ready = False
+    _ = tunable.kit.pipeline.audio_out.music.background.stop()
     await tunable.events.send(ConversationEnded())

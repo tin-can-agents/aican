@@ -1093,7 +1093,7 @@ async def test_a_rebuild_with_no_new_voice_keeps_the_running_one() -> None:
 async def test_taking_a_rebuilt_voice_is_logged(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level("INFO")
     _ = await played_after_rebuilding(REBUILT_SOUND)
-    assert "the rebuilt voice, clips and hold music are taken between turns" in caplog.text
+    assert "the rebuilt voice and clips are taken between turns" in caplog.text
 
 
 async def retired_after_rebuilding(*, taken: bool) -> bool:
