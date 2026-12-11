@@ -163,14 +163,7 @@ class Spoken:
     assistant: ports.Assistant
 
     async def prompt(self, prompt: Prompt) -> None:
-        await self.assistant.prompt(
-            ports.Prompt(
-                text=prompt.text,
-                interrupted=prompt.interrupted,
-                failure=prompt.failure,
-                notes=prompt.notes,
-            )
-        )
+        await self.assistant.prompt(ports.Prompt(text=prompt.text, notes=prompt.notes))
 
     async def tell(self, text: str) -> None:
         await self.assistant.tell(text)

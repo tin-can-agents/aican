@@ -232,7 +232,7 @@ def test_french_names_the_music_the_alarm_and_the_notification() -> None:
 
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_every_language_tells_the_assistant_what_a_failed_order_means(language: Language) -> None:
-    assert "order_failed" in language_pack(language).instructions
+    assert re.findall(r"{\w+}", language_pack(language).order_failed) == ["{reason}"]
 
 
 def test_english_tells_an_order_that_ran_as_a_past_fact_of_the_bridge_and_no_request() -> None:
@@ -241,6 +241,18 @@ def test_english_tells_an_order_that_ran_as_a_past_fact_of_the_bridge_and_no_req
         "which the user had just given. It is done: do not carry it out again and do not answer it, only take it into "
         "account."
     )
+
+
+def test_english_tells_a_cut_as_a_fact_and_not_as_the_words_of_the_user() -> None:
+    assert language_pack("en").cut_off == (
+        "These are not the user's words: the user cut you off while you were speaking, and did not hear the end of "
+        "your previous answer."
+    )
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_every_language_explains_no_attribute_the_prompt_no_longer_carries(language: Language) -> None:
+    assert re.findall("interrupted|order_failed", language_pack(language).instructions) == []
 
 
 def test_english_says_that_claude_code_does_not_answer_in_english() -> None:
@@ -482,6 +494,8 @@ unsaid_reminder = "Say it."
 unreported_reminder = "Say the result."
 voice_back = "Say it again."
 order_ran = "{order} ran at {time}."
+order_failed = "Not run: {reason}."
+cut_off = "Cut off."
 foreground_refusal = "Hand it out."
 command_action = "runs a command"
 search_action = "searches the files"

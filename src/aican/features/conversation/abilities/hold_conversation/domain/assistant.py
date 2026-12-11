@@ -11,7 +11,6 @@ if TYPE_CHECKING:
 class Prompt:
     text: str
     interrupted: bool
-    failure: str | None
     notes: tuple[str, ...]
 
 

@@ -4,7 +4,6 @@ from typing import Final
 
 from aican_assistant.ports import (
     AgentMessageChunk,
-    Prompt,
     ToolCall,
     ToolCallCompleted,
     ToolCallUpdate,
@@ -37,7 +36,6 @@ from aican_assistant_acp.domain.session import (
     Spoke,
     Told,
     Unheard,
-    prompt_meta,
     session_meta,
     step,
 )
@@ -290,15 +288,6 @@ def test_what_the_bridge_tells_is_said_and_does_not_count_as_the_assistant_speak
         said("rm is refused."),
         UNSAID,
     )
-
-
-def test_a_plain_prompt_carries_no_meta() -> None:
-    assert prompt_meta(Prompt(text="hi", interrupted=False, failure=None, notes=())) == {}
-
-
-def test_a_prompt_tells_its_interruption_and_its_failed_order() -> None:
-    prompt = Prompt(text="hi", interrupted=True, failure="no player", notes=())
-    assert prompt_meta(prompt) == {"interrupted": "true", "order_failed": "no player"}
 
 
 def test_a_foreground_command_refused_in_a_turn_hands_the_agent_the_notice() -> None:

@@ -166,7 +166,7 @@ sequenceDiagram
         alt only noise
             bridge->>you: the acknowledgement the voice cut, again, then resume the reply
         else words
-            bridge->>agent: session/prompt, marked as an interruption
+            bridge->>agent: session/prompt, with a note saying the voice was cut
             Note over bridge: the rest of the reply is dropped
         end
     end
@@ -176,7 +176,7 @@ sequenceDiagram
             Note over bridge: the voice and the hold music go on
         else any other word
             Note over bridge: the voice, an acknowledgement or announcement stop,<br/>the hold music goes down; the rest of the reply is dropped
-            bridge->>agent: session/prompt, marked as an interruption if it cut the reply
+            bridge->>agent: session/prompt, with a note saying so if it cut the reply
         end
     end
     opt you give an order to one of your tools or to a channel, such as « pause VLC » or « pause la musique »
@@ -187,7 +187,7 @@ sequenceDiagram
             bridge->>you: what was done, recorded at startup, such as « Musique en pause. »
             Note over bridge: the agent takes no turn, and is told<br/>of the order that ran with your next words
         else not runnable or failed
-            bridge->>agent: session/prompt, with what failed in order_failed
+            bridge->>agent: session/prompt, with a note saying what failed
         end
     end
     opt you say « pause d'écoute », or a program of yours pauses the listening
@@ -199,7 +199,7 @@ sequenceDiagram
         bridge->>bridge: Whisper transcribes, even a sound dismissed as too short, the stop route matches
         Note over bridge: the voice stops, the rest of the reply is dropped
         bridge->>agent: session/cancel, then permissions refused but reply's until your next words
-        bridge->>agent: session/prompt, marked as an interruption
+        bridge->>agent: session/prompt, with a note saying the voice was cut
     end
     opt you say goodbye
         agent->>bridge: end_session tool, with a goodbye

@@ -118,6 +118,8 @@ class LanguagePack(_Strict):
     unreported_reminder: str
     voice_back: str
     order_ran: str
+    order_failed: str
+    cut_off: str
     foreground_refusal: str
     command_action: str
     search_action: str

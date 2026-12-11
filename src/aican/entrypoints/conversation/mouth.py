@@ -33,6 +33,8 @@ def _news(language: LanguagePack) -> NewsWording:
         notification_said=wording.notification_said,
         notification_missed=wording.notification_missed,
         order_ran=language.order_ran,
+        order_failed=language.order_failed,
+        cut_off=language.cut_off,
         ending_held=wording.ending_held,
     )
 

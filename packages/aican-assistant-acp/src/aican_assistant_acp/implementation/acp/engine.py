@@ -81,7 +81,6 @@ from aican_assistant_acp.domain.session import (
     Spoke,
     Told,
     Unheard,
-    prompt_meta,
     session_meta,
     step,
 )
@@ -344,29 +343,29 @@ class _Agent:
     tasks: TaskGroup
     watch: anyio.CancelScope
 
-    async def _answered(self, texts: tuple[str, ...], meta: dict[str, str]) -> None:
+    async def _answered(self, texts: tuple[str, ...]) -> None:
         prompt: list[Block] = [TextContentBlock(text=text, type="text") for text in texts]
-        await _requested(self.connection.prompt(session_id=self.session_id, prompt=prompt, **meta), "a prompt")
+        await _requested(self.connection.prompt(session_id=self.session_id, prompt=prompt), "a prompt")
         await self.client.heard(Answered(stopped=self.client.stop.stopped))
 
-    async def _turn(self, texts: tuple[str, ...], meta: dict[str, str]) -> None:
+    async def _turn(self, texts: tuple[str, ...]) -> None:
         await self.client.heard(Prompted())
-        await self._answered(texts, meta)
+        await self._answered(texts)
 
     def remind(self, unheard: Unheard) -> None:
         words = self.client.bridge.words
         reminder = words.unsaid if unheard is Unheard.TEXT else words.unreported
-        _ = self.tasks.start_soon(self._answered, (reminder,), dict[str, str]())
+        _ = self.tasks.start_soon(self._answered, (reminder,))
 
     def delegate(self) -> None:
         notice = foreground_notice(self.client.bridge.words.foreground, self.client.accepted.foreground_limit)
-        _ = self.tasks.start_soon(self._turn, (notice,), dict[str, str]())
+        _ = self.tasks.start_soon(self._turn, (notice,))
 
     async def prompt(self, prompt: ports.Prompt, /) -> None:
-        _ = self.tasks.start_soon(self._turn, (*prompt.notes, prompt.text), prompt_meta(prompt))
+        _ = self.tasks.start_soon(self._turn, (*prompt.notes, prompt.text))
 
     async def tell(self, text: str, /) -> None:
-        _ = self.tasks.start_soon(self._turn, (text,), dict[str, str]())
+        _ = self.tasks.start_soon(self._turn, (text,))
 
     async def close(self) -> None:
         self.watch.cancel()

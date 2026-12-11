@@ -12,8 +12,6 @@ if TYPE_CHECKING:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Prompt:
     text: str
-    interrupted: bool
-    failure: str | None
     notes: tuple[str, ...]
 
 

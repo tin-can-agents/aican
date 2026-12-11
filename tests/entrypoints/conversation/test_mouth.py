@@ -30,7 +30,7 @@ async def test_the_mouth_starts_with_what_the_settings_and_the_language_say(wire
 
 async def test_the_mouth_asks_the_agent_through_what_follows_its_stops(wire: Wire) -> None:
     async with wire() as wired:
-        await wired.tunable.base.assistant.prompt(Prompt(text="stop", interrupted=False, failure=None, notes=()))
+        await wired.tunable.base.assistant.prompt(Prompt(text="stop", interrupted=False, notes=()))
         assert (wired.agent.asked, wired.flag.up) == (["stop"], True)
 
 

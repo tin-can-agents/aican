@@ -7,7 +7,7 @@ import anyio
 from aican_audio.pcm import SAMPLE_BYTES, duration
 
 from aican.features.conversation.abilities.hold_conversation.domain.assistant import Prompt
-from aican.features.conversation.abilities.hold_conversation.domain.news import order_told, told
+from aican.features.conversation.abilities.hold_conversation.domain.news import notes_of, told
 from aican.features.conversation.domain.turn_taking import (
     Acknowledge,
     AcknowledgementMissed,
@@ -239,11 +239,10 @@ async def _forward(mouth: Mouth, shell: _Shell, command: Forward) -> None:
     if command.pieces > 1:
         logger.info("joined %d pieces said with pauses", command.pieces)
     mouth.telemetry(forwarded(shell.trace, mouth.clock(), command, mouth.understood(command.text)))
-    notes = tuple(order_told(order, mouth.news) for order in command.ran)
-    if notes:
-        logger.info("orders the bridge ran told to the assistant: %d", len(notes))
+    if command.ran:
+        logger.info("orders the bridge ran told to the assistant: %d", len(command.ran))
     await mouth.assistant.prompt(
-        Prompt(text=command.text, interrupted=command.interrupted, failure=command.failure, notes=notes)
+        Prompt(text=command.text, interrupted=command.interrupted, notes=notes_of(command, mouth.news))
     )
 
 

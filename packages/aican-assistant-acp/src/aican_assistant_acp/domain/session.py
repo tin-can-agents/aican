@@ -14,7 +14,7 @@ from aican_assistant.ports import (
 if TYPE_CHECKING:
     from datetime import datetime
 
-    from aican_assistant.ports import Prompt, Update
+    from aican_assistant.ports import Update
 
 IDLE: Final = "idle"
 UNTITLED: Final = "agent"
@@ -384,12 +384,6 @@ def step(session: Session, event: Heard) -> tuple[Session, tuple[Outcome, ...]]:
             return _for_calls(session, event)
         case _:
             return _for_root(session, event)
-
-
-def prompt_meta(prompt: Prompt) -> dict[str, str]:
-    interrupted = {"interrupted": "true"} if prompt.interrupted else {}
-    failure = {} if prompt.failure is None else {"order_failed": prompt.failure}
-    return {**interrupted, **failure}
 
 
 def session_meta(settings: dict[str, object]) -> dict[str, object]:
