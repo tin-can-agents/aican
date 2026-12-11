@@ -406,7 +406,11 @@ def config_file(arguments: list[str] | None) -> Path:
     return parser.parse_args(arguments, namespace=Options()).config
 
 
-def main(arguments: list[str] | None = None, replace: Callable[[str, tuple[str, ...]], object] = os.execv) -> None:
+def main(
+    arguments: list[str] | None = None,
+    replace: Callable[[str, tuple[str, ...]], object] = os.execv,
+    talk: Converse = converse,
+) -> None:
     path = config_file(arguments)
     file = read_config(path)
     settings = validated(file)
@@ -414,7 +418,7 @@ def main(arguments: list[str] | None = None, replace: Callable[[str, tuple[str, 
         message = f"the settings of {path} are refused, so nothing started:\n{report(settings)}"
         raise SystemExit(message)
     configure_logging(settings.log_file, settings.log_retention, settings.logging)
-    asleep = run_logged(watched, converse, Configuration(path=path, loaded=Loaded(settings=settings, file=file)))
+    asleep = run_logged(watched, talk, Configuration(path=path, loaded=Loaded(settings=settings, file=file)))
     if asleep:
         logger.info("the bridge starts again, asleep, with nothing loaded")
         _ = replace(sys.executable, (sys.executable, *sys.orig_argv[1:]))

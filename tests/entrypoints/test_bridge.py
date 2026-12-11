@@ -347,7 +347,7 @@ def test_a_logging_that_cannot_be_applied_is_kept(home: Path) -> None:
 def started_with(home: Path, text: str) -> None:
     config = home / "config.toml"
     _ = config.write_text(text, encoding="utf-8")
-    main(["--config", str(config)])
+    main(["--config", str(config)], talk=fake(silent))
 
 
 def test_the_bridge_runs_on_the_settings_file_given(home: Path) -> None:
@@ -473,11 +473,14 @@ async def test_settings_reloaded_while_asleep_are_taken_at_the_next_wake(home: P
     assert (configuration.loaded.settings.hang_after, conversation.retuned) == (7.0, [])
 
 
-def test_a_bridge_that_goes_to_sleep_starts_its_process_again(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_bridge_that_goes_to_sleep_starts_its_process_again(home: Path) -> None:
     started: list[tuple[str, tuple[str, ...]]] = []
     config = home / "config.toml"
     text = toml_of(home, *launch(SAYING_GOODBYE)).replace("visits = [0.0]", "visits = [0.0, 0.01]")
     _ = config.write_text(f"{text}[standby]\nafter = 0.01\n", encoding="utf-8")
-    monkeypatch.setattr("aican.entrypoints.bridge.converse", fake(silent))
-    main(["--config", str(config)], lambda program, arguments: started.append((program, arguments)))
+    main(
+        ["--config", str(config)],
+        lambda program, arguments: started.append((program, arguments)),
+        fake(silent),
+    )
     assert started == [(sys.executable, (sys.executable, *sys.orig_argv[1:]))]
