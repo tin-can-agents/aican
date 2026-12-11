@@ -53,7 +53,7 @@ def run_with(home: Path, transport: str) -> ReplacedError:
 
 
 def bridge() -> str:
-    return str(Path(sysconfig.get_path("scripts")) / "aican-channel")
+    return str(Path(sysconfig.get_path("scripts")) / "aican-bridge")
 
 
 def test_the_bridge_runs_on_the_settings_given(tmp_path: Path) -> None:

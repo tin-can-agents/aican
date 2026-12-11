@@ -49,7 +49,7 @@ dependencies = [
 
 [project.scripts]
 aican = "aican.entrypoints.command_line:aican"
-aican-channel = "aican.entrypoints.channel:main"
+aican-bridge = "aican.entrypoints.bridge:main"
 aican-serve-tool = "aican.entrypoints.serve_tool:main"
 
 [project.urls]
@@ -377,7 +377,6 @@ source = [
     "aican_telemetry_sink_opentelemetry",
 ]
 omit = [
-    "*/aican/entrypoints/channel.py",
     "*/aican/entrypoints/logs.py",
     "*/aican/entrypoints/voice.py",
     "*/aican_transport_mumble/connection.py",

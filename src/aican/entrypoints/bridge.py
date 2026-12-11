@@ -2,13 +2,12 @@ import logging
 import math
 import os
 import signal
-import sys
 import sysconfig
 from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, assert_never, cast
+from typing import TYPE_CHECKING, Protocol, assert_never, cast
 
 import anyio
 from aican_kernel.adapter import Context
@@ -78,7 +77,7 @@ def _clip_check(source: AudioSource) -> Callable[[str], Awaitable[None]]:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class _Logged:
+class Logged:
     assistant: Assistant
 
     async def prompt(self, prompt: Prompt) -> None:
@@ -108,7 +107,7 @@ def _log_pid_file(outcome: Written | Taken) -> None:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class _Reloading:
+class Reloading:
     configuration: Configuration
     hangups: AsyncIterable[object]
     rewatch: Callable[[float], None]
@@ -119,7 +118,7 @@ class _Serving:
     settings: Settings
 
 
-def _relogged(running: Settings, settings: Settings) -> Settings:
+def relogged(running: Settings, settings: Settings) -> Settings:
     if not logging_changed(running, settings):
         return settings
     refused = reapply_logging(
@@ -139,17 +138,31 @@ async def _retune_all(
     retune: Callable[[Settings], Awaitable[Settings]],
     settings: Settings,
 ) -> Settings:
-    logged = _relogged(serving.settings, settings)
+    logged = relogged(serving.settings, settings)
     rewatch(logged.hang_after)
     serving.settings = await retune(logged)
     return serving.settings
 
 
+class Converse(Protocol):
+    async def __call__(
+        self,
+        settings: Settings,
+        language: LanguagePack,
+        side: AssistantSide,
+        wiring: Wiring,
+        /,
+        *,
+        task_status: TaskStatus[Conversing],
+    ) -> None: ...
+
+
 @dataclass(slots=True, kw_only=True)
 class _Service:
+    converse: Converse
     serving: _Serving
     language: LanguagePack
-    reloading: _Reloading
+    reloading: Reloading
     wiring: Wiring
     updates_in: MemoryObjectSendStream[SessionUpdate]
     updates_out: MemoryObjectReceiveStream[SessionUpdate]
@@ -183,7 +196,7 @@ class _Service:
 
     async def _started(self, peer: ports.AssistantPeer) -> Conversing:
         side = AssistantSide(
-            assistant=_Logged(assistant=self.line),
+            assistant=Logged(assistant=self.line),
             updates=self.updates_out,
             board=self.board,
             tool_refusal=self.line,
@@ -192,7 +205,7 @@ class _Service:
         )
 
         async def conversing(*, task_status: TaskStatus[Conversing]) -> None:
-            await converse(self.serving.settings, self.language, side, self.wiring, task_status=task_status)
+            await self.converse(self.serving.settings, self.language, side, self.wiring, task_status=task_status)
 
         started = cast("Conversing", await self.tasks.start(conversing))
         _ = self.tasks.start_soon(
@@ -228,7 +241,7 @@ class _Service:
             await self.conversing.ended()
 
 
-async def serve(settings: Settings, language: LanguagePack, reloading: _Reloading) -> None:
+async def serve(converse: Converse, settings: Settings, language: LanguagePack, reloading: Reloading) -> None:
     updates_in, updates_out = anyio.create_memory_object_stream[SessionUpdate](math.inf)
     bus = Bus(buffer=BUFFER)
     context = Context(brick=TRANSPORT, clock=anyio.current_time, publish=bus.publish)
@@ -249,6 +262,7 @@ async def serve(settings: Settings, language: LanguagePack, reloading: _Reloadin
         anyio.create_task_group() as tasks,
     ):
         service = _Service(
+            converse=converse,
             serving=_Serving(settings=settings),
             language=language,
             reloading=reloading,
@@ -264,32 +278,28 @@ async def serve(settings: Settings, language: LanguagePack, reloading: _Reloadin
         tasks.cancel_scope.cancel()
 
 
-async def _serve_reloading(
-    settings: Settings, language: LanguagePack, path: Path, file: dict[str, object], rewatch: Callable[[float], None]
-) -> None:
+async def _serve_reloading(converse: Converse, configuration: Configuration, rewatch: Callable[[float], None]) -> None:
+    settings = configuration.loaded.settings
     with anyio.open_signal_receiver(signal.SIGHUP) as hangups, written(bridge_pid_file()) as pid_file:
         _log_pid_file(pid_file)
-        configuration = Configuration(path=path, loaded=Loaded(settings=settings, file=file))
+        reloading = Reloading(configuration=configuration, hangups=hangups, rewatch=rewatch)
         async with ending_on_termination():
-            await serve(settings, language, _Reloading(configuration=configuration, hangups=hangups, rewatch=rewatch))
+            await serve(converse, settings, language_pack(settings.language), reloading)
 
 
-async def _watched(settings: Settings, path: Path, file: dict[str, object]) -> None:
+async def watched(converse: Converse, configuration: Configuration) -> None:
+    settings = configuration.loaded.settings
     async with reporting_errors(Bus(buffer=BUFFER).publish):
         with watching_crashes(crash_file_of(settings.log_file)) as watch:
-            await watching_hangs(
-                watch,
-                settings.hang_after,
-                partial(_serve_reloading, settings, language_pack(settings.language), path, file),
-            )
+            await watching_hangs(watch, settings.hang_after, partial(_serve_reloading, converse, configuration))
 
 
-def main() -> None:
-    path = config_file("Talk by voice to the agent the bridge launches.", sys.argv[1:])
+def main(arguments: list[str] | None = None) -> None:
+    path = config_file("Talk by voice to the agent the bridge launches.", arguments)
     file = read_config(path)
     settings = validated(file)
     if isinstance(settings, Refused):
         message = f"the settings of {path} are refused, so nothing started:\n{report(settings)}"
         raise SystemExit(message)
     configure_logging(settings.log_file, settings.log_retention, settings.logging)
-    run_logged(_watched, settings, path, file)
+    run_logged(watched, converse, Configuration(path=path, loaded=Loaded(settings=settings, file=file)))

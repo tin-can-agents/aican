@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from aican.libraries.console.invocation import Invocation
     from aican.libraries.user_unit.user_unit import CommandFailed
 
-BRIDGE: Final = "aican-channel"
+BRIDGE: Final = "aican-bridge"
 COMMAND: Final = "aican"
 UNIT: Final = "aican.service"
 

@@ -45,7 +45,7 @@ LAUNCHES: Final = "aican.launches"
 DISPATCHER: Final = ("aican", "aican")
 INTERNAL_EXECUTABLES: Final = frozenset(
     {
-        ("aican", "aican-channel"),
+        ("aican", "aican-bridge"),
         ("aican", "aican-serve-tool"),
     }
 )

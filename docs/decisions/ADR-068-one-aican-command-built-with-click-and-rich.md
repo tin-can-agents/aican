@@ -1,6 +1,6 @@
 # ADR-068 — One aican command, built with Click and Rich
 
-**Date**: 2026-12-09, amended 2026-12-10
+**Date**: 2026-12-09, amended 2026-12-10 and 2026-12-11
 **Status**: proposed
 
 ## Context
@@ -32,7 +32,7 @@ The maintainer decided on 2026-12-07 (#387, decisions 11 and 12) and named the c
 
 **A complete help.** Every command, noun and verb, says what it does, every option what it is for, and a command that takes arguments describes them in its epilog; a test walks the whole tree.
 
-**An internal command stays apart.** A command internal to an implementation, that nobody types, stays an executable of its own, declared in the `[project.scripts]` of its package, and is not reached through `aican`. `tests/architecture/test_workspace.py` allows the core only `aican`, and refuses any other executable in any member but those named in `INTERNAL_EXECUTABLES`, each failing once no longer declared: `aican-channel` and `aican-serve-tool` in the core.
+**An internal command stays apart.** A command internal to an implementation, that nobody types, stays an executable of its own, declared in the `[project.scripts]` of its package, and is not reached through `aican`. `tests/architecture/test_workspace.py` allows the core only `aican`, and refuses any other executable in any member but those named in `INTERNAL_EXECUTABLES`, each failing once no longer declared: `aican-bridge`, which `aican service run` starts, and `aican-serve-tool` in the core.
 
 **Checks of the adapters' commands.** `tests/architecture/test_entry_points.py` refuses a command whose name does not start with the port and the adapter of its package, or whose symbol lives outside its `commands`; `tests/integration/test_adapter_loading.py` imports each registered command alone, which loads no engine and does no I/O.
 
