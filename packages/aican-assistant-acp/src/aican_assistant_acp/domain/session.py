@@ -261,7 +261,7 @@ def _merged(call: Call, event: Called) -> Call:
         title=event.title or call.title,
         description=event.description or call.description,
         tool=event.tool or call.tool,
-        background=call.background or event.background,
+        background=event.background or call.background,
     )
 
 

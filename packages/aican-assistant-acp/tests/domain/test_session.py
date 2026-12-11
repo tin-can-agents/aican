@@ -18,6 +18,7 @@ from aican_assistant_acp.domain.session import (
     Answered,
     Billed,
     Blocked,
+    Call,
     Called,
     Child,
     ChildActed,
@@ -28,6 +29,7 @@ from aican_assistant_acp.domain.session import (
     Heard,
     Noticed,
     Outcome,
+    Phase,
     Prompted,
     Remind,
     Said,
@@ -308,6 +310,26 @@ def test_a_background_command_already_ended_at_its_launch_starts_no_agent() -> N
 
 def test_a_refused_background_command_starts_no_agent() -> None:
     assert heard(QUIET, called(status="pending", exited=False), called(status="failed", exited=False)) == ()
+
+
+def test_a_refused_call_is_forgotten() -> None:
+    assert after(QUIET, called(status="pending", exited=False), called(status="failed", exited=False)) == QUIET
+
+
+def test_a_call_first_seen_by_its_exit_is_kept_as_an_untitled_call_in_the_foreground() -> None:
+    unknown = Call(
+        tool_call_id="b1",
+        title=UNTITLED_COMMAND,
+        description=None,
+        tool=None,
+        background=False,
+        phase=Phase.CALLED,
+    )
+    assert after(QUIET, EXITED) == replace(QUIET, calls=(unknown,))
+
+
+def test_a_later_change_of_a_background_command_still_running_does_not_end_it() -> None:
+    assert heard(QUIET, *launched(), called(status="completed", exited=False), Billed()) == (STARTED,)
 
 
 def test_a_command_in_the_foreground_starts_no_agent() -> None:
