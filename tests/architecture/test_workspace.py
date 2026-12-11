@@ -4,6 +4,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Final, cast
 
+import grimp
 import pytest
 from packaging.requirements import Requirement
 from packaging.specifiers import SpecifierSet
@@ -180,29 +181,43 @@ def _refused(members: dict[str, Member]) -> dict[str, list[str]]:
     }
 
 
-def _import_contracts() -> list[Table]:
-    linter = cast("Table", cast("Table", _document(ROOT / "pyproject.toml")["tool"])["importlinter"])
-    return cast("list[Table]", linter["contracts"])
+def _forbidden(members: dict[str, Member]) -> list[tuple[str, str]]:
+    roles = _roles(members)
+    return sorted(
+        (member.module, members[other].module)
+        for name, member in members.items()
+        for other in members.keys() - _allowed(name, roles) - {name}
+    )
 
 
-def _forbidding(module: str) -> list[list[str]]:
+def _chains(graph: grimp.ImportGraph, forbidden: list[tuple[str, str]]) -> list[tuple[str, ...]]:
+    found = (
+        graph.find_shortest_chain(importer=importer, imported=imported, as_packages=True)
+        for importer, imported in forbidden
+    )
+    return [chain for chain in found if chain is not None]
+
+
+def _tool(name: str) -> Table:
+    return cast("Table", cast("Table", _document(ROOT / "pyproject.toml")["tool"])[name])
+
+
+def _layer_containers() -> list[str]:
     return [
-        sorted(cast("list[str]", contract["forbidden_modules"]))
-        for contract in _import_contracts()
-        if contract["type"] == "forbidden" and contract["source_modules"] == [module]
+        container
+        for contract in cast("list[Table]", _tool("importlinter")["contracts"])
+        for container in cast("list[str]", contract.get("containers", []))
     ]
 
 
-def _expected_forbidden(name: str, members: dict[str, Member]) -> list[str]:
-    roles = _roles(members)
-    return sorted(members[other].module for other in members.keys() - _allowed(name, roles) - {name})
-
-
-def _contracts_out_of_step(members: dict[str, Member]) -> dict[str, list[list[str]]]:
+def _lists_of_members() -> dict[str, list[str]]:
+    groups = cast("dict[str, list[str]]", _document(ROOT / "pyproject.toml")["dependency-groups"])
     return {
-        member.module: _forbidding(member.module)
-        for name, member in members.items()
-        if _forbidding(member.module) != [_expected_forbidden(name, members)]
+        "dependency-groups.dev": [each for each in groups["dev"] if each.startswith(f"{CORE}-")],
+        "tool.uv.sources": list(cast("Table", _tool("uv")["sources"])),
+        "tool.coverage.run.source": cast("list[str]", cast("Table", _tool("coverage")["run"])["source"]),
+        "tool.importlinter.root_packages": cast("list[str]", _tool("importlinter")["root_packages"]),
+        "the containers of the layers contract": _layer_containers(),
     }
 
 
@@ -263,8 +278,7 @@ def _misplaced(members: dict[str, Member]) -> list[str]:
 
 
 def _unmeasured(members: dict[str, Member]) -> list[str]:
-    coverage = cast("Table", cast("Table", _document(ROOT / "pyproject.toml")["tool"])["coverage"])
-    measured = cast("list[str]", cast("Table", coverage["run"])["source"])
+    measured = _lists_of_members()["tool.coverage.run.source"]
     return sorted(member.module for member in members.values() if member.module not in measured)
 
 
@@ -365,10 +379,52 @@ def test_a_package_depends_only_on_the_members_its_role_allows(members: dict[str
     assert _refused(members) == {}
 
 
-def test_each_package_has_one_import_contract_forbidding_every_member_its_role_does_not_allow(
-    members: dict[str, Member],
+@pytest.fixture(scope="module")
+def graph(members: dict[str, Member]) -> grimp.ImportGraph:
+    return grimp.build_graph(*sorted(member.module for member in members.values()), cache_dir=None)
+
+
+def test_a_package_reaches_no_member_its_role_does_not_allow_even_through_another_module(
+    graph: grimp.ImportGraph, members: dict[str, Member]
 ) -> None:
-    assert _contracts_out_of_step(members) == {}
+    assert _chains(graph, _forbidden(members)) == []
+
+
+def test_the_rules_refuse_a_package_the_members_its_role_does_not_allow(members: dict[str, Member]) -> None:
+    assert {
+        ("aican", "aican_transport_mumble"),
+        ("aican_transport", "aican"),
+        ("aican_transport_mumble", "aican_speech"),
+        ("aican_kernel", "aican_transport"),
+        ("aican_audio", "aican_kernel"),
+        ("aican_testing", "aican_transport_mumble"),
+    } <= set(_forbidden(members))
+
+
+def test_the_rules_refuse_every_member_to_the_kernel(members: dict[str, Member]) -> None:
+    refused = {imported for importer, imported in _forbidden(members) if importer == "aican_kernel"}
+    assert refused == {member.module for name, member in members.items() if name != KERNEL}
+
+
+def _graph_of(*imports: tuple[str, str]) -> grimp.ImportGraph:
+    graph = grimp.ImportGraph()
+    _ = [graph.add_module(module) for module in dict.fromkeys(module for pair in imports for module in pair)]
+    _ = [graph.add_import(importer=importer, imported=imported) for importer, imported in imports]
+    return graph
+
+
+def test_the_rules_see_a_member_reached_through_another_module() -> None:
+    graph = _graph_of(("a", "a.one"), ("a.one", "b.two"), ("b.two", "c.three"), ("b", "c"))
+    assert _chains(graph, [("a", "c"), ("c", "a")]) == [("a.one", "b.two", "c.three")]
+
+
+def test_import_linter_reads_every_member_of_the_workspace(members: dict[str, Member]) -> None:
+    roots = cast("list[str]", _tool("importlinter")["root_packages"])
+    assert sorted(roots) == sorted(member.module for member in members.values())
+
+
+def test_the_lists_of_members_are_sorted_so_that_two_new_packages_seldom_meet() -> None:
+    assert {name: sorted(listed) for name, listed in _lists_of_members().items()} == _lists_of_members()
 
 
 def test_a_package_depends_on_another_member_within_a_compatible_range(members: dict[str, Member]) -> None:
