@@ -2,13 +2,17 @@ import logging
 import math
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Final, cast
+from typing import TYPE_CHECKING, Final, cast, override
 
 import anyio
 from aican_kernel.events import Failed
 from aican_kernel.problems import Category, Problem
+from aican_tool_watch.ports import ToolWatch
 from dbus_fast import DBusFastError, Message, MessageFlag, MessageType, Variant
 from dbus_fast.aio import MessageBus
+
+from aican_tool_watch_dbus.domain.rules import match_rules
+from aican_tool_watch_dbus.domain.signals import BUS, PROPERTIES, Followed, Signal, followed_members, signal
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable
@@ -18,24 +22,13 @@ if TYPE_CHECKING:
     from anyio.abc import TaskStatus
     from anyio.streams.memory import MemoryObjectReceiveStream, MemoryObjectSendStream
 
-BUS: Final = "org.freedesktop.DBus"
 BUS_PATH: Final = "/org/freedesktop/DBus"
-PROPERTIES: Final = "org.freedesktop.DBus.Properties"
 
 logger = logging.getLogger(__name__)
 
 
 def _rules(watching: Watching) -> tuple[str, ...]:
-    owners = tuple(
-        f"type='signal',sender='{BUS}',interface='{BUS}',member='NameOwnerChanged',arg0namespace='{destination}'"
-        for destination in watching.destinations()
-    )
-    interfaces = dict.fromkeys(activity.interface for activity in watching.activities())
-    changes = tuple(
-        f"type='signal',interface='{PROPERTIES}',member='PropertiesChanged',arg0='{interface}'"
-        for interface in interfaces
-    )
-    return (*owners, *changes)
+    return match_rules(watching.destinations(), (activity.interface for activity in watching.activities()))
 
 
 def _bus_call(member: str, signature: str = "", body: list[object] | None = None) -> Message:
@@ -43,22 +36,22 @@ def _bus_call(member: str, signature: str = "", body: list[object] | None = None
 
 
 def _properties_changed(watching: Watching, message: Message) -> None:
-    interface, body, _ = cast("list[object]", message.body)
-    changed = cast("dict[str, Variant]", body)
-    for activity in {(each.interface, each.member) for each in watching.activities()}:
-        if activity[0] == interface and activity[1] in changed:
-            status = cast("object", changed[activity[1]].value)
-            watching.status_changed(message.sender or "", message.path or "", activity[0], str(status))
+    interface, changed, _ = cast("tuple[str, dict[str, Variant], list[str]]", cast("object", message.body))
+    followed = (Followed(each.interface, each.member) for each in watching.activities())
+    for member in followed_members(followed, interface, changed):
+        status = cast("object", changed[member].value)
+        watching.status_changed(message.sender or "", message.path or "", interface, str(status))
 
 
 def signal_handler(watching: Watching, owners: MemoryObjectSendStream[tuple[str, str]]) -> Callable[[Message], None]:
     def handle(message: Message) -> None:
         if message.message_type is not MessageType.SIGNAL:
             return
-        if (message.sender, message.interface, message.member) == (BUS, BUS, "NameOwnerChanged"):
+        told = signal(message.sender, message.interface, message.member)
+        if told is Signal.OWNER_CHANGED:
             name, _, owner = cast("list[str]", message.body)
             owners.send_nowait((name, owner))
-        elif (message.interface, message.member) == (PROPERTIES, "PropertiesChanged"):
+        elif told is Signal.PROPERTIES_CHANGED:
             _properties_changed(watching, message)
 
     return handle
@@ -120,10 +113,11 @@ async def _until_gone(bus: MessageBus) -> None:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class DbusToolWatch:
+class DbusToolWatch(ToolWatch):
     bus: MessageBus
     context: Context
 
+    @override
     async def serve(self, watching: Watching, /, *, task_status: TaskStatus[None] = anyio.TASK_STATUS_IGNORED) -> None:
         sending, receiving = anyio.create_memory_object_stream[tuple[str, str]](math.inf)
         with sending, receiving:

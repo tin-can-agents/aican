@@ -10,7 +10,7 @@ from aican_kernel.adapter import Context
 from aican_kernel.events import Event, Failed
 from aican_kernel.problems import Category
 from aican_testing.session_bus import running_bus
-from aican_tool_watch_dbus.engine import opened_watch, signal_handler
+from aican_tool_watch_dbus.implementation.dbus.engine import opened_watch, signal_handler
 from anyio.abc import Process
 from dbus_fast import Message, MessageType, Variant
 from dbus_fast.aio import MessageBus
