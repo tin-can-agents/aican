@@ -723,8 +723,18 @@ class UnderstandingSettings(AdaptedSection):
         default=0.6,
         description=(
             "The cosine similarity to its closest example a sentence needs to take a route; the presence "
-            "route asks 0.7, and the end and stop routes 0.75, set in each language's pack. 0.6 sits "
-            "above the 0.5 to 0.65 that MiniLM gives two unrelated sentences."
+            "route asks 0.7, the stop route 0.75 and the end route 0.78, set in each language's pack. 0.6 "
+            "sits above the 0.5 to 0.65 that MiniLM gives two unrelated sentences."
+        ),
+    )
+    end_least_words: int = Field(
+        default=2,
+        ge=1,
+        description=(
+            "The fewest words a sentence needs to take the end route, a word being a run between spaces that "
+            "holds a letter or a digit; a shorter one close to it goes on as words of no route. 2 by default: "
+            "Whisper makes single words such as « Bye. » out of noise, and the router took each of them for a "
+            "goodbye. A reload applies it from the next sentence."
         ),
     )
 

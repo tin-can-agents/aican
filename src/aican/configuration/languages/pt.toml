@@ -208,7 +208,8 @@ sentences = [
 
 [[acknowledgements]]
 name = "end"
-threshold = 0.75
+threshold = 0.78
+ends = true
 examples = [
   "Vamos parar por aqui hoje.",
   "Paramos por aqui hoje, continuamos amanhã.",

@@ -209,7 +209,8 @@ sentences = [
 
 [[acknowledgements]]
 name = "end"
-threshold = 0.75
+threshold = 0.78
+ends = true
 examples = [
   "We stoppen hier voor vandaag.",
   "We stoppen hier voor vandaag, tot morgen.",

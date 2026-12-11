@@ -384,6 +384,18 @@ def test_only_the_stop_route_stops(language: Language) -> None:
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
+def test_only_the_end_route_ends(language: Language) -> None:
+    ending = {route.name for route in language_pack(language).acknowledgements if route.ends}
+    assert ending == {"end"}
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_a_goodbye_needs_a_closer_match_than_a_stop(language: Language) -> None:
+    thresholds = {route.name: route.threshold or 0.0 for route in language_pack(language).acknowledgements}
+    assert thresholds["end"] > thresholds["stop"]
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
 def test_only_the_presence_route_greets(language: Language) -> None:
     greeting = {route.name for route in language_pack(language).acknowledgements if route.greets}
     assert greeting == {"presence"}

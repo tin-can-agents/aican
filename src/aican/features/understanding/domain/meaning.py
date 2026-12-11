@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Final
 
 if TYPE_CHECKING:
@@ -11,6 +11,7 @@ RANKED: Final = 3
 class Route:
     name: str
     threshold: float
+    least_words: int
     stops: bool
     answers: bool
 
@@ -22,6 +23,14 @@ class Meaning:
     stops: bool
     answers: bool
     ranking: tuple[tuple[str, float], ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class TooFewWords:
+    route: str
+    words: int
+    least: int
+    meaning: Meaning
 
 
 def _ranking(scored: Sequence[tuple[float, Route]]) -> tuple[tuple[str, float], ...]:
@@ -42,3 +51,22 @@ def meaning_of(scores: Sequence[float], routes: Sequence[Route]) -> Meaning:
     score, index = max(passing)
     route = routes[index]
     return Meaning(route=index, score=score, stops=route.stops, answers=route.answers, ranking=ranking)
+
+
+def words_in(text: str) -> int:
+    return sum(1 for word in text.split() if any(character.isalnum() for character in word))
+
+
+def certain(meaning: Meaning, routes: Sequence[Route], text: str) -> Meaning | TooFewWords:
+    if meaning.route is None:
+        return meaning
+    route = routes[meaning.route]
+    words = words_in(text)
+    if words >= route.least_words:
+        return meaning
+    return TooFewWords(
+        route=route.name,
+        words=words,
+        least=route.least_words,
+        meaning=replace(meaning, route=None, stops=False, answers=False),
+    )

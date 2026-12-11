@@ -19,6 +19,7 @@ class AcknowledgementRoute(_Strict):
     sentences: tuple[str, ...]
     threshold: float | None = None
     stops: bool = False
+    ends: bool = False
     greets: bool = False
     answers: bool = False
 

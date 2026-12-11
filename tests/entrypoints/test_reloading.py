@@ -76,6 +76,16 @@ async def test_a_reload_reads_the_wait_of_the_assistant_again(wire: Wire, settin
         assert wired.tunable.running.unanswered_after == 4.0
 
 
+def least_words_of(wired: Wired) -> dict[str, int]:
+    return {route.name: route.least_words for route in wired.pipeline.before_the_agent.understanding.routes}
+
+
+async def test_a_reload_gives_the_end_route_its_new_least_words(wire: Wire, settings_of: SettingsOf) -> None:
+    async with wire() as wired:
+        _ = await reloaded(wired, settings_of(understanding={"end_least_words": 4}))
+        assert least_words_of(wired)["end"] == 4
+
+
 async def test_the_clips_that_changed_are_told_ready(wire: Wire, settings_of: SettingsOf) -> None:
     loaded = settings_of(clips={"source": {"adapter": "none"}})
     async with wire(clips={"source": {"adapter": "before"}}) as wired:

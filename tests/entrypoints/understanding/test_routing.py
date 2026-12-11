@@ -47,6 +47,22 @@ def test_a_route_without_a_threshold_takes_the_one_of_the_settings(settings_of: 
     }
 
 
+def test_the_ending_route_asks_the_words_of_the_settings_and_the_others_none(settings_of: SettingsOf) -> None:
+    routes = routes_of(settings_of(understanding={"end_least_words": 3}), ENGLISH)
+    assert {route.name: route.least_words for route in routes} == {
+        route.name: 3 if route.ends else 0 for route in ENGLISH.acknowledgements
+    }
+
+
+def test_a_goodbye_of_too_few_words_is_interpreted_as_words_of_no_route(settings_of: SettingsOf) -> None:
+    understood = interpreting(understanding_of(settings_of(understanding={"end_least_words": 2})))("end")
+    assert (understood.route, understood.fallback is not None) == (None, True)
+
+
+def test_a_goodbye_of_enough_words_takes_the_end_route(settings_of: SettingsOf) -> None:
+    assert route_finder(understanding_of(settings_of(understanding={"end_least_words": 1})))("end") == "end"
+
+
 def test_words_of_no_route_have_none(settings_of: SettingsOf) -> None:
     assert route_finder(understanding_of(settings_of()))("gibberish") is None
 
