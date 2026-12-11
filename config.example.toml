@@ -87,6 +87,11 @@ longest = 300.0
 patience = 0.5
 jitter = 0.06
 
+[agent_output]
+adapters = []
+history = false
+retention = 7
+
 [tool_sound]
 adapter = "pipewire"
 

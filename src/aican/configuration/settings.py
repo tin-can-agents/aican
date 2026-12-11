@@ -6,6 +6,10 @@ from typing import TYPE_CHECKING, Annotated, ClassVar, Final, Literal, Self, cas
 from aican_acknowledgement.settings import DEFAULT_ADAPTER as ACKNOWLEDGEMENT_DEFAULT_ADAPTER
 from aican_acknowledgement.settings import DEFAULT_FALLBACK as ACKNOWLEDGEMENT_DEFAULT_FALLBACK
 from aican_acknowledgement.settings import SCHEMA as ACKNOWLEDGEMENT_SCHEMA
+from aican_agent_output.settings import DEFAULT_ADAPTERS as AGENT_OUTPUT_DEFAULT_ADAPTERS
+from aican_agent_output.settings import DEFAULT_HISTORY as AGENT_OUTPUT_DEFAULT_HISTORY
+from aican_agent_output.settings import DEFAULT_RETENTION as AGENT_OUTPUT_DEFAULT_RETENTION
+from aican_agent_output.settings import SCHEMA as AGENT_OUTPUT_SCHEMA
 from aican_assistant.settings import DEFAULT_ADAPTER as ASSISTANT_DEFAULT_ADAPTER
 from aican_assistant.settings import SCHEMA as ASSISTANT_SCHEMA
 from aican_effect.settings import DEFAULT_ADAPTER as EFFECT_DEFAULT_ADAPTER
@@ -699,6 +703,17 @@ class AssistantSettings(AdaptedSection):
     )
 
 
+class AgentOutputSettings(TabledSection):
+    any_installed: ClassVar[bool] = True
+    adapters: Adapters = Field(
+        default=AGENT_OUTPUT_DEFAULT_ADAPTERS, description=_shared(AGENT_OUTPUT_SCHEMA, "adapters")
+    )
+    history: bool = Field(default=AGENT_OUTPUT_DEFAULT_HISTORY, description=_shared(AGENT_OUTPUT_SCHEMA, "history"))
+    retention: PositiveInt = Field(
+        default=AGENT_OUTPUT_DEFAULT_RETENTION, description=_shared(AGENT_OUTPUT_SCHEMA, "retention")
+    )
+
+
 class UnderstandingSettings(AdaptedSection):
     replaced: ClassVar[bool] = True
     adapter: Annotated[str, Field(min_length=1)] = Field(
@@ -1083,6 +1098,14 @@ class Settings(BaseSettings):
         description="The assistant the bridge talks to.",
         json_schema_extra=_without_default,
     )
+    agent_output: AgentOutputSettings = Field(
+        default=AgentOutputSettings(),
+        description=(
+            "Where what the agent says and does is kept and sent: a history on this machine, off by default, and "
+            "the outputs you name, none by default."
+        ),
+        json_schema_extra=_without_default,
+    )
     log_file: Path = Field(
         default=DEFAULT_LOG_FILE,
         description="The bridge's log, rotated at midnight into a compressed `aican.log.YYYY-MM-DD.gz`.",
@@ -1157,6 +1180,10 @@ class Settings(BaseSettings):
 
 def default_config_file() -> Path:
     return user_config_path(APP_NAME) / "config.toml"
+
+
+def history_directory() -> Path:
+    return user_state_path(APP_NAME) / "history"
 
 
 def unit_file(name: str) -> Path:

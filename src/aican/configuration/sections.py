@@ -2,6 +2,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, ClassVar, cast
 
 from aican_acknowledgement.discovery import acknowledgement_adapter, acknowledgement_names
+from aican_agent_output.discovery import agent_output_adapter, agent_output_names
 from aican_assistant.discovery import assistant_adapter, assistant_names
 from aican_audio_source.discovery import audio_source_adapter, audio_source_names
 from aican_effect.discovery import effect_adapter, effect_names
@@ -33,6 +34,7 @@ from aican.configuration.settings import (
     APP_NAME,
     REMOVED_ROOT_KEYS,
     AcknowledgementSettings,
+    AgentOutputSettings,
     AssistantSettings,
     ChannelsSettings,
     ClipsSourceSettings,
@@ -229,6 +231,15 @@ ADAPTED: dict[str, tuple[Adapted, ...]] = {
             find=acknowledgement_adapter,
             port="acknowledgement",
             names=acknowledgement_names,
+        ),
+    ),
+    "agent_output": (
+        Adapted(
+            name="agent_output",
+            model=AgentOutputSettings,
+            find=agent_output_adapter,
+            port="agent_output",
+            names=agent_output_names,
         ),
     ),
     "assistant": (

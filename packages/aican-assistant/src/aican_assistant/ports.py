@@ -64,6 +64,13 @@ class ClipStopRequested:
     pass
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class AgentOutput:
+    conversation: str
+    directory: str
+    params: Mapping[str, object]
+
+
 type Activity = TurnStarted | TurnEnded | ToolCall | ToolCallUpdate | ToolCallCompleted
 type Update = AgentMessageChunk | ClipStopRequested | Activity
 
@@ -134,6 +141,7 @@ class Bridge:
     words: Words
     version: str
     heard: Callable[[Update], Awaitable[None]]
+    output: Callable[[AgentOutput], None]
     board: Callable[[], str]
     voice_ready: Callable[[], Awaitable[bool]]
     until_voice_ready: Callable[[], Awaitable[None]]

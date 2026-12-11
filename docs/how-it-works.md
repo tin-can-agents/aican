@@ -32,6 +32,9 @@ flowchart LR
     agent -->|"reply, end_session, board, play, stop_clip,<br/>listen and control_listening,<br/>MCP over ACP or over HTTP on 127.0.0.1"| bridge
     bridge -->|"reads a file the agent asks to play"| clips[("clips directories")]
     bridge -.->|"what it hears and plays, as WAV takes,<br/>only when the settings turn it on"| recordings[("recordings directory")]
+    bridge -.->|"what the agent says and does, for a few days,<br/>only when the settings turn it on"| history[("history of the conversations")]
+    clear["aican history clear"] -->|"deletes"| history
+    bridge -.->|"the same, as it comes,<br/>only to the outputs the settings name"| followers["A file or a Unix socket"]
     bridge -->|"keeps the id of the agent's session"| sessionfile
     bridge -->|"HTTP, one sentence at a time"| voxtral
     tools -->|"plays to the output of its channel"| output -->|"raw PCM over a pipe, one per entry"| bridge

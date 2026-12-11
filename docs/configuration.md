@@ -548,6 +548,34 @@ played = true
 
 The folders are made readable by you only, since they hold your voice. After each take, the days beyond `retention` are deleted, counted as for the log; `"forever"` keeps everything, at about 350 MB an hour of each stream. The audio never goes to the telemetry nor to Sentry. Neither listening nor speaking knows of the recording: the entry point taps the frames the transport receives and the frames the player sends, and hands a copy to it.
 
+## Read what the agent says and does
+
+Set `history = true` in `[agent_output]`, and the bridge keeps what you said to the agent, what it wrote and what it did, one file per conversation, in `~/.local/state/aican/history` ([ADR-080](decisions/ADR-080-what-the-agent-says-and-does-is-kept-a-few-days-and-sent-to-the-outputs-the-user-sets-up.md)). It is off by default, and nothing is then written. Each line is one message of ACP in JSON, a `session/update` notification, with its moment and the agent's working folder in `_meta`: the text the agent wrote, its tool calls with their commands and their results, and its replies said aloud, which are its calls to the `reply` tool. To read the last conversation again, with what was said and written:
+
+```bash
+cd ~/.local/state/aican/history
+jq -r '.params.update | select(.content.text?) | "\(.sessionUpdate): \(.content.text)"' "$(ls -t | head -1)"
+```
+
+These files hold whatever the agent read and ran, secrets included, unlike the log. They are readable by you only, and each message is deleted after `agent_output.retention` days, 7 by default. `aican history clear` deletes them all at once, while the bridge runs or not; it leaves alone the agent's own transcripts, such as those Claude Code keeps in `~/.claude`.
+
+The same messages can be sent elsewhere as they come, by the outputs you name, with the history or without it; none is by default, and a change needs a restart:
+
+```toml
+[agent_output]
+adapters = ["file", "socket"]
+history = true
+retention = 7
+
+[agent_output.file]
+path = "~/said.jsonl"
+
+[agent_output.socket]
+path = "/run/user/1000/aican/agent-output.sock"
+```
+
+`file` appends each message to a file, which the bridge never purges. `socket` streams them on a Unix socket, at the path above when `[agent_output.socket]` gives none, to as many of your programs as connect to it, such as `socat -u UNIX-CONNECT:$XDG_RUNTIME_DIR/aican/agent-output.sock -`. Each gets the current conversation from its start, then what comes; without the history, only what comes. It may also send requests, one JSON-RPC object per line: `{"id": 1, "method": "session/list"}` lists the conversations kept, and `{"id": 2, "method": "session/load", "params": {"sessionId": "…"}}` tells one of them again, ended by the answer to the request. Only your account can connect, and nothing is open to the network. A program that reads too slowly is disconnected and can connect again; neither it nor an output that fails is ever heard in the call.
+
 ## Cancel the echo
 
 Without headphones, the phone's microphone picks up what the bridge plays, its voice, the hold music, the clips and the sound of your programs, and sends it back some time later; voice detection then takes it for your voice, and cuts the reply. The bridge can take that echo out of what it hears before voice detection, with WebRTC's echo canceller through [LiveKit's Python SDK](https://github.com/livekit/python-sdks), the adapter of the package `aican-input-processor-livekit` ([ADR-052](decisions/ADR-052-the-sound-heard-goes-through-an-input-processing-stage-and-cancelling-the-echo-is-its-first-adapter.md)). It is off by default:

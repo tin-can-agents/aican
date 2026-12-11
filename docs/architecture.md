@@ -20,12 +20,15 @@ flowchart LR
         mouth["Voice<br/>sentences for the ear"]
         telemetry["Telemetry<br/>OpenTelemetry"]
         recording["Recording<br/>takes split at silences,<br/>only when the settings turn it on"]
+        history["History<br/>what the agent says and does,<br/>and its outputs"]
         orders["Local control<br/>D-Bus, session bus"]
     end
     agent["The agent<br/>launched over ACP"]
     voxtral["Voxtral"]
     files["traces.jsonl, metrics.jsonl, logs.jsonl<br/>by default"]
     collector["OTLP collector<br/>when an endpoint is set"]
+    conversations["one JSON Lines file per conversation"]
+    followers["a file or a Unix socket,<br/>when the settings name them"]
     wavs["YYYY-MM-DD/HHMMSS.mmm-heard.wav, -played.wav"]
 
     mumble -->|"speaker's audio"| transport -->|"frames, 48 kHz"| processing -->|"frames, the echo taken out"| ears
@@ -55,6 +58,8 @@ flowchart LR
     transport -.->|"frames heard, tapped before the input processing"| recording
     player -.->|"frames sent, tapped on the reference"| recording
     recording -.->|"WAV"| wavs
+    assistant -->|"session/update, in order"| history -.->|"kept a few days,<br/>only when the settings turn it on"| conversations
+    history -.->|"ACP messages, one per line"| followers
 ```
 
 ## The pipeline
@@ -74,7 +79,7 @@ flowchart LR
     turns["Turn taking<br/>the conductor"]
     beside["Beside the agent<br/>understanding, acknowledgement, stop"]
     producers["Side producers<br/>hold and startup music, tools' sound,<br/>acknowledgements, announcements, notifications"]
-    sides["Side channels<br/>telemetry, recording, local orders,<br/>tool watch, lifecycle of the voice"]
+    sides["Side channels<br/>telemetry, recording, history, local orders,<br/>tool watch, lifecycle of the voice"]
 
     transport -->|"frames heard"| audio_in -->|"frames"| before -->|"words, an order or noise"| turns
     turns -->|"prompt"| agent -->|"replies, activity"| turns
@@ -97,7 +102,7 @@ The code is organised by ability, not by piece of the pipeline, since conversati
 | After the agent | speaking | the sentences for the ear, the speech synthesis port, `announce`, `play_clip` |
 | Audio out | speaking | `mix`, `background`, `relay_tools` |
 | Turn taking | conversation | the domain of turn taking |
-| Side channels | conversation, recording, control | the telemetry port, `record`, `take_orders`, `watch_tools` |
+| Side channels | conversation, recording, history, control | the telemetry port, `record`, `keep_history` and the agent output port, `take_orders`, `watch_tools` |
 
 The code is split into features, on top of shared libraries; entry points only wire them together. The conversation reaches the agent through an assistant port shaped like the [Agent Client Protocol](https://agentclientprotocol.com) ([ADR-029](decisions/ADR-029-the-assistant-is-reached-through-a-port-shaped-like-acp.md)). Everything the bridge sends goes through one player, which mixes its channels as the transport pulls each frame and keeps that frame, timed, as the reference for echo cancellation ([ADR-030](decisions/ADR-030-the-transport-pulls-what-it-sends-from-one-player.md)).
 
@@ -109,6 +114,7 @@ src/aican/
     conversation/  turn taking, interruptions, turn traces and events, told to a telemetry adapter, the board of agents, the assistant port shaped like ACP
     understanding/ routes by meaning for acknowledgements and stops, through an encoder adapter, and the one shape of the text stages before the agent, which the filters of hearing and the direct orders of control take
     recording/     what the bridge hears and plays, cut into takes at silences, which a recording adapter keeps; plugged in by the entry points only, when the adapter keeps something
+    history/       what the agent says and does, kept one file per conversation for a few days when the settings turn it on, and followed by the outputs an agent output adapter gives
     control/       your tools: accepted or refused in the terminal before the session, the catalogue of their commands kept in their sheets, the orders said or given by your own programs, what the bridge knows of your running tools, and the service of an accepted tool. How a tool is described, called, launched, watched and presented to the agent is left to adapters, each in a package of its own
   libraries/
     rotation/      the name a [logging] section gives the daily file of the aican-rotation package
@@ -181,6 +187,9 @@ packages/
   aican-recording/                     the contract of the recording port: takes, the keys of [recording] its adapters share, and the discovery of its adapters
   aican-recording-files/               one WAV file per take, a folder per day, kept for a number of days, registered as `files`
   aican-recording-none/                the recording that keeps nothing, the default, registered as `none`
+  aican-agent-output/                  the contract of the agent output port: the feed an output follows, the keys of [agent_output], and the discovery of its adapters
+  aican-agent-output-file/             appends what the agent says and does to a file, registered as `file`
+  aican-agent-output-socket/           streams it over a Unix socket and tells an earlier conversation again, registered as `socket`
   aican-error-reporter/                the contract of the error reporting port and the discovery of its adapters
   aican-error-reporter-sentry/         the errors of the log sent to Sentry when SENTRY_DSN is set, registered as `sentry`
   aican-completion/                    reading the commands of a program from its own completion, which the cobra and argcomplete descriptions share

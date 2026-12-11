@@ -11,8 +11,7 @@ import pytest
 from aican_kernel.adapter import Section
 from aican_kernel.launches import Launch
 from aican_kernel.problems import Category
-from aican_testing.conformance import AdapterConformance, Settled, context, said_nothing
-from aican_testing.launch_conformance import LaunchConformance
+from aican_testing.conformance import AdapterConformance, LaunchConformance, Settled, context, said_nothing
 from aican_testing.samples import speech
 from aican_testing.turn_detector_conformance import TurnDetectorConformance
 from aican_turn_detector_smart_turn.adapter import LAUNCH, SmartTurnDetectorAdapter

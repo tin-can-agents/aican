@@ -18,8 +18,9 @@ from aican.configuration.language import LanguagePack, language_pack
 from aican.configuration.log_config import logging_of, reapply_logging
 from aican.configuration.reload import Configuration, Loaded, kept_logging, logging_changed
 from aican.configuration.sections import Refused, report, validated
-from aican.configuration.settings import Settings, default_config_file, read_config
+from aican.configuration.settings import Settings, default_config_file, history_directory, read_config
 from aican.entrypoints.commands.reload import pid_file as bridge_pid_file
+from aican.entrypoints.conversation.agent_output import opened_agent_output
 from aican.entrypoints.conversation.assistant import (
     ASSISTANT,
     Asking,
@@ -172,6 +173,7 @@ class _Service:
     tasks: TaskGroup
     line: Line
     board: WorkBoard
+    output: Callable[[ports.AgentOutput], None]
     conversing: Conversing | None = None
 
     def _bridge(self, greeted: anyio.Event) -> ports.Bridge:
@@ -191,6 +193,7 @@ class _Service:
                 check_clip=_clip_check(self.wiring.clips),
                 listen=self.wiring.listening.listen,
                 control_listening=self.wiring.listening.control,
+                output=self.output,
             ),
             self.updates_in.send,
             accepted_tools(
@@ -254,6 +257,7 @@ async def serve(converse: Converse, settings: Settings, language: LanguagePack, 
     async with (
         updates_in,
         updates_out,
+        opened_agent_output(settings.agent_output, history_directory(), now, bus.publish) as output,
         watching(bus, SPEECH_SYNTHESIS) as voice_watch,
         published(TRANSPORT, opened_transport(settings.transport, context), bus.publish) as transport,
         published(
@@ -277,6 +281,7 @@ async def serve(converse: Converse, settings: Settings, language: LanguagePack, 
             tasks=tasks,
             line=line,
             board=WorkBoard(clock=now),
+            output=output,
         )
         await line.held(service.conversation)
         tasks.cancel_scope.cancel()

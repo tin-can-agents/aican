@@ -34,7 +34,7 @@ from aican_testing.conformance import context, nothing_wrong, problems, undescri
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Mapping
 
-    from aican_assistant.ports import Assistant, Update
+    from aican_assistant.ports import AgentOutput, Assistant, Update
     from aican_kernel.adapter import Section
     from aican_kernel.events import Event
 
@@ -249,6 +249,7 @@ def refused(tool: str) -> str:
 @dataclass(slots=True, kw_only=True)
 class Session:
     updates: list[Update] = field(default_factory=list)
+    outputs: list[AgentOutput] = field(default_factory=list)
     events: list[Event] = field(default_factory=list)
     ended: anyio.Event = field(default_factory=anyio.Event)
     ended_again: anyio.Event = field(default_factory=anyio.Event)
@@ -318,6 +319,7 @@ def bridge_of(session: Session) -> Bridge:
         words=WORDS,
         version="0.0.0",
         heard=session.heard,
+        output=session.outputs.append,
         board=_board,
         voice_ready=_ready,
         until_voice_ready=_until_ready,
@@ -487,6 +489,40 @@ def unfailed(session: Session) -> list[str]:
     return [] if stopped else [f"the end of the assistant is told as {session.failures!r}"]
 
 
+def written(session: Session, kind: str) -> str:
+    told = [cast("Mapping[str, object]", output.params.get("update", {})) for output in session.outputs]
+    contents = [cast("Mapping[str, str]", update["content"]) for update in told if update.get("sessionUpdate") == kind]
+    return "".join(content["text"] for content in contents)
+
+
+def kinds_output(session: Session) -> list[str]:
+    told = [
+        cast("Mapping[str, str]", output.params.get("update", {})).get("sessionUpdate", "")
+        for output in session.outputs
+    ]
+    return list(dict.fromkeys(told))
+
+
+def unwritten(session: Session, text: str) -> list[str]:
+    expected = {"user_message_chunk": "Hello.", "agent_message_chunk": text}
+    wrong = [
+        f"the output of {kind} is {written(session, kind)!r} instead of one starting with {start!r}"
+        for kind, start in expected.items()
+        if not written(session, kind).startswith(start)
+    ]
+    unordered = kinds_output(session)[:2] != list(expected)
+    return [*wrong, *["the output is not told in order"] * unordered]
+
+
+def conversations_output(session: Session) -> list[str]:
+    told = len({output.conversation for output in session.outputs})
+    return [] if told == 1 else [f"the output is told in {told} conversations instead of one"]
+
+
+def output_again(session: Session, history: str) -> list[str]:
+    return ["the history is told again in the output"] if history in written(session, "user_message_chunk") else []
+
+
 def failed(session: Session) -> list[str]:
     return [f"a closed session is told as failed: {session.failures!r}"] if session.failures else []
 
@@ -615,6 +651,28 @@ class AssistantSessionConformance:
     ) -> None:
         scenario = Writing(text="Here is what I found.", question=QUESTION)
         nothing_wrong(prompted(await held(assistant_adapter, assistant_scripted(scenario), talk=_asked_again), 2))
+
+    async def test_the_words_prompted_and_the_text_written_are_output_in_order_in_one_conversation(
+        self, assistant_adapter: AssistantAdapter, assistant_scripted: Scripted
+    ) -> None:
+        scenario = Writing(text="Here is what I found.", question=QUESTION)
+        session = await held(assistant_adapter, assistant_scripted(scenario), talk=_asked_again)
+        nothing_wrong([*unwritten(session, "Here is what I found."), *conversations_output(session)])
+
+    async def test_the_output_of_a_subagent_is_told_in_the_conversation_of_its_agent(
+        self, assistant_adapter: AssistantAdapter, assistant_scripted: Scripted
+    ) -> None:
+        scenario = RunningASubagent(
+            session_id="child-3", title="Explore", action="Read notes.md", message="Three notes.", background=False
+        )
+        session = await held(assistant_adapter, assistant_scripted(scenario), talk=_until_completed)
+        nothing_wrong(conversations_output(session))
+
+    async def test_a_session_loaded_again_tells_none_of_its_history_in_the_output(
+        self, assistant_adapter: AssistantAdapter, assistant_scripted: Scripted
+    ) -> None:
+        scenario = Remembering(history=HISTORY, remembered=REMEMBERED, fresh=FRESH, resumes=False)
+        nothing_wrong(output_again(await restarted(assistant_adapter, assistant_scripted(scenario)), HISTORY))
 
     async def test_a_turn_without_text_ends_in_silence_without_a_reminder(
         self, assistant_adapter: AssistantAdapter, assistant_scripted: Scripted

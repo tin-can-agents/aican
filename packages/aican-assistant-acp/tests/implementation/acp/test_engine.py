@@ -132,6 +132,12 @@ async def test_the_accepted_servers_are_declared_to_the_agent_under_their_own_na
     assert session.spoken == ["voice, tool-notes"]
 
 
+async def test_what_the_agent_says_is_told_with_the_folder_of_its_session(tmp_path: Path) -> None:
+    section = {**section_of({"turn": [{"write": "Done."}]}, tmp_path), "directory": str(tmp_path)}
+    session = await held(section, prompted)
+    assert {output.directory for output in session.outputs} == {str(tmp_path)}
+
+
 async def test_a_prompt_reaches_the_agent_with_its_meta(tmp_path: Path) -> None:
     session = await held(section_of({"turn": [{"echo": True}]}, tmp_path), prompted)
     assert session.spoken == ['Hello. {"interrupted": "true"}']

@@ -13,6 +13,7 @@ classifiers = [
 requires-python = ">=3.14,<3.15"
 dependencies = [
     "aican-acknowledgement>=0.1,<1",
+    "aican-agent-output>=0.1,<1",
     "aican-assistant>=0.1,<1",
     "aican-audio>=0.1,<1",
     "aican-audio>=0.1,<1",
@@ -69,6 +70,8 @@ otel = [
 dev = [
     "aican-acknowledgement-claude-code",
     "aican-acknowledgement-router",
+    "aican-agent-output-file",
+    "aican-agent-output-socket",
     "aican-assistant-acp",
     "aican-audio-source-file",
     "aican-audio-source-folder",
@@ -154,6 +157,9 @@ members = ["packages/*"]
 aican-acknowledgement = { workspace = true }
 aican-acknowledgement-claude-code = { workspace = true }
 aican-acknowledgement-router = { workspace = true }
+aican-agent-output = { workspace = true }
+aican-agent-output-file = { workspace = true }
+aican-agent-output-socket = { workspace = true }
 aican-assistant = { workspace = true }
 aican-assistant-acp = { workspace = true }
 aican-audio = { workspace = true }
@@ -259,7 +265,7 @@ select = ["ALL"]
 ignore = ["D", "CPY", "COM812"]
 
 [tool.ruff.lint.per-file-ignores]
-"!{src/aican/features/**/domain/**,packages/*/src/*/domain/**,packages/aican-acknowledgement/src/**,packages/aican-assistant/src/**,packages/aican-audio-source/src/**,packages/aican-effect/src/**,packages/aican-encoder/src/**,packages/aican-error-reporter/src/**,packages/aican-grammar/src/**,packages/aican-input-processor/src/**,packages/aican-local-control/src/**,packages/aican-player/src/**,packages/aican-recording/src/**,packages/aican-speech/src/**,packages/aican-telemetry-sink/src/**,packages/aican-tool-call/src/**,packages/aican-tool-description/src/**,packages/aican-tool-launch/src/**,packages/aican-tool-server/src/**,packages/aican-tool-sound/src/**,packages/aican-tool-watch/src/**,packages/aican-transcriber/src/**,packages/aican-transport/src/**,packages/aican-turn-detector/src/**,packages/aican-voice-detector/src/**}" = ["TID251"]
+"!{src/aican/features/**/domain/**,packages/*/src/*/domain/**,packages/aican-acknowledgement/src/**,packages/aican-agent-output/src/**,packages/aican-assistant/src/**,packages/aican-audio-source/src/**,packages/aican-effect/src/**,packages/aican-encoder/src/**,packages/aican-error-reporter/src/**,packages/aican-grammar/src/**,packages/aican-input-processor/src/**,packages/aican-local-control/src/**,packages/aican-player/src/**,packages/aican-recording/src/**,packages/aican-speech/src/**,packages/aican-telemetry-sink/src/**,packages/aican-tool-call/src/**,packages/aican-tool-description/src/**,packages/aican-tool-launch/src/**,packages/aican-tool-server/src/**,packages/aican-tool-sound/src/**,packages/aican-tool-watch/src/**,packages/aican-transcriber/src/**,packages/aican-transport/src/**,packages/aican-turn-detector/src/**,packages/aican-voice-detector/src/**}" = ["TID251"]
 "packages/*/src/*/discovery.py" = ["TID251"]
 "{tests,packages/*/tests}/**" = ["S101", "PLR2004", "INP001", "TC001", "TC002", "TC003"]
 "packages/aican-tool-description-dbus/src/aican_tool_description_dbus/implementation/dbus/engine.py" = ["S314"]
@@ -302,6 +308,9 @@ source = [
     "aican_acknowledgement",
     "aican_acknowledgement_claude_code",
     "aican_acknowledgement_router",
+    "aican_agent_output",
+    "aican_agent_output_file",
+    "aican_agent_output_socket",
     "aican_assistant",
     "aican_assistant_acp",
     "aican_audio",
@@ -385,6 +394,9 @@ root_packages = [
     "aican_acknowledgement",
     "aican_acknowledgement_claude_code",
     "aican_acknowledgement_router",
+    "aican_agent_output",
+    "aican_agent_output_file",
+    "aican_agent_output_socket",
     "aican_assistant",
     "aican_assistant_acp",
     "aican_audio",
@@ -478,6 +490,8 @@ name = "In a package of the target shape, its entry points rest on its settings,
 type = "layers"
 containers = [
     "aican_acknowledgement_router",
+    "aican_agent_output_file",
+    "aican_agent_output_socket",
     "aican_assistant_acp",
     "aican_audio_source_file",
     "aican_audio_source_folder",
@@ -581,6 +595,7 @@ type = "forbidden"
 source_modules = [
     "aican_kernel",
     "aican_acknowledgement",
+    "aican_agent_output",
     "aican_assistant",
     "aican_audio_source",
     "aican_effect",
@@ -836,6 +851,7 @@ protected_modules = ["platformdirs"]
 allowed_importers = [
     "aican.configuration.settings",
     "aican.entrypoints.commands.reload",
+    "aican_agent_output_socket.implementation.disk.runtime",
     "aican_assistant_acp.settings",
     "aican_recording_files.implementation.disk.state",
     "aican_telemetry_sink_opentelemetry.implementation.disk.state",

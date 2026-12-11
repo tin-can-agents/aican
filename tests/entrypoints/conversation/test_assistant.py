@@ -115,6 +115,10 @@ async def controlled(order: ports.ListeningOrder) -> ports.Listened:
     return ports.Listened(text=order.value, refused=False)
 
 
+def unkept(_output: ports.AgentOutput) -> None:
+    return None
+
+
 async def until_ready() -> None:
     await anyio.lowlevel.checkpoint()
 
@@ -132,6 +136,7 @@ async def heard_through_the_bridge(update: ports.Update) -> tuple[ports.Bridge, 
         check_clip=checked,
         listen=listened,
         control_listening=controlled,
+        output=unkept,
     )
     bridge = bridge_of(language_pack("en"), "/clips", asking, heard_in.send, NOTHING_ACCEPTED)
     async with heard_in, heard_out:

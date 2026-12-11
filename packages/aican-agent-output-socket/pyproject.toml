@@ -1,0 +1,41 @@
+[project]
+name = "aican-agent-output-socket"
+version = "0.1.0"
+description = "An Aican agent output that streams what the agent says and does over a Unix socket"
+license = "MIT"
+license-files = ["LICENSE"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Operating System :: POSIX",
+    "Programming Language :: Python :: 3.14",
+    "Typing :: Typed",
+]
+requires-python = ">=3.14"
+dependencies = [
+    "aican-agent-output>=0.1,<1",
+    "aican-kernel>=0.1,<1",
+    "anyio>=4.15.1",
+    "platformdirs>=4.14.0",
+    "pydantic>=2.14.2",
+]
+
+[project.entry-points."aican.agent_outputs"]
+socket = "aican_agent_output_socket.adapter:SocketAgentOutputAdapter"
+
+[project.urls]
+Repository = "https://github.com/tin-can-agents/aican"
+Issues = "https://github.com/tin-can-agents/aican/issues"
+
+[tool.uv.sources]
+aican-agent-output = { workspace = true }
+aican-kernel = { workspace = true }
+
+[tool.mutmut]
+source_paths = ["src/aican_agent_output_socket"]
+only_mutate = ["src/aican_agent_output_socket/domain/*"]
+pytest_add_cli_args = ["--no-cov"]
+pytest_add_cli_args_test_selection = ["tests"]
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14"]
+build-backend = "uv_build"

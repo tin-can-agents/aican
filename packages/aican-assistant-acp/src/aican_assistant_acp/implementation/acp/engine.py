@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Final, TypedDict, assert_never, cast
 
 import anyio
 from acp import PROTOCOL_VERSION, Client, RequestError, spawn_agent_process
+from acp.connection import StreamDirection
 from acp.schema import (
     AcpMcpServer,
     AgentMessageChunk,
@@ -36,11 +37,13 @@ from acp.schema import (
     ToolCallUpdate,
     UsageUpdate,
 )
+from aican_assistant.ports import AgentOutput
 from aican_kernel.events import Failed, Ready
 from aican_kernel.problems import Category, Problem
 
 from aican_assistant_acp.domain.action import OTHER, Hidden, shown_action
 from aican_assistant_acp.domain.environment import environment_of
+from aican_assistant_acp.domain.output import session_of, updates_of
 from aican_assistant_acp.domain.permission import (
     Accepted,
     Option,
@@ -91,6 +94,7 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
     from acp.client.connection import ClientSideConnection
+    from acp.connection import StreamEvent
     from acp.schema import InitializeResponse
     from aican_assistant import ports
     from aican_kernel.adapter import Context
@@ -244,6 +248,7 @@ def _clash(clash: Unnamed | Shared) -> str:
 @dataclass(slots=True, kw_only=True)
 class _Client:
     bridge: ports.Bridge
+    directory: str
     accepted: Accepted
     stop: Stop
     lock: anyio.Lock
@@ -268,6 +273,13 @@ class _Client:
                         delegate()
                 else:
                     await self.bridge.heard(outcome)
+
+    def observed(self, event: StreamEvent) -> None:
+        if self.replaying:
+            return
+        for params in updates_of(event.message, sent=event.direction is StreamDirection.OUTGOING):
+            conversation = self.root or session_of(params)
+            self.bridge.output(AgentOutput(conversation=conversation, directory=self.directory, params=params))
 
     async def spoke(self, chunk: ports.AgentMessageChunk) -> None:
         await self.heard(Spoke(chunk=chunk))
@@ -594,7 +606,7 @@ async def served(launch: Launch, stop: Stop, context: Context, bridge: ports.Bri
         after_a_stop=OWN_AFTER_A_STOP,
         foreground_limit=agent.foreground_limit,
     )
-    client = _Client(bridge=bridge, accepted=accepted, stop=stop, lock=anyio.Lock())
+    client = _Client(bridge=bridge, directory=agent.directory, accepted=accepted, stop=stop, lock=anyio.Lock())
     voice = Voice(bridge=bridge, spoke=client.spoke, meta=agent.tool_meta)
     try:
         async with (
@@ -607,6 +619,7 @@ async def served(launch: Launch, stop: Stop, context: Context, bridge: ports.Bri
                 cwd=agent.directory,
                 transport_kwargs={"stderr": None},
                 use_unstable_protocol=True,
+                observers=[client.observed],
             ) as (connection, process),
         ):
             starting = _Starting(
