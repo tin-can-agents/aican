@@ -179,3 +179,11 @@ def test_words_of_someone_there_start_no_grace_delay() -> None:
 
 def test_a_goodbye_puts_to_sleep_a_bridge_whose_transport_tells_no_presence() -> None:
     assert last(SessionStarted(), HungUp(), AgentQuit(), tells_presence=False) == (Sleep(),)
+
+
+def test_someone_announced_again_after_a_goodbye_is_no_new_call() -> None:
+    assert last(MARC, HungUp(), MARC) == ()
+
+
+def test_a_goodbye_ends_the_turn_under_way() -> None:
+    assert step(step(asleep(tells_presence=True), TurnRuns(running=True))[0], HungUp())[0].in_a_turn is False

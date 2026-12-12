@@ -7,6 +7,8 @@ from aican.features.standby.domain.standby import (
     AgentQuit,
     AgentsAtWork,
     Arrived,
+    AwaitGrace,
+    Command,
     Departed,
     Event,
     GraceLasted,
@@ -17,6 +19,8 @@ from aican.features.standby.domain.standby import (
     Sleep,
     Spoke,
     Standby,
+    Step,
+    TransportChanged,
     TurnRuns,
     asleep,
     step,
@@ -34,11 +38,42 @@ EVENTS: st.SearchStrategy[Event] = st.one_of(
     st.builds(HungUp),
     st.builds(AgentQuit),
     st.builds(GraceLasted, ticket=st.integers(min_value=0, max_value=5)),
+    st.builds(TransportChanged, tells_presence=st.booleans()),
 )
 
 
 def lived(events: list[Event], *, tells_presence: bool) -> Standby:
     return reduce(lambda state, event: step(state, event)[0], events, asleep(tells_presence=tells_presence))
+
+
+def changed(events: list[Event], *, before: bool, after: bool) -> Step:
+    return step(lived(events, tells_presence=before), TransportChanged(tells_presence=after))
+
+
+def kinds(commands: tuple[Command, ...]) -> set[type[Command]]:
+    return set(map(type, commands))
+
+
+@given(events=st.lists(EVENTS, max_size=30), before=st.booleans(), after=st.booleans())
+def test_a_change_of_transport_forgets_who_was_there(events: list[Event], *, before: bool, after: bool) -> None:
+    assert changed(events, before=before, after=after)[0].there == frozenset()
+
+
+@given(events=st.lists(EVENTS, max_size=30), before=st.booleans(), after=st.booleans())
+def test_a_change_of_transport_takes_whether_the_new_one_tells_presence(
+    events: list[Event], *, before: bool, after: bool
+) -> None:
+    assert changed(events, before=before, after=after)[0].tells_presence is after
+
+
+@given(events=st.lists(EVENTS, max_size=30), before=st.booleans(), after=st.booleans())
+def test_a_change_of_transport_keeps_the_phase(events: list[Event], *, before: bool, after: bool) -> None:
+    assert changed(events, before=before, after=after)[0].phase is lived(events, tells_presence=before).phase
+
+
+@given(events=st.lists(EVENTS, max_size=30), before=st.booleans(), after=st.booleans())
+def test_a_change_of_transport_orders_at_most_a_grace_delay(events: list[Event], *, before: bool, after: bool) -> None:
+    assert kinds(changed(events, before=before, after=after)[1]) <= {AwaitGrace}
 
 
 @given(st.lists(EVENTS, max_size=30), st.integers(min_value=0, max_value=5))
