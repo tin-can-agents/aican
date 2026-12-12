@@ -1,9 +1,10 @@
 import logging
 from contextlib import aclosing
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Final, assert_never, cast
+from typing import TYPE_CHECKING, Final, Protocol, assert_never, cast
 
 import anyio
+from aican_kernel.adapter import Context
 from aican_kernel.discovery import Unfit, Unknown
 from aican_transport.discovery import transport_adapter
 from aican_transport.received import (
@@ -18,16 +19,26 @@ from aican_transport.received import (
     Underrun,
 )
 
+from aican.configuration.reload import keeps_adapter
+from aican.entrypoints.lifecycle import Refusal, published, tried
+from aican.features.conversation.domain.turn_taking import (
+    TransportKept,
+    TransportLost,
+    TransportSwitchAsked,
+    TransportSwitched,
+)
+
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
     from contextlib import AbstractAsyncContextManager
 
-    from aican_kernel.adapter import Context
+    from aican_kernel.adapter import Publish
     from aican_transport.ports import Outgoing, Transport, TransportAdapter
     from anyio.abc import ObjectReceiveStream
 
     from aican.configuration.settings import TransportSettings
-    from aican.entrypoints.lifecycle import Switched
+    from aican.entrypoints.lifecycle import Switched, Tried, Watch
+    from aican.features.conversation.domain.turn_taking import Event
 
 logger = logging.getLogger(__name__)
 
@@ -132,24 +143,97 @@ async def carry(transport: Transport, outgoing: Outgoing, told: Told, listened: 
                     assert_never(each)
 
 
-async def _carried_in_place(
-    transports: Switched[Transport], outgoing: Outgoing, told: Told, listened: frozenset[str], adapter: str
-) -> None:
+@dataclass(slots=True, kw_only=True)
+class Carrier:
+    settings: TransportSettings
+    due: anyio.Event = field(default_factory=anyio.Event)
+
+    def expected(self) -> anyio.Event:
+        self.due = anyio.Event()
+        return self.due
+
+    def handed_over(self) -> None:
+        self.due.set()
+
+
+async def _carried_in_place(transports: Switched[Transport], outgoing: Outgoing, told: Told, carrier: Carrier) -> None:
     tenure = transports.held()
+    chosen = carrier.settings
     try:
         async with anyio.create_task_group() as carrying:
-            _ = carrying.start_soon(carry, tenure.port, outgoing, told, listened, adapter)
+            listened = chosen.chosen_table().listened
+            _ = carrying.start_soon(carry, tenure.port, outgoing, told, listened, chosen.adapter)
             await tenure.replaced.wait()
             carrying.cancel_scope.cancel()
     finally:
         tenure.released()
 
 
-async def carried(
-    transports: Switched[Transport], outgoing: Outgoing, told: Told, listened: frozenset[str], adapter: str
-) -> None:
+async def carried(transports: Switched[Transport], outgoing: Outgoing, told: Told, carrier: Carrier) -> None:
     while True:
-        await _carried_in_place(transports, outgoing, told, listened, adapter)
+        await _carried_in_place(transports, outgoing, told, carrier)
+
+
+class PresenceTold(Protocol):
+    def __call__(self, *, tells_presence: bool) -> None: ...
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class TransportSwitch:
+    transports: Switched[Transport]
+    carrier: Carrier
+    watch: Watch
+    changed: PresenceTold
+
+
+def _opening(settings: TransportSettings) -> Callable[[Publish], AbstractAsyncContextManager[Transport]]:
+    def opening(publish: Publish) -> AbstractAsyncContextManager[Transport]:
+        context = Context(brick=TRANSPORT, clock=anyio.current_time, publish=publish)
+        return published(TRANSPORT, opened_transport(settings, context), publish)
+
+    return opening
+
+
+async def _tried(switch: TransportSwitch, settings: TransportSettings, publish: Publish) -> Tried[Transport] | Refusal:
+    try:
+        return await tried(switch.transports, _opening(settings), publish)
+    except (LookupError, OSError, RuntimeError, ValueError) as error:
+        return Refusal(reason=f"{type(error).__name__}: {error}")
+
+
+async def _kept(switch: TransportSwitch, tell: Callable[[Event], Awaitable[None]]) -> None:
+    if not await switch.watch.is_ready():
+        logger.warning("the transport kept is not ready either: the conversation waits for it to come back")
+        await tell(TransportLost())
+        await switch.watch.until_ready()
+    await tell(TransportKept())
+
+
+async def switched_transport(
+    switch: TransportSwitch,
+    settings: TransportSettings,
+    tell: Callable[[Event], Awaitable[None]],
+    publish: Publish,
+) -> TransportSettings:
+    running = switch.carrier.settings
+    if keeps_adapter(running, settings):
+        switch.carrier.settings = settings
+        return settings
+    due = switch.carrier.expected()
+    await tell(TransportSwitchAsked())
+    match await _tried(switch, settings, publish):
+        case Refusal(reason=reason):
+            logger.warning("the transport %s is kept, %s cannot open: %s", running.adapter, settings.adapter, reason)
+            await _kept(switch, tell)
+            return running
+        case standby:
+            await due.wait()
+            switch.carrier.settings = settings
+            await standby.hand_over()
+            switch.changed(tells_presence=standby.port.capabilities.tells_presence)
+            await tell(TransportSwitched())
+            logger.info("the transport switched from %s to %s", running.adapter, settings.adapter)
+            return settings
 
 
 async def written(transports: Switched[Transport], text: str) -> bool:

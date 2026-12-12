@@ -47,7 +47,7 @@ from aican.entrypoints.speaking.mixing import Levels, mix_of
 from aican.entrypoints.speaking.speech import Revoicing, Voices
 from aican.entrypoints.speaking.text_stages import reply_stages
 from aican.entrypoints.speaking.voicing import VOICE, AfterTheAgent, wording_of
-from aican.entrypoints.transport import Exchange
+from aican.entrypoints.transport import Carrier, Exchange, TransportSwitch
 from aican.entrypoints.understanding.routing import route_finder, routes_of
 from aican.entrypoints.understanding.text_stages import text_stages
 from aican.entrypoints.understanding.understanding import Scoring
@@ -221,6 +221,20 @@ class NoTransport:
 
 
 @dataclass(frozen=True, slots=True)
+class Presence:
+    told: list[bool] = field(default_factory=list[bool])
+
+    def changed(self, *, tells_presence: bool) -> None:
+        self.told.append(tells_presence)
+
+
+def _ready() -> Watch:
+    watch = Watch()
+    watch.record(ready=True)
+    return watch
+
+
+@dataclass(frozen=True, slots=True)
 class Understood:
     routes: tuple[str, ...]
 
@@ -243,6 +257,7 @@ class Wired:
     tunings: MemoryObjectReceiveStream[Tuning]
     rebuilds: MemoryObjectReceiveStream[Mouth]
     bus: Bus
+    presence: Presence
 
     @property
     def settings(self) -> Settings:
@@ -397,6 +412,7 @@ def _unworked(_event: Event) -> None:
 
 @asynccontextmanager
 async def _wired(settings: Settings, engine: Synthesis) -> AsyncGenerator[Wired]:
+    presence = Presence()
     agent, flag, acknowledging, kept, bus, language_spoken = (
         Agent(),
         Raised(),
@@ -448,7 +464,12 @@ async def _wired(settings: Settings, engine: Synthesis) -> AsyncGenerator[Wired]
             unanswered_after=side.unanswered_after,
         )
         pipeline = Pipeline(
-            transport=await _entered(adapters, NoTransport()),
+            transport=TransportSwitch(
+                transports=await _entered(adapters, NoTransport()),
+                carrier=Carrier(settings=settings.transport),
+                watch=_ready(),
+                changed=presence.changed,
+            ),
             exchange=Exchange(),
             audio_in=Processing(await _entered(adapters, None), aligning_of(settings), RATE),
             before_the_agent=_before(
@@ -513,6 +534,7 @@ async def _wired(settings: Settings, engine: Synthesis) -> AsyncGenerator[Wired]
             tunings=tunings_out,
             rebuilds=rebuilds_out,
             bus=bus,
+            presence=presence,
         )
 
 

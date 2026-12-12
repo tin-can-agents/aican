@@ -6,6 +6,7 @@ import anyio
 import pytest
 from aican_kernel.adapter import Context
 from aican_kernel.bus import Bus
+from aican_testing.loopback import Loopback
 from aican_transport.capabilities import NO_CAPABILITIES, Capabilities
 from aican_transport.ports import Outgoing, Transport
 from aican_transport.received import (
@@ -22,8 +23,26 @@ from aican_transport.received import (
 )
 
 from aican.configuration.settings import TransportSettings
-from aican.entrypoints.lifecycle import Draining, Switched, switched
-from aican.entrypoints.transport import Exchange, Told, carried, carry, opened_transport, with_pauses, written
+from aican.entrypoints.lifecycle import Draining, Switched, Watch, switched
+from aican.entrypoints.transport import (
+    Carrier,
+    Exchange,
+    Told,
+    TransportSwitch,
+    carried,
+    carry,
+    opened_transport,
+    switched_transport,
+    with_pauses,
+    written,
+)
+from aican.features.conversation.domain.turn_taking import (
+    Event,
+    TransportKept,
+    TransportLost,
+    TransportSwitchAsked,
+    TransportSwitched,
+)
 
 pytestmark = pytest.mark.anyio
 
@@ -267,9 +286,14 @@ def of(log: list[str], name: str) -> list[str]:
     return [entry for entry in log if entry.endswith(name)]
 
 
+def listening_to(adapter: str, *listened: str) -> TransportSettings:
+    return TransportSettings.model_validate({"adapter": adapter, adapter: {"listened": list(listened)}})
+
+
 async def carried_through(transports: Switched[Transport], *, task_status: anyio.abc.TaskStatus[None]) -> None:
     async with anyio.create_task_group() as tasks:
-        _ = tasks.start_soon(carried, transports, outgoing_audio, told_to(Delivered()), MARC_ONLY, "mumble")
+        carrier = Carrier(settings=listening_to("mumble", MARC.id))
+        _ = tasks.start_soon(carried, transports, outgoing_audio, told_to(Delivered()), carrier)
         await anyio.wait_all_tasks_blocked()
         task_status.started()
 
@@ -314,3 +338,139 @@ async def test_a_text_is_written_on_the_transport_in_place() -> None:
         await transports.switch(opened(Lingering(name="second", log=log)))
         _ = await written(transports, "voice lost")
     assert "write voice lost on second" in log
+
+
+@asynccontextmanager
+async def opened_fake(transport: FakeTransport) -> AsyncGenerator[Transport]:
+    yield transport
+
+
+async def test_the_transport_that_takes_the_place_listens_to_the_people_of_its_table() -> None:
+    delivery = Delivered()
+    carrier = Carrier(settings=listening_to("mumble", MARC.id))
+    async with (
+        switched(opened_fake(FakeTransport(received=(frame_of(STRANGER),))), DRAINING) as transports,
+        anyio.create_task_group() as tasks,
+    ):
+        _ = tasks.start_soon(carried, transports, outgoing_audio, told_to(delivery), carrier)
+        await anyio.wait_all_tasks_blocked()
+        carrier.settings = listening_to("loopback", STRANGER.id)
+        await transports.switch(opened_fake(FakeTransport(received=(frame_of(STRANGER),))))
+        await anyio.wait_all_tasks_blocked()
+        tasks.cancel_scope.cancel()
+    assert delivery.frames == [frame_of(STRANGER)]
+
+
+def ready_watch(*, ready: bool) -> Watch:
+    watch = Watch()
+    watch.record(ready=ready)
+    return watch
+
+
+@dataclass(frozen=True, slots=True)
+class Switching:
+    watch: Watch
+    told: list[Event] = field(default_factory=list[Event])
+    presence: list[bool] = field(default_factory=list[bool])
+
+    async def tell(self, event: Event) -> None:
+        self.told.append(event)
+        if isinstance(event, TransportLost):
+            self.watch.record(ready=True)
+
+    def changed(self, *, tells_presence: bool) -> None:
+        self.presence.append(tells_presence)
+
+
+async def unpublished(_event: object, /) -> None:
+    return None
+
+
+def loopback(section: dict[str, object]) -> TransportSettings:
+    return TransportSettings.model_validate({"adapter": "loopback", "loopback": section})
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Switch:
+    settings: TransportSettings
+    switching: Switching
+    in_place: Transport
+
+
+async def switch_to(settings: TransportSettings, *, ready: bool = True, handed: bool = True) -> Switch:
+    log: list[str] = []
+    switching = Switching(watch=ready_watch(ready=ready))
+    async with switched(opened(Lingering(name="first", log=log)), DRAINING) as transports:
+        carrier = Carrier(settings=listening_to("mumble", MARC.id))
+        switch = TransportSwitch(
+            transports=transports, carrier=carrier, watch=switching.watch, changed=switching.changed
+        )
+        async with anyio.create_task_group() as tasks:
+            if handed:
+                _ = tasks.start_soon(hand_over_when_asked, carrier)
+            taken = await switched_transport(switch, settings, switching.tell, unpublished)
+            tasks.cancel_scope.cancel()
+            return Switch(settings=taken, switching=switching, in_place=transports.current)
+    pytest.fail("the switch was cancelled before it ended")
+
+
+async def hand_over_when_asked(carrier: Carrier) -> None:
+    await anyio.wait_all_tasks_blocked()
+    carrier.handed_over()
+
+
+async def test_a_reload_of_the_same_transport_is_taken_as_it_is() -> None:
+    settings = listening_to("mumble", STRANGER.id)
+    assert (await switch_to(settings)).settings == settings
+
+
+async def test_a_reload_of_the_same_transport_tells_the_conversation_nothing() -> None:
+    assert (await switch_to(listening_to("mumble", STRANGER.id))).switching.told == []
+
+
+async def test_another_transport_takes_the_place_of_the_one_in_place() -> None:
+    assert isinstance((await switch_to(loopback({}))).in_place, Loopback)
+
+
+async def test_another_transport_is_taken_into_the_settings() -> None:
+    assert (await switch_to(loopback({}))).settings.adapter == "loopback"
+
+
+async def test_the_switch_to_another_transport_is_asked_then_told_to_the_conversation() -> None:
+    assert (await switch_to(loopback({}))).switching.told == [TransportSwitchAsked(), TransportSwitched()]
+
+
+async def test_the_sleep_is_told_whether_the_new_transport_tells_presence() -> None:
+    assert (await switch_to(loopback({"visits": [60.0]}))).switching.presence == [True]
+
+
+async def test_the_transport_waits_for_the_conversation_to_hand_it_over() -> None:
+    with anyio.move_on_after(0.1):
+        _ = await switch_to(loopback({}), handed=False)
+        pytest.fail("the switch went on before the conversation handed the transport over")
+
+
+async def test_a_transport_that_cannot_open_keeps_the_one_in_place() -> None:
+    assert isinstance((await switch_to(loopback({"gain": -1.0}))).in_place, Lingering)
+
+
+async def test_a_transport_that_cannot_open_keeps_the_settings_in_place() -> None:
+    assert (await switch_to(loopback({"gain": -1.0}))).settings.adapter == "mumble"
+
+
+async def test_a_transport_that_cannot_open_is_told_to_the_conversation() -> None:
+    assert (await switch_to(loopback({"gain": -1.0}))).switching.told == [TransportSwitchAsked(), TransportKept()]
+
+
+async def test_a_transport_that_cannot_open_is_logged_with_its_reason(caplog: pytest.LogCaptureFixture) -> None:
+    _ = await switch_to(loopback({"gain": -1.0}))
+    assert "the transport mumble is kept, loopback cannot open: ValidationError" in caplog.text
+
+
+async def test_a_transport_no_package_registers_keeps_the_one_in_place() -> None:
+    assert (await switch_to(settings_of("nothing"))).settings.adapter == "mumble"
+
+
+async def test_a_transport_kept_that_was_lost_is_waited_for_before_the_conversation_goes_on() -> None:
+    told = (await switch_to(loopback({"gain": -1.0}), ready=False)).switching.told
+    assert told == [TransportSwitchAsked(), TransportLost(), TransportKept()]

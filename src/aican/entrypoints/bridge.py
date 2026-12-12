@@ -16,7 +16,7 @@ from aican_kernel.bus import Bus
 
 from aican.configuration.language import LanguagePack, language_pack
 from aican.configuration.log_config import logging_of, reapply_logging
-from aican.configuration.reload import Configuration, Loaded, kept_logging, logging_changed
+from aican.configuration.reload import Configuration, Loaded, keeps_adapter, kept_logging, logging_changed
 from aican.configuration.sections import Refused, report, validated
 from aican.configuration.settings import Settings, default_config_file, history_directory, read_config
 from aican.entrypoints.commands.running_bridge import pid_file as bridge_pid_file
@@ -46,7 +46,15 @@ from aican.entrypoints.speaking.audio_source import CLIP_SOURCE, location_of, op
 from aican.entrypoints.speaking.listening import ListeningDesk
 from aican.entrypoints.speaking.speech import SPEECH_SYNTHESIS
 from aican.entrypoints.standby import Awake, Sentry, standing
-from aican.entrypoints.transport import TRANSPORT, Exchange, Told, carried, opened_transport
+from aican.entrypoints.transport import (
+    TRANSPORT,
+    Carrier,
+    Exchange,
+    Told,
+    TransportSwitch,
+    carried,
+    opened_transport,
+)
 from aican.entrypoints.voice import Wiring, converse
 from aican.features.conversation.abilities.hold_conversation.domain.assistant import SessionUpdate
 from aican.features.conversation.abilities.hold_conversation.implementation.work_board import WorkBoard
@@ -181,6 +189,7 @@ class _Service:
     updates_in: MemoryObjectSendStream[SessionUpdate]
     updates_out: MemoryObjectReceiveStream[SessionUpdate]
     voice_watch: Watch
+    transport_watch: Watch
     line: Line
     board: WorkBoard
     output: Callable[[ports.AgentOutput], None]
@@ -200,14 +209,19 @@ class _Service:
 
     async def retune(self, settings: Settings) -> Settings:
         if not self.sentry.woken.is_set():
+            if not keeps_adapter(self.serving.settings.transport, settings.transport):
+                self._relaunched()
             return settings
         return await (await self._conversing()).retune(settings)
 
     def restarting(self, keys: tuple[str, ...]) -> None:
         if not self.sentry.woken.is_set() and any(key.partition(".")[0] == "transport" for key in keys):
-            logger.info("the transport changed while the bridge sleeps: it starts again to launch it")
-            self.sentry.asleep.set()
-            self.relaunch.cancel()
+            self._relaunched()
+
+    def _relaunched(self) -> None:
+        logger.info("the transport changed while the bridge sleeps: it starts again to launch it")
+        self.sentry.asleep.set()
+        self.relaunch.cancel()
 
     async def live(self, transports: Switched[Transport]) -> None:
         exchange = Exchange()
@@ -217,21 +231,25 @@ class _Service:
             arrived=self.sentry.arrived,
             departed=self.sentry.departed,
         )
+        carrier = Carrier(settings=self.serving.settings.transport)
+        switch = TransportSwitch(
+            transports=transports,
+            carrier=carrier,
+            watch=self.transport_watch,
+            changed=self.sentry.transport_changed,
+        )
         async with anyio.create_task_group() as tasks:
-            chosen = self.serving.settings.transport
-            _ = tasks.start_soon(
-                carried, transports, exchange.sent, told, chosen.chosen_table().listened, chosen.adapter
-            )
+            _ = tasks.start_soon(carried, transports, exchange.sent, told, carrier)
             await self.sentry.woken.wait()
             _ = tasks.start_soon(self._until_asleep, tasks.cancel_scope)
-            await self._talk(transports, exchange, tasks)
+            await self._talk(switch, exchange, tasks)
             tasks.cancel_scope.cancel()
 
     async def _until_asleep(self, scope: anyio.CancelScope) -> None:
         await self.sentry.asleep.wait()
         scope.cancel()
 
-    async def _talk(self, transports: Switched[Transport], exchange: Exchange, tasks: TaskGroup) -> None:
+    async def _talk(self, transports: TransportSwitch, exchange: Exchange, tasks: TaskGroup) -> None:
         publish = self.bus.publish
         context = Context(brick=CLIP_SOURCE, clock=anyio.current_time, publish=publish)
         opening = opened_clips(self.serving.settings.clips.source, context)
@@ -342,6 +360,7 @@ async def serve(converse: Converse, settings: Settings, language: LanguagePack, 
             updates_out,
             opened_agent_output(settings.agent_output, history_directory(), now, bus.publish) as output,
             watching(bus, SPEECH_SYNTHESIS) as voice_watch,
+            watching(bus, TRANSPORT) as transport_watch,
             anyio.create_task_group() as tasks,
         ):
             service = _Service(
@@ -354,6 +373,7 @@ async def serve(converse: Converse, settings: Settings, language: LanguagePack, 
                 updates_in=updates_in,
                 updates_out=updates_out,
                 voice_watch=voice_watch,
+                transport_watch=transport_watch,
                 line=Line(sentry.tell),
                 board=WorkBoard(clock=now),
                 output=output,

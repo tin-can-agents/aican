@@ -5,7 +5,7 @@ from aican_audio.limiting import limiter
 from aican_kernel.events import Ready
 from aican_transport.audio import RATE
 
-from aican.configuration.reload import kept
+from aican.configuration.reload import keeps_adapter, kept
 from aican.entrypoints.control.local import rebuilt_local, retuned_repertoire
 from aican.entrypoints.conversation.assistant import unanswered_after_of
 from aican.entrypoints.conversation.mouth import mouth_of
@@ -17,6 +17,7 @@ from aican.entrypoints.speaking.audio_out import rebuilt_hold_music
 from aican.entrypoints.speaking.mixing import channels_of, ducking_of, held_of
 from aican.entrypoints.speaking.speech import SPEECH_SYNTHESIS
 from aican.entrypoints.speaking.voicing import VOICE, rebuilt_voice
+from aican.entrypoints.transport import switched_transport
 from aican.entrypoints.understanding.acknowledging import AcknowledgementKit, rebuilt_acknowledgement
 from aican.entrypoints.understanding.routing import rebuilt_understanding, routes_of
 from aican.features.conversation.domain.turn_taking import Rebuilt, Reconfigured, TurnSettings
@@ -54,6 +55,17 @@ async def _rebuild_input(tunable: Tunable, running: Settings, settings: Settings
     return settings
 
 
+async def _rebuild_transport(tunable: Tunable, running: Settings, settings: Settings) -> Settings:
+    pipeline = tunable.kit.pipeline
+    transport = await switched_transport(
+        pipeline.transport, settings.transport, tunable.events.send, tunable.kit.sides.bus.publish
+    )
+    taken = settings.model_copy(update={"transport": transport})
+    if not keeps_adapter(running.transport, transport):
+        pipeline.audio_in.restart(aligning_of(taken))
+    return taken
+
+
 async def _rebuild(tunable: Tunable, running: Settings, settings: Settings) -> Settings:
     kit = tunable.kit
     bus, language, before, after = (
@@ -62,6 +74,7 @@ async def _rebuild(tunable: Tunable, running: Settings, settings: Settings) -> S
         kit.pipeline.before_the_agent,
         kit.pipeline.after_the_agent,
     )
+    settings = await _rebuild_transport(tunable, running, settings)
     heard = await rebuilt_hearing(before.ports, running, settings, bus.publish)
     heard = await rebuilt_understanding(before.scores, language, running, heard, bus)
     heard = await rebuilt_local(kit.sides.local, language, running, heard, bus)

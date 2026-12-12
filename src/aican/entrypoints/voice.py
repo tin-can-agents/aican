@@ -44,7 +44,7 @@ from aican.entrypoints.speaking.tool_sound import channel_aliases, entries
 from aican.entrypoints.speaking.tool_sound import entered as tool_sound_entered
 from aican.entrypoints.speaking.voicing import VOICE, AfterTheAgent, Spoken, entered_speakers
 from aican.entrypoints.speaking.waking import said_to_start
-from aican.entrypoints.transport import Exchange, with_pauses
+from aican.entrypoints.transport import Exchange, TransportSwitch, with_pauses
 from aican.entrypoints.understanding.acknowledging import AcknowledgementKit
 from aican.entrypoints.understanding.routing import entered_understanding, route_finder
 from aican.entrypoints.understanding.text_stages import text_stages
@@ -72,7 +72,6 @@ if TYPE_CHECKING:
     from aican_kernel.bus import Bus
     from aican_speech.ports import Synthesis
     from aican_tool_sound.ports import ToolSound
-    from aican_transport.ports import Transport
     from anyio.abc import TaskStatus
     from anyio.streams.memory import MemoryObjectReceiveStream, MemoryObjectSendStream
 
@@ -97,7 +96,7 @@ class Conversing:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Wiring:
-    transport: Switched[Transport]
+    transport: TransportSwitch
     exchange: Exchange
     spoke: Callable[[], None]
     called: Callable[[], None]

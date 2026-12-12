@@ -14,7 +14,14 @@ from aican.entrypoints.speaking.mixing import channels_of
 from aican.entrypoints.speaking.speech import SPEECH_SYNTHESIS, opened_speech
 from aican.entrypoints.speaking.voicing import VOICE
 from aican.features.control.abilities.recognize_orders.domain.repertoire import Repertoire, ToolCommands
-from aican.features.conversation.domain.turn_taking import Rebuilt, Reconfigured, TurnSettings
+from aican.features.conversation.domain.turn_taking import (
+    Rebuilt,
+    Reconfigured,
+    TransportKept,
+    TransportSwitchAsked,
+    TransportSwitched,
+    TurnSettings,
+)
 from tests.entrypoints.conftest import SettingsOf, Voiced, Wire, Wired, speech_server, taken
 
 pytestmark = pytest.mark.anyio
@@ -193,3 +200,64 @@ async def test_a_reload_takes_what_the_bridge_runs_by_itself_and_what_undoes_it(
         _ = await reloaded(wired, settings_of(tools=[lamp | changed]))
         (tool,) = orders.repertoire.tools
     assert {"auto": tool.auto, "undo": tool.undo} == changed
+
+
+MUMBLE: Final[dict[str, object]] = {"adapter": "mumble", "mumble": {"reference_delay": 0.6}}
+LOOPBACK: Final[dict[str, object]] = {"adapter": "loopback", "loopback": {"reference_delay": 0.2, "visits": [60.0]}}
+UNOPENED: Final[dict[str, object]] = {"adapter": "loopback", "loopback": {"gain": -1.0}}
+
+
+async def handed_over(wired: Wired) -> None:
+    await anyio.wait_all_tasks_blocked()
+    wired.pipeline.transport.carrier.handed_over()
+
+
+async def switched_to(wired: Wired, loaded: Settings) -> Settings:
+    async with anyio.create_task_group() as tasks:
+        _ = tasks.start_soon(handed_over, wired)
+        settings = await retune(wired.tunable, loaded)
+        tasks.cancel_scope.cancel()
+        return settings
+    pytest.fail("the reload was cancelled before it ended")
+
+
+async def test_a_reload_naming_another_transport_takes_it_once_handed_over(wire: Wire, settings_of: SettingsOf) -> None:
+    loaded = settings_of(transport=LOOPBACK)
+    async with wire(transport=MUMBLE) as wired:
+        assert (await switched_to(wired, loaded)).transport == loaded.transport
+
+
+async def test_a_new_transport_is_told_to_turn_taking_before_the_new_settings(
+    wire: Wire, settings_of: SettingsOf
+) -> None:
+    async with wire(transport=MUMBLE) as wired:
+        _ = await switched_to(wired, settings_of(transport=LOOPBACK))
+        assert taken(wired.events)[:2] == [TransportSwitchAsked(), TransportSwitched()]
+
+
+async def test_a_new_transport_tells_the_sleep_whether_it_tells_presence(wire: Wire, settings_of: SettingsOf) -> None:
+    async with wire(transport=MUMBLE) as wired:
+        _ = await switched_to(wired, settings_of(transport=LOOPBACK))
+        assert wired.presence.told == [True]
+
+
+async def test_a_new_transport_has_the_echo_followed_from_the_delay_of_its_table(
+    wire: Wire, settings_of: SettingsOf
+) -> None:
+    async with wire(transport=MUMBLE) as wired:
+        _ = await switched_to(wired, settings_of(transport=LOOPBACK))
+        assert wired.pipeline.audio_in.processing.alignment.delay == pytest.approx(0.2)
+
+
+async def test_a_transport_that_cannot_open_leaves_the_running_one_in_the_settings(
+    wire: Wire, settings_of: SettingsOf
+) -> None:
+    async with wire(transport=MUMBLE) as wired:
+        running = wired.settings
+        assert (await switched_to(wired, settings_of(transport=UNOPENED))).transport == running.transport
+
+
+async def test_a_transport_that_cannot_open_is_told_to_turn_taking_as_kept(wire: Wire, settings_of: SettingsOf) -> None:
+    async with wire(transport=MUMBLE) as wired:
+        _ = await switched_to(wired, settings_of(transport=UNOPENED))
+        assert taken(wired.events)[:2] == [TransportSwitchAsked(), TransportKept()]

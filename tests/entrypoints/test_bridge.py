@@ -499,8 +499,8 @@ def visited(home: Path, visits: str) -> str:
     return toml_of(home, *launch(SAYING_GOODBYE)).replace("visits = [0.0]", f"visits = [{visits}]")
 
 
-async def reloaded_asleep(home: Path, text: str) -> bool:
-    configuration = sleepy(home, 60.0)
+async def reloaded_asleep(home: Path, text: str, configuration: Configuration | None = None) -> bool:
+    configuration = configuration or sleepy(home, 60.0)
     conversation = fake(silent)
     reloading = Reloading(
         configuration=configuration,
@@ -516,6 +516,33 @@ async def reloaded_asleep(home: Path, text: str) -> bool:
 @pytest.mark.anyio
 async def test_a_transport_changed_while_asleep_starts_the_bridge_again(home: Path) -> None:
     assert await reloaded_asleep(home, visited(home, "30.0"))
+
+
+MUMBLE_TABLE: Final = {"host": "voice.example.org", "password": "secret", "server_certificate": "/etc/aican/server.pem"}
+
+
+def allowing_mumble(home: Path) -> Configuration:
+    file = {
+        **sleepy(home, 60.0).loaded.file,
+        "transport": {
+            "adapter": "loopback",
+            "allowed": ["loopback", "mumble"],
+            "loopback": {"visits": [60.0]},
+            "mumble": MUMBLE_TABLE,
+        },
+    }
+    return Configuration(path=home / "config.toml", loaded=Loaded(settings=settings_of(file), file=file))
+
+
+def switching_to_mumble(home: Path) -> str:
+    table = "\n".join(f'{key} = "{value}"' for key, value in MUMBLE_TABLE.items())
+    allowed = f'allowed = ["loopback", "mumble"]\n[transport.mumble]\n{table}\n[transport.loopback]'
+    return choosing(home, "mumble").replace("[transport.loopback]", allowed, 1)
+
+
+@pytest.mark.anyio
+async def test_another_allowed_transport_reloaded_while_asleep_starts_the_bridge_again(home: Path) -> None:
+    assert await reloaded_asleep(home, switching_to_mumble(home), allowing_mumble(home))
 
 
 @pytest.mark.anyio
