@@ -2,11 +2,11 @@ import json
 import logging
 import logging.config
 import os
-import sys
+import sysconfig
 from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Final
+from typing import TYPE_CHECKING, Final, Never
 
 import anyio
 import anyio.lowlevel
@@ -34,6 +34,9 @@ from aican.features.conversation.abilities.hold_conversation.domain.assistant im
 )
 from aican.features.conversation.domain.turn_taking import AssistantBusy, AssistantIdle
 from aican.libraries.pid_file.pid_file import written
+
+if TYPE_CHECKING:
+    from aican_kernel.launches import Environment
 
 PATIENCE: Final = 30.0
 GOODBYE: Final = "See you."
@@ -492,14 +495,49 @@ async def test_settings_reloaded_while_asleep_are_taken_at_the_next_wake(home: P
     assert (configuration.loaded.settings.hang_after, conversation.retuned) == (7.0, [])
 
 
-def test_a_bridge_that_goes_to_sleep_starts_its_process_again(home: Path) -> None:
-    started: list[tuple[str, tuple[str, ...]]] = []
+class RelaunchedError(Exception):
+    def __init__(self, arguments: tuple[str, ...]) -> None:
+        super().__init__(arguments)
+        self.arguments: tuple[str, ...] = arguments
+
+
+def relaunched(_program: str, arguments: tuple[str, ...], _environment: Environment, /) -> Never:
+    raise RelaunchedError(arguments)
+
+
+def rewriting(config: Path, text: str) -> Talk:
+    async def rewrite(_conversation: FakeConversation, side: AssistantSide) -> None:
+        _ = await anyio.Path(config).write_text(text, encoding="utf-8")
+        side.worked(AssistantIdle())
+
+    return rewrite
+
+
+def asleep_after(home: Path, talk: Talk) -> tuple[str, ...]:
     config = home / "config.toml"
     text = toml_of(home, *launch(SAYING_GOODBYE)).replace("visits = [0.0]", "visits = [0.0, 0.01]")
     _ = config.write_text(f"{text}[standby]\nafter = 0.01\n", encoding="utf-8")
-    main(
-        ["--config", str(config)],
-        lambda program, arguments: started.append((program, arguments)),
-        fake(silent),
-    )
-    assert started == [(sys.executable, (sys.executable, *sys.orig_argv[1:]))]
+    with pytest.raises(RelaunchedError) as relaunch:
+        main(["--config", str(config)], relaunched, fake(talk))
+    return relaunch.value.arguments
+
+
+def choosing(home: Path, transport: str) -> str:
+    return toml_of(home, *launch(SAYING_GOODBYE)).replace('adapter = "loopback"', f'adapter = "{transport}"')
+
+
+def test_a_bridge_that_goes_to_sleep_is_launched_again_as_the_service_launches_it(home: Path) -> None:
+    config = home / "config.toml"
+    scripts = Path(sysconfig.get_path("scripts"))
+    assert asleep_after(home, silent) == (str(scripts / "aican-bridge"), "--config", str(config))
+
+
+def test_a_bridge_that_goes_to_sleep_is_launched_as_its_current_settings_file_declares(home: Path) -> None:
+    config = home / "config.toml"
+    assert asleep_after(home, rewriting(config, choosing(home, "pipewire")))[0] == "pw-jack"
+
+
+def test_a_bridge_whose_settings_are_refused_when_it_goes_to_sleep_ends(home: Path) -> None:
+    config = home / "config.toml"
+    with pytest.raises(SystemExit, match="nothing started"):
+        _ = asleep_after(home, rewriting(config, '[transport]\nadapter = ""\n'))

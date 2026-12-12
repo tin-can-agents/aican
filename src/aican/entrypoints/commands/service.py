@@ -11,6 +11,7 @@ import anyio
 import click
 from aican_kernel.discovery import registered_launches
 from aican_kernel.launches import Launch
+from pydantic import TypeAdapter, ValidationError
 
 from aican.configuration.sections import Refused, chosen_adapters, report
 from aican.configuration.settings import read_config, unit_file
@@ -29,6 +30,8 @@ if TYPE_CHECKING:
 BRIDGE: Final = "aican-bridge"
 COMMAND: Final = "aican"
 UNIT: Final = "aican.service"
+LAUNCHED_FROM: Final = "AICAN_LAUNCHED_FROM"
+VARIABLES: Final = TypeAdapter[dict[str, str]](dict[str, str])
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -58,23 +61,40 @@ def _script(name: str) -> str:
     return str(Path(sysconfig.get_path("scripts")) / name)
 
 
+def _refusal(config: Path, refused: Refused) -> str:
+    return f"the settings of {config} are refused, so nothing started:\n{report(refused)}"
+
+
 def _chosen(config: Path) -> frozenset[str]:
     adapters = chosen_adapters(read_config(config))
     if isinstance(adapters, Refused):
-        message = f"the settings of {config} are refused, so nothing started:\n{report(adapters)}"
-        raise click.ClickException(message)
+        raise click.ClickException(_refusal(config, adapters))
     return adapters
 
 
-def run_bridge(config: Path, environment: Environment, replace: Replace) -> Never:
-    adapters = _chosen(config)
-    launch = launched((_script(BRIDGE), "--config", str(config)), launches_of(adapters), environment)
+def launched_from(environment: Environment) -> dict[str, str]:
+    current = {name: value for name, value in environment.items() if name != LAUNCHED_FROM}
+    try:
+        return VARIABLES.validate_json(environment.get(LAUNCHED_FROM, ""))
+    except ValidationError:
+        return current
+
+
+def launch_failure(config: Path, environment: Environment, replace: Replace) -> str:
+    adapters = chosen_adapters(read_config(config))
+    if isinstance(adapters, Refused):
+        return _refusal(config, adapters)
+    origin = launched_from(environment)
+    launch = launched((_script(BRIDGE), "--config", str(config)), launches_of(adapters), origin)
     program = launch.arguments[0]
     try:
-        replace(program, launch.arguments, launch.environment)
+        replace(program, launch.arguments, {**launch.environment, LAUNCHED_FROM: VARIABLES.dump_json(origin).decode()})
     except OSError as error:
-        message = f"{program}, which launches the bridge, cannot be run: {error.strerror}"
-        raise click.ClickException(message) from error
+        return f"{program}, which launches the bridge, cannot be run: {error.strerror}"
+
+
+def run_bridge(config: Path, environment: Environment, replace: Replace) -> Never:
+    raise click.ClickException(launch_failure(config, environment, replace))
 
 
 @click.command(

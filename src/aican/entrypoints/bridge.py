@@ -2,7 +2,6 @@ import logging
 import math
 import os
 import signal
-import sys
 import sysconfig
 from argparse import ArgumentParser, Namespace
 from dataclasses import dataclass, field
@@ -21,6 +20,7 @@ from aican.configuration.reload import Configuration, Loaded, kept_logging, logg
 from aican.configuration.sections import Refused, report, validated
 from aican.configuration.settings import Settings, default_config_file, history_directory, read_config
 from aican.entrypoints.commands.running_bridge import pid_file as bridge_pid_file
+from aican.entrypoints.commands.service import launch_failure
 from aican.entrypoints.commands.session import START, STOP
 from aican.entrypoints.control.relay import relaying
 from aican.entrypoints.control.tools import Serving
@@ -63,6 +63,7 @@ if TYPE_CHECKING:
     from anyio.abc import TaskGroup, TaskStatus
     from anyio.streams.memory import MemoryObjectReceiveStream, MemoryObjectSendStream
 
+    from aican.entrypoints.commands.service import Replace
     from aican.entrypoints.lifecycle import Switched, Watch
     from aican.entrypoints.voice import Conversing
     from aican.features.conversation.abilities.hold_conversation.domain.assistant import Prompt
@@ -421,7 +422,7 @@ def config_file(arguments: list[str] | None) -> Path:
 
 def main(
     arguments: list[str] | None = None,
-    replace: Callable[[str, tuple[str, ...]], object] = os.execv,
+    replace: Replace = os.execvpe,
     talk: Converse = converse,
 ) -> None:
     path = config_file(arguments)
@@ -434,4 +435,6 @@ def main(
     asleep = run_logged(watched, talk, Configuration(path=path, loaded=Loaded(settings=settings, file=file)))
     if asleep:
         logger.info("the bridge starts again, asleep, with nothing loaded")
-        _ = replace(sys.executable, (sys.executable, *sys.orig_argv[1:]))
+        failure = launch_failure(path, os.environ, replace)
+        logger.error(failure)
+        raise SystemExit(failure)
