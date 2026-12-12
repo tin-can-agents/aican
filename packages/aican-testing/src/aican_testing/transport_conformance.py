@@ -17,6 +17,7 @@ if TYPE_CHECKING:
 
 PATIENCE: Final = 10.0
 FRAMES: Final = 8
+QUIET: Final = 0.1
 
 
 class Recorded:
@@ -62,6 +63,49 @@ async def carried_after_a_discard(adapter: TransportAdapter, section: Section, c
         first = await _frames(transport, Recorded(), 1)
         transport.discard()
         return first + await _frames(transport, Recorded(), count)
+
+
+def _late(outgoing: Recorded, closed: int) -> list[str]:
+    return [f"a closed carry pulled {size} bytes due at {due}" for size, due in outgoing.asked[closed:]]
+
+
+async def pulled_after_its_carry(adapter: TransportAdapter, section: Section) -> list[str]:
+    outgoing = Recorded()
+    async with adapter.opened(section, context()) as transport:
+        _ = await _frames(transport, outgoing, FRAMES)
+        closed = len(outgoing.asked)
+        await anyio.sleep(QUIET)
+    return _late(outgoing, closed)
+
+
+async def pulled_while_another_carries(adapter: TransportAdapter, section: Section) -> list[str]:
+    old = Recorded()
+    async with adapter.opened(section, context()) as first, adapter.opened(section, context()) as second:
+        _ = await _frames(first, old, FRAMES)
+        closed = len(old.asked)
+        _ = await _frames(second, Recorded(), FRAMES)
+    return _late(old, closed)
+
+
+def _running() -> frozenset[int]:
+    return frozenset(task.id for task in anyio.get_running_tasks())
+
+
+async def _cancelled_while_carrying(transport: Transport) -> None:
+    async with aclosing(transport.carry(Recorded())) as received:
+        _ = await anext(received)
+        with anyio.CancelScope() as scope:
+            scope.cancel()
+            _ = await anext(received)
+
+
+async def left_behind_after_a_cancelled_carry(adapter: TransportAdapter, section: Section) -> list[str]:
+    before = _running()
+    with anyio.fail_after(PATIENCE):
+        async with adapter.opened(section, context()) as transport:
+            await _cancelled_while_carrying(transport)
+    left = _running() - before
+    return [f"leaving after a cancelled carry left {len(left)} tasks behind"] * bool(left)
 
 
 async def pulled_while_opening(adapter: TransportAdapter, section: Section) -> list[str]:
@@ -134,6 +178,21 @@ class TransportConformance:
         self, transport_adapter: TransportAdapter, transport_section: Section
     ) -> None:
         nothing_wrong(await pulled_while_opening(transport_adapter, transport_section))
+
+    async def test_a_closed_carry_pulls_nothing_more(
+        self, transport_adapter: TransportAdapter, transport_section: Section
+    ) -> None:
+        nothing_wrong(await pulled_after_its_carry(transport_adapter, transport_section))
+
+    async def test_only_the_transport_that_carries_pulls_while_another_stays_open(
+        self, transport_adapter: TransportAdapter, transport_section: Section
+    ) -> None:
+        nothing_wrong(await pulled_while_another_carries(transport_adapter, transport_section))
+
+    async def test_leaving_after_a_carry_cancelled_midway_ends_and_leaves_no_task_behind(
+        self, transport_adapter: TransportAdapter, transport_section: Section
+    ) -> None:
+        nothing_wrong(await left_behind_after_a_cancelled_carry(transport_adapter, transport_section))
 
     async def test_each_frame_received_lasts_a_whole_number_of_ten_milliseconds(
         self, transport_adapter: TransportAdapter, transport_section: Section
