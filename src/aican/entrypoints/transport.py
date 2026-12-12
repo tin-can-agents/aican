@@ -150,6 +150,10 @@ async def carried(transports: Switched[Transport], outgoing: Outgoing, told: Tol
         await _carried_in_place(transports, outgoing, told, listened)
 
 
+async def written(transports: Switched[Transport], text: str) -> bool:
+    return await transports.current.write(text)
+
+
 async def _receive_or_none(frames: ObjectReceiveStream[Frame], patience: float) -> Frame | None:
     with anyio.move_on_after(patience):
         return await frames.receive()

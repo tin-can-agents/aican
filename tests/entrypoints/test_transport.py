@@ -23,7 +23,7 @@ from aican_transport.received import (
 
 from aican.configuration.settings import TransportSettings
 from aican.entrypoints.lifecycle import Draining, Switched, switched
-from aican.entrypoints.transport import Exchange, Told, carried, carry, opened_transport, with_pauses
+from aican.entrypoints.transport import Exchange, Told, carried, carry, opened_transport, with_pauses, written
 
 pytestmark = pytest.mark.anyio
 
@@ -306,3 +306,11 @@ async def test_a_transport_replaced_stops_being_carried_before_it_is_closed() ->
     log: list[str] = []
     await carried_then_replaced(log)
     assert of(log, "first") == ["carry first", "stop first", "close first"]
+
+
+async def test_a_text_is_written_on_the_transport_in_place() -> None:
+    log: list[str] = []
+    async with switched(opened(Lingering(name="first", log=log)), DRAINING) as transports:
+        await transports.switch(opened(Lingering(name="second", log=log)))
+        _ = await written(transports, "voice lost")
+    assert "write voice lost on second" in log
