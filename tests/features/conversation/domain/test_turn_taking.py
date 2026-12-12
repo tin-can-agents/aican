@@ -1061,6 +1061,7 @@ def test_a_conversation_starts_silent_idle_and_with_the_rules_it_is_given() -> N
         listening_paused=False,
         hung_up=False,
         aside=None,
+        switching=None,
     )
 
 

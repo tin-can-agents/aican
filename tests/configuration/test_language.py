@@ -297,6 +297,14 @@ def test_english_says_that_it_is_ready_to_start_in_english() -> None:
     assert language_pack("en").voice_ready == "Ready to start."
 
 
+def test_english_says_that_the_connection_switched_in_english() -> None:
+    assert language_pack("en").transport_changed == "Connection switched."
+
+
+def test_english_says_that_the_switch_of_the_connection_failed_in_english() -> None:
+    assert language_pack("en").transport_failed == "The switch failed: the connection stays as it was."
+
+
 def test_english_tells_the_assistant_a_cut_is_not_the_user_s_words_in_english() -> None:
     assert language_pack("en").local_control.cut_while_talking.startswith("Not the user's words")
 
@@ -543,6 +551,8 @@ web_action = "browses the web"
 voice_starting = "Starting."
 voice_failed = "Failed."
 voice_ready = "Ready."
+transport_changed = "Switched."
+transport_failed = "Not switched."
 reply_tool_description = "Speak"
 reply_text_description = "Text"
 end_tool_description = "End"
@@ -683,6 +693,12 @@ def test_a_language_file_with_an_unknown_key_is_refused() -> None:
 def test_a_language_file_missing_a_key_is_refused() -> None:
     with pytest.raises(ValidationError):
         _ = parse_language_pack(MINIMAL_PACK.replace('voice = "neutral_female"', ""), instructions="")
+
+
+@pytest.mark.parametrize("line", ['transport_changed = "Switched."', 'transport_failed = "Not switched."'])
+def test_a_language_file_missing_a_sentence_of_the_switch_of_transport_is_refused(line: str) -> None:
+    with pytest.raises(ValidationError):
+        _ = parse_language_pack(MINIMAL_PACK.replace(line, ""), instructions="")
 
 
 def test_a_route_with_an_unknown_key_is_refused() -> None:
