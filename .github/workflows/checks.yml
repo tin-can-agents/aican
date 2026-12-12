@@ -149,6 +149,58 @@ jobs:
       - *sync
       - run: uv run --frozen pytest -n 4 --durations=20
 
+  integration-tests:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - *setup-uv
+      - run: scripts/system-packages.sh --install .
+      - *sync
+      - &week
+        id: week
+        run: echo "week=$(date --utc +%G-%V)" >> "$GITHUB_OUTPUT"
+      - &restore-models
+        id: models
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/huggingface/hub
+            ~/.cache/pooch
+          key: models-${{ github.job }}-${{ steps.week.outputs.week }}-${{ hashFiles('packages/*/src/*/settings.py', 'packages/*/tests/test_adapter.py') }}
+      - run: uv run --frozen pytest tests -m integration --no-cov -n 4 --durations=20
+      - &save-models
+        if: github.ref == 'refs/heads/main' && steps.models.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/huggingface/hub
+            ~/.cache/pooch
+          key: ${{ steps.models.outputs.cache-primary-key }}
+
+  integration-packages:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - *setup-uv
+      - id: members
+        run: echo "folders=$(grep --recursive --files-with-matches 'pytest\.mark\.integration' packages/*/tests | cut --delimiter / --fields 1,2 | sort --unique | paste --serial --delimiters ' ')" >> "$GITHUB_OUTPUT"
+      - env:
+          FOLDERS: ${{ steps.members.outputs.folders }}
+        run: |
+          read -ra folders <<< "$FOLDERS"
+          scripts/system-packages.sh --install "${folders[@]}"
+      - *week
+      - *restore-models
+      - env:
+          FOLDERS: ${{ steps.members.outputs.folders }}
+          STAGE: integration
+        run: |
+          read -ra folders <<< "$FOLDERS"
+          scripts/package-environments.sh "${folders[@]}"
+      - *save-models
+
   documentation:
     runs-on: ubuntu-26.04
     timeout-minutes: 5
@@ -173,7 +225,7 @@ jobs:
 
   checks:
     if: always()
-    needs: [files, workflows, lint, types, architecture, members, packages, tests, documentation, audit]
+    needs: [files, workflows, lint, types, architecture, members, packages, tests, integration-tests, integration-packages, documentation, audit]
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:

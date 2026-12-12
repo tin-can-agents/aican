@@ -305,7 +305,7 @@ strict = true
 testpaths = ["tests", "packages"]
 addopts = ["-ra", "--import-mode=importlib", "-m", "not integration", "--cov", "--cov-branch", "--cov-report=term-missing:skip-covered"]
 filterwarnings = ["error"]
-markers = ["integration: exercises one real engine, in the integration stage, outside the stage that blocks a merge"]
+markers = ["integration: exercises one real engine, in the integration stage, which `uv run pytest` leaves out"]
 timeout = "60"
 
 [tool.coverage.run]

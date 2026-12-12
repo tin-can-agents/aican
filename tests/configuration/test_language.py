@@ -344,7 +344,7 @@ def test_default_instructions_are_written_in_the_language() -> None:
         ("Could you check the logs?", "request"),
         ("There is a glitch.", "problem"),
         ("Thanks.", "thanks"),
-        ("Goodbye.", "end"),
+        ("Goodbye.", "neutral"),
         ("You did a really good job.", "compliment"),
         ("Yes, that's fine as it is.", "yes"),
         ("Yes, go on, do it.", "go_ahead"),

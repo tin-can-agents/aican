@@ -1,6 +1,6 @@
 # ADR-026 — The CI runs each check in its own parallel job
 
-**Date**: 2026-11-16, revised 2026-12-11
+**Date**: 2026-11-16, revised 2026-12-11 and 2026-12-12
 **Status**: accepted
 
 ## Context
@@ -19,7 +19,7 @@ The `main` ruleset requires the status checks `checks` and `secrets` by name. Gi
 - The shared steps are written once, as YAML anchors in `checks.yml`, which GitHub Actions supports since September 2025.
 - A last job keeps the name `checks`, runs `if: always()` after the others, and fails unless each of them succeeded, with [`re-actors/alls-green`](https://github.com/re-actors/alls-green). The ruleset keeps requiring `checks` and `secrets`, unchanged.
 - The `tests` job runs pytest across four pytest-xdist workers, `pytest -n 4`: one per vCPU of the runner, written as a number so that the run does not depend on what the machine reports. Coverage is combined from the workers by pytest-cov, and the 100 % branch threshold holds as before.
-- Mutation testing stays a weekly workflow of its own, and the tests of a real engine are another.
+- Mutation testing stays a weekly workflow of its own; the tests of a real engine are two more jobs of `checks.yml`, among the `needs` of `checks`.
 
 ## Consequences
 

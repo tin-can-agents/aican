@@ -1,6 +1,6 @@
 # ADR-017 — The test suite and the environments of the packages run in CI, not on commit or push
 
-**Date**: 2026-11-13, revised 2026-12-09, 2026-12-10 and 2026-12-11
+**Date**: 2026-11-13, revised 2026-12-09, 2026-12-10, 2026-12-11 and 2026-12-12
 **Status**: accepted
 
 ## Context
@@ -19,7 +19,7 @@ In the CI, the `packages` job ran as a matrix of one job per folder: `workspace`
 
 ## Decision
 
-- **No test runs at commit or push.** The `pytest` and `package-environments` hooks are removed from the prek configuration. The CI runs them on every pull request, in the merge queue and on `main`: the `tests` job runs the suite with 100 % branch coverage, without the tests of a real engine, which run weekly in a stage of their own that blocks no merge, the `packages` job runs `scripts/package-environments.sh`, licences included, as a matrix of six jobs: `workspace` alone, and the members in five lots.
+- **No test runs at commit or push.** The `pytest` and `package-environments` hooks are removed from the prek configuration. The CI runs them on every pull request, in the merge queue and on `main`: the `tests` job runs the suite with 100 % branch coverage, without the tests of a real engine, which run beside it in jobs of their own that block a merge too, the `packages` job runs `scripts/package-environments.sh`, licences included, as a matrix of six jobs: `workspace` alone, and the members in five lots.
 - **A push runs the commit checks again**, on the files it pushes, and `uv audit`, which stays at push only; commitizen stays at the commit message.
 - **Between commits and before a push**, developers and agents run the tests concerned, with `uv run pytest <paths> --no-cov`, and, for a package whose dependencies, layout or tests changed, `scripts/package-environments.sh packages/<member>/`.
 - **The lots are drawn up at each run** by `scripts/package-lots.sh 5`, from the members uv lists with `uv workspace list --paths`, sorted by path and dealt in turn to each lot, so a new member joins a lot without any change, and the lots stay within one member of each other. The member durations are close, 4 to 12 s, so dealing them by count balances the lots as well as weighing them would, without a record of durations to keep.
