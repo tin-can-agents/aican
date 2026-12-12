@@ -52,6 +52,7 @@ from aican_tool_watch.settings import SCHEMA as TOOL_WATCH_SCHEMA
 from aican_transcriber.settings import DEFAULT_ADAPTER as TRANSCRIBER_DEFAULT_ADAPTER
 from aican_transcriber.settings import SCHEMA as TRANSCRIBER_SCHEMA
 from aican_transport.capabilities import Capabilities
+from aican_transport.settings import DEFAULT_REFERENCE_DELAY, LISTENED, REFERENCE_DELAY
 from aican_transport.settings import SCHEMA as TRANSPORT_SCHEMA
 from aican_turn_detector.settings import DEFAULT_ADAPTER as TURN_DETECTOR_DEFAULT_ADAPTER
 from aican_turn_detector.settings import SCHEMA as TURN_DETECTOR_SCHEMA
@@ -586,17 +587,16 @@ def _capability(name: str) -> str:
     return name
 
 
+class TransportTable(BaseModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(extra="ignore", frozen=True)
+    listened: frozenset[str] = Field(default=frozenset(), description=LISTENED)
+    reference_delay: NonNegativeFloat = Field(default=DEFAULT_REFERENCE_DELAY, description=REFERENCE_DELAY)
+
+
 class TransportSettings(AdaptedSection):
+    reloadable_in_table: ClassVar[frozenset[str]] = frozenset({"reference_delay"})
     adapter: Annotated[str, Field(min_length=1)] = Field(description=_shared(TRANSPORT_SCHEMA, "adapter"))
     allowed: Adapters = Field(description=_shared(TRANSPORT_SCHEMA, "allowed"))
-    listened: frozenset[str] = Field(
-        default=frozenset(),
-        description=(
-            "Identifiers of the people the bridge listens to, as the transport names them. Empty, the bridge "
-            "listens to everyone, and warns at start."
-        ),
-        json_schema_extra=_without_default,
-    )
     distrusted: frozenset[Annotated[str, AfterValidator(_capability)]] = Field(
         default=frozenset(),
         description=(
@@ -628,6 +628,9 @@ class TransportSettings(AdaptedSection):
     def named(self) -> dict[str, str]:
         chosen = {self.adapter: "adapter"}
         return chosen | dict.fromkeys(self.allowed, "allowed") | chosen
+
+    def chosen_table(self) -> TransportTable:
+        return TransportTable.model_validate(self.tables().get(self.adapter, {}))
 
 
 class StandbySettings(Section):
@@ -915,9 +918,6 @@ class InputProcessingSettings(AdaptedSection):
     adapter: Annotated[str, Field(min_length=1)] = Field(
         default=INPUT_PROCESSOR_DEFAULT_ADAPTER, description=_shared(INPUT_PROCESSOR_SCHEMA, "adapter")
     )
-    reference_delay: NonNegativeFloat = Field(
-        default=0.5, description=_shared(INPUT_PROCESSOR_SCHEMA, "reference_delay")
-    )
     follow: DelayFollowingSettings = Field(
         default=DelayFollowingSettings(),
         description=_shared(INPUT_PROCESSOR_SCHEMA, "follow"),
@@ -1056,6 +1056,7 @@ class Settings(BaseSettings):
             "speech_recognition",
             "acknowledgement",
             "input_processing",
+            "transport",
             "hold_music",
             "tool_sound",
             "local_control",

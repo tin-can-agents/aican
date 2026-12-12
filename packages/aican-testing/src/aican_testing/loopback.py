@@ -10,6 +10,7 @@ from aican_kernel.problems import Category, Problem
 from aican_transport.audio import RATE, WIDTH
 from aican_transport.capabilities import NO_CAPABILITIES, Capabilities
 from aican_transport.received import Frame, Overrun, Received, Speaker, SpeakerJoined, SpeakerLeft
+from aican_transport.settings import DEFAULT_REFERENCE_DELAY, LISTENED, REFERENCE_DELAY
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 if TYPE_CHECKING:
@@ -59,6 +60,8 @@ class LoopbackSettings(BaseModel):
         ),
     )
 
+    listened: frozenset[str] = Field(default=frozenset(), strict=False, description=LISTENED)
+    reference_delay: float = Field(default=DEFAULT_REFERENCE_DELAY, ge=0, strict=False, description=REFERENCE_DELAY)
     visits: tuple[float, ...] = Field(
         default=(),
         strict=False,

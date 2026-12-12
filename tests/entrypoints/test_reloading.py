@@ -125,6 +125,13 @@ async def test_a_voice_that_sounds_the_same_is_told_ready_at_once(wire: Wire, se
     assert ready[-1] == VOICE
 
 
+async def test_a_reload_delays_the_reference_by_the_table_of_the_transport(wire: Wire, settings_of: SettingsOf) -> None:
+    loaded = settings_of(transport={"adapter": "loopback", "loopback": {"reference_delay": 0.2}})
+    async with wire() as wired:
+        _ = await reloaded(wired, loaded)
+        assert wired.pipeline.audio_in.processing.alignment.delay == pytest.approx(0.2)
+
+
 async def test_effects_and_an_input_processor_that_cannot_start_leave_the_running_ones(
     wire: Wire, settings_of: SettingsOf
 ) -> None:

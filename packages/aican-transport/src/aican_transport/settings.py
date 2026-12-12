@@ -6,6 +6,43 @@ from aican_transport.capabilities import Capabilities
 if TYPE_CHECKING:
     from aican_kernel.adapter import Schema
 
+DEFAULT_REFERENCE_DELAY: Final = 0.5
+
+LISTENED: Final = (
+    "Identifiers of the people the bridge listens to on this transport, as it names them: the hash of a client "
+    "certificate with Mumble, the identity of a participant with LiveKit, `microphone` with PipeWire. Empty, the "
+    "bridge listens to everyone, and warns at start."
+)
+
+REFERENCE_DELAY: Final = (
+    "The seconds after it was played that what the bridge plays is handed, as the reference, to the processing of "
+    "what it hears on this transport; the rest of the echo's delay is left to the input processor. When the delay "
+    "is followed, the delay it starts from."
+)
+
+TABLE: Final[Schema] = {
+    "type": "object",
+    "description": (
+        "The settings of one adapter, named after it, which only that adapter reads, but for the keys below, "
+        "which every adapter's table holds and the bridge applies."
+    ),
+    "properties": {
+        "listened": {
+            "type": "array",
+            "items": {"type": "string", "minLength": 1},
+            "uniqueItems": True,
+            "default": [],
+            "description": LISTENED,
+        },
+        "reference_delay": {
+            "type": "number",
+            "minimum": 0,
+            "default": DEFAULT_REFERENCE_DELAY,
+            "description": REFERENCE_DELAY,
+        },
+    },
+}
+
 SCHEMA: Final[Schema] = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "title": "transport",
@@ -33,16 +70,6 @@ SCHEMA: Final[Schema] = {
                 "adapter chosen. A change is taken at the next start of the bridge or when it next goes to sleep."
             ),
         },
-        "listened": {
-            "type": "array",
-            "items": {"type": "string", "minLength": 1},
-            "uniqueItems": True,
-            "default": [],
-            "description": (
-                "Identifiers of the people the bridge listens to, as the transport names them. "
-                "Empty, the bridge listens to everyone, and warns at start when the transport is public."
-            ),
-        },
         "distrusted": {
             "type": "array",
             "items": {"enum": [field.name for field in fields(Capabilities)]},
@@ -55,8 +82,5 @@ SCHEMA: Final[Schema] = {
         },
     },
     "required": ["adapter"],
-    "additionalProperties": {
-        "type": "object",
-        "description": "The settings of one adapter, named after it, which only that adapter reads.",
-    },
+    "additionalProperties": TABLE,
 }

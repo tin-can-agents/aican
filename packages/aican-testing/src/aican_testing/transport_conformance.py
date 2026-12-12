@@ -11,6 +11,7 @@ from aican_kernel.adapter import Context, Section
 from aican_kernel.bus import Bus
 from aican_transport.audio import BLOCK_BYTES, WIDTH
 from aican_transport.received import Frame, Received
+from aican_transport.settings import TABLE
 
 if TYPE_CHECKING:
     from aican_transport.ports import Transport, TransportAdapter
@@ -127,6 +128,13 @@ def undescribed(adapter: TransportAdapter) -> list[str]:
     return [f"the setting {name} has no description" for name, field in named.items() if not _described(field)]
 
 
+def unshared(adapter: TransportAdapter) -> list[str]:
+    properties = adapter.schema.get("properties")
+    named: Mapping[str, object] = cast("Mapping[str, object]", properties) if isinstance(properties, Mapping) else {}
+    shared = cast("Mapping[str, object]", TABLE["properties"])
+    return [f"the table holds no {name}, which every transport shares" for name in shared if name not in named]
+
+
 def _described(field: object) -> bool:
     return isinstance(field, Mapping) and bool(cast("Mapping[str, object]", field).get("description"))
 
@@ -168,6 +176,9 @@ class TransportConformance:
 
     def test_every_setting_of_the_adapter_has_a_description(self, transport_adapter: TransportAdapter) -> None:
         nothing_wrong(undescribed(transport_adapter))
+
+    def test_the_table_holds_the_keys_every_transport_shares(self, transport_adapter: TransportAdapter) -> None:
+        nothing_wrong(unshared(transport_adapter))
 
     def test_the_settings_given_raise_no_problem(
         self, transport_adapter: TransportAdapter, transport_section: Section

@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from aican_kernel.adapter import Publish
     from aican_transport.received import Frame
 
-    from aican.configuration.settings import InputProcessingSettings
+    from aican.configuration.settings import InputProcessingSettings, Settings
     from aican.entrypoints.lifecycle import Switched
     from aican.features.speaking.abilities.mix.domain.played import Played
     from aican.features.speaking.abilities.mix.domain.ports import Reference
@@ -39,9 +39,20 @@ def opened_input_processor(
     return published(INPUT_PROCESSING, opening, publish)
 
 
-def alignment(settings: InputProcessingSettings, rate: int, *, followed: bool) -> Alignment:
+@dataclass(frozen=True, slots=True)
+class Aligning:
+    settings: InputProcessingSettings
+    delay: float
+
+
+def aligning_of(settings: Settings) -> Aligning:
+    return Aligning(settings=settings.input_processing, delay=settings.transport.chosen_table().reference_delay)
+
+
+def alignment(aligning: Aligning, rate: int, *, followed: bool) -> Alignment:
+    settings = aligning.settings
     history = settings.follow.window + settings.follow.longest if followed else 0.0
-    return Alignment(rate=rate, delay=settings.reference_delay, jitter=settings.jitter, history=history)
+    return Alignment(rate=rate, delay=aligning.delay, jitter=settings.jitter, history=history)
 
 
 def following(settings: InputProcessingSettings) -> Following:
@@ -60,15 +71,15 @@ class Estimating:
 
 
 class Processing:
-    def __init__(self, switch: Switched[InputProcessor | None], settings: InputProcessingSettings, rate: int) -> None:
+    def __init__(self, switch: Switched[InputProcessor | None], aligning: Aligning, rate: int) -> None:
         self.switch: Switched[InputProcessor | None] = switch
         self.rate: int = rate
-        self.every: float = settings.follow.every
+        self.every: float = aligning.settings.follow.every
         self.processing: ProcessedInput = ProcessedInput(
-            stage=self._stage, alignment=alignment(settings, rate, followed=False)
+            stage=self._stage, alignment=alignment(aligning, rate, followed=False)
         )
         self.follower: DelayFollower | None = None
-        self.apply(settings)
+        self.apply(aligning)
 
     def _stage(self, heard: bytes, reference: bytes, /) -> bytes:
         processor = self.switch.current
@@ -88,19 +99,20 @@ class Processing:
 
         return both
 
-    def apply(self, settings: InputProcessingSettings) -> None:
+    def apply(self, aligning: Aligning) -> None:
         processor = self.switch.current
+        settings = aligning.settings
         self.every = settings.follow.every
         if processor is None:
             self.processing.timeline = NOTHING_PLAYED
         if processor is None or processor.estimator is None:
             self.follower = None
-            self.processing.retune(alignment(settings, self.rate, followed=False))
+            self.processing.retune(alignment(aligning, self.rate, followed=False))
             return
-        laid = alignment(settings, self.rate, followed=True)
+        laid = alignment(aligning, self.rate, followed=True)
         if self.follower is None:
             self.processing.retune(laid)
-            start = settings.reference_delay + processor.lead
+            start = aligning.delay + processor.lead
             logger.info("the delay of the echo is followed from %.0f ms", start * 1000)
             self.follower = DelayFollower(
                 processing=self.processing,
@@ -122,13 +134,13 @@ class Processing:
             if self.follower is not None:
                 await self.follower.estimate()
 
-    async def reload(self, running: InputProcessingSettings, loaded: InputProcessingSettings, publish: Publish) -> bool:
-        if (running.adapter, running.tables()) != (loaded.adapter, loaded.tables()):
+    async def reload(self, running: InputProcessingSettings, loaded: Aligning, publish: Publish) -> bool:
+        if (running.adapter, running.tables()) != (loaded.settings.adapter, loaded.settings.tables()):
             try:
-                await self.switch.switch(opened_input_processor(loaded, publish))
+                await self.switch.switch(opened_input_processor(loaded.settings, publish))
             except (LookupError, OSError, RuntimeError, ValueError) as error:
                 logger.warning("the input processor is kept, the new one could not start: %s", error)
                 return False
-            logger.info("input processor rebuilt: %s", loaded.adapter)
+            logger.info("input processor rebuilt: %s", loaded.settings.adapter)
         self.apply(loaded)
         return True

@@ -265,21 +265,32 @@ adapter = "livekit"
 
 
 def test_the_alignment_of_the_reference_and_the_delay_livekit_is_told_are_applied() -> None:
-    reload = changed(
-        LIVEKIT, LIVEKIT + "reference_delay = 0.45\njitter = 0.0\n[input_processing.livekit]\nstream_delay = 0.23"
-    )
-    assert reload.applied == (
-        "input_processing.jitter",
-        "input_processing.livekit.stream_delay",
-        "input_processing.reference_delay",
-    )
+    reload = changed(LIVEKIT, LIVEKIT + "jitter = 0.0\n[input_processing.livekit]\nstream_delay = 0.23")
+    assert reload.applied == ("input_processing.jitter", "input_processing.livekit.stream_delay")
 
 
-def test_the_alignment_of_the_reference_is_applied_when_the_input_processing_changes_adapter() -> None:
-    assert changed("", LIVEKIT + "reference_delay = 0.45").applied == (
-        "input_processing.adapter",
-        "input_processing.reference_delay",
-    )
+def transport_with(line: str) -> dict[str, object]:
+    return tomllib.loads(f"{AGENT}{MUMBLE}{line}")
+
+
+def test_the_delay_of_the_reference_in_the_table_of_the_transport_is_applied() -> None:
+    reload = reload_of(transport_with(""), transport_with("reference_delay = 0.45"), NO_ENVIRONMENT)
+    assert reload.applied == ("transport.mumble.reference_delay",)
+
+
+def test_the_delay_of_the_reference_in_the_table_of_the_transport_needs_no_restart() -> None:
+    reload = reload_of(transport_with(""), transport_with("reference_delay = 0.45"), NO_ENVIRONMENT)
+    assert reload.restart == ()
+
+
+def test_the_rest_of_the_table_of_the_transport_waits_for_the_next_start() -> None:
+    reload = reload_of(transport_with(""), transport_with("reference_delay = 0.45\nport = 64739"), NO_ENVIRONMENT)
+    assert reload.restart == ("transport.mumble.port",)
+
+
+def test_the_people_listened_to_wait_for_the_next_start() -> None:
+    reload = reload_of(transport_with(""), transport_with('listened = ["a1b2"]'), NO_ENVIRONMENT)
+    assert reload.restart == ("transport.mumble.listened",)
 
 
 def test_how_the_delay_of_the_echo_is_followed_is_applied() -> None:

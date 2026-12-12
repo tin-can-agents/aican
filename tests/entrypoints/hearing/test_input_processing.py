@@ -8,8 +8,14 @@ from aican_input_processor.ports import DelayEstimator, Estimate, InputProcessor
 from aican_kernel.bus import Bus
 from aican_transport.received import Frame, Speaker
 
-from aican.configuration.settings import DelayFollowingSettings, InputProcessingSettings
-from aican.entrypoints.hearing.input_processing import Estimating, Processing, opened_input_processor
+from aican.configuration.settings import DelayFollowingSettings, InputProcessingSettings, Settings
+from aican.entrypoints.hearing.input_processing import (
+    Aligning,
+    Estimating,
+    Processing,
+    aligning_of,
+    opened_input_processor,
+)
 from aican.entrypoints.lifecycle import Draining, switched
 from aican.features.hearing.abilities.listen.domain.echo_delay import Estimate as Followed
 from aican.features.hearing.abilities.listen.domain.echo_delay import Following, started
@@ -26,9 +32,10 @@ RATE = 48000
 TWENTY_MS = b"\x01\x00" * 960
 FRAME = Frame(pcm=TWENTY_MS, at=2.5, position=0, speaker=Speaker(id="someone", name="Someone"))
 PLAYED = Played(pcm=TWENTY_MS, at=2.0)
-SETTINGS = InputProcessingSettings(adapter="livekit", reference_delay=0.45, jitter=0.02)
-RETUNED = InputProcessingSettings(
-    adapter="livekit", reference_delay=0.3, jitter=0.0, follow=DelayFollowingSettings(every=0.001)
+SETTINGS = Aligning(settings=InputProcessingSettings(adapter="livekit", jitter=0.02), delay=0.45)
+RETUNED = Aligning(
+    settings=InputProcessingSettings(adapter="livekit", jitter=0.0, follow=DelayFollowingSettings(every=0.001)),
+    delay=0.3,
 )
 
 DRAINING = Draining(port="input_processing", after=60.0)
@@ -64,9 +71,7 @@ async def opening(processor: InputProcessor | None) -> AsyncGenerator[InputProce
 
 
 @asynccontextmanager
-async def processing(
-    processor: InputProcessor | None, settings: InputProcessingSettings = SETTINGS
-) -> AsyncGenerator[Processing]:
+async def processing(processor: InputProcessor | None, settings: Aligning = SETTINGS) -> AsyncGenerator[Processing]:
     async with switched(opening(processor), DRAINING) as switch:
         yield Processing(switch, settings, RATE)
 
@@ -120,7 +125,7 @@ async def test_what_is_played_is_still_kept_when_what_is_heard_is_processed() ->
 
 
 async def test_a_frame_heard_goes_through_the_processor_with_what_was_played_the_delay_before() -> None:
-    async with processing(FIXED, InputProcessingSettings(reference_delay=0.5)) as chosen:
+    async with processing(FIXED, Aligning(settings=InputProcessingSettings(), delay=0.5)) as chosen:
         _ = kept_through(chosen)
         assert [frame.pcm for frame in await heard_through(chosen)] == [bytes(len(TWENTY_MS))]
 
@@ -154,7 +159,7 @@ async def test_the_echo_is_followed_from_the_whole_delay_by_the_rules_of_the_set
 async def test_retuned_shared_keys_apply_in_place_and_keep_the_echo_followed() -> None:
     async with processing(Subtracting()) as chosen:
         follower = follower_of(chosen)
-        assert await chosen.reload(SETTINGS, RETUNED, Bus(buffer=1).publish)
+        assert await chosen.reload(SETTINGS.settings, RETUNED, Bus(buffer=1).publish)
         assert follower_of(chosen) is follower
         assert chosen.processing.alignment.delay == pytest.approx(0.45)
 
@@ -167,7 +172,7 @@ async def test_a_new_stream_delay_reaches_the_follower_of_the_processor_switched
 
 
 PATIENCE = 5.0
-A_FEW_ESTIMATES = RETUNED.follow.every * 5
+A_FEW_ESTIMATES = RETUNED.settings.follow.every * 5
 
 
 ESTIMATES_TO_MOVE = 2
@@ -210,6 +215,11 @@ async def test_following_nothing_estimates_nothing() -> None:
         assert chosen.processing.alignment.delay == 0.3
 
 
+def test_the_reference_is_delayed_by_the_table_of_the_transport_chosen() -> None:
+    settings = Settings.model_validate({"transport": {"adapter": "mumble", "mumble": {"reference_delay": 0.2}}})
+    assert aligning_of(settings).delay == pytest.approx(0.2)
+
+
 def test_an_estimate_of_the_processor_is_handed_to_the_domain() -> None:
     assert Estimating(Same())(b"", b"") == Followed(delay=0.9, strength=0.5)
 
@@ -220,15 +230,15 @@ def test_nothing_estimated_is_nothing() -> None:
 
 async def test_a_new_adapter_is_opened_through_its_entry_point_and_switched_in() -> None:
     async with processing(FIXED) as chosen:
-        loaded = InputProcessingSettings()
-        assert await chosen.reload(SETTINGS, loaded, Bus(buffer=1).publish)
+        loaded = Aligning(settings=InputProcessingSettings(), delay=0.45)
+        assert await chosen.reload(SETTINGS.settings, loaded, Bus(buffer=1).publish)
         assert chosen.switch.current is None
 
 
 async def test_an_adapter_that_cannot_start_leaves_the_running_one(caplog: pytest.LogCaptureFixture) -> None:
     async with processing(FIXED) as chosen:
-        loaded = InputProcessingSettings(adapter="no-such-processor")
-        assert not await chosen.reload(SETTINGS, loaded, Bus(buffer=1).publish)
+        loaded = Aligning(settings=InputProcessingSettings(adapter="no-such-processor"), delay=0.45)
+        assert not await chosen.reload(SETTINGS.settings, loaded, Bus(buffer=1).publish)
         assert chosen.switch.current is FIXED
     assert "the input processor is kept" in caplog.text
 

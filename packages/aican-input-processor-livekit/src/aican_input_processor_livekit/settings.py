@@ -17,14 +17,15 @@ class LiveKitSettings(BaseModel):
         default=0.18,
         description=(
             "The seconds WebRTC is told the echo comes after the reference it is handed, up to the 0.5 "
-            "it accepts; with `reference_delay`, the whole delay of the echo."
+            "it accepts; with the `reference_delay` of the transport's table, the whole delay of the echo."
         ),
     )
     delay_estimator: Literal["pyroomacoustics", "none"] = Field(
         default="pyroomacoustics",
         description=(
             "What estimates the delay of the echo, so that the bridge follows it: `pyroomacoustics`, which "
-            "correlates what is heard with what was played with GCC-PHAT, or `none`, which keeps `reference_delay`."
+            "correlates what is heard with what was played with GCC-PHAT, or `none`, which keeps the "
+            "`reference_delay` of the transport's table."
         ),
     )
 

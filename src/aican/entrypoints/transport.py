@@ -115,9 +115,9 @@ def _on_queue(each: Stalled | Overrun | Underrun, told: Told) -> None:
             assert_never(each)
 
 
-async def carry(transport: Transport, outgoing: Outgoing, told: Told, listened: frozenset[str]) -> None:
+async def carry(transport: Transport, outgoing: Outgoing, told: Told, listened: frozenset[str], adapter: str) -> None:
     if not listened:
-        logger.warning("transport.listened is empty: the bridge listens to everyone on the transport")
+        logger.warning("transport.%s.listened is empty: the bridge listens to everyone on the transport", adapter)
     async with aclosing(transport.carry(outgoing)) as received:
         async for each in received:
             match each:
@@ -133,21 +133,23 @@ async def carry(transport: Transport, outgoing: Outgoing, told: Told, listened: 
 
 
 async def _carried_in_place(
-    transports: Switched[Transport], outgoing: Outgoing, told: Told, listened: frozenset[str]
+    transports: Switched[Transport], outgoing: Outgoing, told: Told, listened: frozenset[str], adapter: str
 ) -> None:
     tenure = transports.held()
     try:
         async with anyio.create_task_group() as carrying:
-            _ = carrying.start_soon(carry, tenure.port, outgoing, told, listened)
+            _ = carrying.start_soon(carry, tenure.port, outgoing, told, listened, adapter)
             await tenure.replaced.wait()
             carrying.cancel_scope.cancel()
     finally:
         tenure.released()
 
 
-async def carried(transports: Switched[Transport], outgoing: Outgoing, told: Told, listened: frozenset[str]) -> None:
+async def carried(
+    transports: Switched[Transport], outgoing: Outgoing, told: Told, listened: frozenset[str], adapter: str
+) -> None:
     while True:
-        await _carried_in_place(transports, outgoing, told, listened)
+        await _carried_in_place(transports, outgoing, told, listened, adapter)
 
 
 async def written(transports: Switched[Transport], text: str) -> bool:

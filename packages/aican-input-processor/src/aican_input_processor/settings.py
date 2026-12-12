@@ -25,16 +25,6 @@ SCHEMA: Final[Schema] = {
                 "processing."
             ),
         },
-        "reference_delay": {
-            "type": "number",
-            "minimum": 0,
-            "default": 0.5,
-            "description": (
-                "The seconds after it was played that what the bridge plays is handed, as the reference, to the "
-                "processing of what it hears; the rest of the echo's delay is left to the adapter. When the delay "
-                "is followed, the delay it starts from."
-            ),
-        },
         "jitter": {
             "type": "number",
             "minimum": 0,

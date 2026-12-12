@@ -18,7 +18,7 @@ from aican.entrypoints.conversation.mouth import base_mouth
 from aican.entrypoints.conversation.updates import AssistantSide, relay_updates
 from aican.entrypoints.hearing.heard import HearingSide
 from aican.entrypoints.hearing.hearing import Recognizing
-from aican.entrypoints.hearing.input_processing import Processing, opened_input_processor
+from aican.entrypoints.hearing.input_processing import Processing, aligning_of, opened_input_processor
 from aican.entrypoints.hearing.listening import HearingPorts, ears_of, entered_ports
 from aican.entrypoints.lifecycle import Retirements, Switched, Watch, draining_of, switched, watching
 from aican.entrypoints.pipeline import (
@@ -209,7 +209,7 @@ async def _entered(
                 draining_of(settings, "input_processing"),
             )
         ),
-        settings.input_processing,
+        aligning_of(settings),
         RATE,
     )
     ports = await entered_ports(adapters, settings, bus)

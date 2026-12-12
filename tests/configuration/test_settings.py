@@ -108,16 +108,50 @@ def test_the_settings_of_the_transport_adapter_come_from_the_config_file(config_
     assert mumble_of(load_settings(config_file))["host"] == "voice.example.org"
 
 
+def in_the_transport_table(text: str) -> str:
+    certificate = 'server_certificate = "/etc/aican/server.pem"'
+    return MINIMAL.replace(certificate, f"{certificate}\n{text}")
+
+
 def test_the_people_listened_to_are_nobody_in_particular_by_default(config_file: Path) -> None:
-    assert load_settings(config_file).transport.listened == frozenset()
+    assert load_settings(config_file).transport.chosen_table().listened == frozenset()
 
 
-def test_the_people_listened_to_come_from_the_config_file(tmp_path: Path) -> None:
+def test_the_people_listened_to_come_from_the_table_of_the_transport(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    _ = path.write_text(in_the_transport_table('listened = ["abc"]'), encoding="utf-8")
+    assert load_settings(path).transport.chosen_table().listened == frozenset({"abc"})
+
+
+def test_the_people_listened_to_outside_the_table_of_the_transport_stop_the_start(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
     _ = path.write_text(
         MINIMAL.replace('adapter = "mumble"', 'adapter = "mumble"\nlistened = ["abc"]'), encoding="utf-8"
     )
-    assert load_settings(path).transport.listened == frozenset({"abc"})
+    with pytest.raises(SystemExit, match=r"\[transport\]\n  listened: not a section of the adapter chosen"):
+        _ = load_settings(path)
+
+
+def test_the_reference_comes_half_a_second_after_it_was_played_by_default(config_file: Path) -> None:
+    assert load_settings(config_file).transport.chosen_table().reference_delay == 0.5
+
+
+def test_the_delay_of_the_reference_comes_from_the_table_of_the_transport(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    _ = path.write_text(in_the_transport_table("reference_delay = 0.45"), encoding="utf-8")
+    assert load_settings(path).transport.chosen_table().reference_delay == 0.45
+
+
+def test_a_negative_reference_delay_stops_the_start(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    _ = path.write_text(in_the_transport_table("reference_delay = -0.01"), encoding="utf-8")
+    with pytest.raises(SystemExit, match=r"\[transport\]\n  mumble\.reference_delay"):
+        _ = load_settings(path)
+
+
+def test_the_delay_of_the_reference_under_the_input_processing_stops_the_start(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit, match=r"\[input_processing\]\n  reference_delay: not a section of the adapter"):
+        _ = input_processing_of(tmp_path, "reference_delay = 0.45\n")
 
 
 def test_without_a_list_the_transport_chosen_is_the_only_one_allowed(config_file: Path) -> None:
@@ -1307,10 +1341,6 @@ def test_what_is_heard_is_not_processed_by_default(config_file: Path) -> None:
     assert load_settings(config_file).input_processing == InputProcessingSettings()
 
 
-def test_the_reference_comes_half_a_second_after_it_was_played_by_default() -> None:
-    assert InputProcessingSettings().reference_delay == 0.5
-
-
 def test_a_sound_late_by_sixty_milliseconds_or_less_follows_the_previous_one_in_the_reference_by_default() -> None:
     assert InputProcessingSettings().jitter == 0.06
 
@@ -1320,16 +1350,9 @@ def test_the_echo_is_cancelled_by_livekit_when_its_adapter_is_chosen(tmp_path: P
 
 
 def test_the_alignment_of_the_reference_and_the_table_of_the_adapter_come_from_the_section(tmp_path: Path) -> None:
-    section = (
-        'adapter = "livekit"\nreference_delay = 0.45\njitter = 0.0\n[input_processing.livekit]\nstream_delay = 0.23\n'
-    )
+    section = 'adapter = "livekit"\njitter = 0.0\n[input_processing.livekit]\nstream_delay = 0.23\n'
     chosen = input_processing_of(tmp_path, section)
-    assert (chosen.reference_delay, chosen.jitter, chosen.tables()) == (0.45, 0.0, {"livekit": {"stream_delay": 0.23}})
-
-
-def test_a_negative_reference_delay_stops_the_start() -> None:
-    with pytest.raises(ValidationError):
-        _ = InputProcessingSettings(reference_delay=-0.01)
+    assert (chosen.jitter, chosen.tables()) == (0.0, {"livekit": {"stream_delay": 0.23}})
 
 
 def test_a_negative_jitter_of_the_reference_stops_the_start() -> None:

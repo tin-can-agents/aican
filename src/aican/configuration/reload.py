@@ -144,18 +144,26 @@ def _taken_whole(running: BaseModel, loaded: BaseModel) -> BaseModel:
     return whole if _valid(whole) else running
 
 
-def _table(section: AssistantSettings) -> dict[str, object]:
+def _table(section: AdaptedSection) -> dict[str, object]:
     return cast("dict[str, object]", section.tables().get(section.adapter, {}))
 
 
-def _assistant(running: AssistantSettings, loaded: AssistantSettings) -> AssistantSettings:
+def _in_table(running: AdaptedSection, loaded: AdaptedSection, live: frozenset[str]) -> AdaptedSection:
     if not _keeps_adapter(running, loaded):
         return running
-    live = cast("frozenset[str]", getattr(assistant_adapter(running.adapter), "reloadable", frozenset[str]()))
     kept = {key: value for key, value in _table(running).items() if key not in live}
     taken_live = {key: value for key, value in _table(loaded).items() if key in live}
     table = kept | taken_live
     return running if table == _table(running) else running.model_copy(update={running.adapter: table})
+
+
+def _assistant(running: AssistantSettings, loaded: AssistantSettings) -> AdaptedSection:
+    live = cast("frozenset[str]", getattr(assistant_adapter(running.adapter), "reloadable", frozenset[str]()))
+    return _in_table(running, loaded, live)
+
+
+def _reloadable_in_table(model: BaseModel) -> frozenset[str]:
+    return cast("frozenset[str]", getattr(model, "reloadable_in_table", frozenset[str]()))
 
 
 def _retuned(running: object, loaded: object) -> object:
@@ -163,6 +171,8 @@ def _retuned(running: object, loaded: object) -> object:
         return loaded
     if cast("bool", getattr(running, "adapter_names_what_reloads", False)):
         return _assistant(cast("AssistantSettings", running), cast("AssistantSettings", loaded))
+    if _reloadable_in_table(running):
+        return _in_table(cast("AdaptedSection", running), cast("AdaptedSection", loaded), _reloadable_in_table(running))
     if _replaced(loaded):
         return _taken_whole(running, loaded)
     keys = _reloadable(running) | _tables(running, loaded)

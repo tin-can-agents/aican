@@ -19,6 +19,8 @@ def test_only_the_server_and_its_key_pair_are_required() -> None:
         "queue_size_ms": 60,
         "phones": None,
         "signing_key": None,
+        "listened": frozenset(),
+        "reference_delay": 0.5,
     }
 
 
@@ -61,3 +63,7 @@ def test_the_file_of_the_phones_is_the_bridges_own_when_nothing_names_it(
     sections: dict[str, dict[str, object]],
 ) -> None:
     assert phones_path(sections) is None
+
+
+def test_the_people_listened_to_are_read_from_the_table() -> None:
+    assert LiveKitSettings.model_validate({**REQUIRED, "listened": ["phone"]}).listened == frozenset({"phone"})

@@ -1,6 +1,7 @@
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, ClassVar
 
+from aican_transport.settings import DEFAULT_REFERENCE_DELAY, LISTENED, REFERENCE_DELAY
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, SecretStr
 
 if TYPE_CHECKING:
@@ -49,6 +50,8 @@ class LiveKitSettings(BaseModel):
             "none and which only its user may read. Unset, `~/.local/state/aican/livekit/bridge-key.pem`."
         ),
     )
+    listened: frozenset[str] = Field(default=frozenset(), strict=False, description=LISTENED)
+    reference_delay: float = Field(default=DEFAULT_REFERENCE_DELAY, ge=0, strict=False, description=REFERENCE_DELAY)
 
 
 def phones_path(sections: Mapping[str, Mapping[str, object]]) -> Path | None:

@@ -40,3 +40,11 @@ def test_a_host_must_be_text() -> None:
 def test_a_setting_the_adapter_does_not_know_is_refused() -> None:
     with pytest.raises(ValidationError):
         _ = MumbleSettings.model_validate({**GIVEN, "speaker_certificate_hash": "abc"})
+
+
+def test_the_people_listened_to_are_read_from_the_table() -> None:
+    assert MumbleSettings.model_validate({**GIVEN, "listened": ["abc"]}).listened == frozenset({"abc"})
+
+
+def test_the_delay_of_the_echo_is_read_from_the_table() -> None:
+    assert MumbleSettings.model_validate({**GIVEN, "reference_delay": 0}).reference_delay == 0.0

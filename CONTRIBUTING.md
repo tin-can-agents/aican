@@ -119,7 +119,7 @@ Connect your phone's Mumble app to the server, in the channel where the bridge's
 
 ### 5. Listen to you only
 
-With `transport.listened` empty, the bridge listens to everyone on the server and warns at start. Put the hash of your phone's certificate there, as [The speaker's certificate](docs/configuration.md#the-speakers-certificate) explains.
+With `listened` of `[transport.mumble]` empty, the bridge listens to everyone on the server and warns at start. Put the hash of your phone's certificate there, as [The speaker's certificate](docs/configuration.md#the-speakers-certificate) explains.
 
 [Run](docs/run.md) tells the rest of a session, [Configuration](docs/configuration.md) every other setting, and [Diagnose](docs/diagnose.md) what to look for when something stays silent.
 

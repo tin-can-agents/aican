@@ -1,6 +1,7 @@
 from pathlib import Path
 from typing import ClassVar
 
+from aican_transport.settings import DEFAULT_REFERENCE_DELAY, LISTENED, REFERENCE_DELAY
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 
@@ -18,3 +19,5 @@ class MumbleSettings(BaseModel):
             "checking the server's name (ADR-003)."
         ),
     )
+    listened: frozenset[str] = Field(default=frozenset(), strict=False, description=LISTENED)
+    reference_delay: float = Field(default=DEFAULT_REFERENCE_DELAY, ge=0, strict=False, description=REFERENCE_DELAY)

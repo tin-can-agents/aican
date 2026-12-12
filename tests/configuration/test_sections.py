@@ -222,7 +222,12 @@ def _transport_properties(schema: dict[str, JsonValue]) -> dict[str, JsonValue]:
 
 
 def test_the_schema_of_the_transport_holds_the_keys_every_transport_shares(schema: dict[str, JsonValue]) -> None:
-    assert {"adapter", "listened", "distrusted"} <= _transport_properties(schema).keys()
+    assert {"adapter", "allowed", "distrusted"} <= _transport_properties(schema).keys()
+
+
+def test_the_schema_of_a_transports_table_holds_the_keys_every_transport_shares(schema: dict[str, JsonValue]) -> None:
+    mumble = cast("dict[str, dict[str, JsonValue]]", _transport_properties(schema)["mumble"])
+    assert {"listened", "reference_delay"} <= mumble["properties"].keys()
 
 
 def _described_by_the_contract(key: str) -> object:
