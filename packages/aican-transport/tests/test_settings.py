@@ -24,7 +24,7 @@ def test_every_key_shared_by_the_transports_has_a_description() -> None:
 
 
 def test_the_keys_shared_by_the_transports_are_fixed_by_the_contract() -> None:
-    assert sorted(properties()) == ["adapter", "distrusted", "listened"]
+    assert sorted(properties()) == ["adapter", "allowed", "distrusted", "listened"]
 
 
 def test_the_adapter_is_the_one_key_every_transport_section_needs() -> None:

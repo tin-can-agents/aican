@@ -27,6 +27,15 @@ def _log(reload: Reloaded) -> None:
         logger.warning("settings reloaded: %s refused, the running values are kept", ", ".join(reload.refused))
     if reload.restart:
         logger.warning("settings reloaded: a restart is needed for %s", ", ".join(reload.restart))
+    if reload.not_allowed is not None:
+        logger.warning(
+            (
+                "settings reloaded: the transport %s is refused, the running one is kept: the bridge was launched "
+                "for %s only, and launches those of transport.allowed at its next start or sleep"
+            ),
+            reload.not_allowed.transport,
+            ", ".join(reload.not_allowed.allowed),
+        )
     for each in reload.overridden:
         logger.warning(
             "settings reloaded: %s is set by %s, which wins over the file and keeps it until a restart",

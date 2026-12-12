@@ -8,6 +8,7 @@ import pytest
 
 from aican.configuration.reload import (
     Loaded,
+    NotAllowed,
     Overridden,
     Reloaded,
     Unreadable,
@@ -654,6 +655,25 @@ def assisted_by(adapter: str) -> Settings:
 def test_another_assistant_waits_for_a_restart() -> None:
     running = assisted_by("acp")
     assert tuned(running, assisted_by("another")).assistant == running.assistant
+
+
+def transported(adapter: str, *allowed: str) -> dict[str, object]:
+    return {"transport": {"adapter": adapter, "allowed": list(allowed)}, "assistant": {"acp": {"command": "agent"}}}
+
+
+def test_a_transport_outside_those_the_bridge_was_launched_for_is_refused() -> None:
+    reload = reload_of(transported("mumble", "mumble"), transported("loopback", "loopback"), NO_ENVIRONMENT)
+    assert reload.not_allowed == NotAllowed(transport="loopback", allowed=("mumble",))
+
+
+def test_a_transport_among_those_the_bridge_was_launched_for_is_not_refused() -> None:
+    reload = reload_of(transported("mumble", "mumble", "loopback"), transported("loopback", "loopback"), NO_ENVIRONMENT)
+    assert reload.not_allowed is None
+
+
+def test_a_change_of_the_transports_allowed_waits_for_the_next_start() -> None:
+    reload = reload_of(transported("mumble", "mumble"), transported("mumble", "mumble", "loopback"), NO_ENVIRONMENT)
+    assert reload.restart == ("transport.allowed",)
 
 
 def test_another_encoder_model_is_taken_at_the_reload() -> None:

@@ -38,6 +38,12 @@ class Overridden:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class NotAllowed:
+    transport: str
+    allowed: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Reloaded:
     settings: Settings
     file: Mapping[str, object]
@@ -45,6 +51,7 @@ class Reloaded:
     restart: tuple[str, ...]
     refused: tuple[str, ...]
     overridden: tuple[Overridden, ...]
+    not_allowed: NotAllowed | None
 
 
 @dataclass(slots=True, kw_only=True)
@@ -198,6 +205,12 @@ def _values(settings: Settings) -> dict[str, object]:
     return leaves(settings.model_dump())
 
 
+def _not_allowed(running: Settings, loaded: Settings) -> NotAllowed | None:
+    allowed = running.transport.allowed
+    transport = loaded.transport.adapter
+    return None if transport in allowed else NotAllowed(transport=transport, allowed=allowed)
+
+
 def reloaded(*, running: Loaded, loaded: Loaded, environ: Mapping[str, str]) -> Reloaded:
     settings = tuned(running.settings, loaded.settings)
     return Reloaded(
@@ -207,6 +220,7 @@ def reloaded(*, running: Loaded, loaded: Loaded, environ: Mapping[str, str]) -> 
         restart=changed(_values(settings), _values(loaded.settings)),
         refused=(),
         overridden=overridden(running.file, loaded.file, environ),
+        not_allowed=_not_allowed(running.settings, loaded.settings),
     )
 
 
