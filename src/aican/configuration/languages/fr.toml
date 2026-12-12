@@ -76,6 +76,38 @@ approvals = [
   "super",
   "ça marche",
 ]
+reply_openings = [
+  "d'accord",
+  "compris",
+  "c'est compris",
+  "entendu",
+  "c'est entendu",
+  "c'est noté",
+  "noté",
+  "bien reçu",
+  "reçu",
+  "parfait",
+  "très bien",
+  "ok",
+  "okay",
+  "ça marche",
+  "tu as raison",
+  "vous avez raison",
+  "oui",
+  "bien sûr",
+  "pas de souci",
+  "pas de problème",
+]
+reply_conjunctions = [
+  "et",
+  "ou",
+  "mais",
+  "donc",
+  "car",
+  "puis",
+  "ni",
+  "or",
+]
 neutral_acknowledgements = [
   "Reçu.",
   "Bien reçu.",

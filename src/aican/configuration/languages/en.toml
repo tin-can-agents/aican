@@ -70,6 +70,35 @@ approvals = [
   "great",
   "cool",
 ]
+reply_openings = [
+  "okay",
+  "ok",
+  "all right",
+  "alright",
+  "got it",
+  "understood",
+  "noted",
+  "sure",
+  "of course",
+  "right",
+  "perfect",
+  "great",
+  "sounds good",
+  "will do",
+  "you're right",
+  "you are right",
+  "yes",
+  "certainly",
+]
+reply_conjunctions = [
+  "and",
+  "but",
+  "or",
+  "so",
+  "then",
+  "nor",
+  "yet",
+]
 neutral_acknowledgements = [
   "Got it.",
   "Got that.",

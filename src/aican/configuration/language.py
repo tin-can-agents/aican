@@ -151,6 +151,8 @@ class LanguagePack(_Strict):
     hallucinations: frozenset[str]
     hallucination_prefixes: tuple[str, ...]
     approvals: frozenset[str]
+    reply_openings: Annotated[tuple[Annotated[str, Field(min_length=1)], ...], Field(min_length=1)]
+    reply_conjunctions: Annotated[tuple[Annotated[str, Field(min_length=1)], ...], Field(min_length=1)]
     orders: dict[str, tuple[str, ...]]
     channels: Annotated[dict[str, tuple[str, ...]], AfterValidator(_every_channel)]
     phrasing: PhrasingWording | None = None

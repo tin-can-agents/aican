@@ -5,9 +5,11 @@ import pytest
 
 from aican.configuration.language import language_pack
 from aican.configuration.settings import Language
+from aican.entrypoints.speaking.text_stages import reply_stages
 from aican.features.hearing.domain.approval import approves
 from aican.features.hearing.domain.noise import Hallucinations, is_noise
 from aican.features.speaking.abilities.acknowledge.domain.phrase import PhraseRefused, PhraseRules, checked
+from aican.features.speaking.domain.text_stages import through
 
 type RouteOf = Callable[[Language, str], str]
 
@@ -342,3 +344,10 @@ def test_french_asking_whether_the_assistant_still_works_is_never_closed_by_the_
 def test_french_pauses_and_resumes_the_listening_with_the_phrases_decided() -> None:
     listening = language_pack("fr").listening
     assert ("pause d'écoute" in listening.pause, "reprends l'écoute" in listening.resume) == (True, True)
+
+
+def test_french_drops_the_opening_acknowledgement_of_a_reply() -> None:
+    assert (
+        through(reply_stages(language_pack("fr")), "Tu as raison, mais je ne suis pas d'accord.").text
+        == "Je ne suis pas d'accord."
+    )

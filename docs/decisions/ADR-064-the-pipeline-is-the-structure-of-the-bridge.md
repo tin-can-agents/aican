@@ -1,7 +1,7 @@
 # ADR-064 — The pipeline is the structure of the bridge
 
-**Date**: 2026-12-07
-**Status**: accepted
+**Date**: 2026-12-07; amended on 2026-12-11
+**Status**: accepted; amended on 2026-12-11: the stages after the agent begin with text stages on each reply
 
 ## Context
 
@@ -16,13 +16,13 @@
 - **The assembly finds no adapter itself.** The factory of a port, in the entry point of that port, is the only code that looks an adapter up by its name; the module that assembles the pipeline and those it is split into import no discovery, no lookup and no module of the core that imports the library of a tool, which a test of the architecture checks.
 - **Turn taking conducts the pipeline**, as [ADR-047](ADR-047-a-reload-rebuilds-the-voice-the-music-and-the-files-between-turns.md) keeps it: it decides when to voice, cut, play the hold music or take a rebuild, and is not one of the pieces.
 - **Beside the pipeline, two kinds of attachments.** The side producers feed the audio out through the player's layers: the hold music, the startup music, the sound of the user's tools, the acknowledgements, the announcements and the notifications ([ADR-053](ADR-053-every-sound-below-the-voice-goes-down-by-its-priority-in-the-mix-and-pauses-at-nothing.md)). The side channels cross the pipeline instead of sitting on it: the telemetry, the recording, which taps the audio in and the reference, the local orders and the tool watch, and the lifecycle of the voice; they attach through ports or through the events of the bus, never by being called from inside a stage.
-- **The code stays organised by ability**, not by piece. [Architecture](../architecture.md) gives the correspondence: hearing for the audio in, understanding for the stages before the agent, speaking for the stages after the agent and the audio out, conversation for turn taking and the agent's port, control and recording beside the pipeline.
+- **The code stays organised by ability**, not by piece. [Architecture](../architecture.md) gives the correspondence: hearing for the audio in, understanding for the stages before the agent, speaking for the stages after the agent, their text stages included, and the audio out, conversation for turn taking and the agent's port, control and recording beside the pipeline.
 
 ## Consequences
 
 - Reading `converse` gives the structure of the bridge in the order the sound travels; a new adapter changes its port's factory and its package, never the assembly.
 - A new piece of the pipeline, or a side channel, is a decision of its own, and the diagrams of the documentation change with it ([ADR-007](ADR-007-hand-written-mermaid-for-the-system.md)).
-- The pieces are values of the entry point, not ports of their own: the stages before the agent are not yet a list that one may extend from the settings, and the stages after the agent are the synthesis and the effects of its channel.
+- The pieces are values of the entry point, not ports of their own: the stages before the agent are not yet a list that one may extend from the settings, and the stages after the agent are the text stages run on each reply before it is cut into sentences, of one shape with those before the agent, then the synthesis and the effects of its channel.
 
 ## Alternatives considered
 

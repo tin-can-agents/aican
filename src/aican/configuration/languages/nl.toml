@@ -63,6 +63,35 @@ approvals = [
   "aha",
   "ik snap het",
 ]
+reply_openings = [
+  "oké",
+  "ok",
+  "okay",
+  "begrepen",
+  "genoteerd",
+  "akkoord",
+  "prima",
+  "goed",
+  "heel goed",
+  "perfect",
+  "duidelijk",
+  "je hebt gelijk",
+  "u hebt gelijk",
+  "u heeft gelijk",
+  "ja",
+  "zeker",
+  "natuurlijk",
+  "komt goed",
+]
+reply_conjunctions = [
+  "en",
+  "of",
+  "maar",
+  "dus",
+  "want",
+  "dan",
+  "noch",
+]
 neutral_acknowledgements = [
   "Ontvangen.",
   "Goed ontvangen.",

@@ -17,7 +17,8 @@ flowchart LR
         understanding["Understanding<br/>MiniLM routes, stop"]
         assistant["Assistant<br/>ACP client, its voice MCP server"]
         board["Work board<br/>agents at work and finished"]
-        mouth["Voice<br/>sentences for the ear"]
+        replies["Text stages after the agent<br/>Markdown read as plain text, opening acknowledgement,<br/>sentences"]
+        mouth["Voice<br/>speech synthesis"]
         telemetry["Telemetry<br/>OpenTelemetry"]
         recording["Recording<br/>takes split at silences,<br/>only when the settings turn it on"]
         history["History<br/>what the agent says and does,<br/>and its outputs"]
@@ -44,7 +45,7 @@ flowchart LR
     turns -->|"an order to resume, run only after a hang up"| stages -->|"resume: a new agent after a hang up"| assistant
     whisper -->|"a dismissed sound's text"| stages -->|"stop or not"| understanding
     turns -->|"forward"| understanding -->|"route, stop"| assistant <-->|"session/prompt, session/cancel,<br/>turns, child sessions, permissions"| agent
-    agent -->|"reply, play, board tools<br/>MCP over ACP or HTTP"| assistant -->|"sentences, recording"| turns
+    agent -->|"reply, play, board tools<br/>MCP over ACP or HTTP"| assistant -->|"reply, recording"| replies -->|"sentences, recording"| turns
     assistant -->|"turns, agents at work"| board -->|"busy, idle, agents changed"| turns
     assistant -->|"reads for the board tool"| board
     turns -->|"synthesize"| mouth <-->|"HTTP"| voxtral
@@ -66,6 +67,8 @@ flowchart LR
 
 Whatever its adapters, the bridge keeps one structure, its pipeline ([ADR-064](decisions/ADR-064-the-pipeline-is-the-structure-of-the-bridge.md)): the transport, the audio in, the stages before the agent, the agent, the stages after it and the audio out, which feeds the audio in back as the reference of the echo. Turn taking conducts it; side producers feed its output, and side channels cross it. `converse`, in [`voice.py`](../src/aican/entrypoints/voice.py), enters the adapters the settings choose through the factory of each port, composes these pieces in this order, then attaches the rest; it looks no adapter up by its name.
 
+The text crosses two chains of one shape, one on each side of the agent. Before it, the words heard go through the text stages of understanding: the hallucinations of the language are dropped and the direct orders answer without the agent ([ADR-034](decisions/ADR-034-the-text-stages-before-the-agent-share-one-shape-and-none-of-them-filters-the-bridges-own-words.md)). After it, each reply is read as plain text, goes through the text stages of speaking, which today remove an opening acknowledgement the router already gave, and is cut into sentences ([ADR-084](decisions/ADR-084-the-agents-reply-goes-through-text-stages-and-the-first-removes-its-opening-acknowledgement.md)). Each chain is a fixed tuple of pure stages fed by the language pack, built in the entry points of its feature, [`understanding/text_stages.py`](../src/aican/entrypoints/understanding/text_stages.py) and [`speaking/text_stages.py`](../src/aican/entrypoints/speaking/text_stages.py).
+
 ```mermaid
 flowchart LR
     subgraph pipeline["Pipeline"]
@@ -73,7 +76,8 @@ flowchart LR
         audio_in["Audio in<br/>input processing"]
         before["Before the agent<br/>voice detection, end of turn, recognition,<br/>text stages: hallucinations, direct orders"]
         agent["Agent<br/>assistant port shaped like ACP"]
-        after["After the agent<br/>sentences, speech synthesis and the effects of its channel"]
+        replies["After the agent, on each reply<br/>text stages: Markdown, opening acknowledgement,<br/>then sentences"]
+        after["After the agent, on each sentence<br/>speech synthesis and the effects of its channel"]
         audio_out["Audio out<br/>the player, its mix and its master"]
     end
     turns["Turn taking<br/>the conductor"]
@@ -82,7 +86,8 @@ flowchart LR
     sides["Side channels<br/>telemetry, recording, history, local orders,<br/>tool watch, lifecycle of the voice"]
 
     transport -->|"frames heard"| audio_in -->|"frames"| before -->|"words, an order or noise"| turns
-    turns -->|"prompt"| agent -->|"replies, activity"| turns
+    turns -->|"prompt"| agent -->|"activity"| turns
+    agent -->|"replies"| replies -->|"sentences"| turns
     turns -->|"sentences"| after -->|"voice"| audio_out -->|"each frame sent"| transport
     audio_out -->|"reference loop: what was played"| audio_in
     before -->|"words"| beside -->|"route, stop, acknowledgement"| turns
@@ -99,7 +104,7 @@ The code is organised by ability, not by piece of the pipeline, since conversati
 | Before the agent | hearing, understanding, control | `listen`, `transcribe`, the text stages of understanding, `recognize_orders` |
 | Beside the agent | understanding, speaking | `understand`, `acknowledge` |
 | Agent | conversation | `hold_conversation` and the assistant port |
-| After the agent | speaking | the sentences for the ear, the speech synthesis port, `announce`, `play_clip` |
+| After the agent | speaking | the text stages after the agent and the sentences for the ear, the speech synthesis port, `announce`, `play_clip` |
 | Audio out | speaking | `mix`, `background`, `relay_tools` |
 | Turn taking | conversation | the domain of turn taking |
 | Side channels | conversation, recording, history, control | the telemetry port, `record`, `keep_history` and the agent output port, `take_orders`, `watch_tools` |
@@ -110,7 +115,7 @@ The code is split into features, on top of shared libraries; entry points only w
 src/aican/
   features/
     hearing/       lay what is heard against what was played and follow the delay of the echo, detect utterances, transcribe, filter hallucinations
-    speaking/      sentences written for the ear, acknowledgements, from the router or written by a Claude model (Claude Code over stream-json), counts of tasks in progress, synthesis (OpenAI speech API, Voxtral by default) and the effects of the voice's channel, through an effect adapter (FFmpeg's atempo and acompressor), clips the agent plays, the player that mixes all the bridge sends and ducks every sound below the voice by its priority, the master that limits their sum (FFmpeg's alimiter through PyAV), the relay of that sound into the mix, taken from a tool sound adapter, in a package of its own (PipeWire's pw-record by default), the one background, the hold music by default, through a player adapter, in a package of its own, the audio source port that the clips and the background share and its adapters: a file, a folder, a live HTTP stream and a Subsonic server (httpx), with audio decoded frame by frame by FFmpeg through PyAV
+    speaking/      sentences written for the ear, the one shape of the text stages after the agent and the stage that removes the opening acknowledgement of a reply, acknowledgements, from the router or written by a Claude model (Claude Code over stream-json), counts of tasks in progress, synthesis (OpenAI speech API, Voxtral by default) and the effects of the voice's channel, through an effect adapter (FFmpeg's atempo and acompressor), clips the agent plays, the player that mixes all the bridge sends and ducks every sound below the voice by its priority, the master that limits their sum (FFmpeg's alimiter through PyAV), the relay of that sound into the mix, taken from a tool sound adapter, in a package of its own (PipeWire's pw-record by default), the one background, the hold music by default, through a player adapter, in a package of its own, the audio source port that the clips and the background share and its adapters: a file, a folder, a live HTTP stream and a Subsonic server (httpx), with audio decoded frame by frame by FFmpeg through PyAV
     conversation/  turn taking, interruptions, turn traces and events, told to a telemetry adapter, the board of agents, the assistant port shaped like ACP
     understanding/ routes by meaning for acknowledgements and stops, through an encoder adapter, and the one shape of the text stages before the agent, which the filters of hearing and the direct orders of control take
     standby/       when the bridge sleeps and wakes

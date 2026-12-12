@@ -14,10 +14,12 @@ from aican.configuration.language import (
 )
 from aican.configuration.settings import Language, ToolCallsSettings, UnderstandingSettings
 from aican.entrypoints.control.tool_calls import tool_calls_of
+from aican.entrypoints.speaking.text_stages import reply_stages
 from aican.features.control.abilities.recognize_orders.domain.direct_orders import RESUME, bridge_intents, level_intents
 from aican.features.hearing.domain.approval import approves
 from aican.features.speaking.abilities.mix.domain.channels import Kind
 from aican.features.speaking.domain.text import sentences_of
+from aican.features.speaking.domain.text_stages import through
 
 LANGUAGES: Final[tuple[Language, ...]] = ("ar", "de", "en", "es", "fr", "hi", "it", "nl", "pt")
 ANNOUNCED_COUNTS: Final = 9
@@ -33,6 +35,10 @@ def test_english_is_coded_as_english() -> None:
 
 def test_english_greets_in_english() -> None:
     assert "I'm listening." in language_pack("en").greetings
+
+
+def test_english_drops_the_opening_acknowledgement_of_a_reply() -> None:
+    assert through(reply_stages(language_pack("en")), "You're right, and the fix is in.").text == "The fix is in."
 
 
 def test_english_describes_the_board_tool_in_english() -> None:
@@ -552,6 +558,8 @@ control_listening_tool_description = "Control"
 hallucinations = ["", "you"]
 hallucination_prefixes = ["subtitles by"]
 approvals = ["yes", "mm-hmm"]
+reply_openings = ["okay", "got it"]
+reply_conjunctions = ["and", "but"]
 neutral_acknowledgements = ["Okay."]
 neutral_question_acknowledgements = ["Let me see."]
 
@@ -728,3 +736,25 @@ def test_a_language_without_a_phrase_to_switch_the_listening_is_refused(phrases:
     missing = MINIMAL_PACK.replace(f'{phrases} = ["{phrases} listening"]', f"{phrases} = []")
     with pytest.raises(ValidationError, match=phrases):
         _ = parse_language_pack(missing, instructions="")
+
+
+def test_the_openings_of_a_reply_are_read_from_the_language_file() -> None:
+    assert parse_language_pack(MINIMAL_PACK, instructions="").reply_openings == ("okay", "got it")
+
+
+def test_the_conjunctions_after_an_opening_are_read_from_the_language_file() -> None:
+    assert parse_language_pack(MINIMAL_PACK, instructions="").reply_conjunctions == ("and", "but")
+
+
+@pytest.mark.parametrize("phrases", ["reply_openings", "reply_conjunctions"])
+def test_a_language_without_openings_or_conjunctions_of_a_reply_is_refused(phrases: str) -> None:
+    missing = re.sub(rf"{phrases} = .*", f"{phrases} = []", MINIMAL_PACK)
+    with pytest.raises(ValidationError, match=phrases):
+        _ = parse_language_pack(missing, instructions="")
+
+
+@pytest.mark.parametrize("phrases", ["reply_openings", "reply_conjunctions"])
+def test_an_empty_opening_or_conjunction_of_a_reply_is_refused(phrases: str) -> None:
+    empty = re.sub(rf"{phrases} = \[", f'{phrases} = ["", ', MINIMAL_PACK)
+    with pytest.raises(ValidationError, match=phrases):
+        _ = parse_language_pack(empty, instructions="")

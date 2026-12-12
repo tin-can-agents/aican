@@ -66,6 +66,35 @@ approvals = [
   "natürlich",
   "einverstanden",
 ]
+reply_openings = [
+  "okay",
+  "ok",
+  "alles klar",
+  "klar",
+  "verstanden",
+  "notiert",
+  "in ordnung",
+  "einverstanden",
+  "gut",
+  "sehr gut",
+  "perfekt",
+  "geht klar",
+  "du hast recht",
+  "sie haben recht",
+  "ja",
+  "genau",
+  "gerne",
+]
+reply_conjunctions = [
+  "und",
+  "oder",
+  "aber",
+  "denn",
+  "sondern",
+  "also",
+  "dann",
+  "doch",
+]
 neutral_acknowledgements = [
   "Angekommen.",
   "Ist angekommen.",
