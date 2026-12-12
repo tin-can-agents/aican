@@ -3182,6 +3182,217 @@ Feature: Turn taking
       When the speaker makes a sound too short to be heard
       Then the bridge does not take the rebuilt voice again
 
+  Rule: A switch of the transport is handed over at the end of the sentence being spoken
+    A reload that changes the transport starts the switch at once. The bridge waits only for the end of
+    the sentence being spoken, never for the speaker's silence nor for the hold music, which goes on
+    and resumes on the new transport. A sentence whose voice has not started yet is said on the new
+    transport. Until the new transport is active, the old one is still heard: what the speaker says is
+    kept, unacknowledged, and reaches the assistant once the new transport speaks; what the assistant
+    says, the announcements and the notifications wait and follow it. The bridge first says, on the
+    new transport, that the transport changed. When the new transport fails, the bridge keeps the old
+    one and says so on it; when the old one cannot be reopened either, the bridge recovers and holds
+    everything until a transport speaks again, then says that the switch failed.
+
+    Scenario: The transport is handed over at once when nothing is said
+      Given the assistant is silent
+      When the bridge switches its transport
+      Then the bridge hands the transport over from 0 s
+
+    Scenario: The transport is handed over at the end of the sentence being spoken
+      Given the assistant is silent
+      And the assistant is saying "Let me look at your notes."
+      When the bridge switches its transport
+      Then the bridge hands the transport over from 6 s
+
+    Scenario: A sentence whose voice has not started is handed over with the transport
+      Given the assistant is replying "Let me look at your notes." then "I found three of them."
+      When the bridge switches its transport
+      Then the bridge hands the transport over from 3 s
+
+    Scenario: A sentence whose voice has not started is voiced again on the new transport
+      Given the assistant is replying "Let me look at your notes." then "I found three of them."
+      When the bridge switches its transport
+      Then the synthesis under way is abandoned
+
+    Scenario: A sentence whose voice has not started is said once the new transport is active
+      Given the assistant is replying "Let me look at your notes." then "I found three of them."
+      And the bridge switched its transport
+      When the new transport is active
+      Then the assistant starts saying "I found three of them."
+
+    Scenario: The handover waits for a sentence still being voiced
+      Given the assistant is silent
+      And the assistant started saying "I found three of them."
+      When the bridge switches its transport
+      Then the bridge does not hand the transport over yet
+
+    Scenario: The handover follows a sentence once its voice ends
+      Given the assistant is silent
+      And the assistant started saying "I found three of them."
+      And the bridge switched its transport
+      When the voice of that sentence ends
+      Then the bridge hands the transport over from 3 s
+
+    Scenario: The handover does not wait for the speaker to stop talking
+      Given the speaker is talking
+      When the bridge switches its transport
+      Then the bridge hands the transport over from 0 s
+
+    Scenario: The handover does not wait for the hold music
+      Given the hold music plays
+      When the bridge switches its transport
+      Then the bridge hands the transport over
+
+    Scenario: The hold music goes on through a switch
+      Given the hold music plays
+      And the bridge switched its transport
+      When the new transport is active
+      Then the hold music still plays
+
+    Scenario: A switch asked during a switch does nothing more
+      Given the assistant is silent
+      And the bridge switched its transport
+      When the bridge switches its transport
+      Then nothing happens
+
+    Scenario: The bridge says that the transport changed once the new one is active
+      Given the assistant is silent
+      And the bridge switched its transport
+      When the new transport is active
+      Then the bridge says that the transport changed
+
+    Scenario: A transport active with no switch under way says nothing
+      Given the assistant is silent
+      When the new transport is active
+      Then nothing happens
+
+    Scenario: A reply received during the switch waits
+      Given the assistant is silent
+      And the bridge switched its transport
+      When the assistant replies "Good."
+      Then nothing happens
+
+    Scenario: A reply received during the switch is said once the new transport is active
+      Given the assistant is silent
+      And the bridge switched its transport
+      And the assistant replied "Good."
+      When the new transport is active
+      Then the assistant starts saying "Good."
+
+    Scenario: The change of transport is said before the held reply
+      Given the assistant is silent
+      And the bridge switched its transport
+      And the assistant replied "Good."
+      When the new transport is active
+      Then the bridge says that the transport changed before the assistant speaks
+
+    Scenario: Words said during the switch do not reach the assistant yet
+      Given the assistant is silent
+      And the bridge switched its transport
+      And the speaker said "Where are we?"
+      When the speaker stays silent
+      Then the assistant hears nothing yet
+
+    Scenario: Words said during the switch are not acknowledged
+      Given the assistant is silent
+      And the bridge switched its transport
+      And the speaker said "Where are we?"
+      When the speaker stays silent
+      Then the bridge acknowledges nothing
+
+    Scenario: Words said during the switch reach the assistant once the new transport is active
+      Given the assistant is silent
+      And the bridge switched its transport
+      And the speaker said "Where are we?"
+      And the speaker stayed silent
+      When the new transport is active
+      Then the assistant hears "Where are we?"
+
+    Scenario: Words still being said when the new transport is active wait for the speaker's silence
+      Given the assistant is silent
+      And the bridge switched its transport
+      And the speaker said "Where are we?"
+      When the new transport is active
+      Then the assistant hears nothing yet
+
+    Scenario: Words said during the switch reach the assistant before the held reply is said
+      Given the assistant is silent
+      And the bridge switched its transport
+      And the speaker said "Where are we?"
+      And the speaker stayed silent
+      And the assistant replied "Good."
+      When the new transport is active
+      Then the assistant hears the words before the reply is said
+
+    Scenario: An acknowledgement chosen before the switch is not played
+      Given the assistant is silent
+      And the speaker said "Where are we?"
+      And the speaker stayed silent
+      And the bridge switched its transport
+      When the acknowledgement is ready
+      Then nothing happens
+
+    Scenario: A notification is not said during the switch
+      Given the assistant is silent
+      And the bridge switched its transport
+      And a program asked to say "Your tea is ready." as a timer
+      When the voice of the notification "Your tea is ready." is ready
+      Then the bridge says no notification
+
+    Scenario: A notification that came during the switch is said once the new transport is active
+      Given the assistant is silent
+      And the bridge switched its transport
+      And a program asked to say "Your tea is ready." as a timer
+      And the voice of the notification "Your tea is ready." was ready
+      And the notification "Your tea is ready." expired
+      When the new transport is active
+      Then the bridge says the notification "Your tea is ready."
+
+    Scenario: A switch under way when the conversation ends is said in the next one
+      Given the assistant is silent
+      And the bridge switched its transport
+      And the conversation ended
+      When the new transport is active
+      Then the bridge says that the transport changed
+
+    Scenario: A failed switch is said on the old transport
+      Given the assistant is silent
+      And the bridge switched its transport
+      When the new transport fails and the old one is kept
+      Then the bridge says that the switch failed
+
+    Scenario: A reply held by a failed switch is said on the old transport
+      Given the assistant is silent
+      And the bridge switched its transport
+      And the assistant replied "Good."
+      When the new transport fails and the old one is kept
+      Then the assistant starts saying "Good."
+
+    Scenario: The bridge recovers in silence when the old transport cannot be reopened
+      Given the assistant is silent
+      And the bridge switched its transport
+      When the new transport fails and the old one is lost
+      Then nothing happens
+
+    Scenario: A reply waits while the bridge recovers
+      Given the assistant is silent
+      And the bridge switched its transport
+      And the new transport failed and the old one was lost
+      When the assistant replies "Good."
+      Then nothing happens
+
+    Scenario: The failed switch is said once a transport speaks again
+      Given the assistant is silent
+      And the bridge switched its transport
+      And the new transport failed and the old one was lost
+      When the old transport is back
+      Then the bridge says that the switch failed
+
+    Scenario: A transport lost with no switch under way changes nothing
+      Given the assistant is silent
+      When the new transport fails and the old one is lost
+      Then nothing happens
+
   Rule: Nothing the speaker says is taken until the voice is ready
     The bridge starts the assistant at once, before the speech server can speak, so that the
     session does not wait for it to load. Until the voice is ready, no reply could be voiced: what the

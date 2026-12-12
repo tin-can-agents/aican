@@ -272,6 +272,26 @@ class ConversationEnded:
     pass
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class TransportSwitchAsked:
+    pass
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class TransportSwitched:
+    pass
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class TransportKept:
+    pass
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class TransportLost:
+    pass
+
+
 type Event = (
     Asked
     | Voiced
@@ -313,6 +333,10 @@ type Event = (
     | ConversationEnded
     | AcknowledgementReady
     | AcknowledgementMissed
+    | TransportSwitchAsked
+    | TransportSwitched
+    | TransportKept
+    | TransportLost
 )
 
 
@@ -571,6 +595,21 @@ class AwaitClipBack:
     until: float
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class HandOverTransport:
+    until: float
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SayTransportChanged:
+    pass
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SayTransportFailed:
+    pass
+
+
 type Command = (
     Synthesize
     | CancelSynthesis
@@ -611,6 +650,9 @@ type Command = (
     | StopClip
     | StopRequestedMusic
     | AwaitClipBack
+    | HandOverTransport
+    | SayTransportChanged
+    | SayTransportFailed
 )
 
 
@@ -682,6 +724,12 @@ class Uninterruptible:
     until: float
 
 
+class Switching(Enum):
+    ASKED = "asked"
+    HANDED_OVER = "handed_over"
+    RECOVERING = "recovering"
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Conversation:
     waiting: tuple[Said, ...]
@@ -738,6 +786,7 @@ class Conversation:
     listening_paused: bool
     hung_up: bool
     aside: Aside | None
+    switching: Switching | None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -808,6 +857,7 @@ def new_conversation(
         listening_paused=False,
         hung_up=False,
         aside=None,
+        switching=None,
     )
 
 
@@ -930,7 +980,12 @@ def _is_quiet(state: Conversation) -> bool:
 
 
 def _is_free(state: Conversation) -> bool:
-    return _is_quiet(state) and not state.listening_paused and state.awaiting_acknowledgement is None
+    return (
+        _is_quiet(state)
+        and not state.listening_paused
+        and state.switching is None
+        and state.awaiting_acknowledgement is None
+    )
 
 
 def _announce_agents(state: Conversation, commands: tuple[Command, ...]) -> Step:
@@ -965,7 +1020,8 @@ def _announce(state: Conversation, commands: tuple[Command, ...]) -> Step:
 
 
 def _synthesize_next(state: Conversation, commands: tuple[Command, ...]) -> Step:
-    if state.hearing or state.listening_paused or state.synthesizing is not None or not state.waiting:
+    held = state.hearing or state.listening_paused or state.switching is not None
+    if held or state.synthesizing is not None or not state.waiting:
         return _announce(state, commands)
     synthesis = Synthesis(ticket=state.next_ticket, sentence=state.waiting[0], ends_at=None)
     started = replace(state, waiting=state.waiting[1:], synthesizing=synthesis, next_ticket=synthesis.ticket + 1)
@@ -1309,6 +1365,8 @@ def _answering(state: Conversation, *, answering: bool) -> Conversation:
 def _forward(state: Conversation, ticket: int, at: float) -> Step:
     if state.settling != ticket:
         return state, ()
+    if state.switching is not None:
+        return replace(state, settling=None, hearing=False), ()
     if state.ordering:
         return _run_order(state)
     acknowledging = not state.acknowledged and not is_talking(state, at)
@@ -1665,7 +1723,11 @@ def _on_bridge(
     | VoiceLoading
     | VoiceReady
     | VoiceFailed
-    | ConversationEnded,
+    | ConversationEnded
+    | TransportSwitchAsked
+    | TransportSwitched
+    | TransportKept
+    | TransportLost,
 ) -> Step:
     match event:
         case AgentsChanged():
@@ -1674,8 +1736,8 @@ def _on_bridge(
             return _interject(state, event)
         case Reconfigured():
             return _reconfigure(state, event)
-        case Rebuilt():
-            return replace(state, rebuilt=True), ()
+        case Rebuilt() | TransportSwitchAsked() | TransportSwitched() | TransportKept() | TransportLost():
+            return _on_reload(state, event)
         case PlaybackPaused() | PlaybackResumed():
             return _on_playback(state, event)
         case VoiceLoading() | VoiceReady() | VoiceFailed() | ConversationEnded():
@@ -1706,6 +1768,7 @@ def _ended(state: Conversation) -> Step:
         held_since=state.held_since,
         rebuilt=state.rebuilt,
         hung_up=True,
+        switching=state.switching,
     )
     startup = (StopStartupMusic(),) if state.loading else ()
     listening = (ResumeListening(),) if state.listening_paused else ()
@@ -1801,7 +1864,7 @@ def _on_program(
             return _ask(state, event)
         case NotificationVoiced():
             return _ready(state, event)
-        case NotificationExpired() if state.listening_paused:
+        case NotificationExpired() if state.listening_paused or state.switching is not None:
             return state, ()
         case NotificationUnvoiced(ticket=ticket) | NotificationExpired(ticket=ticket):
             return _miss(state, ticket)
@@ -1965,6 +2028,10 @@ def _step(state: Conversation, event: Event) -> Step:
             | VoiceReady()
             | VoiceFailed()
             | ConversationEnded()
+            | TransportSwitchAsked()
+            | TransportSwitched()
+            | TransportKept()
+            | TransportLost()
         ):
             return _on_bridge(state, event)
         case (
@@ -1980,6 +2047,56 @@ def _step(state: Conversation, event: Event) -> Step:
             return _on_program(state, event)
         case _:
             assert_never(event)
+
+
+def _switch(state: Conversation) -> Step:
+    if state.switching is not None:
+        return state, ()
+    asked = replace(state, switching=Switching.ASKED, awaiting_acknowledgement=None)
+    synthesis = state.synthesizing
+    if synthesis is None or synthesis.ends_at is not None:
+        return asked, ()
+    put_back = replace(asked, synthesizing=None, waiting=(synthesis.sentence, *state.waiting))
+    return put_back, _cancelled(state)
+
+
+def _end_switch(state: Conversation, said: Command) -> Step:
+    if state.switching is None:
+        return state, ()
+    released = replace(state, switching=None)
+    told, forwarded = (released, ()) if released.hearing else _forward_heard(released)
+    return _synthesize_next(told, (said, *forwarded))
+
+
+def _lose_transport(state: Conversation) -> Step:
+    if state.switching is None:
+        return state, ()
+    return replace(state, switching=Switching.RECOVERING), ()
+
+
+def _on_reload(
+    state: Conversation, event: Rebuilt | TransportSwitchAsked | TransportSwitched | TransportKept | TransportLost
+) -> Step:
+    match event:
+        case Rebuilt():
+            return replace(state, rebuilt=True), ()
+        case TransportSwitchAsked():
+            return _switch(state)
+        case TransportSwitched():
+            return _end_switch(state, SayTransportChanged())
+        case TransportKept():
+            return _end_switch(state, SayTransportFailed())
+        case TransportLost():
+            return _lose_transport(state)
+        case _:
+            assert_never(event)
+
+
+def _hand_over(state: Conversation, commands: tuple[Command, ...]) -> Step:
+    if state.switching is not Switching.ASKED or state.synthesizing is not None:
+        return state, commands
+    until = max((state.interjected_until, *(scheduled.ends_at for scheduled in state.playing)))
+    return replace(state, switching=Switching.HANDED_OVER), (*commands, HandOverTransport(until=until))
 
 
 def _ready_to_come_back(state: Conversation, aside: Aside) -> bool:
@@ -2091,4 +2208,4 @@ def _take_rebuilt(state: Conversation, commands: tuple[Command, ...]) -> Step:
 
 
 def step(state: Conversation, event: Event) -> Step:
-    return _take_rebuilt(*_await_clip_back(*_step(state, event)))
+    return _hand_over(*_take_rebuilt(*_await_clip_back(*_step(state, event))))

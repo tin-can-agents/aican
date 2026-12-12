@@ -32,6 +32,7 @@ from aican.features.conversation.domain.turn_taking import (
     Ending,
     Event,
     Forward,
+    HandOverTransport,
     HoldLasted,
     Interjected,
     KeepSession,
@@ -52,6 +53,8 @@ from aican.features.conversation.domain.turn_taking import (
     RunOrder,
     Said,
     SayNotification,
+    SayTransportChanged,
+    SayTransportFailed,
     SayVoiceFailed,
     SayVoiceStarting,
     SetClipAside,
@@ -612,6 +615,18 @@ def _switch_listening(mouth: Mouth, command: PauseListening | ResumeListening) -
             assert_never(command)
 
 
+def _transport(command: HandOverTransport | SayTransportChanged | SayTransportFailed) -> None:
+    match command:
+        case HandOverTransport(until=until):
+            logger.info("the transport is handed over once the voice under way ends, at %.2f s", until)
+        case SayTransportChanged():
+            logger.info("the new transport is active")
+        case SayTransportFailed():
+            logger.warning("the new transport failed: the old one is kept")
+        case _:
+            assert_never(command)
+
+
 async def _local(
     mouth: Mouth,
     command: CutOff
@@ -621,11 +636,16 @@ async def _local(
     | Dropped
     | KeepSession
     | PauseListening
-    | ResumeListening,
+    | ResumeListening
+    | HandOverTransport
+    | SayTransportChanged
+    | SayTransportFailed,
 ) -> None:
     match command:
         case PauseListening() | ResumeListening():
             _switch_listening(mouth, command)
+        case HandOverTransport() | SayTransportChanged() | SayTransportFailed():
+            _transport(command)
         case Dropped():
             logger.info("dropped while the bridge takes nothing it hears")
         case KeepSession(kept=kept):
@@ -708,6 +728,9 @@ async def _execute(
             | KeepSession()
             | PauseListening()
             | ResumeListening()
+            | HandOverTransport()
+            | SayTransportChanged()
+            | SayTransportFailed()
         ):
             await _local(mouth, command)
         case TakeRebuilt():

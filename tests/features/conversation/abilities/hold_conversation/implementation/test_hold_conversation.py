@@ -48,6 +48,9 @@ from aican.features.conversation.domain.turn_taking import (
     SoundDismissed,
     SpeechEnded,
     Transcribed,
+    TransportKept,
+    TransportSwitchAsked,
+    TransportSwitched,
     VoiceDetected,
     VoiceFailed,
     VoiceLoading,
@@ -1406,3 +1409,28 @@ async def test_an_end_held_for_a_confirmation_is_told_to_the_assistant() -> None
         await talk.say.send(LeaveAsked(at=0.0))
         told = await talk.told.receive()
     assert told == NEWS.ending_held
+
+
+async def test_the_handover_of_the_transport_is_logged(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO")
+    async with talking() as talk:
+        await talk.say.send(TransportSwitchAsked())
+        await anyio.wait_all_tasks_blocked()
+    assert "the transport is handed over once the voice under way ends, at 0.00 s" in caplog.text
+
+
+async def test_a_new_transport_that_became_active_is_logged(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO")
+    async with talking() as talk:
+        await talk.say.send(TransportSwitchAsked())
+        await talk.say.send(TransportSwitched())
+        await anyio.wait_all_tasks_blocked()
+    assert "the new transport is active" in caplog.text
+
+
+async def test_a_failed_switch_of_the_transport_is_logged(caplog: pytest.LogCaptureFixture) -> None:
+    async with talking() as talk:
+        await talk.say.send(TransportSwitchAsked())
+        await talk.say.send(TransportKept())
+        await anyio.wait_all_tasks_blocked()
+    assert "the new transport failed: the old one is kept" in caplog.text

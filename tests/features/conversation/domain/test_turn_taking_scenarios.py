@@ -38,6 +38,7 @@ from aican.features.conversation.domain.turn_taking import (
     EndingHeld,
     Event,
     Forward,
+    HandOverTransport,
     HoldLasted,
     Interjected,
     KeepSession,
@@ -70,6 +71,8 @@ from aican.features.conversation.domain.turn_taking import (
     RunOrder,
     Said,
     SayNotification,
+    SayTransportChanged,
+    SayTransportFailed,
     SayVoiceFailed,
     SayVoiceStarting,
     Scheduled,
@@ -91,6 +94,10 @@ from aican.features.conversation.domain.turn_taking import (
     TakeRebuilt,
     Tell,
     Transcribed,
+    TransportKept,
+    TransportLost,
+    TransportSwitchAsked,
+    TransportSwitched,
     TurnOver,
     TurnSettings,
     Voiced,
@@ -2035,3 +2042,89 @@ def the_assistant_stops_the_clip(turn: Turn) -> Turn:
 @given("the assistant stopped the clip", target_fixture="turn")
 def the_assistant_stopped_the_clip(turn: Turn) -> Turn:
     return the_assistant_stops_the_clip(turn)
+
+
+@given(parsers.parse('the assistant started saying "{sentence}"'), target_fixture="turn")
+def claude_started_saying(turn: Turn, sentence: str) -> Turn:
+    asked = after(turn, Asked(sentences=(sentence,), ending=False))
+    return after(asked, Voiced(ticket=synthesizing_ticket(asked), pcm=b"", duration=2.0, at=SPEAKING_AT))
+
+
+@when("the voice of that sentence ends", target_fixture="turn")
+def the_voice_of_that_sentence_ends(turn: Turn) -> Turn:
+    return after(turn, Synthesized(ticket=synthesizing_ticket(turn), at=SPEAKING_AT + 2.0))
+
+
+@given("the bridge switched its transport", target_fixture="turn")
+def the_bridge_switched_its_transport(turn: Turn) -> Turn:
+    return after(turn, TransportSwitchAsked())
+
+
+@when("the bridge switches its transport", target_fixture="turn")
+def the_bridge_switches_its_transport(turn: Turn) -> Turn:
+    return after(turn, TransportSwitchAsked())
+
+
+@when("the new transport is active", target_fixture="turn")
+def the_new_transport_is_active(turn: Turn) -> Turn:
+    return after(turn, TransportSwitched())
+
+
+@when("the new transport fails and the old one is kept", target_fixture="turn")
+def the_new_transport_fails_and_the_old_one_is_kept(turn: Turn) -> Turn:
+    return after(turn, TransportKept())
+
+
+@when("the old transport is back", target_fixture="turn")
+def the_old_transport_is_back(turn: Turn) -> Turn:
+    return after(turn, TransportKept())
+
+
+@given("the new transport failed and the old one was lost", target_fixture="turn")
+def the_new_transport_failed_and_the_old_one_was_lost(turn: Turn) -> Turn:
+    return after(turn, TransportLost())
+
+
+@when("the new transport fails and the old one is lost", target_fixture="turn")
+def the_new_transport_fails_and_the_old_one_is_lost(turn: Turn) -> Turn:
+    return after(turn, TransportLost())
+
+
+@then(parsers.parse("the bridge hands the transport over from {at:g} s"))
+def the_bridge_hands_the_transport_over_from(turn: Turn, at: float) -> None:
+    assert HandOverTransport(until=at) in turn.commands
+
+
+@then("the bridge hands the transport over")
+def the_bridge_hands_the_transport_over(turn: Turn) -> None:
+    assert any(isinstance(command, HandOverTransport) for command in turn.commands)
+
+
+@then("the bridge does not hand the transport over yet")
+def the_bridge_does_not_hand_the_transport_over_yet(turn: Turn) -> None:
+    assert not any(isinstance(command, HandOverTransport) for command in turn.commands)
+
+
+@then("the hold music still plays")
+def the_hold_music_still_plays(turn: Turn) -> None:
+    assert turn.state.holding
+
+
+@then("the bridge says that the transport changed")
+def the_bridge_says_that_the_transport_changed(turn: Turn) -> None:
+    assert SayTransportChanged() in turn.commands
+
+
+@then("the bridge says that the transport changed before the assistant speaks")
+def the_bridge_says_that_the_transport_changed_before_the_assistant_speaks(turn: Turn) -> None:
+    assert position(turn.commands, SayTransportChanged) < position(turn.commands, Synthesize)
+
+
+@then("the bridge says that the switch failed")
+def the_bridge_says_that_the_switch_failed(turn: Turn) -> None:
+    assert SayTransportFailed() in turn.commands
+
+
+@then("the assistant hears the words before the reply is said")
+def the_assistant_hears_the_words_before_the_reply_is_said(turn: Turn) -> None:
+    assert position(turn.commands, Forward) < position(turn.commands, Synthesize)

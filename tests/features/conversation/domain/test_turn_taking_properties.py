@@ -76,6 +76,10 @@ from aican.features.conversation.domain.turn_taking import (
     TakeRebuilt,
     Tell,
     Transcribed,
+    TransportKept,
+    TransportLost,
+    TransportSwitchAsked,
+    TransportSwitched,
     TurnOver,
     TurnSettings,
     Voiced,
@@ -175,6 +179,10 @@ EVENTS: st.SearchStrategy[Event] = st.one_of(
     st.builds(ClipStopAsked, at=MOMENTS),
     st.builds(AcknowledgementReady, ticket=TICKETS, words=st.text(), sentence=st.text(min_size=1), pcm=st.just(b"")),
     st.builds(AcknowledgementMissed, ticket=TICKETS),
+    st.builds(TransportSwitchAsked),
+    st.builds(TransportSwitched),
+    st.builds(TransportKept),
+    st.builds(TransportLost),
 )
 RECONFIGURATIONS = st.builds(Reconfigured, settings=TURN_SETTINGS)
 START = new_conversation(
@@ -578,6 +586,21 @@ def commands_while_paused(events: list[Event]) -> list[Command]:
 def test_nothing_is_forwarded_acknowledged_said_or_held_while_the_listening_is_paused(events: list[Event]) -> None:
     unheard = Forward | Acknowledge | PlayAcknowledgement | Synthesize | SayNotification | Announce | StartHoldMusic
     assert [command for command in commands_while_paused(events) if isinstance(command, unheard)] == []
+
+
+def commands_while_switching(events: list[Event]) -> list[Command]:
+    def advance(history: tuple[Conversation, list[Command]], event: Event) -> tuple[Conversation, list[Command]]:
+        state, commands = step(history[0], event)
+        switching = history[0].switching is not None and state.switching is not None
+        return state, [*history[1], *(commands if switching else ())]
+
+    return reduce(advance, events, (START, list[Command]()))[1]
+
+
+@given(st.lists(EVENTS, max_size=50))
+def test_nothing_is_acknowledged_or_said_while_the_transport_switches(events: list[Event]) -> None:
+    unsaid = Acknowledge | PlayAcknowledgement | Synthesize | SayNotification | Announce
+    assert [command for command in commands_while_switching(events) if isinstance(command, unsaid)] == []
 
 
 def switches(events: list[Event]) -> list[Command]:
