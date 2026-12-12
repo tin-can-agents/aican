@@ -128,11 +128,13 @@ def _unit(module: str, package: str) -> str | None:
             return None
 
 
+def _member_domain_may_import(imported: str, package: str) -> bool:
+    return _top(imported) in DOMAIN_STANDARD_LIBRARY | LANGUAGE_EXTENSIONS or _within(imported, f"{package}.domain")
+
+
 def _domain_may_import(imported: str, package: str, contract: str) -> bool:
-    return (
-        _top(imported) in DOMAIN_STANDARD_LIBRARY | LANGUAGE_EXTENSIONS
-        or _within(imported, f"{package}.domain")
-        or (_within(imported, contract) and not _within(imported, f"{contract}.discovery"))
+    return _member_domain_may_import(imported, package) or (
+        _within(imported, contract) and not _within(imported, f"{contract}.discovery")
     )
 
 
@@ -254,6 +256,25 @@ def _mutation_out_of_step() -> list[str]:
     ]
 
 
+def _domains_of_the_members_that_are_not_adapters() -> list[str]:
+    adapters = frozenset(adapter.name for adapter, _ in ADAPTERS)
+    return [
+        f"{member.module}.domain"
+        for member in MEMBERS
+        if member.name != "aican" and member.name not in adapters and (_module_folder(member) / "domain").is_dir()
+    ]
+
+
+def _member_domain_imports_outside_its_base(graph: grimp.ImportGraph, domain: str) -> list[str]:
+    package = _top(domain)
+    return [
+        f"{importer} -> {imported}"
+        for importer in sorted(graph.find_descendants(domain))
+        for imported in sorted(graph.find_modules_directly_imported_by(importer))
+        if not _member_domain_may_import(imported, package)
+    ]
+
+
 def _globs(rule: Table) -> list[str]:
     return [
         cast("str", glob)
@@ -328,6 +349,21 @@ def test_a_heavy_engine_is_imported_only_by_the_engine_module_of_a_technique(
 @pytest.mark.parametrize(("adapter", "contract"), ADAPTERS, ids=[adapter.name for adapter, _ in ADAPTERS])
 def test_a_test_imports_only_what_its_unit_may_import_and_the_test_tools(adapter: Member, contract: Member) -> None:
     assert _test_imports_outside_their_unit(adapter, contract) == []
+
+
+def test_the_rules_find_the_domains_of_the_members_that_are_not_adapters() -> None:
+    assert {"aican_audio.domain", "aican_completion.domain"} <= set(_domains_of_the_members_that_are_not_adapters())
+
+
+def test_the_bases_refuse_a_domain_of_a_member_that_is_not_an_adapter_that_starts_a_process() -> None:
+    assert not _member_domain_may_import("subprocess", "aican_completion")
+
+
+@pytest.mark.parametrize("domain", _domains_of_the_members_that_are_not_adapters())
+def test_the_domain_of_a_member_that_is_not_an_adapter_imports_only_the_reviewed_standard_library_and_itself(
+    graph: grimp.ImportGraph, domain: str
+) -> None:
+    assert _member_domain_imports_outside_its_base(graph, domain) == []
 
 
 def test_every_package_with_a_domain_has_it_mutated_alone() -> None:
