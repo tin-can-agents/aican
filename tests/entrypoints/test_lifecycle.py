@@ -348,6 +348,19 @@ async def test_the_delay_starts_once_the_last_hold_is_released() -> None:
         assert (uncut, work.outcomes) == ([], [Cut(port=PORT)])
 
 
+async def test_a_held_adapter_is_told_once_another_takes_its_place() -> None:
+    adapters = Adapters()
+    async with switched(adapters.opened("first"), PATIENT) as switch:
+        held = switch.held()
+        await switch.switch(adapters.opened("second"))
+        assert held.replaced.is_set()
+
+
+async def test_a_held_adapter_still_in_place_is_not_told_it_was_replaced() -> None:
+    async with switched(Adapters().opened("first"), PATIENT) as switch:
+        assert not switch.held().replaced.is_set()
+
+
 async def test_leaving_a_switch_leaves_an_adapter_still_held() -> None:
     adapters = Adapters()
     async with switched(adapters.opened("first"), PATIENT) as switch:

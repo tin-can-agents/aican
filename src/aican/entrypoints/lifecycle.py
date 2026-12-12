@@ -87,6 +87,7 @@ class _Tenure[P]:
         self.left: anyio.Event = left
         self.holds: int = 0
         self.calls: set[anyio.CancelScope] = set()
+        self.replaced: anyio.Event = anyio.Event()
         self._changed: anyio.Event = anyio.Event()
 
     def changed(self) -> None:
@@ -177,6 +178,7 @@ class Switched[P]:
 
     def hand_over(self, tenure: _Tenure[P]) -> None:
         replaced, self._tenure = self._tenure, tenure
+        replaced.replaced.set()
         self.drain(replaced)
 
     def drain(self, tenure: _Tenure[P]) -> None:
