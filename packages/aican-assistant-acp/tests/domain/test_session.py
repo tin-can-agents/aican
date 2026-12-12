@@ -540,6 +540,10 @@ def test_the_cancelled_prompt_answered_leaves_the_refusal_told_and_the_turn_runn
     assert after(QUIET, ASKED, BEFORE, ANSWERED) == replace(UNANNOUNCED, refused=True)
 
 
+def test_the_cancelled_prompt_rejected_leaves_the_refusal_told_and_the_turn_running() -> None:
+    assert after(QUIET, ASKED, BEFORE, REJECTED) == replace(UNANNOUNCED, refused=True)
+
+
 def test_a_turn_cancelled_twice_before_speaking_is_reminded_of_its_text_with_its_tools_still_refused() -> None:
     assert after(QUIET, *TOLD_AGAIN, Said(text="Done."), ANSWERED) == replace(
         UNANNOUNCED, refused=True, wrote=True, reminding=True
