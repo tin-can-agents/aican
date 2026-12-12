@@ -53,6 +53,11 @@ class GraceLasted:
     ticket: int
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class TransportChanged:
+    tells_presence: bool
+
+
 type Event = (
     Arrived
     | Departed
@@ -64,6 +69,7 @@ type Event = (
     | HungUp
     | AgentQuit
     | GraceLasted
+    | TransportChanged
 )
 
 
@@ -215,5 +221,7 @@ def step(state: Standby, event: Event) -> Step:
             return _on_work(state, event)
         case HungUp() | AgentQuit() | GraceLasted():
             return _on_end(state, event)
+        case TransportChanged(tells_presence=tells_presence):
+            return _rest(replace(state, tells_presence=tells_presence, there=frozenset()), ())
         case _:
             assert_never(event)
