@@ -588,6 +588,7 @@ def _capability(name: str) -> str:
 
 class TransportSettings(AdaptedSection):
     adapter: Annotated[str, Field(min_length=1)] = Field(description=_shared(TRANSPORT_SCHEMA, "adapter"))
+    allowed: Adapters = Field(description=_shared(TRANSPORT_SCHEMA, "allowed"))
     listened: frozenset[str] = Field(
         default=frozenset(),
         description=(
@@ -604,6 +605,29 @@ class TransportSettings(AdaptedSection):
         ),
         json_schema_extra=_without_default,
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _only_the_adapter_chosen_unless_listed(cls, data: object) -> object:
+        if not isinstance(data, dict):
+            return data
+        given = cast("dict[str, object]", data)
+        if "allowed" in given:
+            return given
+        return {**given, "allowed": [given["adapter"]] if "adapter" in given else []}
+
+    @model_validator(mode="after")
+    def _the_adapter_chosen_is_allowed(self) -> Self:
+        chosen = self.adapter
+        if chosen not in self.allowed:
+            message = f"{chosen} is not among the transports allowed, {', '.join(self.allowed)}"
+            raise ValueError(message)
+        return self
+
+    @override
+    def named(self) -> dict[str, str]:
+        chosen = {self.adapter: "adapter"}
+        return chosen | dict.fromkeys(self.allowed, "allowed") | chosen
 
 
 class StandbySettings(Section):

@@ -23,6 +23,16 @@ SCHEMA: Final[Schema] = {
                 "aican.transports. Its settings sit in the table named after it. A change needs a restart."
             ),
         },
+        "allowed": {
+            "type": "array",
+            "items": {"type": "string", "minLength": 1},
+            "uniqueItems": True,
+            "description": (
+                "Names of the transport adapters the bridge is launched for, each launched as its package declares, "
+                "so that a reload can switch to any of them; the adapter chosen is one of them. Absent, only the "
+                "adapter chosen. A change is taken at the next start of the bridge or when it next goes to sleep."
+            ),
+        },
         "listened": {
             "type": "array",
             "items": {"type": "string", "minLength": 1},

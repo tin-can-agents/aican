@@ -225,6 +225,41 @@ async def test_a_setting_refused_while_applied_is_tried_again_at_the_next_reload
     assert len(await refused_after(tmp_path / "config.toml", SETTLE, SETTLE)) == 2
 
 
+LOOPBACK: Final = MUMBLE.replace('adapter = "mumble"', 'adapter = "loopback"\nallowed = ["loopback", "mumble"]')
+
+
+async def unchanged(settings: Settings) -> Settings:
+    return settings
+
+
+def written_whole(path: Path, text: str) -> Path:
+    _ = path.write_text(text, encoding="utf-8")
+    return path
+
+
+async def hangup_after_writing_whole(path: Path, text: str) -> AsyncIterator[None]:
+    _ = written_whole(path, text)
+    yield None
+
+
+async def logged_after_writing_whole(path: Path, text: str) -> None:
+    configuration = Configuration(path=path, loaded=running_from(path))
+    published = Published()
+    effects = Effects(retune=unchanged, publish=published, restarting=published.restarting)
+    await reload_on(hangup_after_writing_whole(path, text), configuration, NO_ENVIRONMENT, effects)
+
+
+@pytest.mark.anyio
+async def test_a_transport_the_bridge_was_not_launched_for_is_refused_with_its_reason(
+    tmp_path: Path, logs: pytest.LogCaptureFixture
+) -> None:
+    await logged_after_writing_whole(tmp_path / "config.toml", LOOPBACK + "[transport.loopback]\n")
+    assert (
+        "settings reloaded: the transport loopback is refused, the running one is kept: the bridge was launched "
+        "for mumble only, and launches those of transport.allowed at its next start or sleep"
+    ) in logs.text
+
+
 @pytest.mark.anyio
 async def test_a_reload_that_applies_a_change_publishes_the_keys_it_changed(tmp_path: Path) -> None:
     assert await published_after(tmp_path / "config.toml", SETTLE) == [

@@ -24,6 +24,7 @@ from aican.configuration.settings import (
     ToolCallsSettings,
     ToolSettings,
     ToolSoundSettings,
+    TransportSettings,
     VoiceActivitySettings,
     VoiceChannelSettings,
     default_config_file,
@@ -117,6 +118,32 @@ def test_the_people_listened_to_come_from_the_config_file(tmp_path: Path) -> Non
         MINIMAL.replace('adapter = "mumble"', 'adapter = "mumble"\nlistened = ["abc"]'), encoding="utf-8"
     )
     assert load_settings(path).transport.listened == frozenset({"abc"})
+
+
+def test_without_a_list_the_transport_chosen_is_the_only_one_allowed(config_file: Path) -> None:
+    assert load_settings(config_file).transport.allowed == ("mumble",)
+
+
+def test_the_transports_allowed_come_from_the_config_file(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    _ = path.write_text(
+        MINIMAL.replace('adapter = "mumble"', 'adapter = "mumble"\nallowed = ["mumble", "loopback"]'), encoding="utf-8"
+    )
+    assert load_settings(path).transport.allowed == ("mumble", "loopback")
+
+
+def test_a_transport_chosen_outside_those_allowed_stops_the_start(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    _ = path.write_text(
+        MINIMAL.replace('adapter = "mumble"', 'adapter = "mumble"\nallowed = ["loopback"]'), encoding="utf-8"
+    )
+    with pytest.raises(SystemExit, match="mumble is not among the transports allowed"):
+        _ = load_settings(path)
+
+
+def test_a_transport_that_is_not_a_table_is_refused() -> None:
+    with pytest.raises(ValidationError, match="valid dictionary"):
+        _ = TransportSettings.model_validate("mumble")
 
 
 def test_no_capability_is_distrusted_by_default(config_file: Path) -> None:

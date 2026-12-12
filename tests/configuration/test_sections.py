@@ -101,6 +101,31 @@ def test_a_transport_without_an_adapter_is_reported_once() -> None:
     )
 
 
+def allowing(*adapters: str) -> str:
+    listed = ", ".join(f'"{adapter}"' for adapter in adapters)
+    return MUMBLE.replace('adapter = "mumble"', f'adapter = "mumble"\nallowed = [{listed}]')
+
+
+def test_the_table_of_a_transport_allowed_is_not_refused() -> None:
+    assert isinstance(validated(file_of(allowing("mumble", "loopback") + "[transport.loopback]\n")), Settings)
+
+
+def test_a_transport_allowed_that_nobody_registered_is_reported() -> None:
+    wrong = refused(allowing("mumble", "discord")).problems["transport"]
+    assert wrong == (
+        problem("allowed", "no adapter named discord is installed; installed: livekit, loopback, mumble, pipewire"),
+    )
+
+
+def test_the_table_of_a_transport_neither_chosen_nor_allowed_names_the_one_chosen() -> None:
+    wrong = refused(allowing("loopback", "mumble") + "[transport.discord]\ntoken = 'x'\n").problems["transport"]
+    assert wrong == (problem("discord", "not a section of the adapter chosen, mumble"),)
+
+
+def test_a_transport_chosen_outside_those_allowed_is_reported() -> None:
+    assert list(refused(allowing("loopback")).problems) == ["transport"]
+
+
 def test_a_problem_leaves_the_value_out() -> None:
     assert "hunter2" not in report(refused(MUMBLE + "[voice_activity]\nbarge_in = 'hunter2'\n"))
 
@@ -444,6 +469,25 @@ def test_an_adapter_that_takes_over_from_another_is_among_those_chosen() -> None
     chosen = chosen_adapters(file_of(MUMBLE + '[acknowledgement]\nadapter = "claude_code"\nfallback = "router"\n'))
     assert isinstance(chosen, frozenset)
     assert {"acknowledgement.claude_code", "acknowledgement.router"} <= chosen
+
+
+def transports_chosen(text: str) -> frozenset[str] | Refused:
+    chosen = chosen_adapters(file_of(text))
+    if isinstance(chosen, Refused):
+        return chosen
+    return frozenset(name for name in chosen if name.startswith("transport."))
+
+
+def test_every_transport_allowed_is_among_the_adapters_chosen() -> None:
+    assert transports_chosen(allowing("mumble", "pipewire")) == {"transport.mumble", "transport.pipewire"}
+
+
+def test_without_a_list_only_the_transport_chosen_is_allowed() -> None:
+    assert transports_chosen(MUMBLE) == {"transport.mumble"}
+
+
+def test_no_adapter_is_chosen_when_the_transport_is_outside_those_allowed() -> None:
+    assert isinstance(chosen_adapters(file_of(allowing("pipewire"))), Refused)
 
 
 def test_the_adapters_chosen_are_known_before_they_judge_their_own_settings() -> None:

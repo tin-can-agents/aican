@@ -59,11 +59,14 @@ def config_with(home: Path, text: str) -> Path:
     return config
 
 
-def run_with(home: Path, transport: str, environment: Environment | None = None) -> ReplacedError:
-    config = config_with(home, SETTINGS.format(transport=transport))
+def run_on(home: Path, text: str, environment: Environment | None = None) -> ReplacedError:
     with pytest.raises(ReplacedError) as ran:
-        run_bridge(config, environment or {"HOME": "/home/someone"}, replaced)
+        run_bridge(config_with(home, text), environment or {"HOME": "/home/someone"}, replaced)
     return ran.value
+
+
+def run_with(home: Path, transport: str, environment: Environment | None = None) -> ReplacedError:
+    return run_on(home, SETTINGS.format(transport=transport), environment)
 
 
 def relaunched_from(first: Environment, changed: Environment) -> Environment:
@@ -81,6 +84,11 @@ def test_the_bridge_runs_on_the_settings_given(tmp_path: Path) -> None:
 def test_the_bridge_runs_through_the_program_its_transport_declares(tmp_path: Path) -> None:
     ran = run_with(tmp_path, "pipewire")
     assert (ran.program, ran.arguments[:2]) == ("pw-jack", ("pw-jack", bridge()))
+
+
+def test_the_bridge_runs_through_the_program_of_every_transport_allowed(tmp_path: Path) -> None:
+    text = SETTINGS.format(transport="mumble") + 'allowed = ["mumble", "pipewire"]\n'
+    assert run_on(tmp_path, text).program == "pw-jack"
 
 
 def test_the_bridge_keeps_the_environment(tmp_path: Path) -> None:
