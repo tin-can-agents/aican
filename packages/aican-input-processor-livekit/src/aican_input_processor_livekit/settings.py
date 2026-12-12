@@ -4,7 +4,14 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class LiveKitSettings(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(strict=True, frozen=True, extra="forbid")
+    model_config: ClassVar[ConfigDict] = ConfigDict(
+        strict=True,
+        frozen=True,
+        extra="forbid",
+        json_schema_extra={
+            "description": "The processing of LiveKit, which cancels the echo of what the bridge plays."
+        },
+    )
 
     stream_delay: Annotated[float, Field(ge=0.0, le=0.5)] = Field(
         default=0.18,

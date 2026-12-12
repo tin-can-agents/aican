@@ -5,7 +5,12 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 
 class PlaylistSettings(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(strict=True, frozen=True, extra="forbid")
+    model_config: ClassVar[ConfigDict] = ConfigDict(
+        strict=True,
+        frozen=True,
+        extra="forbid",
+        json_schema_extra={"description": "A playlist file, or a folder of them."},
+    )
 
     path: Annotated[Path, AfterValidator(Path.expanduser)] = Field(
         strict=False,

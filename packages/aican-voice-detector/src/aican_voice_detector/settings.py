@@ -9,8 +9,8 @@ SCHEMA: Final[Schema] = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "title": "voice_activity",
     "description": (
-        "What tells voice from noise. The settings of one adapter live in the table named after it, such as "
-        "[voice_activity.silero], which only that adapter reads."
+        "What tells voice from noise. The settings of one adapter live in the table named after it, which only "
+        "that adapter reads."
     ),
     "type": "object",
     "properties": {

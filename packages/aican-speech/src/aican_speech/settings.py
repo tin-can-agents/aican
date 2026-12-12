@@ -14,8 +14,7 @@ SCHEMA: Final[Schema] = {
     "title": "speech_synthesis",
     "description": (
         "What voices the replies. The keys below are shared by every adapter; the settings of one "
-        "adapter live in the table named after it, such as [speech_synthesis.openai], which only that "
-        "adapter reads."
+        "adapter live in the table named after it, which only that adapter reads."
     ),
     "type": "object",
     "properties": {

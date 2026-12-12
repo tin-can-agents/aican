@@ -4,7 +4,16 @@ from pydantic import BaseModel, ConfigDict, Field, HttpUrl, PositiveFloat, Posit
 
 
 class SubsonicSettings(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(strict=True, frozen=True, extra="forbid")
+    model_config: ClassVar[ConfigDict] = ConfigDict(
+        strict=True,
+        frozen=True,
+        extra="forbid",
+        json_schema_extra={
+            "description": (
+                "A playlist, or songs drawn at random, from a server of the Subsonic API, such as Navidrome."
+            )
+        },
+    )
 
     url: HttpUrl = Field(
         strict=False,

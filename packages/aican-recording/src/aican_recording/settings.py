@@ -17,8 +17,7 @@ SCHEMA: Final[Schema] = {
     "title": "recording",
     "description": (
         "What keeps the audio the bridge hears and plays. The keys below are shared by every adapter; the "
-        "settings of one adapter live in the table named after it, such as [recording.files], which only that "
-        "adapter reads."
+        "settings of one adapter live in the table named after it, which only that adapter reads."
     ),
     "type": "object",
     "properties": {
@@ -27,8 +26,7 @@ SCHEMA: Final[Schema] = {
             "minLength": 1,
             "default": DEFAULT_ADAPTER,
             "description": (
-                "Name of the recording adapter, as its package registers it in the entry point group "
-                "aican.recordings: `none`, the default, keeps no audio, `files` writes WAV files."
+                "Name of the recording adapter, as its package registers it in the entry point group aican.recordings."
             ),
         },
         "retention": {

@@ -15,8 +15,7 @@ SCHEMA: Final[Schema] = {
     "title": "acknowledgement",
     "description": (
         "What says the short acknowledgement after your words. The keys below are shared by every adapter; the "
-        "settings of one adapter live in the table named after it, such as [acknowledgement.claude_code], which "
-        "only that adapter reads."
+        "settings of one adapter live in the table named after it, which only that adapter reads."
     ),
     "type": "object",
     "properties": {
@@ -26,8 +25,7 @@ SCHEMA: Final[Schema] = {
             "default": DEFAULT_ADAPTER,
             "description": (
                 "Name of the acknowledgement adapter, as its package registers it in the entry point group "
-                "aican.acknowledgements: `router`, the sentences of the language chosen by the routes of their "
-                "meaning (ADR-010), or `claude_code`, a short sentence written by a Claude model (ADR-057)."
+                "aican.acknowledgements."
             ),
         },
         "fallback": {

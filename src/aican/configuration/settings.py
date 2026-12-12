@@ -254,14 +254,16 @@ class VoiceActivitySettings(AdaptedSection):
 
 class EndOfTurnRuleSettings(Section):
     silence: NonNegativeFloat = Field(
-        description="The silence, in seconds, after the end of your voice before your words reach Claude by this rule."
+        description=(
+            "The silence, in seconds, after the end of your voice before your words reach the agent by this rule."
+        )
     )
     turn_probability: Annotated[float, Field(ge=0.0, le=1.0)] | None = Field(
         default=None,
         description=(
             "The probability above which the turn detector must have judged your last sentence finished for this rule "
-            "to hold; a sentence it did not judge, as with `silence`, never reaches it. Without this key, any sentence "
-            "does."
+            "to hold; a sentence it did not judge, as with a detector that judges none, never reaches it. Without "
+            "this key, any sentence does."
         ),
     )
     complete_text: bool = Field(
@@ -285,7 +287,7 @@ class EndOfTurnSettings(AdaptedSection):
     settle: float = Field(
         default=1.2,
         description=(
-            "The silence after the end of your voice before your words reach Claude with their "
+            "The silence after the end of your voice before your words reach the agent with their "
             "acknowledgement; speaking again within it holds them back and joins the next words to them, "
             "so a pause mid-thought is neither answered nor sent in pieces. Every reply comes that much "
             "later. It is the default rule of the end of your turn: it decides whenever `rules` does not."
@@ -327,13 +329,11 @@ class StartupMusicSettings(AdaptedSection):
         default="none",
         description=(
             "Name of the audio source adapter, as its package registers it in the entry point group "
-            "`aican.audio_sources`, of the music played while the speech server is still loading; `none`, "
-            "the default, plays nothing after the recorded notice. Its settings sit in the table named after it, "
-            "such as `[hold_music.startup.folder]`. Pick a sound unlike the hold music, so that a slow start is "
-            "not mistaken for the assistant at work. It plays on the hold music's channel, with the fades of the hold "
-            "music, after "
-            "the recorded notice that the voice is starting, and stops once the voice is ready. A change needs "
-            "a restart."
+            "`aican.audio_sources`, of the music played while the speech server is still loading. Its settings sit "
+            "in the table named after it, `[hold_music.startup.<adapter>]`. Pick a sound unlike the hold music, so "
+            "that a slow start is not mistaken for the assistant at work. It plays on the hold music's channel, with "
+            "the fades of the hold music, after the recorded notice that the voice is starting, and stops once the "
+            "voice is ready. A change needs a restart."
         ),
     )
     mode: Mode = Field(default="shuffled", description=MODE_DESCRIPTION)
@@ -348,13 +348,10 @@ class HoldMusicSettings(AdaptedSection):
         default="file",
         description=(
             "Name of the audio source adapter, as its package registers it in the entry point group "
-            "`aican.audio_sources`, of the music played while you wait for a reply: `file`, `folder`, its "
-            "audio files, `playlist`, a playlist file or a folder of them, `stream`, a live stream such as a "
-            "radio, `subsonic`, a playlist or songs drawn at random from a server such as Navidrome, or `none`, no "
-            "music at all. Its settings sit in the table named after it, such as `[hold_music.folder]`; the tables of "
-            "other adapters may stay beside it, unused. The "
+            "`aican.audio_sources`, of the music played while you wait for a reply. Its settings sit in the table "
+            "named after it, `[hold_music.<adapter>]`; the tables of other adapters may stay beside it, unused. The "
             "audio is read as it plays, and each hold starts at the next track; a change of this section is taken by "
-            'the next hold. By default, the file "A cup of tea" by TAD, CC0, shipped with the `file` adapter, looped.'
+            "the next hold."
         ),
     )
     mode: Mode = Field(default="shuffled", description=MODE_DESCRIPTION)
@@ -362,7 +359,7 @@ class HoldMusicSettings(AdaptedSection):
     delay: float = Field(
         default=2.0,
         description=(
-            "How long after Claude starts working, or after the end of its voice, the music starts, in seconds."
+            "How long after the agent starts working, or after the end of its voice, the music starts, in seconds."
         ),
     )
     fade_in: NonNegativeFloat = Field(default=1.0, description="Seconds the music takes to rise.")
@@ -391,9 +388,9 @@ class ListeningSettings(AdaptedSection):
         description=(
             "Name of the audio source adapter, as its package registers it in the entry point group "
             "`aican.audio_sources`, of what you ask by voice to listen to, as a playlist by its name. Its settings sit "
-            "in the table named after it, such as `[listening.subsonic]`; the tables of other adapters may stay beside "
-            "it, unused. `none`, the default, listens to the source of the hold music, so that a library is named "
-            "once. A change needs a restart."
+            "in the table named after it, `[listening.<adapter>]`; the tables of other adapters may stay beside it, "
+            "unused. An adapter that opens no source leaves what you ask to the source of the hold music, so that a "
+            "library is named once. A change needs a restart."
         ),
     )
     mode: Mode = Field(default="in_order", description=MODE_DESCRIPTION)
@@ -406,10 +403,8 @@ class PlayerSettings(AdaptedSection):
         default="builtin",
         description=(
             "Name of the player adapter, as its package registers it in the entry point group `aican.players`, of the "
-            "hold music and of what you ask to listen to: `builtin`, the default, plays in the call what FFmpeg "
-            "decodes; `mpris` drives a media player of yours, such as VLC, over the MPRIS interface of the session "
-            "bus, and its sound comes into the call as that of your other programs does. Its settings sit in the table "
-            "named after it, such as `[player.mpris]`. A change needs a restart."
+            "hold music and of what you ask to listen to. Its settings sit in the table named after it, "
+            "`[player.<adapter>]`. A change needs a restart."
         ),
     )
 
@@ -549,7 +544,7 @@ class ChannelsSettings(Section):
     )
     clip: ChannelSettings = Field(
         default=_default_channel("clip"),
-        description="What Claude's `play` tool plays, below the notifications; it waits during a pause by default.",
+        description="What the agent's `play` tool plays, below the notifications; it waits during a pause by default.",
     )
     programs: ChannelSettings = Field(
         default=_default_channel("programs"),
@@ -594,7 +589,7 @@ class TransportSettings(AdaptedSection):
     adapter: Annotated[str, Field(min_length=1)] = Field(
         description=(
             "Name of the transport adapter, as its package registers it in the entry point group "
-            "`aican.transports`. Its settings sit in the table named after it, such as `[transport.mumble]`. "
+            "`aican.transports`. Its settings sit in the table named after it, `[transport.<adapter>]`. "
             "A change needs a restart."
         ),
     )
@@ -697,7 +692,7 @@ class ClipsSourceSettings(AdaptedSection):
         default="folder",
         description=(
             "Name of the audio source adapter, as its package registers it in the entry point group "
-            "`aican.audio_sources`. Its settings sit in the table named after it, such as `[clips.source.folder]`. "
+            "`aican.audio_sources`. Its settings sit in the table named after it, `[clips.source.<adapter>]`. "
             "A change needs a restart."
         ),
     )
@@ -707,10 +702,8 @@ class ClipsSettings(Section):
     source: ClipsSourceSettings = Field(
         default_factory=lambda: ClipsSourceSettings.model_validate(CLIPS_SOURCE),
         description=(
-            "Where Claude's `play` tool reads audio files, through an audio source adapter that finds a "
-            "file by its path, `folder` by default: the tool's description tells Claude where a file must "
-            "be. With `folder`, a directory may itself be a link to another one; a link inside them to a "
-            "file outside every directory is refused."
+            "Where the agent's `play` tool reads audio files, through an audio source adapter that finds a "
+            "file by its path: the tool's description tells the agent where a file must be."
         ),
         json_schema_extra={"default": {"adapter": "folder", "folder": {"directories": ["~/.local/state/aican/clips"]}}},
     )
@@ -759,7 +752,8 @@ class UnderstandingSettings(AdaptedSection):
         description=(
             "The fewest words a sentence needs to take the end route, a word being a run between spaces that "
             "holds a letter or a digit; a shorter one close to it goes on as words of no route. 2 by default: "
-            "Whisper makes single words such as « Bye. » out of noise, and the router took each of them for a "
+            "the speech recognizer made single words such as « Bye. » out of noise, and the router took each of "
+            "them for a "
             "goodbye. A reload applies it from the next sentence."
         ),
     )
@@ -767,10 +761,11 @@ class UnderstandingSettings(AdaptedSection):
         default=-0.8,
         le=0.0,
         description=(
-            "The lowest confidence of the speech recognizer, the mean log probability of what it heard for "
-            "faster-whisper, at which a sentence may take the end route; a less certain one close to it goes on "
+            "The lowest confidence of the speech recognizer, such as the mean log probability of what it heard, "
+            "at which a sentence may take the end route; a less certain one close to it goes on "
             "as words of no route, and a recognizer that gives no confidence leaves every sentence to the other "
-            "rules. -0.8 by default: Whisper heard « Au revoir. » at -1.03 in a voice that was not the speaker's, "
+            "rules. -0.8 by default: the speech recognizer heard « Au revoir. » at -1.03 in a voice that was not the "
+            "speaker's, "
             "where the goodbyes the speaker really said held -0.71 to -0.18. A reload applies it from the next "
             "sentence."
         ),
@@ -1122,7 +1117,7 @@ class Settings(BaseSettings):
     )
     clips: ClipsSettings = Field(
         default=ClipsSettings(),
-        description="The audio files Claude's `play` tool plays.",
+        description="The audio files the agent's `play` tool plays.",
         json_schema_extra=_without_default,
     )
     tool_sound: ToolSoundSettings = Field(
@@ -1143,7 +1138,7 @@ class Settings(BaseSettings):
         description=(
             "The channels of the mix, each with its own section: `voice`, the speaker's and the assistant's, the "
             "acknowledgements, the announcements and the notifications said; `alarm`; `notification`; `clip`, "
-            "what Claude's `play` tool plays; `programs`, the sound of your own programs; `hold_music`, the hold "
+            "what the agent's `play` tool plays; `programs`, the sound of your own programs; `hold_music`, the hold "
             "and startup music. Their priorities are the bridge's, in that order."
         ),
         json_schema_extra=_without_default,
@@ -1191,8 +1186,8 @@ class Settings(BaseSettings):
     acknowledgement: AcknowledgementSettings = Field(
         default=AcknowledgementSettings(),
         description=(
-            "What says the short acknowledgement after your words: `router`, the default, or `claude_code`, "
-            "which has a Claude model write it and falls back on the `fallback`."
+            "What says the short acknowledgement after your words, through the adapter it names, and the one it "
+            "falls back on."
         ),
         json_schema_extra=_without_default,
     )
@@ -1236,8 +1231,8 @@ class Settings(BaseSettings):
     recording: RecordingSettings = Field(
         default=RecordingSettings(),
         description=(
-            "What keeps the audio the bridge hears and plays: `none`, the default, or `files`. Never "
-            "sent to the telemetry nor to Sentry."
+            "What keeps the audio the bridge hears and plays, through the adapter it names. Never sent to the "
+            "telemetry nor to the error reporter."
         ),
         json_schema_extra=_without_default,
     )

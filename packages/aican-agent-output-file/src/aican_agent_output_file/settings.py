@@ -5,7 +5,12 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 
 class FileSettings(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(strict=True, frozen=True, extra="forbid")
+    model_config: ClassVar[ConfigDict] = ConfigDict(
+        strict=True,
+        frozen=True,
+        extra="forbid",
+        json_schema_extra={"description": "The output that appends what the agent says and does to a file."},
+    )
 
     path: Annotated[Path, Field(strict=False), AfterValidator(Path.expanduser)] = Field(
         description=(

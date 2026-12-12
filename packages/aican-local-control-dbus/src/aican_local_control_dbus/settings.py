@@ -6,7 +6,10 @@ if TYPE_CHECKING:
 SCHEMA: Final[Mapping[str, object]] = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "title": "dbus",
-    "description": "The settings of the local control served on the session bus: it has none.",
+    "description": (
+        "The settings of the local control served on your session bus, as the interface "
+        "`io.github.tin_can_agents.Aican`: it has none."
+    ),
     "type": "object",
     "properties": {},
     "additionalProperties": False,

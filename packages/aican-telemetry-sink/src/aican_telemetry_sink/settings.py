@@ -11,7 +11,7 @@ SCHEMA: Final[Schema] = {
     "title": "telemetry",
     "description": (
         "What records the traces, metrics and events. The settings of one adapter live in the table named after "
-        "it, such as [telemetry.opentelemetry], which only that adapter reads."
+        "it, which only that adapter reads."
     ),
     "type": "object",
     "properties": {

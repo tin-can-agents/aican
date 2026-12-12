@@ -10,7 +10,7 @@ SCHEMA: Final[Schema] = {
     "title": "speech_recognition",
     "description": (
         "What transcribes your sentences. The settings of one adapter live in the table named after it, "
-        "such as [speech_recognition.faster_whisper], which only that adapter reads."
+        "which only that adapter reads."
     ),
     "type": "object",
     "properties": {

@@ -10,8 +10,8 @@ SCHEMA: Final[Schema] = {
     "title": "input_processing",
     "description": (
         "What processes the sound heard before voice detection. The keys below are shared by every adapter and "
-        "applied by the bridge; the settings of one adapter live in the table named after it, such as "
-        "[input_processing.livekit], which only that adapter reads."
+        "applied by the bridge; the settings of one adapter live in the table named after it, which only that "
+        "adapter reads."
     ),
     "type": "object",
     "properties": {
@@ -21,9 +21,8 @@ SCHEMA: Final[Schema] = {
             "default": DEFAULT_ADAPTER,
             "description": (
                 "Name of the input processor adapter, as its package registers it in the entry point group "
-                "aican.input_processors: `none`, which hands what is heard to voice detection as it is, or "
-                "`livekit`, which cancels the echo. Changing it, or its table, rebuilds the processor while the "
-                "old one keeps processing."
+                "aican.input_processors. Changing it, or its table, rebuilds the processor while the old one keeps "
+                "processing."
             ),
         },
         "reference_delay": {

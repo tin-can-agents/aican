@@ -15,7 +15,12 @@ def _without_default(schema: JsonDict) -> None:
 
 
 class FileSettings(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(strict=True, frozen=True, extra="forbid")
+    model_config: ClassVar[ConfigDict] = ConfigDict(
+        strict=True,
+        frozen=True,
+        extra="forbid",
+        json_schema_extra={"description": "One audio file."},
+    )
 
     path: Path = Field(
         default=DEFAULT_TRACK,

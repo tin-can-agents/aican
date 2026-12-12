@@ -21,8 +21,7 @@ SCHEMA: Final[Schema] = {
             "default": DEFAULT_ADAPTER,
             "description": (
                 "Name of the local control adapter, as its package registers it in the entry point group "
-                "aican.local_controls: `dbus`, the interface `io.github.tin_can_agents.Aican` on your session "
-                "bus, or `none`. A change takes effect at the next reload."
+                "aican.local_controls. A change takes effect at the next reload."
             ),
         },
         "notifications": {
@@ -31,7 +30,7 @@ SCHEMA: Final[Schema] = {
             "additionalProperties": {"type": "number", "exclusiveMinimum": 0},
             "description": (
                 "The kinds of notification a program may ask the bridge to say, each with the seconds it may"
-                " wait for a pause; after them it is never said, and Claude is told so."
+                " wait for a pause; after them it is never said, and the agent is told so."
             ),
         },
         "uninterruptible": {

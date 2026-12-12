@@ -15,7 +15,17 @@ type Effort = Literal["low", "medium", "high", "xhigh", "max"]
 
 
 class ClaudeCodeSettings(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(strict=True, frozen=True, extra="forbid")
+    model_config: ClassVar[ConfigDict] = ConfigDict(
+        strict=True,
+        frozen=True,
+        extra="forbid",
+        json_schema_extra={
+            "description": (
+                "The acknowledgement a Claude model writes, a short sentence, with the sentence of the adapter "
+                "named in `fallback` when it has nothing to say in time (ADR-057)."
+            )
+        },
+    )
 
     wait: NonNegativeFloat = Field(
         default=0.6,
