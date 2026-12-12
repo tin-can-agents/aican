@@ -16,7 +16,7 @@ repos:
         name: no large files
         entry: uv run --frozen check-added-large-files --enforce-all
         language: system
-        exclude: ^packages/aican-audio-source-file/src/aican_audio_source_file/resources/.*\.mp3$
+        exclude: ^packages/(aican-audio-source-file/src/aican_audio_source_file/resources/.*\.mp3|aican-speech-openai/src/aican_speech_openai/resources/uv\.lock)$
       - id: end-of-file-fixer
         name: files end with one newline
         entry: uv run --frozen end-of-file-fixer
