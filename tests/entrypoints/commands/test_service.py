@@ -1,3 +1,4 @@
+import json
 import sysconfig
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Never
@@ -8,7 +9,7 @@ from aican_kernel.launches import Launch, no_variables
 from click.testing import CliRunner, Result
 
 from aican.entrypoints.command_line import aican
-from aican.entrypoints.commands.service import launched, launches_of, run_bridge, unit
+from aican.entrypoints.commands.service import LAUNCHED_FROM, launch_failure, launched, launches_of, run_bridge, unit
 
 if TYPE_CHECKING:
     from aican_kernel.launches import Environment
@@ -58,10 +59,15 @@ def config_with(home: Path, text: str) -> Path:
     return config
 
 
-def run_with(home: Path, transport: str) -> ReplacedError:
+def run_with(home: Path, transport: str, environment: Environment | None = None) -> ReplacedError:
+    config = config_with(home, SETTINGS.format(transport=transport))
     with pytest.raises(ReplacedError) as ran:
-        run_bridge(config_with(home, SETTINGS.format(transport=transport)), {"HOME": "/home/someone"}, replaced)
+        run_bridge(config, environment or {"HOME": "/home/someone"}, replaced)
     return ran.value
+
+
+def relaunched_from(first: Environment, changed: Environment) -> Environment:
+    return {**changed, LAUNCHED_FROM: json.dumps(first)}
 
 
 def bridge() -> str:
@@ -79,6 +85,24 @@ def test_the_bridge_runs_through_the_program_its_transport_declares(tmp_path: Pa
 
 def test_the_bridge_keeps_the_environment(tmp_path: Path) -> None:
     assert run_with(tmp_path, "mumble").environment["HOME"] == "/home/someone"
+
+
+def test_the_bridge_keeps_the_environment_it_was_launched_from(tmp_path: Path) -> None:
+    assert json.loads(run_with(tmp_path, "mumble").environment[LAUNCHED_FROM]) == {"HOME": "/home/someone"}
+
+
+def test_a_bridge_launched_again_starts_from_the_environment_of_its_first_launch(tmp_path: Path) -> None:
+    environment = relaunched_from({"HOME": "/home/someone"}, {"HOME": "/home/someone", "SEARCHED": "/added"})
+    assert "SEARCHED" not in run_with(tmp_path, "mumble", environment).environment
+
+
+def test_an_unreadable_record_of_the_first_launch_leaves_the_environment_as_it_is(tmp_path: Path) -> None:
+    environment = {"HOME": "/home/someone", LAUNCHED_FROM: "not json"}
+    assert json.loads(run_with(tmp_path, "mumble", environment).environment[LAUNCHED_FROM]) == {"HOME": "/home/someone"}
+
+
+def test_a_launch_on_refused_settings_says_why(tmp_path: Path) -> None:
+    assert "nothing started" in launch_failure(config_with(tmp_path, REFUSED), {}, replaced)
 
 
 def test_a_program_that_cannot_be_run_is_named(tmp_path: Path) -> None:
