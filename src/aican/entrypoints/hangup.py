@@ -1,6 +1,7 @@
 import logging
 import signal
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, assert_never
 
 import anyio
@@ -42,12 +43,14 @@ async def _retuned(reload: Reloaded, running: Loaded, retune: Callable[[Settings
     return taken(reload, running=running.settings, settings=await retune(reload.settings))
 
 
-async def _reload(
-    configuration: Configuration,
-    environ: Mapping[str, str],
-    retune: Callable[[Settings], Awaitable[Settings]],
-    publish: Publish,
-) -> None:
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Effects:
+    retune: Callable[[Settings], Awaitable[Settings]]
+    publish: Publish
+    restarting: Callable[[tuple[str, ...]], None]
+
+
+async def _reload(configuration: Configuration, environ: Mapping[str, str], effects: Effects) -> None:
     logger.info("reloading the settings from %s", configuration.path)
     running = configuration.loaded
     read = await anyio.to_thread.run_sync(read_settings, configuration.path)
@@ -55,24 +58,22 @@ async def _reload(
         case Unreadable(reason=reason):
             logger.warning("settings not reloaded, the running ones are kept: %s", reason)
         case Loaded():
-            reload = await _retuned(reloaded(running=running, loaded=read, environ=environ), running, retune)
+            reload = await _retuned(reloaded(running=running, loaded=read, environ=environ), running, effects.retune)
             _log(reload)
             configuration.loaded = Loaded(settings=reload.settings, file=reload.file)
             if reload.applied:
-                await publish(events.Reloaded(changed=frozenset(reload.applied)))
+                await effects.publish(events.Reloaded(changed=frozenset(reload.applied)))
+            if reload.restart:
+                effects.restarting(reload.restart)
         case _:
             assert_never(read)
 
 
 async def reload_on(
-    hangups: AsyncIterable[object],
-    configuration: Configuration,
-    environ: Mapping[str, str],
-    retune: Callable[[Settings], Awaitable[Settings]],
-    publish: Publish,
+    hangups: AsyncIterable[object], configuration: Configuration, environ: Mapping[str, str], effects: Effects
 ) -> None:
     async for _ in hangups:
-        await _reload(configuration, environ, retune, publish)
+        await _reload(configuration, environ, effects)
 
 
 async def _end_on(terminations: AsyncIterable[object], scope: anyio.CancelScope) -> None:
