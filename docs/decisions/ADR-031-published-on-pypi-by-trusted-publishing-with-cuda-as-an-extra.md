@@ -1,6 +1,6 @@
 # ADR-031 — Published on PyPI by trusted publishing, with CUDA as an extra
 
-**Date**: 2026-11-16, amended 2026-12-11
+**Date**: 2026-11-16, amended 2026-12-11 and 2026-12-12
 **Status**: accepted, publishing blocked
 
 ## Context
@@ -14,7 +14,7 @@ On 2026-11-16, the name `aican` was free on PyPI: both its JSON API and its simp
 ## Decision
 
 - `nvidia-cublas-cu12` and `nvidia-cudnn-cu12` move to a `cuda` extra, of `aican-transcriber-faster-whisper`, which needs them, since 2026-12-11. `uv sync` and a plain install bring no NVIDIA package; Whisper runs on the CPU without a GPU, or on the GPU with the CUDA libraries of the system. In a clone, `uv sync --all-packages --extra cuda` installs them ([ADR-004](ADR-004-cuda-libraries-from-pip.md)).
-- The `Release` workflow, `.github/workflows/release.yml`, has two jobs. `build`, with `contents: read` only, runs `uv build --no-sources`, then imports the channel's entry point from the wheel and from the sdist, each installed alone, and checks that no `nvidia` package came with them. `publish`, in the `pypi` environment and with `id-token: write` as its only permission, uploads them with the official `pypa/gh-action-pypi-publish`, pinned by digest, which also signs PEP 740 attestations. No PyPI token is stored anywhere.
+- The `Release` workflow, `.github/workflows/release.yml`, has two jobs. `build`, with `contents: read` only, runs `uv build --no-sources`, then imports the channel's entry point from the wheel and from the sdist, each installed alone with the dependencies it declares, and checks that no `nvidia` module and no distribution whose name starts with `nvidia` came with them. The check stays although the core declares no NVIDIA package since 2026-12-11: it reads what a plain install actually brings, through every package the core depends on, where a dependency added by mistake, such as an adapter or a member that requires the `cuda` extra, would otherwise reach PyPI unnoticed. `publish`, in the `pypi` environment and with `id-token: write` as its only permission, uploads them with the official `pypa/gh-action-pypi-publish`, pinned by digest, which also signs PEP 740 attestations. No PyPI token is stored anywhere.
 - The bridge is published as an alpha, in 0.x versions, from its first release: under 0.x, a breaking change, such as the reorganisation of the settings file by port of [ADR-027](ADR-027-every-brick-of-the-voice-chain-is-swappable-behind-a-port.md), bumps the minor version, as [Semantic Versioning](https://semver.org/#spec-item-4) allows for 0.x. The classifier `Development Status :: 3 - Alpha` says so on PyPI. Version 1.0.0 is chosen by hand when the bridge leaves alpha.
 - commitizen makes the versions: `cz bump` reads the Conventional Commits since the last tag, writes the version in `pyproject.toml` and `uv.lock` through its `uv` provider, updates `CHANGELOG.md` and creates the `vX.Y.Z` tag. `major_version_zero` keeps a breaking change from leaving 0.x by itself.
 - The release workflow keeps no cache, so that nothing a pull request wrote can reach a published package.
@@ -42,4 +42,5 @@ Nothing is published until all of these are cleared:
 - **Keeping the CUDA libraries mandatory**: a turnkey GPU setup for everyone, at a gigabyte for those who do not need it.
 - **Waiting for the architecture work of ADR-027 before the first release**: the settings would break before anyone installs the package, but the bridge would stay unpublished for the whole of #77 to #85; 0.x versions allow those breaks.
 - **PEP 440 pre-releases such as `1.0.0a1`**: the usual way to publish an alpha of a project already at 1.x, but the bridge never had a 1.x version, and pre-releases are skipped by installers unless asked for.
+- **Dropping the NVIDIA check of the release once the core declares no NVIDIA package**, as was done on 2026-12-11: one step less, but only the declarations of the core would then vouch for a plain install, never what it brings through the packages it depends on; refused by the maintainer on 2026-12-12 (#702).
 - **A tag trigger guarded by a condition** until the blockers are lifted: the trigger would already be in place, but one wrong condition would publish; starting by hand only is plainer.
