@@ -97,7 +97,7 @@ class Conversing:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Wiring:
-    transport: Transport
+    transport: Switched[Transport]
     exchange: Exchange
     spoke: Callable[[], None]
     called: Callable[[], None]

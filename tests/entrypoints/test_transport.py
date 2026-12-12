@@ -1,4 +1,5 @@
 from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 
 import anyio
@@ -21,7 +22,8 @@ from aican_transport.received import (
 )
 
 from aican.configuration.settings import TransportSettings
-from aican.entrypoints.transport import Exchange, Told, carry, opened_transport, with_pauses
+from aican.entrypoints.lifecycle import Draining, Switched, switched
+from aican.entrypoints.transport import Exchange, Told, carried, carry, opened_transport, with_pauses, written
 
 pytestmark = pytest.mark.anyio
 
@@ -222,3 +224,93 @@ async def test_a_pause_comes_through_when_no_frame_arrives_in_time() -> None:
         tick = await anext(ticks)
         await ticks.aclose()
     assert tick is None
+
+
+DRAINING = Draining(port="transport", after=60.0)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Lingering:
+    name: str
+    log: list[str]
+
+    @property
+    def capabilities(self) -> Capabilities:
+        return NO_CAPABILITIES
+
+    async def carry(self, _outgoing: Outgoing, /) -> AsyncGenerator[Received]:
+        self.log.append(f"carry {self.name}")
+        try:
+            await anyio.sleep_forever()
+            for each in tuple[Received, ...]():
+                yield each
+        finally:
+            self.log.append(f"stop {self.name}")
+
+    async def write(self, text: str, /) -> bool:
+        self.log.append(f"write {text} on {self.name}")
+        return True
+
+    def discard(self) -> None:
+        return None
+
+
+@asynccontextmanager
+async def opened(transport: Lingering) -> AsyncGenerator[Transport]:
+    try:
+        yield transport
+    finally:
+        transport.log.append(f"close {transport.name}")
+
+
+def of(log: list[str], name: str) -> list[str]:
+    return [entry for entry in log if entry.endswith(name)]
+
+
+async def carried_through(transports: Switched[Transport], *, task_status: anyio.abc.TaskStatus[None]) -> None:
+    async with anyio.create_task_group() as tasks:
+        _ = tasks.start_soon(carried, transports, outgoing_audio, told_to(Delivered()), MARC_ONLY)
+        await anyio.wait_all_tasks_blocked()
+        task_status.started()
+
+
+async def carried_then_replaced(log: list[str]) -> None:
+    async with (
+        switched(opened(Lingering(name="first", log=log)), DRAINING) as transports,
+        anyio.create_task_group() as tasks,
+    ):
+        await tasks.start(carried_through, transports)
+        await transports.switch(opened(Lingering(name="second", log=log)))
+        await anyio.wait_all_tasks_blocked()
+        tasks.cancel_scope.cancel()
+
+
+async def test_the_transport_in_place_is_carried() -> None:
+    log: list[str] = []
+    async with (
+        switched(opened(Lingering(name="first", log=log)), DRAINING) as transports,
+        anyio.create_task_group() as tasks,
+    ):
+        await tasks.start(carried_through, transports)
+        tasks.cancel_scope.cancel()
+    assert log == ["carry first", "stop first", "close first"]
+
+
+async def test_the_transport_that_takes_the_place_is_carried() -> None:
+    log: list[str] = []
+    await carried_then_replaced(log)
+    assert of(log, "second") == ["carry second", "stop second", "close second"]
+
+
+async def test_a_transport_replaced_stops_being_carried_before_it_is_closed() -> None:
+    log: list[str] = []
+    await carried_then_replaced(log)
+    assert of(log, "first") == ["carry first", "stop first", "close first"]
+
+
+async def test_a_text_is_written_on_the_transport_in_place() -> None:
+    log: list[str] = []
+    async with switched(opened(Lingering(name="first", log=log)), DRAINING) as transports:
+        await transports.switch(opened(Lingering(name="second", log=log)))
+        _ = await written(transports, "voice lost")
+    assert "write voice lost on second" in log

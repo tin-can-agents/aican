@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     from anyio.abc import ObjectReceiveStream
 
     from aican.configuration.settings import TransportSettings
+    from aican.entrypoints.lifecycle import Switched
 
 logger = logging.getLogger(__name__)
 
@@ -129,6 +130,28 @@ async def carry(transport: Transport, outgoing: Outgoing, told: Told, listened: 
                     _on_queue(each, told)
                 case _:
                     assert_never(each)
+
+
+async def _carried_in_place(
+    transports: Switched[Transport], outgoing: Outgoing, told: Told, listened: frozenset[str]
+) -> None:
+    tenure = transports.held()
+    try:
+        async with anyio.create_task_group() as carrying:
+            _ = carrying.start_soon(carry, tenure.port, outgoing, told, listened)
+            await tenure.replaced.wait()
+            carrying.cancel_scope.cancel()
+    finally:
+        tenure.released()
+
+
+async def carried(transports: Switched[Transport], outgoing: Outgoing, told: Told, listened: frozenset[str]) -> None:
+    while True:
+        await _carried_in_place(transports, outgoing, told, listened)
+
+
+async def written(transports: Switched[Transport], text: str) -> bool:
+    return await transports.current.write(text)
 
 
 async def _receive_or_none(frames: ObjectReceiveStream[Frame], patience: float) -> Frame | None:

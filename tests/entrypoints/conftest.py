@@ -448,7 +448,7 @@ async def _wired(settings: Settings, engine: Synthesis) -> AsyncGenerator[Wired]
             unanswered_after=side.unanswered_after,
         )
         pipeline = Pipeline(
-            transport=NoTransport(),
+            transport=await _entered(adapters, NoTransport()),
             exchange=Exchange(),
             audio_in=Processing(await _entered(adapters, None), settings.input_processing, RATE),
             before_the_agent=_before(

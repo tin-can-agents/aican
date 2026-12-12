@@ -11,6 +11,7 @@ from aican.entrypoints.conversation.listening import ListeningSwitch
 from aican.entrypoints.hearing.hearing import end_of_turn_of
 from aican.entrypoints.speaking.effects import HOLD_MUSIC, STARTUP_MUSIC
 from aican.entrypoints.speaking.speech import voice_of, voice_streamed
+from aican.entrypoints.transport import written
 from aican.entrypoints.understanding.acknowledgement import Acknowledged
 from aican.entrypoints.understanding.routing import FollowingStops, interpreting
 from aican.features.conversation.abilities.hold_conversation.domain.news import NewsWording
@@ -110,7 +111,7 @@ def base_mouth(settings: Settings, kit: Kit, running: Running) -> Mouth:
         voice_ready=False,
         voice_starting=spoken.voice_starting,
         voice_failed=spoken.voice_failed,
-        voice_failed_written=partial(pipeline.transport.write, language.voice_failed),
+        voice_failed_written=partial(written, pipeline.transport, language.voice_failed),
         startup_music=audio_out.music.holding(STARTUP_MUSIC),
         retiring=retiring,
         listening=ListeningSwitch(player=audio_out.player, recording=kit.sides.recording, running=running),

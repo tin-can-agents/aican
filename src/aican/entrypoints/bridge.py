@@ -40,13 +40,13 @@ from aican.entrypoints.conversation.updates import AssistantSide
 from aican.entrypoints.crashes import crash_file_of, watching_crashes, watching_hangs
 from aican.entrypoints.error_reporting import reporting_errors
 from aican.entrypoints.hangup import ending_on_termination, reload_on
-from aican.entrypoints.lifecycle import published, watching
+from aican.entrypoints.lifecycle import draining_of, published, switched, watching
 from aican.entrypoints.logs import configure_logging, run_logged
 from aican.entrypoints.speaking.audio_source import CLIP_SOURCE, location_of, opened_clips
 from aican.entrypoints.speaking.listening import ListeningDesk
 from aican.entrypoints.speaking.speech import SPEECH_SYNTHESIS
 from aican.entrypoints.standby import Awake, Sentry, standing
-from aican.entrypoints.transport import TRANSPORT, Exchange, Told, carry, opened_transport
+from aican.entrypoints.transport import TRANSPORT, Exchange, Told, carried, opened_transport
 from aican.entrypoints.voice import Wiring, converse
 from aican.features.conversation.abilities.hold_conversation.domain.assistant import SessionUpdate
 from aican.features.conversation.abilities.hold_conversation.implementation.work_board import WorkBoard
@@ -63,7 +63,7 @@ if TYPE_CHECKING:
     from anyio.abc import TaskGroup, TaskStatus
     from anyio.streams.memory import MemoryObjectReceiveStream, MemoryObjectSendStream
 
-    from aican.entrypoints.lifecycle import Watch
+    from aican.entrypoints.lifecycle import Switched, Watch
     from aican.entrypoints.voice import Conversing
     from aican.features.conversation.abilities.hold_conversation.domain.assistant import Prompt
     from aican.features.conversation.abilities.hold_conversation.domain.ports import Assistant
@@ -201,7 +201,7 @@ class _Service:
             return settings
         return await (await self._conversing()).retune(settings)
 
-    async def live(self, transport: Transport) -> None:
+    async def live(self, transports: Switched[Transport]) -> None:
         exchange = Exchange()
         told = Told(
             frames=exchange.heard,
@@ -210,23 +210,23 @@ class _Service:
             departed=self.sentry.departed,
         )
         async with anyio.create_task_group() as tasks:
-            _ = tasks.start_soon(carry, transport, exchange.sent, told, self.serving.settings.transport.listened)
+            _ = tasks.start_soon(carried, transports, exchange.sent, told, self.serving.settings.transport.listened)
             await self.sentry.woken.wait()
             _ = tasks.start_soon(self._until_asleep, tasks.cancel_scope)
-            await self._talk(transport, exchange, tasks)
+            await self._talk(transports, exchange, tasks)
             tasks.cancel_scope.cancel()
 
     async def _until_asleep(self, scope: anyio.CancelScope) -> None:
         await self.sentry.asleep.wait()
         scope.cancel()
 
-    async def _talk(self, transport: Transport, exchange: Exchange, tasks: TaskGroup) -> None:
+    async def _talk(self, transports: Switched[Transport], exchange: Exchange, tasks: TaskGroup) -> None:
         publish = self.bus.publish
         context = Context(brick=CLIP_SOURCE, clock=anyio.current_time, publish=publish)
         opening = opened_clips(self.serving.settings.clips.source, context)
         async with published(CLIP_SOURCE, opening, publish) as clips:
             wiring = Wiring(
-                transport=transport,
+                transport=transports,
                 exchange=exchange,
                 spoke=self.sentry.spoke,
                 called=self.sentry.called,
@@ -320,9 +320,10 @@ async def serve(converse: Converse, settings: Settings, language: LanguagePack, 
     updates_in, updates_out = anyio.create_memory_object_stream[SessionUpdate](math.inf)
     bus = Bus(buffer=BUFFER)
 
-    def opening() -> AbstractAsyncContextManager[Transport]:
+    def opening() -> AbstractAsyncContextManager[Switched[Transport]]:
         context = Context(brick=TRANSPORT, clock=anyio.current_time, publish=bus.publish)
-        return published(TRANSPORT, opened_transport(settings.transport, context), bus.publish)
+        transport = published(TRANSPORT, opened_transport(settings.transport, context), bus.publish)
+        return switched(transport, draining_of(settings, TRANSPORT))
 
     with standing() as sentry:
         async with (
@@ -361,18 +362,18 @@ async def serve(converse: Converse, settings: Settings, language: LanguagePack, 
 
 
 async def _lived(
-    service: _Service, opening: Callable[[], AbstractAsyncContextManager[Transport]], tasks: TaskGroup
+    service: _Service, opening: Callable[[], AbstractAsyncContextManager[Switched[Transport]]], tasks: TaskGroup
 ) -> None:
-    async with opening() as transport:
-        tells_presence = transport.capabilities.tells_presence
+    async with opening() as transports:
+        tells_presence = transports.current.capabilities.tells_presence
         _ = tasks.start_soon(partial(service.sentry.watch, service.awake, tells_presence=tells_presence))
         if tells_presence:
-            await service.live(transport)
+            await service.live(transports)
             return
     logger.info("the transport tells nobody's presence: it is closed until aican session start")
     await service.sentry.woken.wait()
-    async with opening() as transport:
-        await service.live(transport)
+    async with opening() as transports:
+        await service.live(transports)
 
 
 @dataclass(slots=True, kw_only=True)

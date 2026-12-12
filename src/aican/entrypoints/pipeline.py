@@ -45,7 +45,7 @@ class BeforeTheAgent:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Pipeline:
-    transport: Transport
+    transport: Switched[Transport]
     exchange: Exchange
     audio_in: Processing
     before_the_agent: BeforeTheAgent
