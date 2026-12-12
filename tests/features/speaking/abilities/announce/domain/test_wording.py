@@ -8,6 +8,8 @@ WORDING = Wording(
     voice_lost="The voice is lost.",
     voice_starting="The voice is starting.",
     voice_failed="The voice could not start.",
+    transport_changed="Connection switched.",
+    transport_failed="The switch failed.",
     confirmations=Confirmations(
         general="Done.",
         by_order={
@@ -46,6 +48,8 @@ def test_every_sentence_is_listed_to_be_voiced() -> None:
         "The voice is lost.",
         "The voice is starting.",
         "The voice could not start.",
+        "Connection switched.",
+        "The switch failed.",
         "Done.",
         "Paused.",
         "Music paused.",
