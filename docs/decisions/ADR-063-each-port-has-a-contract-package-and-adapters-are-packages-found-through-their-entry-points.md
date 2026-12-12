@@ -1,7 +1,7 @@
 # ADR-063 — Each port has a contract package, and adapters are packages found through their entry points
 
 **Date**: 2026-12-06, revised 2026-12-08
-**Status**: accepted; amended on 2026-12-09 (#252): the grammar is also built when the language pack words an order to the bridge's own channel; amended on 2026-12-10: the kernel reads the entry points once and forgets them when the settings are read again; amended on 2026-12-10 (#293): the echo filter's port, its adapters and its conformance suite are gone; amended on 2026-12-10: the Claude Code assistant, its commands and the launch the core printed for them are gone; amended on 2026-12-11: the JACK client of the PipeWire transport has a group of its own; amended on 2026-12-11 (#353): the conformance suites of the adapters that load a model run on a fake engine, then weekly on the real one
+**Status**: accepted; amended on 2026-12-09 (#252): the grammar is also built when the language pack words an order to the bridge's own channel; amended on 2026-12-10: the kernel reads the entry points once and forgets them when the settings are read again; amended on 2026-12-10 (#293): the echo filter's port, its adapters and its conformance suite are gone; amended on 2026-12-10: the Claude Code assistant, its commands and the launch the core printed for them are gone; amended on 2026-12-11: the JACK client of the PipeWire transport has a group of its own; amended on 2026-12-11 (#353): the conformance suites of the adapters that load a model run on a fake engine, then weekly on the real one; amended on 2026-12-12 (#380): the descriptions of the contracts and of the core name no adapter
 
 ## Context
 
@@ -32,6 +32,7 @@
 17. **Licences.** Every package declares its licence, MIT for ours, and ships its text, linked from the root's `LICENSE`. pip-licenses checks an allow-list in CI (#316), which holds the permissive licences, Apache-2.0 included, and the few exceptions pinned to their version, as [ADR-041](ADR-041-only-the-adapters-that-declare-a-tool-import-it.md) lists them.
 18. **Publication.** Everything stays in this repository until the release on PyPI (#17); a publication strategy of its own (core, contracts, adapters the user picks, a light default) is to be thought again then.
 19. **`requires-python`** has the same floor for every package, Python 3.14, except the vLLM server.
+20. **The core knows no implementation (#383).** In the end, the core, the kernel and the contracts know the pipeline, its ports and their contracts, and name no adapter, engine, assistant or protocol of one adapter. The first step (#380): no description of a contract's schema or of the core's settings names an adapter, as a word in code or as the table `[<port>.<adapter>]`; a table is written `[<port>.<adapter>]`. Each adapter describes itself, in the `description` at the top of its own schema, which the generated documentation shows over its table. `tests/architecture/test_adapter_names.py` checks it against the names registered in every contract's group, with no exception; an adapter name that is also a plain word, such as `file` or `none`, is only seen as code, so plain prose stays free.
 
 The owner's direction: in the end, the user picks their adapters, with a default that works everywhere.
 

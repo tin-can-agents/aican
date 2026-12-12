@@ -4,7 +4,12 @@ from pydantic import BaseModel, ConfigDict, Field, HttpUrl, PositiveFloat
 
 
 class StreamSettings(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(strict=True, frozen=True, extra="forbid")
+    model_config: ClassVar[ConfigDict] = ConfigDict(
+        strict=True,
+        frozen=True,
+        extra="forbid",
+        json_schema_extra={"description": "A live stream, such as a radio."},
+    )
 
     url: HttpUrl = Field(
         strict=False,

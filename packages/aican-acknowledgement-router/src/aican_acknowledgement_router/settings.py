@@ -8,7 +8,17 @@ if TYPE_CHECKING:
 
 
 class RouterSettings(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(strict=True, frozen=True, extra="forbid")
+    model_config: ClassVar[ConfigDict] = ConfigDict(
+        strict=True,
+        frozen=True,
+        extra="forbid",
+        json_schema_extra={
+            "description": (
+                "The acknowledgement said from the sentences of the language, chosen by the routes of their meaning "
+                "(ADR-010)."
+            )
+        },
+    )
 
 
 class Handed(BaseModel):

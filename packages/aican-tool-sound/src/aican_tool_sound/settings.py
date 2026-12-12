@@ -11,8 +11,7 @@ SCHEMA: Final[Schema] = {
     "title": "tool_sound",
     "description": (
         "What brings the sound of your own programs into the call. The keys below are shared by every "
-        "adapter; the settings of one adapter live in the table named after it, such as "
-        "[tool_sound.pipewire], which only that adapter reads."
+        "adapter; the settings of one adapter live in the table named after it, which only that adapter reads."
     ),
     "type": "object",
     "properties": {

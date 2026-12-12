@@ -9,7 +9,17 @@ type Directories = Annotated[
 
 
 class FolderSettings(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(strict=True, frozen=True, extra="forbid")
+    model_config: ClassVar[ConfigDict] = ConfigDict(
+        strict=True,
+        frozen=True,
+        extra="forbid",
+        json_schema_extra={
+            "description": (
+                "The audio files of folders; a folder may itself be a link to another one, and a link inside them "
+                "to a file outside every folder is refused."
+            )
+        },
+    )
 
     directories: Directories = Field(
         strict=False,

@@ -6,7 +6,12 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, NonNegativeFl
 
 
 class FilesSettings(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(strict=True, frozen=True, extra="forbid")
+    model_config: ClassVar[ConfigDict] = ConfigDict(
+        strict=True,
+        frozen=True,
+        extra="forbid",
+        json_schema_extra={"description": "The recording that writes what the bridge hears and plays as WAV files."},
+    )
 
     directory: Annotated[Path, Field(strict=False), AfterValidator(Path.expanduser)] = Field(
         default=Path("~/.local/state/aican/recordings"),

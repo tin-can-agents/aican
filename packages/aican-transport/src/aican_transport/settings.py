@@ -11,8 +11,7 @@ SCHEMA: Final[Schema] = {
     "title": "transport",
     "description": (
         "Where the sound comes from and goes back to. The keys below are shared by every transport; "
-        "the settings of one adapter live in the table named after it, such as [transport.mumble], "
-        "which only that adapter reads."
+        "the settings of one adapter live in the table named after it, which only that adapter reads."
     ),
     "type": "object",
     "properties": {

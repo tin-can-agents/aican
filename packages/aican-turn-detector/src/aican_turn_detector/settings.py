@@ -10,7 +10,7 @@ SCHEMA: Final[Schema] = {
     "title": "end_of_turn",
     "description": (
         "What ends a sentence. The keys below are shared by every turn detector; the settings of one adapter "
-        "live in the table named after it, such as [end_of_turn.smart_turn], which only that adapter reads."
+        "live in the table named after it, which only that adapter reads."
     ),
     "type": "object",
     "properties": {

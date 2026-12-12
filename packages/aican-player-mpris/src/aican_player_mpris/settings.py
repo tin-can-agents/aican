@@ -4,7 +4,17 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class MprisSettings(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(strict=True, frozen=True, extra="forbid")
+    model_config: ClassVar[ConfigDict] = ConfigDict(
+        strict=True,
+        frozen=True,
+        extra="forbid",
+        json_schema_extra={
+            "description": (
+                "The player that drives a media player of yours, such as VLC, over the MPRIS interface of the "
+                "session bus; its sound comes into the call as that of your other programs does."
+            )
+        },
+    )
 
     name: Annotated[str, Field(pattern=r"^[A-Za-z_][A-Za-z0-9_.-]*$")] = Field(
         description=(

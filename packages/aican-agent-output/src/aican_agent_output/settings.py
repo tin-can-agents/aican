@@ -12,8 +12,8 @@ SCHEMA: Final[Schema] = {
     "title": "agent_output",
     "description": (
         "Where what the agent says and does is sent, beside the history this machine may keep. The keys below are "
-        "shared by every output; the settings of one output live in the table named after it, such as "
-        "[agent_output.file], which only that adapter reads."
+        "shared by every output; the settings of one output live in the table named after it, which only that "
+        "adapter reads."
     ),
     "type": "object",
     "properties": {
@@ -24,9 +24,8 @@ SCHEMA: Final[Schema] = {
             "default": list(DEFAULT_ADAPTERS),
             "description": (
                 "Names of the outputs, as their packages register them in the entry point group "
-                "aican.agent_outputs: `file` appends to a file, `socket` streams to the programs that connect to a "
-                "Unix socket; none by default. One that fails is told in the log and leaves the voice and the others "
-                "as they are. A change needs a restart."
+                "aican.agent_outputs; none by default. One that fails is told in the log and leaves the voice and "
+                "the others as they are. A change needs a restart."
             ),
         },
         "history": {

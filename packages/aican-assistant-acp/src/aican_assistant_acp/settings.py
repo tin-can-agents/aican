@@ -28,7 +28,12 @@ def default_directory() -> Path:
 
 
 class AcpSettings(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(strict=True, frozen=True, extra="forbid")
+    model_config: ClassVar[ConfigDict] = ConfigDict(
+        strict=True,
+        frozen=True,
+        extra="forbid",
+        json_schema_extra={"description": "An agent reached over ACP."},
+    )
 
     command: str = Field(
         min_length=1,
