@@ -57,7 +57,10 @@ SCHEMA: Final[Schema] = {
             "minLength": 1,
             "description": (
                 "Name of the transport adapter, as its package registers it in the entry point group "
-                "aican.transports. Its settings sit in the table named after it. A change needs a restart."
+                "aican.transports. Its settings sit in the table named after it. A reload takes another adapter "
+                "among those allowed: awake, the bridge opens it, switches at the end of the sentence it is saying "
+                "and keeps the one before if the new one cannot open; asleep, it starts again. Any other change "
+                "needs a restart."
             ),
         },
         "allowed": {

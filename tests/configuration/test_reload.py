@@ -718,3 +718,27 @@ def test_the_rest_of_a_tool_needs_a_restart() -> None:
 @pytest.mark.parametrize(("before", "after"), [(LAMP, ""), ("", LAMP)])
 def test_a_tool_declared_or_removed_needs_a_restart(before: str, after: str) -> None:
     assert changed(before, after).restart == ("tools",)
+
+
+def test_a_transport_among_those_the_bridge_was_launched_for_is_applied() -> None:
+    reload = reload_of(
+        transported("mumble", "mumble", "loopback"), transported("loopback", "mumble", "loopback"), NO_ENVIRONMENT
+    )
+    assert reload.applied == ("transport.adapter",)
+
+
+def test_a_transport_among_those_the_bridge_was_launched_for_needs_no_restart() -> None:
+    reload = reload_of(
+        transported("mumble", "mumble", "loopback"), transported("loopback", "mumble", "loopback"), NO_ENVIRONMENT
+    )
+    assert reload.restart == ()
+
+
+def test_a_transport_switched_to_keeps_the_transports_allowed_until_the_next_start() -> None:
+    reload = reload_of(transported("mumble", "mumble", "loopback"), transported("loopback", "loopback"), NO_ENVIRONMENT)
+    assert reload.restart == ("transport.allowed",)
+
+
+def test_a_transport_outside_those_the_bridge_was_launched_for_is_not_applied() -> None:
+    reload = reload_of(transported("mumble", "mumble"), transported("loopback", "loopback"), NO_ENVIRONMENT)
+    assert reload.settings.transport.adapter == "mumble"
