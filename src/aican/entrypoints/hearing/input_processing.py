@@ -128,6 +128,11 @@ class Processing:
             rules=following(settings), window=settings.follow.window, lead=processor.lead, alignment=laid
         )
 
+    def restart(self, aligning: Aligning) -> None:
+        self.processing.timeline = NOTHING_PLAYED
+        self.follower = None
+        self.apply(aligning)
+
     async def follow(self) -> None:
         while True:
             await anyio.sleep(self.every)
