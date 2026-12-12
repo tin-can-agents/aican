@@ -171,7 +171,7 @@ It sends `SIGHUP`, the standard signal for a reload, to the bridge named by its 
 
 - the thresholds and durations of `[voice_activity]`;
 - `end_of_turn.silence`, `end_of_turn.settle`, `end_of_turn.combine` and each rule of `end_of_turn.rules`;
-- `input_processing.reference_delay` and `jitter`, and `every`, `window`, `longest`, `strength` and `agreement` of `[input_processing.follow]`, which keep the delay followed;
+- `reference_delay` of the transport's table, such as `[transport.mumble]`, and `input_processing.jitter`, and `every`, `window`, `longest`, `strength` and `agreement` of `[input_processing.follow]`, which keep the delay followed;
 - `lowered`, `drop`, `fade`, `quiet` and `rise` of `[ducking]`, and `tool_sound.held`;
 - the `gain` and `during_pause` of each channel of `[channels]`, from the next frame, the sound already queued included;
 - the `ceiling` of `[master]`;
@@ -431,7 +431,7 @@ dbus_description = ["https://raw.githubusercontent.com/tin-can-agents/aican/<com
 
 An older `config.toml` has sections named after tools, such as `[mumble]`, and after functions, such as `[hearing]`. Each step now has its own section ([ADR-027](decisions/ADR-027-every-brick-of-the-voice-chain-is-swappable-behind-a-port.md)), and an older file stops the bridge at start on its first unknown key. Move each old section as follows; the keys keep their names unless said otherwise, and the keys not listed stay where they are: `language`, `log_file`, `log_retention`, `logging`, `hang_after` and `cache_directory`.
 
-- `[mumble]` becomes `[transport.mumble]`, and its `speaker_certificate_hash` leaves it to become the one entry of `listened` in `[transport]`, `listened = ["…"]`. `[transport]` has no default adapter any more: it names `adapter = "mumble"`.
+- `[mumble]` becomes `[transport.mumble]`, and its `speaker_certificate_hash` becomes the one entry of its `listened`, `listened = ["…"]`. `[transport]` has no default adapter any more: it names `adapter = "mumble"`.
 - `[whisper]` becomes `[speech_recognition.faster_whisper]`.
 - `[hearing]` splits in two:
   - `volume_threshold`, `longest`, `shortest_voice`, `preroll`, `barge_in` and `barge_window` go to `[voice_activity]`, and `voice_probability` to `[voice_activity.silero]`;
@@ -449,6 +449,7 @@ An older `config.toml` has sections named after tools, such as `[mumble]`, and a
 - `[hold_music]` keeps `delay`, `fade_in` and `fade_out`, and its `volume` becomes `gain` in `[channels.hold_music]`, refused with a message that says so; `file = "…"` becomes `path = "…"` in `[hold_music.file]`, the `file` adapter being the default.
 - `[clips]` loses `volume`, which becomes `gain` in `[channels.clip]`, refused with a message that says so; `directories` goes to `[clips.source.folder]`. The older `largest` and `longest`, removed before ([ADR-032](decisions/ADR-032-claude-plays-clips-streamed-from-a-list-of-directories.md)), are still refused with a message that says what replaced them.
 - The top-level `telemetry_directory` and `telemetry_retention` become `directory` and `retention` in `[telemetry.opentelemetry]`.
+- `listened` of `[transport]` and `reference_delay` of `[input_processing]` go to the table of the transport chosen, such as `[transport.mumble]`; left where they were, they are refused as unknown keys.
 - `target` of `[tool_sound.pipewire]` becomes the `programs` entry of `[tool_sound.pipewire.targets]`, refused with a message that says so, and the outputs the bridge creates are named after `sink` and their entry, `aican.programs` for the programs by default.
 
 The variables follow the same paths: `AICAN_MUMBLE__PASSWORD` becomes `AICAN_TRANSPORT__MUMBLE__PASSWORD`, and `AICAN_SPEECH__URL` becomes `AICAN_SPEECH_SYNTHESIS__OPENAI__URL`. For example, with Smart Turn and hold music:
@@ -641,9 +642,11 @@ path = "/run/user/1000/aican/agent-output.sock"
 Without headphones, the phone's microphone picks up what the bridge plays, its voice, the hold music, the clips and the sound of your programs, and sends it back some time later; voice detection then takes it for your voice, and cuts the reply. The bridge can take that echo out of what it hears before voice detection, with WebRTC's echo canceller through [LiveKit's Python SDK](https://github.com/livekit/python-sdks), the adapter of the package `aican-input-processor-livekit` ([ADR-052](decisions/ADR-052-the-sound-heard-goes-through-an-input-processing-stage-and-cancelling-the-echo-is-its-first-adapter.md)). It is off by default:
 
 ```toml
+[transport.mumble]
+reference_delay = 0.5
+
 [input_processing]
 adapter = "livekit"
-reference_delay = 0.5
 jitter = 0.06
 
 [input_processing.livekit]
@@ -658,7 +661,7 @@ strength = 0.15
 agreement = 0.05
 ```
 
-Each sound heard is handed, as its reference, what the bridge played `reference_delay` seconds before it, silence where it played nothing; both are laid on the bridge's clock as the [recording](#record-what-the-bridge-hears-and-plays) lays them, a sound late by no more than `jitter` following the previous one. WebRTC is told that the echo comes `stream_delay` seconds after that reference, at most 0.5 s, the most it takes, and finds the rest itself: `reference_delay` and `stream_delay` together are the whole delay of the echo, a median of about 0.68 s in the takes of 2026-11-30, not yet measured on a mobile network. All three apply at a [reload](#reload-the-settings); a new `stream_delay` builds a new canceller.
+Each sound heard is handed, as its reference, what the bridge played `reference_delay` seconds before it, a key of the table of the transport chosen since the delay of the echo depends on the transport, silence where it played nothing; both are laid on the bridge's clock as the [recording](#record-what-the-bridge-hears-and-plays) lays them, a sound late by no more than `jitter` following the previous one. WebRTC is told that the echo comes `stream_delay` seconds after that reference, at most 0.5 s, the most it takes, and finds the rest itself: `reference_delay` and `stream_delay` together are the whole delay of the echo, a median of about 0.68 s in the takes of 2026-11-30, not yet measured on a mobile network. All three apply at a [reload](#reload-the-settings); a new `stream_delay` builds a new canceller.
 
 That delay changes: each time the phone starts playing again after a silence, and slowly while it plays, as the phone's clock drifts from the bridge's; it ranged from 0.55 to 1.25 s on 2026-11-30, and WebRTC loses the echo some 0.2 s away from the delay it is told. So the bridge follows it: every `every` seconds, in a worker thread, it correlates the last `window` seconds heard, before any processing, with what it played over them and up to `longest` seconds before, with the GCC-PHAT of [pyroomacoustics](https://github.com/LCAV/pyroomacoustics). An estimate whose peak reaches `strength` is trusted; once two in a row agree within `agreement` and differ from the delay followed by more, the reference moves to the new delay less `stream_delay`, and the log says `the echo now comes … ms after it was played`. The following starts from `reference_delay` and `stream_delay` added; `delay_estimator = "none"` keeps that delay fixed. To measure the delay on another network, turn the recording on: it keeps the sound as it was heard, before the echo is taken out, and a take heard while the bridge spoke, set beside the take played, shows how late the echo comes. Without that package, the settings are refused at start, since no adapter named `livekit` is installed. Nothing filters the words afterwards: what the cancellation lets through reaches Claude as your words.
 
@@ -735,7 +738,7 @@ openssl s_client -connect voice.example.org:64738 </dev/null 2>/dev/null \
 
 ## The speaker's certificate
 
-A Mumble user name proves nothing: anyone with the server password can take it. The Mumble transport names each person by the hash of the client certificate their app holds, and the bridge listens to the people listed in `transport.listened`. Left empty, it listens to everyone and warns at start. To find your hash, start the bridge with a hash that is not yours, connect from your phone and say something: the bridge ignores you and logs the hash to copy into `transport.listened`.
+A Mumble user name proves nothing: anyone with the server password can take it. The Mumble transport names each person by the hash of the client certificate their app holds, and the bridge listens to the people listed in `listened` of `[transport.mumble]`; each transport's table holds its own `listened`, in the identifiers that transport gives. Left empty, it listens to everyone and warns at start. To find your hash, start the bridge with a hash that is not yours, connect from your phone and say something: the bridge ignores you and logs the hash to copy into `listened`.
 
 ```
 ignored a transmission from 'you', speaker 6f0b58787b96ff978ba512c74a1c3ca4aabab441
@@ -744,5 +747,7 @@ ignored a transmission from 'you', speaker 6f0b58787b96ff978ba512c74a1c3ca4aabab
 ```toml
 [transport]
 adapter = "mumble"
+
+[transport.mumble]
 listened = ["6f0b58787b96ff978ba512c74a1c3ca4aabab441"]
 ```

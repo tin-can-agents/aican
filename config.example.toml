@@ -2,13 +2,14 @@ language = "en"
 
 [transport]
 adapter = "mumble"
-listened = []
 
 [transport.mumble]
 host = "voice.example.org"
 password = ""
 username = "claude"
 server_certificate = "/home/user/.config/aican/server.pem"
+listened = []
+reference_delay = 0.5
 
 [voice_activity]
 adapter = "silero"
@@ -23,7 +24,6 @@ adapter = "silence"
 
 [input_processing]
 adapter = "none"
-reference_delay = 0.5
 jitter = 0.06
 
 [speech_recognition]

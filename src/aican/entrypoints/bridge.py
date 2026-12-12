@@ -218,7 +218,10 @@ class _Service:
             departed=self.sentry.departed,
         )
         async with anyio.create_task_group() as tasks:
-            _ = tasks.start_soon(carried, transports, exchange.sent, told, self.serving.settings.transport.listened)
+            chosen = self.serving.settings.transport
+            _ = tasks.start_soon(
+                carried, transports, exchange.sent, told, chosen.chosen_table().listened, chosen.adapter
+            )
             await self.sentry.woken.wait()
             _ = tasks.start_soon(self._until_asleep, tasks.cancel_scope)
             await self._talk(transports, exchange, tasks)

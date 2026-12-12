@@ -13,7 +13,7 @@ def test_every_key_shared_by_the_adapters_has_a_description() -> None:
 
 
 def test_the_keys_shared_by_the_adapters_are_fixed_by_the_contract() -> None:
-    assert sorted(properties()) == ["adapter", "follow", "jitter", "reference_delay"]
+    assert sorted(properties()) == ["adapter", "follow", "jitter"]
 
 
 def test_the_adapter_has_its_default() -> None:

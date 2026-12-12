@@ -1,5 +1,6 @@
 from typing import ClassVar
 
+from aican_transport.settings import DEFAULT_REFERENCE_DELAY, LISTENED, REFERENCE_DELAY
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -36,3 +37,5 @@ class PipeWireSettings(BaseModel):
         ge=1,
         description="Frames held for the bridge; beyond, the oldest is dropped and an Overrun counts it.",
     )
+    listened: frozenset[str] = Field(default=frozenset(), strict=False, description=LISTENED)
+    reference_delay: float = Field(default=DEFAULT_REFERENCE_DELAY, ge=0, strict=False, description=REFERENCE_DELAY)

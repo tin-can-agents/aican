@@ -33,7 +33,7 @@ from aican.entrypoints.control.orders import AskedOfTheConversation, no_grammar
 from aican.entrypoints.conversation.mouth import base_mouth
 from aican.entrypoints.conversation.updates import AssistantSide
 from aican.entrypoints.hearing.heard import HearingSide
-from aican.entrypoints.hearing.input_processing import Processing
+from aican.entrypoints.hearing.input_processing import Processing, aligning_of
 from aican.entrypoints.hearing.listening import HearingPorts
 from aican.entrypoints.lifecycle import Draining, Retirements, Switched, Watch, switched
 from aican.entrypoints.pipeline import BeforeTheAgent, Kit, Pipeline, SideChannels, Tunable
@@ -450,7 +450,7 @@ async def _wired(settings: Settings, engine: Synthesis) -> AsyncGenerator[Wired]
         pipeline = Pipeline(
             transport=await _entered(adapters, NoTransport()),
             exchange=Exchange(),
-            audio_in=Processing(await _entered(adapters, None), settings.input_processing, RATE),
+            audio_in=Processing(await _entered(adapters, None), aligning_of(settings), RATE),
             before_the_agent=_before(
                 running,
                 local,

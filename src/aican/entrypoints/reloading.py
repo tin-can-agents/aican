@@ -10,6 +10,7 @@ from aican.entrypoints.control.local import rebuilt_local, retuned_repertoire
 from aican.entrypoints.conversation.assistant import unanswered_after_of
 from aican.entrypoints.conversation.mouth import mouth_of
 from aican.entrypoints.hearing.hearing import end_of_turn_of
+from aican.entrypoints.hearing.input_processing import aligning_of
 from aican.entrypoints.hearing.listening import rebuilt_hearing, tuning_of
 from aican.entrypoints.side_channels import RunTold, rebuilt_recording, rebuilt_telemetry
 from aican.entrypoints.speaking.audio_out import rebuilt_hold_music
@@ -48,7 +49,7 @@ async def rebuilt_into_the_mouth(readies: AsyncIterable[Ready], tunable: Tunable
 
 async def _rebuild_input(tunable: Tunable, running: Settings, settings: Settings) -> Settings:
     pipeline, publish = tunable.kit.pipeline, tunable.kit.sides.bus.publish
-    if not await pipeline.audio_in.reload(running.input_processing, settings.input_processing, publish):
+    if not await pipeline.audio_in.reload(running.input_processing, aligning_of(settings), publish):
         settings = kept(settings, running, "input_processing")
     return settings
 
