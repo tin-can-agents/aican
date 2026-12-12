@@ -46,6 +46,9 @@ def test_hindi_greets_in_hindi() -> None:
         ("रुको!", "stop"),
         ("नहीं।", "no"),
         ("तो, अगला कदम क्या है?", "question"),
+        ("माफ़ करना, क्या तुम इसे एक बार और कह सकते हो?", "explain"),
+        ("मुझे समझ नहीं आया, क्या तुम मुझे समझा सकते हो?", "explain"),
+        ("उस फ़ाइल को जैसी है वैसी ही रहने दो, प्लीज़।", "leave_it"),
     ],
 )
 def test_hindi_words_take_the_route_of_their_meaning(words: str, expected: str, route_of: RouteOf) -> None:
@@ -66,6 +69,7 @@ def test_hindi_words_take_the_route_of_their_meaning(words: str, expected: str, 
         "जैसा है वैसा रहने दो, अच्छा है।",
         "यहीं रुकते हैं।",
         "नहीं, इसे ऐसे ही रहने दो।",
+        "उस फ़ाइल को मत छूना।",
     ],
 )
 def test_hindi_words_about_stopping_do_not_stop(words: str, route_of: RouteOf) -> None:

@@ -747,9 +747,10 @@ class UnderstandingSettings(AdaptedSection):
     threshold: float = Field(
         default=0.6,
         description=(
-            "The cosine similarity to its closest example a sentence needs to take a route; the presence "
-            "route asks 0.7, the stop route 0.75 and the end route 0.78, set in each language's pack. 0.6 "
-            "sits above the 0.5 to 0.65 that MiniLM gives two unrelated sentences."
+            "The cosine similarity to its closest example a sentence needs to take a route; the presence, "
+            "explain and idea_coming routes ask 0.7, the stop, thanks and leave_it routes 0.75, the end route "
+            "0.78 and the compliment route 0.8, set in each language's pack. 0.6 sits above the 0.5 to 0.65 "
+            "that MiniLM gives two unrelated sentences."
         ),
     )
     end_least_words: int = Field(

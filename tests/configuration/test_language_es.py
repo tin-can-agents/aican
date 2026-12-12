@@ -52,6 +52,9 @@ def test_spanish_knows_the_subtitle_credit_hallucination() -> None:
         ("No.", "no"),
         ("¿Y entonces, qué es lo siguiente?", "question"),
         ("¿Puedes leer la Wikipedia sobre Saboya?", "request"),
+        ("Perdona, ¿puedes decirlo una vez más?", "explain"),
+        ("No lo pillo, ¿me lo puedes explicar?", "explain"),
+        ("Deja ese archivo tal como está, por favor.", "leave_it"),
     ],
 )
 def test_spanish_words_take_the_route_of_their_meaning(words: str, expected: str, route_of: RouteOf) -> None:
@@ -72,6 +75,7 @@ def test_spanish_words_take_the_route_of_their_meaning(words: str, expected: str
         "Déjalo así, ya está bien.",
         "Lo dejamos aquí.",
         "No, lo dejamos así.",
+        "No toques ese archivo.",
     ],
 )
 def test_spanish_words_about_stopping_do_not_stop(words: str, route_of: RouteOf) -> None:

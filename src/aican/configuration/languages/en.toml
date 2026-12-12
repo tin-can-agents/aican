@@ -239,20 +239,14 @@ examples = [
   "That's enough, stop.",
 ]
 sentences = [
-  "Stopping all work in progress.",
+  "Stopping.",
+  "Stopping now.",
   "Stopping right away.",
   "Stopping immediately.",
-  "Stopping now.",
-  "Stopping right now.",
-  "Stopping everything.",
-  "Stopping what I'm doing.",
-  "I'm stopping.",
-  "I'm stopping now.",
-  "I'm stopping right away.",
-  "I'm stopping everything.",
-  "I'll stop there.",
-  "I'll stop right there.",
-  "Stopping right here.",
+  "Stopping that now.",
+  "Stopping that right away.",
+  "Okay, stopping.",
+  "Stopped.",
 ]
 
 [[acknowledgements]]
@@ -367,6 +361,8 @@ examples = [
   "Restarting now.",
 ]
 sentences = [
+  "Yes, I can hear you.",
+  "Yes, I'm here.",
   "I'm here.",
   "I'm right here.",
   "Here I am.",
@@ -382,6 +378,7 @@ sentences = [
 
 [[acknowledgements]]
 name = "thanks"
+threshold = 0.75
 answers = true
 examples = [
   "Thanks.",
@@ -418,6 +415,7 @@ sentences = [
 
 [[acknowledgements]]
 name = "compliment"
+threshold = 0.8
 answers = true
 examples = [
   "Well done.",
@@ -472,8 +470,6 @@ examples = [
   "There was a problem on your side this time.",
   "There's a lot of latency.",
   "You're going too fast.",
-  "Wait, that went too fast, go back.",
-  "I didn't hear the end of your sentence.",
   "It's crackling, there are artifacts.",
   "I can't hear the music.",
   "I interrupt you and you don't stop at all. Why don't you stop?",
@@ -517,22 +513,17 @@ examples = [
   "Could you check the configuration?",
   "Run the tests.",
   "Prepare a draft message.",
-  "Explain to me how it works.",
   "I'd like you to read this article.",
   "Can you read the Wikipedia page about Savoy?",
   "Add that to my to-do list.",
-  "Make a summary.",
-  "Can you repeat?",
-  "Could you repeat please?",
-  "Can you repeat, I wasn't listening.",
   "Give me the list of points.",
   "Search my family tree for my great-grandmother.",
   "Create an issue for that.",
   "You can delete it.",
-  "Your text wasn't read. Can you sum it up?",
-  "Can you tell me more about this small model?",
-  "I lost the thread. Go back and ask me the questions again.",
   "Yeah, go ahead, note both.",
+  "Can you open a pull request?",
+  "Rename the configuration file.",
+  "Can you update the documentation?",
 ]
 sentences = [
   "On it.",
@@ -597,7 +588,80 @@ sentences = [
 ]
 
 [[acknowledgements]]
+name = "explain"
+threshold = 0.7
+examples = [
+  "Can you repeat?",
+  "Could you repeat please?",
+  "Can you repeat, I wasn't listening.",
+  "Repeat that, please.",
+  "Repeat the last sentence.",
+  "Can you say that again?",
+  "I didn't hear the end of your sentence.",
+  "I didn't understand.",
+  "I don't get it.",
+  "Wait, I didn't get it, can you rephrase?",
+  "I don't understand what you mean.",
+  "I'm lost, start again from the beginning.",
+  "Explain what that means.",
+  "Explain to me how it works.",
+  "Explain it more simply.",
+  "Can you explain why?",
+  "Give me an example, I don't see it.",
+  "Rephrase that, please.",
+  "Make a summary.",
+  "Sum up what we said.",
+  "Remind me what we decided.",
+  "Can you go over what's left?",
+  "I lost the thread. Go back and ask me the questions again.",
+  "Can you tell me more about this small model?",
+]
+sentences = [
+  "Let me explain.",
+  "Let me explain again.",
+  "I'll say it again.",
+  "Let me say that again.",
+  "Let me rephrase.",
+  "Let me put it another way.",
+  "Let me go over it again.",
+  "Okay, let me go back over it.",
+  "Let me start again.",
+]
+
+[[acknowledgements]]
+name = "leave_it"
+threshold = 0.75
+examples = [
+  "Don't touch it.",
+  "Don't touch anything.",
+  "Leave it like that.",
+  "Leave it as it is, it's fine.",
+  "Leave it the way it is.",
+  "Don't change anything.",
+  "Don't modify this file.",
+  "No, don't delete it.",
+  "Leave that file alone.",
+  "Keep it as is.",
+  "Whatever you do, don't push it.",
+  "Don't commit anything for now.",
+  "No need to change it.",
+  "You don't touch the configuration.",
+  "Don't rename the branch.",
+  "Don't rewrite that test.",
+]
+sentences = [
+  "I won't touch it.",
+  "Okay, I won't touch it.",
+  "I'll leave it as it is.",
+  "Okay, I'll leave it as it is.",
+  "I won't change anything.",
+  "Okay, I won't change a thing.",
+  "I'll leave it alone.",
+]
+
+[[acknowledgements]]
 name = "idea_coming"
+threshold = 0.7
 examples = [
   "I have an idea.",
   "Wait, I may have an idea.",

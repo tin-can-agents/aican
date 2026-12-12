@@ -50,6 +50,9 @@ def test_italian_knows_the_subtitle_credit_hallucination() -> None:
         ("Fermati!", "stop"),
         ("No.", "no"),
         ("Allora, qual è il prossimo passo?", "question"),
+        ("Scusa, puoi dirlo ancora una volta?", "explain"),
+        ("Non ci arrivo, me lo puoi spiegare?", "explain"),
+        ("Lascia quel file così com'è, per favore.", "leave_it"),
     ],
 )
 def test_italian_words_take_the_route_of_their_meaning(words: str, expected: str, route_of: RouteOf) -> None:
@@ -70,6 +73,7 @@ def test_italian_words_take_the_route_of_their_meaning(words: str, expected: str
         "Lascialo così, va bene.",
         "Ci fermiamo qui.",
         "No, lasciamo così.",
+        "Non toccare quel file.",
     ],
 )
 def test_italian_words_about_stopping_do_not_stop(words: str, route_of: RouteOf) -> None:
