@@ -6,6 +6,7 @@ from typing import Final, cast
 import pytest
 from aican_kernel.discovery import installed_entry_points
 
+from aican.configuration.settings import Settings
 from tests.architecture.test_workspace import contract_members
 
 CONTRACTS: Final = tuple(member.module for member in contract_members())
@@ -51,6 +52,10 @@ def _schema_of(contract: str) -> object:
 
 def _with_settings() -> tuple[str, ...]:
     return tuple(contract for contract in CONTRACTS if find_spec(f"{contract}.settings") is not None)
+
+
+def test_no_description_of_the_core_settings_names_an_adapter() -> None:
+    assert named_adapters(Settings.model_json_schema()) == []
 
 
 @pytest.mark.parametrize("contract", _with_settings())
