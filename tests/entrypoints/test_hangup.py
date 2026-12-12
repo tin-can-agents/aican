@@ -13,7 +13,7 @@ from anyio.streams.memory import MemoryObjectSendStream
 
 from aican.configuration.reload import Configuration, Loaded, read_settings
 from aican.configuration.settings import Settings
-from aican.entrypoints.hangup import ending_on_termination, reload_on
+from aican.entrypoints.hangup import Effects, ending_on_termination, reload_on
 
 MUMBLE: Final = """
 [assistant.acp]
@@ -70,8 +70,15 @@ def refusing_all(running: Settings, sent: MemoryObjectSendStream[Settings]) -> R
 
 
 class Published(list[Event]):
+    def __init__(self) -> None:
+        super().__init__()
+        self.restarts: list[tuple[str, ...]] = []
+
     async def __call__(self, event: Event, /) -> None:
         self.append(event)
+
+    def restarting(self, keys: tuple[str, ...]) -> None:
+        self.restarts.append(keys)
 
 
 async def reloading(
@@ -86,7 +93,8 @@ async def reloading(
     retuning = retune(configuration.loaded.settings, sent)
     async with received:
         async with sent:
-            await reload_on(hangups_after_writing(path, *texts), configuration, environ, retuning, published)
+            effects = Effects(retune=retuning, publish=published, restarting=published.restarting)
+            await reload_on(hangups_after_writing(path, *texts), configuration, environ, effects)
         return [settings async for settings in received], configuration
 
 
@@ -227,6 +235,16 @@ async def test_a_reload_that_applies_a_change_publishes_the_keys_it_changed(tmp_
 @pytest.mark.anyio
 async def test_a_reload_that_applies_nothing_publishes_nothing(tmp_path: Path) -> None:
     assert await published_after(tmp_path / "config.toml", OTHER_LOG) == []
+
+
+@pytest.mark.anyio
+async def test_the_settings_that_need_a_restart_are_handed_over(tmp_path: Path) -> None:
+    assert (await published_after(tmp_path / "config.toml", OTHER_LOG)).restarts == [("log_file",)]
+
+
+@pytest.mark.anyio
+async def test_a_reload_that_needs_no_restart_hands_nothing_over_for_it(tmp_path: Path) -> None:
+    assert (await published_after(tmp_path / "config.toml", SETTLE)).restarts == []
 
 
 @pytest.mark.anyio

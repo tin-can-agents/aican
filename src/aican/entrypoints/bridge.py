@@ -39,7 +39,7 @@ from aican.entrypoints.conversation.call import voice_followed
 from aican.entrypoints.conversation.updates import AssistantSide
 from aican.entrypoints.crashes import crash_file_of, watching_crashes, watching_hangs
 from aican.entrypoints.error_reporting import reporting_errors
-from aican.entrypoints.hangup import ending_on_termination, reload_on
+from aican.entrypoints.hangup import Effects, ending_on_termination, reload_on
 from aican.entrypoints.lifecycle import draining_of, published, switched, watching
 from aican.entrypoints.logs import configure_logging, run_logged
 from aican.entrypoints.speaking.audio_source import CLIP_SOURCE, location_of, opened_clips
@@ -186,6 +186,7 @@ class _Service:
     output: Callable[[ports.AgentOutput], None]
     loaded: anyio.Event = field(default_factory=anyio.Event)
     conversing: Conversing | None = None
+    relaunch: anyio.CancelScope = field(default_factory=anyio.CancelScope)
 
     @property
     def awake(self) -> Awake:
@@ -201,6 +202,12 @@ class _Service:
         if not self.sentry.woken.is_set():
             return settings
         return await (await self._conversing()).retune(settings)
+
+    def restarting(self, keys: tuple[str, ...]) -> None:
+        if not self.sentry.woken.is_set() and any(key.partition(".")[0] == "transport" for key in keys):
+            logger.info("the transport changed while the bridge sleeps: it starts again to launch it")
+            self.sentry.asleep.set()
+            self.relaunch.cancel()
 
     async def live(self, transports: Switched[Transport]) -> None:
         exchange = Exchange()
@@ -354,10 +361,14 @@ async def serve(converse: Converse, settings: Settings, language: LanguagePack, 
                 reloading.hangups,
                 reloading.configuration,
                 os.environ,
-                partial(_retune_all, service.serving, reloading.rewatch, service.retune),
-                bus.publish,
+                Effects(
+                    retune=partial(_retune_all, service.serving, reloading.rewatch, service.retune),
+                    publish=bus.publish,
+                    restarting=service.restarting,
+                ),
             )
-            await _lived(service, opening, tasks)
+            with service.relaunch:
+                await _lived(service, opening, tasks)
             tasks.cancel_scope.cancel()
         return sentry.asleep.is_set()
 

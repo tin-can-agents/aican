@@ -482,7 +482,7 @@ async def test_nothing_is_loaded_until_a_communication_starts(home: Path) -> Non
 @pytest.mark.anyio
 async def test_settings_reloaded_while_asleep_are_taken_at_the_next_wake(home: Path) -> None:
     configuration = sleepy(home, 60.0)
-    text = toml_of(home, *launch(SAYING_GOODBYE))
+    text = toml_of(home, *launch(SAYING_GOODBYE)).replace("visits = [0.0]", "visits = [60.0]")
     conversation = fake(silent)
     reloading = Reloading(
         configuration=configuration,
@@ -493,6 +493,39 @@ async def test_settings_reloaded_while_asleep_are_taken_at_the_next_wake(home: P
     with anyio.move_on_after(1.0):
         _ = await serve(conversation, configuration.loaded.settings, language_pack("en"), reloading)
     assert (configuration.loaded.settings.hang_after, conversation.retuned) == (7.0, [])
+
+
+def visited(home: Path, visits: str) -> str:
+    return toml_of(home, *launch(SAYING_GOODBYE)).replace("visits = [0.0]", f"visits = [{visits}]")
+
+
+async def reloaded_asleep(home: Path, text: str) -> bool:
+    configuration = sleepy(home, 60.0)
+    conversation = fake(silent)
+    reloading = Reloading(
+        configuration=configuration,
+        hangups=hung_up(configuration.path, text),
+        sessions=conversation.sessions,
+        rewatch=ignored,
+    )
+    with anyio.move_on_after(1.0):
+        return await serve(conversation, configuration.loaded.settings, language_pack("en"), reloading)
+    return False
+
+
+@pytest.mark.anyio
+async def test_a_transport_changed_while_asleep_starts_the_bridge_again(home: Path) -> None:
+    assert await reloaded_asleep(home, visited(home, "30.0"))
+
+
+@pytest.mark.anyio
+async def test_a_reload_that_keeps_the_transport_leaves_the_bridge_asleep(home: Path) -> None:
+    assert not await reloaded_asleep(home, visited(home, "60.0"))
+
+
+@pytest.mark.anyio
+async def test_another_setting_that_needs_a_restart_leaves_the_bridge_asleep(home: Path) -> None:
+    assert not await reloaded_asleep(home, visited(home, "60.0").replace('language = "en"', 'language = "fr"'))
 
 
 class RelaunchedError(Exception):
