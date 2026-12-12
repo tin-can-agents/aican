@@ -1,7 +1,26 @@
 from pathlib import Path
-from typing import Annotated, ClassVar
+from typing import Annotated, ClassVar, Final
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, JsonValue, NonNegativeFloat, PositiveFloat
+
+REQUEST_PARAMETERS: Final = frozenset(
+    {
+        "additional_directories",
+        "config_options",
+        "cwd",
+        "mcp_servers",
+        "session_id",
+        "system_prompt",
+    }
+)
+
+
+def _no_parameter_of_the_requests(meta: dict[str, JsonValue]) -> dict[str, JsonValue]:
+    named = sorted(REQUEST_PARAMETERS.intersection(meta))
+    if named:
+        message = f"session_meta names a parameter of the requests that open the session: {', '.join(named)}"
+        raise ValueError(message)
+    return meta
 
 
 def default_directory() -> Path:
@@ -83,14 +102,16 @@ class AcpSettings(BaseModel):
             "asks the bridge are checked. A change needs a restart."
         ),
     )
-    settings: dict[str, JsonValue] = Field(
+    session_meta: Annotated[dict[str, JsonValue], AfterValidator(_no_parameter_of_the_requests)] = Field(
         default_factory=dict,
         description=(
-            "Settings of the agent's Claude Code session, under the names of Claude Code's `settings.json`, sent "
-            "as they are in the `_meta.claudeCode.options.settings` of the session that `claude-agent-acp` opens, "
-            "where they override the user's own Claude Code settings for this session only, such as "
-            "`{ autoCompactEnabled = true, autoCompactWindow = 200000 }`. Empty, nothing is sent. A change needs a "
-            "restart."
+            "The `_meta` of the requests that open the agent's session, `session/new`, `session/load` and "
+            "`session/resume`, sent as it is: the bridge reads none of it and sets nothing by default, since its "
+            "keys belong to each agent. `claude-agent-acp` takes the settings of the session it opens in "
+            "`claudeCode.options.settings`, over the user's own Claude Code settings, such as "
+            "`{ claudeCode = { options = { settings = { autoCompactEnabled = true, autoCompactWindow = 200000 } "
+            "} } }`. A key named after a parameter of these requests, such as `system_prompt`, is refused. Empty, no "
+            "`_meta` is sent. A change needs a restart."
         ),
     )
     unanswered_after: PositiveFloat = Field(

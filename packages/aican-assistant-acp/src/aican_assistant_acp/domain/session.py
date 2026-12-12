@@ -476,7 +476,3 @@ def step(session: Session, event: Heard) -> tuple[Session, tuple[Outcome, ...]]:
             return _for_calls(session, event)
         case _:
             return _for_root(session, event)
-
-
-def session_meta(settings: dict[str, object]) -> dict[str, object]:
-    return {"claudeCode": {"options": {"settings": settings}}} if settings else {}

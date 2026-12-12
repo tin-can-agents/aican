@@ -12,7 +12,7 @@ class Agent:
     tool_title: str
     tool_meta: dict[str, object]
     foreground_limit: float
-    settings: dict[str, object]
+    session_meta: dict[str, object]
 
 
 class SessionStore(Protocol):

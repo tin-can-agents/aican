@@ -88,7 +88,6 @@ from aican_assistant_acp.domain.session import (
     Told,
     Unheard,
     UsedTool,
-    session_meta,
     step,
 )
 from aican_assistant_acp.domain.transport import Transport, Unreachable, transport
@@ -483,6 +482,14 @@ def _reopening(initialized: InitializeResponse, saved: str | None) -> Reopening:
     )
 
 
+class _SessionMeta(TypedDict, total=False):
+    pass
+
+
+def _meta_of(agent: Agent) -> _SessionMeta:
+    return cast("_SessionMeta", cast("object", agent.session_meta))
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class _Opening:
     connection: ClientSideConnection
@@ -499,14 +506,6 @@ class _Starting:
     client: _Client
     server: VoiceServer
     lasting: AsyncExitStack
-
-
-class _SessionMeta(TypedDict, total=False):
-    claudeCode: dict[str, object]
-
-
-def _meta_of(agent: Agent) -> _SessionMeta:
-    return cast("_SessionMeta", cast("object", session_meta(agent.settings)))
 
 
 async def _loaded(opening: _Opening, session_id: str) -> None:

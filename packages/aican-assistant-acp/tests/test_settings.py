@@ -3,6 +3,7 @@ from typing import cast
 
 import pytest
 from aican_assistant_acp.settings import AcpSettings
+from pydantic import ValidationError
 
 
 def test_the_agent_works_in_the_directory_the_bridge_started_in_by_default() -> None:
@@ -60,10 +61,20 @@ def test_the_variables_the_agent_inherits_are_read_from_the_settings_file() -> N
     assert settings.inherited == ("GPG_TTY",)
 
 
-def test_the_agent_session_gets_no_settings_of_its_own_by_default() -> None:
-    assert AcpSettings.model_validate({"command": "agent"}).settings == {}
+def test_the_agent_session_gets_no_meta_by_default() -> None:
+    assert AcpSettings.model_validate({"command": "agent"}).session_meta == {}
 
 
-def test_the_settings_of_the_agent_session_are_read_as_they_are_from_the_settings_file() -> None:
-    table = {"autoCompactEnabled": True, "autoCompactWindow": 200000}
-    assert AcpSettings.model_validate({"command": "agent", "settings": table}).settings == table
+def test_the_meta_of_the_agent_session_is_read_as_it_is_from_the_settings_file() -> None:
+    table = {"com.example/compaction": {"enabled": True, "window": 200000}}
+    assert AcpSettings.model_validate({"command": "agent", "session_meta": table}).session_meta == table
+
+
+def test_the_former_settings_of_the_agent_session_are_refused() -> None:
+    with pytest.raises(ValidationError, match="settings"):
+        _ = AcpSettings.model_validate({"command": "agent", "settings": {"autoCompactEnabled": True}})
+
+
+def test_a_key_of_the_meta_of_the_session_that_names_a_parameter_of_its_requests_is_refused() -> None:
+    with pytest.raises(ValidationError, match="system_prompt"):
+        _ = AcpSettings.model_validate({"command": "agent", "session_meta": {"system_prompt": "Be brief."}})
