@@ -52,6 +52,7 @@ from aican_tool_watch.settings import SCHEMA as TOOL_WATCH_SCHEMA
 from aican_transcriber.settings import DEFAULT_ADAPTER as TRANSCRIBER_DEFAULT_ADAPTER
 from aican_transcriber.settings import SCHEMA as TRANSCRIBER_SCHEMA
 from aican_transport.capabilities import Capabilities
+from aican_transport.settings import SCHEMA as TRANSPORT_SCHEMA
 from aican_turn_detector.settings import DEFAULT_ADAPTER as TURN_DETECTOR_DEFAULT_ADAPTER
 from aican_turn_detector.settings import SCHEMA as TURN_DETECTOR_SCHEMA
 from aican_voice_detector.settings import DEFAULT_ADAPTER as VOICE_DETECTOR_DEFAULT_ADAPTER
@@ -586,13 +587,7 @@ def _capability(name: str) -> str:
 
 
 class TransportSettings(AdaptedSection):
-    adapter: Annotated[str, Field(min_length=1)] = Field(
-        description=(
-            "Name of the transport adapter, as its package registers it in the entry point group "
-            "`aican.transports`. Its settings sit in the table named after it, `[transport.<adapter>]`. "
-            "A change needs a restart."
-        ),
-    )
+    adapter: Annotated[str, Field(min_length=1)] = Field(description=_shared(TRANSPORT_SCHEMA, "adapter"))
     listened: frozenset[str] = Field(
         default=frozenset(),
         description=(

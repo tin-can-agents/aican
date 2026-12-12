@@ -6,6 +6,7 @@ from typing import Final, cast
 import pytest
 from aican_kernel.discovery import Unfit
 from aican_kernel.problems import Category, Problem
+from aican_transport.settings import SCHEMA as TRANSPORT_SCHEMA
 from pydantic import JsonValue
 
 from aican.configuration.sections import (
@@ -197,6 +198,16 @@ def _transport_properties(schema: dict[str, JsonValue]) -> dict[str, JsonValue]:
 
 def test_the_schema_of_the_transport_holds_the_keys_every_transport_shares(schema: dict[str, JsonValue]) -> None:
     assert {"adapter", "listened", "distrusted"} <= _transport_properties(schema).keys()
+
+
+def _described_by_the_contract(key: str) -> object:
+    properties = cast("dict[str, dict[str, object]]", TRANSPORT_SCHEMA["properties"])
+    return properties[key]["description"]
+
+
+def test_the_schema_describes_the_transport_adapter_as_its_contract_does(schema: dict[str, JsonValue]) -> None:
+    adapter = cast("dict[str, JsonValue]", _transport_properties(schema)["adapter"])
+    assert adapter["description"] == _described_by_the_contract("adapter")
 
 
 def test_the_schema_of_the_transport_holds_the_section_of_every_adapter_installed(schema: dict[str, JsonValue]) -> None:

@@ -20,7 +20,7 @@ SCHEMA: Final[Schema] = {
             "minLength": 1,
             "description": (
                 "Name of the transport adapter, as its package registers it in the entry point group "
-                "aican.transports. Changing it rebuilds the transport between two turns."
+                "aican.transports. Its settings sit in the table named after it. A change needs a restart."
             ),
         },
         "listened": {
