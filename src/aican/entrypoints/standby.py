@@ -21,6 +21,7 @@ from aican.features.standby.domain.standby import (
     SessionStopped,
     Sleep,
     Spoke,
+    TransportChanged,
     TurnRuns,
     Wake,
     asleep,
@@ -68,6 +69,9 @@ class Sentry:
 
     def called(self) -> None:
         self.tell(SessionStarted())
+
+    def transport_changed(self, *, tells_presence: bool) -> None:
+        self.tell(TransportChanged(tells_presence=tells_presence))
 
     def worked(self, event: ConversationEvent) -> None:
         match event:
