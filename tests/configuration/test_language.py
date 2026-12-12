@@ -403,7 +403,7 @@ def test_english_words_about_stopping_do_not_stop(words: str, route_of: RouteOf)
     ("words", "expected"),
     [
         ("Stop VLC.", "neutral"),
-        ("You can stop it, that's fine.", "yes"),
+        ("You can stop it, that's fine.", "neutral"),
     ],
 )
 def test_english_a_request_to_stop_one_of_the_users_tools_takes_the_route_of_its_words(

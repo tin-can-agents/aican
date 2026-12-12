@@ -20,6 +20,10 @@ ANSWERED_ROUTES = (
     Route(name="yes", threshold=0.5, least_words=0, least_confidence=None, stops=False, answers=False),
     Route(name="presence", threshold=0.5, least_words=0, least_confidence=None, answers=True, stops=False),
 )
+STRICT_ROUTES = (
+    *ROUTES[:2],
+    Route(name="question", threshold=0.75, least_words=0, least_confidence=None, stops=False, answers=False),
+)
 MANY_ROUTES = (
     *ROUTES,
     Route(name="thanks", threshold=0.5, least_words=0, least_confidence=None, stops=False, answers=False),
@@ -49,8 +53,14 @@ def test_a_score_equal_to_the_threshold_passes() -> None:
 
 
 def test_a_closer_route_below_its_own_threshold_gives_way_to_the_next() -> None:
+    assert meaning_of((0.2, 0.6, 0.7), STRICT_ROUTES) == Meaning(
+        route=1, score=0.6, stops=False, answers=False, ranking=(("question", 0.7), ("yes", 0.6), ("stop", 0.2))
+    )
+
+
+def test_words_closest_to_a_stop_below_its_threshold_take_no_route() -> None:
     assert meaning_of((0.7, 0.6, 0.3), ROUTES) == Meaning(
-        route=1, score=0.6, stops=False, answers=False, ranking=(("stop", 0.7), ("yes", 0.6), ("question", 0.3))
+        route=None, score=0.7, stops=False, answers=False, ranking=(("stop", 0.7), ("yes", 0.6), ("question", 0.3))
     )
 
 

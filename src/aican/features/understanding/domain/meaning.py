@@ -51,11 +51,16 @@ def _ranking(scored: Sequence[tuple[float, Route]]) -> tuple[tuple[str, float], 
     return tuple(named[:RANKED])
 
 
+def _held_by_a_stop(scored: Sequence[tuple[float, Route]]) -> bool:
+    score, route = max(scored, key=lambda pair: pair[0])
+    return route.stops and score < route.threshold
+
+
 def meaning_of(scores: Sequence[float], routes: Sequence[Route]) -> Meaning:
     scored = tuple(zip(scores, routes, strict=True))
     ranking = _ranking(scored)
     passing = [(score, index) for index, (score, route) in enumerate(scored) if score >= route.threshold]
-    if not passing:
+    if not passing or _held_by_a_stop(scored):
         return Meaning(route=None, score=max(scores, default=0.0), stops=False, answers=False, ranking=ranking)
     score, index = max(passing)
     route = routes[index]
