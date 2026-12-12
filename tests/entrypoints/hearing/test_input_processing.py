@@ -171,6 +171,19 @@ async def test_a_new_stream_delay_reaches_the_follower_of_the_processor_switched
         assert chosen.processing.alignment.delay == pytest.approx(0.58)
 
 
+async def test_a_new_transport_follows_the_echo_again_from_the_delay_of_its_table() -> None:
+    async with processing(Subtracting()) as chosen:
+        chosen.restart(RETUNED)
+        assert follower_of(chosen).state == started(0.53)
+
+
+async def test_a_new_transport_forgets_what_was_played_on_the_one_before() -> None:
+    async with processing(FIXED) as chosen:
+        _ = kept_through(chosen)
+        chosen.restart(SETTINGS)
+        assert chosen.processing.timeline == NOTHING_PLAYED
+
+
 PATIENCE = 5.0
 A_FEW_ESTIMATES = RETUNED.settings.follow.every * 5
 

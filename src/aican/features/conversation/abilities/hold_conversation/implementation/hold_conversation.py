@@ -101,6 +101,7 @@ if TYPE_CHECKING:
         Announcement,
         Assistant,
         ClipSpeaker,
+        Handover,
         HoldMusic,
         Interpreter,
         Listening,
@@ -112,6 +113,7 @@ if TYPE_CHECKING:
         Retiring,
         Telemetry,
         ToolsRefusal,
+        TransportNotice,
         Voice,
         VoiceFailedNotice,
         VoiceLostWarning,
@@ -163,6 +165,9 @@ class Mouth:
     retiring: Retiring
     listening: Listening
     requested_music: RequestedMusic
+    transport_changed: TransportNotice
+    transport_failed: TransportNotice
+    transport_handed_over: Handover
 
 
 @dataclass(slots=True)
@@ -347,8 +352,12 @@ async def _say_voice_failed(mouth: Mouth) -> Interjected | None:
     return None
 
 
-async def _say_readiness(mouth: Mouth, order: SayVoiceStarting | SayVoiceFailed) -> Interjected | None:
+async def _say_readiness(
+    mouth: Mouth, order: SayVoiceStarting | SayVoiceFailed | SayTransportChanged | SayTransportFailed
+) -> Interjected | None:
     match order:
+        case SayTransportChanged() | SayTransportFailed():
+            return _say_transport(mouth, order)
         case SayVoiceStarting():
             return _say_voice_starting(mouth)
         case SayVoiceFailed():
@@ -501,9 +510,12 @@ async def _later(
     | AwaitClipBack
     | AwaitConfirmation
     | Leave
-    | WarnWorkRunning,
+    | WarnWorkRunning
+    | HandOverTransport,
 ) -> None:
     match command:
+        case HandOverTransport():
+            await _hand_over(mouth, command)
         case AwaitConfirmation():
             await _await_confirmation(mouth, emit, command)
         case AwaitClipBack():
@@ -586,10 +598,12 @@ async def _clip(
     | SayNotification
     | SayVoiceStarting
     | SayVoiceFailed
-    | ConfirmOrder,
+    | ConfirmOrder
+    | SayTransportChanged
+    | SayTransportFailed,
 ) -> Interjected | None:
     match command:
-        case SayVoiceStarting() | SayVoiceFailed():
+        case SayVoiceStarting() | SayVoiceFailed() | SayTransportChanged() | SayTransportFailed():
             return await _say_readiness(mouth, command)
         case PlayAcknowledgement():
             return _acknowledge(mouth, command)
@@ -615,16 +629,26 @@ def _switch_listening(mouth: Mouth, command: PauseListening | ResumeListening) -
             assert_never(command)
 
 
-def _transport(command: HandOverTransport | SayTransportChanged | SayTransportFailed) -> None:
-    match command:
-        case HandOverTransport(until=until):
-            logger.info("the transport is handed over once the voice under way ends, at %.2f s", until)
+async def _hand_over(mouth: Mouth, order: HandOverTransport) -> None:
+    logger.info("the transport is handed over once the voice under way ends, at %.2f s", order.until)
+    await mouth.sleep(max(0.0, order.until - mouth.clock()))
+    mouth.transport_handed_over()
+
+
+def _say_transport(mouth: Mouth, order: SayTransportChanged | SayTransportFailed) -> Interjected | None:
+    match order:
         case SayTransportChanged():
-            logger.info("the new transport is active")
+            clip, said = mouth.transport_changed(), "the new transport is active"
         case SayTransportFailed():
-            logger.warning("the new transport failed: the old one is kept")
+            clip, said = mouth.transport_failed(), "the new transport failed and the old one is kept"
         case _:
-            assert_never(command)
+            assert_never(order)
+    if clip is None:
+        logger.warning("%s, and no recorded notice says it yet", said)
+        return None
+    sentence, pcm = clip
+    logger.info("%s, said with %r", said, sentence)
+    return _interject(mouth, pcm)
 
 
 async def _local(
@@ -636,16 +660,11 @@ async def _local(
     | Dropped
     | KeepSession
     | PauseListening
-    | ResumeListening
-    | HandOverTransport
-    | SayTransportChanged
-    | SayTransportFailed,
+    | ResumeListening,
 ) -> None:
     match command:
         case PauseListening() | ResumeListening():
             _switch_listening(mouth, command)
-        case HandOverTransport() | SayTransportChanged() | SayTransportFailed():
-            _transport(command)
         case Dropped():
             logger.info("dropped while the bridge takes nothing it hears")
         case KeepSession(kept=kept):
@@ -699,6 +718,7 @@ async def _execute(
             | AwaitConfirmation()
             | Leave()
             | WarnWorkRunning()
+            | HandOverTransport()
         ):
             _ = tasks.start_soon(_later, mouth, emit, command)
         case VoiceNotification():
@@ -711,6 +731,8 @@ async def _execute(
             | SayVoiceStarting()
             | SayVoiceFailed()
             | ConfirmOrder()
+            | SayTransportChanged()
+            | SayTransportFailed()
         ):
             return await _clip(mouth, command)
         case StartHoldMusic() | StopHoldMusic() | StartStartupMusic() | StopStartupMusic():
@@ -728,9 +750,6 @@ async def _execute(
             | KeepSession()
             | PauseListening()
             | ResumeListening()
-            | HandOverTransport()
-            | SayTransportChanged()
-            | SayTransportFailed()
         ):
             await _local(mouth, command)
         case TakeRebuilt():

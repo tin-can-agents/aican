@@ -51,6 +51,14 @@ class VoiceFailedNotice(Protocol):
     def __call__(self) -> tuple[str, bytes] | None: ...
 
 
+class TransportNotice(Protocol):
+    def __call__(self) -> tuple[str, bytes] | None: ...
+
+
+class Handover(Protocol):
+    def __call__(self) -> None: ...
+
+
 class Written(Protocol):
     async def __call__(self) -> bool: ...
 

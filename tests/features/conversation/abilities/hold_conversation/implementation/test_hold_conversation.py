@@ -13,10 +13,12 @@ from aican.features.conversation.abilities.hold_conversation.domain.assistant im
 from aican.features.conversation.abilities.hold_conversation.domain.news import NewsWording
 from aican.features.conversation.abilities.hold_conversation.domain.ports import (
     Acknowledgement,
+    Handover,
     Listening,
     NotificationVoice,
     OrderConfirmation,
     RequestedMusic,
+    TransportNotice,
     Voice,
     VoiceFailedNotice,
     VoiceLostWarning,
@@ -255,6 +257,33 @@ def no_failure_notice() -> tuple[str, bytes] | None:
     return None
 
 
+CHANGED_CLIP = b"\x10\x00" * 480
+KEPT_CLIP = b"\x11\x00" * 480
+
+
+def change_noticed() -> tuple[str, bytes] | None:
+    return ("The new transport is active.", CHANGED_CLIP)
+
+
+def keeping_noticed() -> tuple[str, bytes] | None:
+    return ("The old transport is kept.", KEPT_CLIP)
+
+
+def no_transport_notice() -> tuple[str, bytes] | None:
+    return None
+
+
+@dataclass(frozen=True)
+class Handovers:
+    done: list[str] = field(default_factory=list[str])
+
+    def __call__(self) -> None:
+        self.done.append("handed over")
+
+
+UNHANDED = Handovers()
+
+
 async def written() -> bool:
     return True
 
@@ -360,6 +389,9 @@ class Voices:
     confirmation: OrderConfirmation = confirmed
     listening: Listening = UNSWITCHED
     requested_music: RequestedMusic = UNREQUESTED
+    transport_changed: TransportNotice = change_noticed
+    transport_failed: TransportNotice = keeping_noticed
+    handover: Handover = UNHANDED
 
 
 SPOKEN = Voices()
@@ -496,6 +528,9 @@ async def talking(
         retiring=nothing_retired,
         listening=voices.listening,
         requested_music=voices.requested_music,
+        transport_changed=voices.transport_changed,
+        transport_failed=voices.transport_failed,
+        transport_handed_over=voices.handover,
     )
     emit = say.clone()
     async with (
@@ -1419,18 +1454,49 @@ async def test_the_handover_of_the_transport_is_logged(caplog: pytest.LogCapture
     assert "the transport is handed over once the voice under way ends, at 0.00 s" in caplog.text
 
 
-async def test_a_new_transport_that_became_active_is_logged(caplog: pytest.LogCaptureFixture) -> None:
-    caplog.set_level("INFO")
-    async with talking() as talk:
+async def test_the_transport_is_handed_over_once_the_voice_under_way_ends() -> None:
+    handovers = Handovers()
+    async with talking(voices=Voices(handover=handovers)) as talk:
+        await talk.say.send(TransportSwitchAsked())
+        await anyio.wait_all_tasks_blocked()
+    assert handovers.done == ["handed over"]
+
+
+async def test_a_new_transport_that_became_active_is_said_with_its_notice() -> None:
+    async with talking(music=False) as talk:
         await talk.say.send(TransportSwitchAsked())
         await talk.say.send(TransportSwitched())
-        await anyio.wait_all_tasks_blocked()
-    assert "the new transport is active" in caplog.text
+        played = await talk.played.receive()
+    assert played == CHANGED_CLIP
 
 
-async def test_a_failed_switch_of_the_transport_is_logged(caplog: pytest.LogCaptureFixture) -> None:
-    async with talking() as talk:
+async def test_a_failed_switch_of_the_transport_is_said_with_its_notice() -> None:
+    async with talking(music=False) as talk:
         await talk.say.send(TransportSwitchAsked())
         await talk.say.send(TransportKept())
+        played = await talk.played.receive()
+    assert played == KEPT_CLIP
+
+
+async def said_without_a_notice(ended: Event, caplog: pytest.LogCaptureFixture) -> str:
+    caplog.set_level("INFO")
+    voices = Voices(transport_changed=no_transport_notice, transport_failed=no_transport_notice)
+    async with talking(voices=voices, music=False) as talk:
+        await talk.say.send(TransportSwitchAsked())
+        await talk.say.send(ended)
         await anyio.wait_all_tasks_blocked()
-    assert "the new transport failed: the old one is kept" in caplog.text
+    return caplog.text
+
+
+async def test_a_new_transport_active_before_its_notice_is_recorded_is_logged(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    assert "the new transport is active, and no recorded notice says it yet" in await said_without_a_notice(
+        TransportSwitched(), caplog
+    )
+
+
+async def test_a_failed_switch_before_its_notice_is_recorded_is_logged(caplog: pytest.LogCaptureFixture) -> None:
+    assert "the new transport failed and the old one is kept, and no recorded notice says it yet" in (
+        await said_without_a_notice(TransportKept(), caplog)
+    )

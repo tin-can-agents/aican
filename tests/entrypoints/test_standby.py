@@ -80,6 +80,14 @@ def agents(sentry: Sentry) -> None:
     sentry.worked(AgentsChanged(at_work=1, at=0.0))
 
 
+def switching_to_presence(sentry: Sentry) -> None:
+    sentry.transport_changed(tells_presence=True)
+
+
+async def test_a_new_transport_forgets_who_was_there_and_starts_the_grace_delay() -> None:
+    assert (await after(arriving, switching_to_presence))[0] == ["grace"]
+
+
 async def test_an_arrival_wakes_the_bridge() -> None:
     assert await after(arriving) == ([], True)
 

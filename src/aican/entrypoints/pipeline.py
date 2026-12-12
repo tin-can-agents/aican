@@ -7,7 +7,6 @@ if TYPE_CHECKING:
     from aican_acknowledgement.ports import Acknowledgement
     from aican_encoder.ports import Scores
     from aican_kernel.bus import Bus
-    from aican_transport.ports import Transport
     from aican_transport.received import Frame
     from anyio.abc import ObjectSendStream, TaskGroup
 
@@ -21,7 +20,7 @@ if TYPE_CHECKING:
     from aican.entrypoints.side_channels import Recorded, Reporting
     from aican.entrypoints.speaking.audio_out import AudioOut
     from aican.entrypoints.speaking.voicing import AfterTheAgent
-    from aican.entrypoints.transport import Exchange
+    from aican.entrypoints.transport import Exchange, TransportSwitch
     from aican.entrypoints.understanding.text_stages import Reply
     from aican.features.control.abilities.recognize_orders.implementation.recognize_orders import DirectOrders
     from aican.features.conversation.abilities.hold_conversation.implementation.hold_conversation import Mouth
@@ -45,7 +44,7 @@ class BeforeTheAgent:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Pipeline:
-    transport: Switched[Transport]
+    transport: TransportSwitch
     exchange: Exchange
     audio_in: Processing
     before_the_agent: BeforeTheAgent

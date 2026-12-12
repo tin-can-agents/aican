@@ -13,7 +13,14 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
 
-    from aican.configuration.settings import AssistantSettings, HoldMusicSettings, Settings, Tools, ToolSettings
+    from aican.configuration.settings import (
+        AssistantSettings,
+        HoldMusicSettings,
+        Settings,
+        Tools,
+        ToolSettings,
+        TransportSettings,
+    )
 
 ENVIRONMENT_PREFIX: Final = "AICAN_"
 NESTED_DELIMITER: Final = "__"
@@ -94,7 +101,7 @@ def _reloadable(model: BaseModel) -> frozenset[str]:
     return cast("frozenset[str]", getattr(model, "reloadable", frozenset[str]()))
 
 
-def _keeps_adapter(running: AdaptedSection, loaded: AdaptedSection) -> bool:
+def keeps_adapter(running: AdaptedSection, loaded: AdaptedSection) -> bool:
     return "adapter" not in changed(dict(running), dict(loaded))
 
 
@@ -102,7 +109,7 @@ def _tables(running: BaseModel, loaded: BaseModel) -> frozenset[str]:
     reloads = cast("bool", getattr(running, "reloads_tables", False))
     if not (reloads and isinstance(running, AdaptedSection) and isinstance(loaded, AdaptedSection)):
         return frozenset()
-    return frozenset(running.tables()) | frozenset(loaded.tables()) if _keeps_adapter(running, loaded) else frozenset()
+    return frozenset(running.tables()) | frozenset(loaded.tables()) if keeps_adapter(running, loaded) else frozenset()
 
 
 def _valid(model: BaseModel) -> bool:
@@ -149,7 +156,7 @@ def _table(section: AdaptedSection) -> dict[str, object]:
 
 
 def _in_table(running: AdaptedSection, loaded: AdaptedSection, live: frozenset[str]) -> AdaptedSection:
-    if not _keeps_adapter(running, loaded):
+    if not keeps_adapter(running, loaded):
         return running
     kept = {key: value for key, value in _table(running).items() if key not in live}
     taken_live = {key: value for key, value in _table(loaded).items() if key in live}
@@ -166,13 +173,22 @@ def _reloadable_in_table(model: BaseModel) -> frozenset[str]:
     return cast("frozenset[str]", getattr(model, "reloadable_in_table", frozenset[str]()))
 
 
+def _transport(running: TransportSettings, loaded: TransportSettings) -> AdaptedSection:
+    allowed = running.allowed
+    transport = loaded.adapter
+    if keeps_adapter(running, loaded) or transport not in allowed:
+        return _in_table(running, loaded, running.reloadable_in_table)
+    switched = loaded.model_copy(update={"allowed": running.allowed})
+    return switched if _valid(switched) else running
+
+
 def _retuned(running: object, loaded: object) -> object:
     if not (isinstance(running, BaseModel) and isinstance(loaded, BaseModel)):
         return loaded
     if cast("bool", getattr(running, "adapter_names_what_reloads", False)):
         return _assistant(cast("AssistantSettings", running), cast("AssistantSettings", loaded))
     if _reloadable_in_table(running):
-        return _in_table(cast("AdaptedSection", running), cast("AdaptedSection", loaded), _reloadable_in_table(running))
+        return _transport(cast("TransportSettings", running), cast("TransportSettings", loaded))
     if _replaced(loaded):
         return _taken_whole(running, loaded)
     keys = _reloadable(running) | _tables(running, loaded)
