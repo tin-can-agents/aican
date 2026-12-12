@@ -237,4 +237,13 @@ sequenceDiagram
             Note over bridge: the old voice and clips play until the whole set is ready,<br/>then the new ones are taken once nothing is said, heard or held
         end
     end
+    opt you choose another transport among those allowed and run aican settings reload
+        Note over bridge: the new transport opens beside the running one,<br/>and nothing new is said or forwarded
+        alt it cannot open
+            bridge->>you: on the running transport, « The switch failed: the connection stays as it was. »
+        else it opens
+            Note over bridge: the sentence under way ends on the running transport,<br/>which then closes
+            bridge->>you: on the new transport, « Connection switched. »
+        end
+    end
 ```
