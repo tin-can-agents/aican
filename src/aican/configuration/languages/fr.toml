@@ -254,12 +254,13 @@ ending_held = "Ce ne sont pas les mots de l'utilisateur : la session n'est pas t
 
 [[acknowledgements]]
 name = "stop"
-threshold = 0.75
+threshold = 0.94
 stops = true
 examples = [
   "Stop.",
   "Stop, stop, stop.",
   "Ah oui, stop, stop, stop.",
+  "Ouais, stop.",
   "Arrête.",
   "Arrête !",
   "Arrête-toi.",

@@ -4,12 +4,13 @@ from collections.abc import Callable
 import pytest
 
 from aican.configuration.language import language_pack
-from aican.configuration.settings import Language
+from aican.configuration.settings import Language, UnderstandingSettings
 from aican.entrypoints.speaking.text_stages import reply_stages
 from aican.features.hearing.domain.approval import approves
 from aican.features.hearing.domain.noise import Hallucinations, is_noise
 from aican.features.speaking.abilities.acknowledge.domain.phrase import PhraseRefused, PhraseRules, checked
 from aican.features.speaking.domain.text_stages import through
+from aican.features.understanding.domain.meaning import Route, meaning_of
 
 type RouteOf = Callable[[Language, str], str]
 
@@ -42,6 +43,55 @@ def route_sentences(name: str) -> tuple[str, ...]:
     return next(route.sentences for route in language_pack("fr").acknowledgements if route.name == name)
 
 
+def stops_at(score: float) -> bool:
+    routes = tuple(
+        Route(
+            name=route.name,
+            threshold=UnderstandingSettings().threshold if route.threshold is None else route.threshold,
+            least_words=0,
+            least_confidence=None,
+            stops=route.stops,
+            answers=route.answers,
+        )
+        for route in language_pack("fr").acknowledgements
+    )
+    return meaning_of([score if route.stops else 0.0 for route in routes], routes).stops
+
+
+@pytest.mark.parametrize(
+    "score",
+    [
+        pytest.param(0.962, id="Stop !"),
+        pytest.param(0.963, id="stop"),
+        pytest.param(0.970, id="Non, stop."),
+        pytest.param(0.979, id="Stop, stop."),
+    ],
+)
+def test_a_short_stop_of_the_log_stops_in_french(score: float) -> None:
+    assert stops_at(score)
+
+
+@pytest.mark.parametrize(
+    "score",
+    [
+        pytest.param(0.912, id="Arrête le vecteur !"),
+        pytest.param(0.876, id="Arrête le Richter !"),
+        pytest.param(0.859, id="Ah, mais attendons."),
+        pytest.param(0.857, id="que tu vas faire."),
+        pytest.param(0.847, id="que bah t'arrêtes"),
+        pytest.param(0.800, id="Un moment !"),
+        pytest.param(0.767, id="Qu'est-ce que tu es en train de faire ?"),
+    ],
+)
+def test_words_of_the_log_wrongly_taken_for_a_stop_do_not_stop_in_french(score: float) -> None:
+    assert not stops_at(score)
+
+
+def test_french_stops_only_on_a_closer_match_than_any_other_route_asks() -> None:
+    thresholds = {route.name: route.threshold or 0.0 for route in language_pack("fr").acknowledgements}
+    assert max(thresholds, key=lambda name: thresholds[name]) == "stop"
+
+
 def test_french_acknowledges_a_stop_without_naming_what_it_stops() -> None:
     assert not [sentence for sentence in route_sentences("stop") if re.search(r"tout\.|travail", sentence)]
 
@@ -67,8 +117,10 @@ def test_french_knows_the_thanks_for_watching_hallucination() -> None:
         ("Oui, c'est bien.", "yes"),
         ("Je garde.", "yes"),
         ("Arrête !", "stop"),
-        ("Bon, on laisse ça de côté, arrête de chercher.", "stop"),
-        ("Hé, tu peux t'arrêter là ?", "stop"),
+        ("Stop !", "stop"),
+        ("stop", "stop"),
+        ("Non, stop.", "stop"),
+        ("Yeah, stop.", "stop"),
         ("Est-ce que tu m'entends ?", "presence"),
         ("Tu es là ?", "presence"),
         ("Est-ce que tu peux regarder ce qui reste à faire sur 10-44 ?", "question"),
@@ -135,6 +187,13 @@ def test_french_words_take_the_route_of_their_meaning(
         "On s'arrête là.",
         "Non, on laisse ça comme ça.",
         "Ne touche pas à ce fichier.",
+        "Arrête le vecteur !",
+        "Arrête le Richter !",
+        "Ah, mais attendons.",
+        "que tu vas faire.",
+        "que bah t'arrêtes",
+        "Un moment !",
+        "Qu'est-ce que tu es en train de faire ?",
     ],
 )
 def test_french_words_about_stopping_do_not_stop(words: str, route_of: RouteOf) -> None:
@@ -145,9 +204,23 @@ def test_french_words_about_stopping_do_not_stop(words: str, route_of: RouteOf) 
 @pytest.mark.parametrize(
     ("words", "expected"),
     [
-        ("Arrête, Velsi.", "stop"),
+        ("Bon, on laisse ça de côté, arrête de chercher.", "neutral"),
+        ("Hé, tu peux t'arrêter là ?", "neutral_question"),
+    ],
+)
+def test_french_a_longer_request_to_stop_reaches_the_agent_with_the_neutral_acknowledgement(
+    words: str, expected: str, route_of: RouteOf
+) -> None:
+    assert route_of("fr", words) == expected
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("words", "expected"),
+    [
+        ("Arrête, Velsi.", "neutral"),
         ("Arrête VLC.", "neutral"),
-        ("Tu peux l'arrêter, c'est bon.", "stop"),
+        ("Tu peux l'arrêter, c'est bon.", "neutral"),
     ],
 )
 def test_french_a_request_to_stop_one_of_the_users_tools_takes_the_route_of_its_words(
