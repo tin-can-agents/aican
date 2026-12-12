@@ -88,7 +88,7 @@ def test_arabic_words_about_stopping_do_not_stop(words: str, route_of: RouteOf) 
     ("words", "expected"),
     [
         ("أوقف VLC.", "neutral"),
-        ("يمكنك إيقافه، لا بأس.", "yes"),
+        ("يمكنك إيقافه، لا بأس.", "neutral"),
     ],
 )
 def test_arabic_a_request_to_stop_one_of_the_users_tools_takes_the_route_of_its_words(

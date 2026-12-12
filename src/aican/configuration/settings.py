@@ -763,9 +763,11 @@ class UnderstandingSettings(AdaptedSection):
         default=0.6,
         description=(
             "The cosine similarity to its closest example a sentence needs to take a route; the presence, "
-            "explain and idea_coming routes ask 0.7, the stop, thanks and leave_it routes 0.75, the end route "
-            "0.78 and the compliment route 0.8, set in each language's pack. 0.6 sits above the 0.5 to 0.65 "
-            "that MiniLM gives two unrelated sentences."
+            "explain and idea_coming routes ask 0.7, the thanks and leave_it routes 0.75, the end route 0.78, "
+            "the compliment route 0.8 and the stop route 0.75, or 0.94 in French, set in each language's pack; "
+            "a sentence closest to the stop route but below its threshold takes no route. 0.94 stops on the "
+            "short stops of the log, which score 0.96 to 1.00, and not on the words it took for a stop, which "
+            "score up to 0.91. 0.6 sits above the 0.5 to 0.65 that MiniLM gives two unrelated sentences."
         ),
     )
     end_least_words: int = Field(

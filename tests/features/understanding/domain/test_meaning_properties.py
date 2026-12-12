@@ -42,9 +42,17 @@ def test_the_chosen_score_is_the_best_that_passes(scored: list[tuple[float, floa
     assert meaning.route is None or meaning.score == max(passing(scored))
 
 
+def held_by_a_stop(scored: list[tuple[float, float, bool]]) -> bool:
+    score, threshold, stops = max(scored, key=lambda each: each[0])
+    return stops and score < threshold
+
+
 @given(SCORED_ROUTES)
-def test_no_route_is_chosen_only_when_none_passes(scored: list[tuple[float, float, bool]]) -> None:
-    assert (meaning_of(scores_of(scored), routes_of(scored)).route is None) == (not passing(scored))
+def test_no_route_is_chosen_only_when_none_passes_or_a_stop_holds_the_words(
+    scored: list[tuple[float, float, bool]],
+) -> None:
+    held = not passing(scored) or held_by_a_stop(scored)
+    assert (meaning_of(scores_of(scored), routes_of(scored)).route is None) == held
 
 
 @given(SCORED_ROUTES)
