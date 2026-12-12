@@ -1,7 +1,7 @@
 # ADR-066 — An adapter package has one shape, checked on every package
 
 **Date**: 2026-12-08, revised 2026-12-11
-**Status**: accepted; amended on 2026-12-10 (#354): a domain no longer imports the audio functions of `aican-audio`; amended on 2026-12-11 (#399): outside `adapter.py`, a class may declare the port it satisfies by inheriting from its protocol, two absent ports share nothing, and a shared package keeps its pure decisions in a domain too, and one with none says why, and every adapter has the shape, the list of those not yet migrated gone
+**Status**: accepted; amended on 2026-12-10 (#354): a domain no longer imports the audio functions of `aican-audio`; amended on 2026-12-11 (#399): outside `adapter.py`, a class may declare the port it satisfies by inheriting from its protocol, two absent ports share nothing, and a shared package keeps its pure decisions in a domain too, and one with none says why, and every adapter has the shape, the list of those not yet migrated gone; amended on 2026-12-12 (#387): the domain of a member that is not an adapter has its imports checked too
 
 ## Context
 
@@ -31,7 +31,7 @@ On 2026-12-07 the maintainer decided that every rule of the bridge holds for the
 
 **Mutation testing covers every domain.** mutmut names a module after its path below `src`, and puts only the root's `src` on the path, so each package with a domain carries its own `[tool.mutmut]`, which a test requires, and `scripts/mutation.sh` runs it in the package's folder after the core's, in the weekly workflow.
 
-**The shared packages follow the same rules.** A shared package keeps the decisions it computes on plain values in a `domain/`, under the same checks, property tests and mutation testing as an adapter's, its tools in the modules beside it. One with no such decision has no domain, for a reason written here:
+**The shared packages follow the same rules.** A shared package keeps the decisions it computes on plain values in a `domain/`, under the same checks, its domain importing only the reviewed standard library of ADR-043 and itself since it has no contract, property tests and mutation testing as an adapter's, its tools in the modules beside it. One with no such decision has no domain, for a reason written here:
 
 - `aican-rotation`: when to rotate and which copies to keep are the standard library's `TimedRotatingFileHandler`; what it adds, a fixed `.gz` suffix and the gzip copy of a file, is a constant and a file operation.
 - `aican-testing`: its fakes, samples and conformance suites are the oracles of the tests of the core and of every adapter, which run them; they decide nothing for the bridge, and mutating them would test the tests.
