@@ -1,7 +1,7 @@
 # ADR-066 — An adapter package has one shape, checked on every package
 
 **Date**: 2026-12-08, revised 2026-12-11
-**Status**: accepted; amended on 2026-12-10 (#354): a domain no longer imports the audio functions of `aican-audio`; amended on 2026-12-11 (#399): outside `adapter.py`, a class may declare the port it satisfies by inheriting from its protocol, two absent ports share nothing, and a shared package keeps its pure decisions in a domain too, and one with none says why, and every adapter has the shape, the list of those not yet migrated gone; amended on 2026-12-12 (#387): the domain of a member that is not an adapter has its imports checked too
+**Status**: accepted; amended on 2026-12-10 (#354): a domain no longer imports the audio functions of `aican-audio`; amended on 2026-12-11 (#399): outside `adapter.py`, a class may declare the port it satisfies by inheriting from its protocol, two absent ports share nothing, and a shared package keeps its pure decisions in a domain too, and one with none says why, and every adapter has the shape, the list of those not yet migrated gone; amended on 2026-12-12 (#387): the domain of a member that is not an adapter has its imports checked too; corrected on 2026-12-12 (#399): alint names no package as an exception and the ACP assistant runs the common conformance, as every adapter does
 
 ## Context
 
@@ -36,13 +36,12 @@ On 2026-12-07 the maintainer decided that every rule of the bridge holds for the
 - `aican-rotation`: when to rotate and which copies to keep are the standard library's `TimedRotatingFileHandler`; what it adds, a fixed `.gz` suffix and the gzip copy of a file, is a constant and a file operation.
 - `aican-testing`: its fakes, samples and conformance suites are the oracles of the tests of the core and of every adapter, which run them; they decide nothing for the bridge, and mutating them would test the tests.
 
-**Scope from the workspace.** Every check takes its packages from the members of the workspace, not from a hand-written list, and holds every adapter: #399 migrated them one package at a time, each leaving a list of the adapters not yet migrated, which went with the last one. The alint rules apply to every package; the music of the file audio source is their one exception, until it moves to `resources/`, and a test fails once such an exception names a path that no longer exists.
+**Scope from the workspace.** Every check takes its packages from the members of the workspace, not from a hand-written list, and holds every adapter: #399 migrated them one package at a time, each leaving a list of the adapters not yet migrated, which went with the last one. The alint rules apply to every package and name none as an exception, the music of the file audio source being in its `resources/` with the REUSE licence file of each track; a test fails once an exception names a path that no longer exists.
 
 ## Consequences
 
 - The speech adapter's decisions, the address of a local server, the compression, the pace, the readiness, the names of the clips and the cutting of samples, are pure functions with their property tests and their mutants; its HTTP technique is tested with fakes of the protocols it declares.
 - A new adapter package must take the shape to pass: a file beside `adapter.py` and `settings.py`, a technique importing another, a domain reading the settings or a test reaching past its unit fails a check.
-- The ACP assistant already has the shape and is in the contracts, but stays named as not migrated until its tests run the common conformance.
 - The conformance's bound on leaving is the default drain delay, which a test of the core keeps equal to the setting.
 - Each package with a domain carries a `[tool.mutmut]` table in its `pyproject.toml`, beside its project.
 
