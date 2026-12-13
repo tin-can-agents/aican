@@ -1129,13 +1129,16 @@ def _skip(state: Conversation, ticket: int) -> Step:
     synthesis = state.synthesizing
     if synthesis is None or synthesis.ticket != ticket:
         return state, ()
-    skipped, commands = _synthesize_next(
-        replace(state, synthesizing=None, playing=_played(state, synthesis)), commands=()
+    return _close_once_all_is_said(
+        *_synthesize_next(replace(state, synthesizing=None, playing=_played(state, synthesis)), commands=())
     )
-    if unspoken(skipped) or not _closing(skipped):
-        return skipped, commands
-    until = max((scheduled.ends_at for scheduled in skipped.playing), default=0.0)
-    return _close(skipped, commands, until)
+
+
+def _close_once_all_is_said(state: Conversation, commands: tuple[Command, ...]) -> Step:
+    if unspoken(state) or not _closing(state):
+        return state, commands
+    until = max((scheduled.ends_at for scheduled in state.playing), default=0.0)
+    return _close(state, commands, until)
 
 
 def _fail(state: Conversation, ticket: int) -> Step:
@@ -1479,16 +1482,18 @@ def _asked(state: Conversation, event: Asked) -> Step:
     if event.ending and state.at_work > 0 and not state.confirming:
         return _hold_the_end(state)
     kept, commands = _keep_session(state, Kept.REPLIED)
-    return _synthesize_next(
-        replace(
-            _work_answered(kept),
-            waiting=(*kept.waiting, *event.sentences),
-            acknowledged=False,
-            awaiting_hold=None,
-            ending=event.ending,
-            replied=True,
-        ),
-        commands,
+    return _close_once_all_is_said(
+        *_synthesize_next(
+            replace(
+                _work_answered(kept),
+                waiting=(*kept.waiting, *event.sentences),
+                acknowledged=False,
+                awaiting_hold=None,
+                ending=event.ending,
+                replied=True,
+            ),
+            commands,
+        )
     )
 
 

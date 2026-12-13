@@ -2595,6 +2595,11 @@ Feature: Turn taking
       When the assistant's voice for "Shall I end the session?" fails
       Then the bridge waits for the speaker's yes until 10.0 s
 
+    Scenario: A goodbye with nothing to say still asks whether to end the session
+      Given the assistant is silent
+      When the assistant says goodbye with nothing to say
+      Then the assistant starts saying "Shall I end the session?"
+
     Scenario: A goodbye sentence that cannot be voiced leaves the question for after the next one
       Given the assistant is silent
       And the assistant said a goodbye in two sentences, "See you." and "Talk tomorrow."

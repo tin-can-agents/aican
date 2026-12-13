@@ -460,6 +460,11 @@ def claude_says_goodbye(turn: Turn, sentence: str) -> Turn:
     return claude_said_goodbye(turn, sentence)
 
 
+@when("the assistant says goodbye with nothing to say", target_fixture="turn")
+def claude_says_goodbye_with_nothing_to_say(turn: Turn) -> Turn:
+    return after(turn, Asked(sentences=(), ending=True))
+
+
 @given("the person asked to end the session", target_fixture="turn")
 def the_person_asked_to_end_the_session(turn: Turn) -> Turn:
     return after(turn, LeaveAsked(at=SILENT_AT))
