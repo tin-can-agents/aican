@@ -1,7 +1,9 @@
 import math
+import ssl
 from contextlib import suppress
 from dataclasses import dataclass
 from itertools import chain
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import av
@@ -62,11 +64,23 @@ def decode_audio[U](
     return _readable(_decoded(location, rate, timeout=None, options={}, start=start), unreadable)
 
 
+def certificates() -> dict[str, str]:
+    paths = ssl.get_default_verify_paths()
+    known = (paths.cafile, paths.openssl_cafile, "/etc/ssl/certs/ca-certificates.crt")
+    found = next((path for path in known if path and Path(path).is_file()), None)
+    return {} if found is None else {"ca_file": found}
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class StreamDecoder[U]:
     timeout: float
     unreadable: Callable[[str], U]
 
     def __call__(self, location: str, rate: int, /, *, start: float = 0.0) -> Iterator[bytes | U]:
-        options = {"reconnect": "1", "reconnect_streamed": "1", "reconnect_delay_max": str(math.ceil(self.timeout))}
+        options = {
+            "reconnect": "1",
+            "reconnect_streamed": "1",
+            "reconnect_delay_max": str(math.ceil(self.timeout)),
+            **certificates(),
+        }
         return _readable(_decoded(location, rate, timeout=self.timeout, options=options, start=start), self.unreadable)

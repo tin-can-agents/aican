@@ -159,7 +159,7 @@ def test_a_listening_is_read_in_order_once_by_default() -> None:
     assert reading_of(ListeningSettings()) == Reading(mode=Mode.IN_ORDER, repeat=False)
 
 
-FROM_FILE: dict[str, object] = {"adapter": "file"}
+FROM_FILE: dict[str, object] = {"adapter": "file", "file": {"path": "hold.wav"}}
 
 
 async def test_the_background_holds_the_music_of_the_hold_and_of_the_start(wire: Wire) -> None:

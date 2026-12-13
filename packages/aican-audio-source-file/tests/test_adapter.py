@@ -3,7 +3,6 @@ from pathlib import Path
 import pytest
 from aican_audio_source_file.adapter import FileAudioSourceAdapter
 from aican_audio_source_file.domain.file import AudioFile
-from aican_audio_source_file.settings import DEFAULT_TRACK
 from aican_kernel.adapter import Section
 from aican_testing.audio_source_conformance import AudioSourceConformance
 from aican_testing.conformance import AdapterConformance, Settled, context, said_nothing
@@ -39,12 +38,12 @@ async def test_it_plays_the_file_it_is_given(tmp_path: Path) -> None:
         assert source.tracks() == AudioFile(path=str(tmp_path / "hold.wav")).tracks()
 
 
-def test_it_plays_the_track_shipped_by_default() -> None:
-    assert FileAudioSourceAdapter().location({}) == str(DEFAULT_TRACK)
+def test_a_missing_path_is_a_problem() -> None:
+    assert [problem.detail for problem in FileAudioSourceAdapter().problems({})] == ["path"]
 
 
 def test_a_setting_it_does_not_know_is_a_problem() -> None:
-    assert [problem.detail for problem in FileAudioSourceAdapter().problems({"file": "x"})] == ["file"]
+    assert [problem.detail for problem in FileAudioSourceAdapter().problems({"path": "a.wav", "file": "x"})] == ["file"]
 
 
 def test_it_is_available_everywhere() -> None:

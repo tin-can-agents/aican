@@ -36,7 +36,7 @@ Here the words wait 1.2 s when Smart Turn judged the sentence finished above 0.5
 
 ## What the hold music plays
 
-`hold_music.adapter` names the source of the hold music: `file`, the default, `folder`, `playlist`, `stream`, `subsonic` or `none`. Each has its own table, and several may be filled at once, of which only the one named is used:
+`hold_music.adapter` names the source of the hold music: `playlist`, the default, `file`, `folder`, `stream`, `subsonic` or `none`. Each has its own table, and several may be filled at once, of which only the one named is used:
 
 ```toml
 [hold_music]

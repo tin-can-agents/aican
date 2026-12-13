@@ -23,18 +23,18 @@ class Ringing:
 async def test_the_hold_music_is_the_one_of_the_settings_reloaded(
     wire: Wire, settings_of: SettingsOf, adapter: str, *, plays: bool
 ) -> None:
-    async with wire(hold_music={"adapter": "file", "delay": 9.0}) as wired:
-        loaded = settings_of(hold_music={"adapter": adapter, "fade_in": 3.0})
+    async with wire(hold_music={"adapter": "file", "file": {"path": "hold.wav"}, "delay": 9.0}) as wired:
+        loaded = settings_of(hold_music={"adapter": adapter, "file": {"path": "hold.wav"}, "fade_in": 3.0})
         await rebuilt_hold_music(wired.pipeline.audio_out, wired.settings, loaded, wired.bus)
         music = wired.pipeline.audio_out.music
         assert (HOLD_MUSIC in music.background.defaults, music.fading().rise) == (plays, 3.0)
 
 
 async def test_a_reload_that_leaves_the_hold_music_keeps_it(wire: Wire, settings_of: SettingsOf) -> None:
-    async with wire(hold_music={"adapter": "file"}) as wired:
+    async with wire(hold_music={"adapter": "file", "file": {"path": "hold.wav"}}) as wired:
         background = wired.pipeline.audio_out.music.background
         before = background.defaults[HOLD_MUSIC]
-        loaded = settings_of(hold_music={"adapter": "file", "delay": 9.0})
+        loaded = settings_of(hold_music={"adapter": "file", "file": {"path": "hold.wav"}, "delay": 9.0})
         await rebuilt_hold_music(wired.pipeline.audio_out, wired.settings, loaded, wired.bus)
         assert background.defaults[HOLD_MUSIC] is before
 

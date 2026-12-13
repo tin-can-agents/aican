@@ -36,7 +36,7 @@ On 2026-12-07 the maintainer decided that every rule of the bridge holds for the
 - `aican-rotation`: when to rotate and which copies to keep are the standard library's `TimedRotatingFileHandler`; what it adds, a fixed `.gz` suffix and the gzip copy of a file, is a constant and a file operation.
 - `aican-testing`: its fakes, samples and conformance suites are the oracles of the tests of the core and of every adapter, which run them; they decide nothing for the bridge, and mutating them would test the tests.
 
-**Scope from the workspace.** Every check takes its packages from the members of the workspace, not from a hand-written list, and holds every adapter: #399 migrated them one package at a time, each leaving a list of the adapters not yet migrated, which went with the last one. The alint rules apply to every package and name none as an exception, the music of the file audio source being in its `resources/` with the REUSE licence file of each track; a test fails once an exception names a path that no longer exists.
+**Scope from the workspace.** Every check takes its packages from the members of the workspace, not from a hand-written list, and holds every adapter: #399 migrated them one package at a time, each leaving a list of the adapters not yet migrated, which went with the last one. The alint rules apply to every package and name none as an exception; a test fails once an exception names a path that no longer exists.
 
 ## Consequences
 

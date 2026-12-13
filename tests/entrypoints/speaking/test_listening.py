@@ -121,7 +121,7 @@ async def test_nothing_is_there_to_control_without_a_listening(wire: Wire, order
 
 
 async def test_the_hold_music_is_the_one_read_otherwise_without_a_listening(wire: Wire) -> None:
-    async with wire(hold_music={"adapter": "file"}) as wired:
+    async with wire(hold_music={"adapter": "file", "file": {"path": "hold.wav"}}) as wired:
         music = wired.pipeline.audio_out.music
         _ = await controlled(music, ListeningOrder.IN_ORDER)
         assert music.background.defaults[HOLD_MUSIC].reading == Reading(mode=Mode.IN_ORDER, repeat=True)

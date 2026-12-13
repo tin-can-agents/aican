@@ -42,8 +42,12 @@ def test_it_says_where_the_playlist_is() -> None:
     assert PlaylistAudioSourceAdapter().location({"path": "~/jazz.m3u"}) == str(Path.home() / "jazz.m3u")
 
 
-def test_a_missing_path_is_a_problem() -> None:
-    assert [problem.detail for problem in PlaylistAudioSourceAdapter().problems({})] == ["path"]
+def test_a_missing_path_is_not_a_problem() -> None:
+    assert PlaylistAudioSourceAdapter().problems({}) == []
+
+
+def test_a_setting_it_does_not_know_is_a_problem() -> None:
+    assert [problem.detail for problem in PlaylistAudioSourceAdapter().problems({"colour": "red"})] == ["colour"]
 
 
 def test_it_is_available_everywhere() -> None:
