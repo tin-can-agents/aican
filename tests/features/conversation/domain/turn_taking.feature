@@ -3468,6 +3468,20 @@ Feature: Turn taking
       When the new transport fails and the old one is lost
       Then nothing happens
 
+    Scenario: A reply after a transport lost with no switch under way is said
+      Given the assistant is silent
+      And the new transport failed and the old one was lost
+      When the assistant replies "Good."
+      Then the assistant starts saying "Good."
+
+    Scenario: The bridge recovering hands nothing over once the sentence being voiced ends
+      Given the assistant is silent
+      And the assistant started saying "I found three of them."
+      And the bridge switched its transport
+      And the new transport failed and the old one was lost
+      When the voice of that sentence ends
+      Then the bridge does not hand the transport over yet
+
   Rule: Nothing the speaker says is taken until the voice is ready
     The bridge starts the assistant at once, before the speech server can speak, so that the
     session does not wait for it to load. Until the voice is ready, no reply could be voiced: what the
