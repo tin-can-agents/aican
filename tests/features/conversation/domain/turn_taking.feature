@@ -2435,6 +2435,33 @@ Feature: Turn taking
       When the speaker only makes a noise
       Then the acknowledgement plays again before the reply
 
+    Scenario: An acknowledgement played again and cut again comes back after the next noise
+      Given the assistant is silent
+      And the speaker said "Where are we?"
+      And the speaker stayed silent
+      And the acknowledgement was ready
+      And the acknowledgement played for 2.0 s
+      And the assistant replied "I found three of them."
+      And the assistant's voice for "I found three of them." was ready
+      And the speaker's voice was detected over the acknowledgement
+      And the speaker only made a noise
+      And the acknowledgement played for 2.0 s
+      And the speaker started talking at 7.5 s
+      When the speaker only makes a noise
+      Then the bridge plays the acknowledgement
+
+    Scenario: A noise after the voice came just as the acknowledgement ended does not play it again
+      Given the assistant is silent
+      And the speaker said "Where are we?"
+      And the speaker stayed silent
+      And the acknowledgement was ready
+      And the acknowledgement played for 2.0 s
+      And the assistant replied "I found three of them."
+      And the assistant's voice for "I found three of them." was ready
+      And the speaker started talking at 7 s
+      When the speaker only makes a noise
+      Then the bridge plays no acknowledgement
+
     Scenario: A noise over an acknowledgement with no reply behind it leaves it playing
       Given the assistant is silent
       And the speaker said "Where are we?"
