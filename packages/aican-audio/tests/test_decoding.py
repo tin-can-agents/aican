@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from aican_audio.decoding import StreamDecoder, decode_audio
+from aican_audio.decoding import StreamDecoder, certificates, decode_audio
 from aican_audio.pcm import duration
 
 RATE = 48000
@@ -211,3 +211,7 @@ def test_a_stream_that_cannot_be_reached_ends_as_unreadable_too() -> None:
 @pytest.mark.parametrize("seconds", [0.05, 1.7])
 def test_the_decoded_audio_lasts_as_long_as_the_file(tmp_path: Path, rate: int, seconds: float) -> None:
     assert abs(duration(decoded(written(tmp_path / "music.wav", rate, seconds)), RATE) - seconds) <= 0.01
+
+
+def test_a_stream_checks_the_certificate_of_a_server_against_a_file_that_is_there() -> None:
+    assert Path(certificates()["ca_file"]).is_file()
