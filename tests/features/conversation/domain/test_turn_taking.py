@@ -5,6 +5,7 @@ from functools import reduce
 from aican.features.conversation.domain.end_of_turn import Combination, EndOfTurn
 from aican.features.conversation.domain.turn_taking import (
     Acknowledge,
+    AcknowledgementReady,
     AgentsChanged,
     AnswerLasted,
     Asked,
@@ -1785,4 +1786,19 @@ def test_words_settled_during_a_switch_await_no_more_silence() -> None:
             TransportSwitchAsked(), plain_words("Where are we?", at=1.0), SilenceLasted(ticket=0, at=2.0)
         ).settling
         is None
+    )
+
+
+def answered_words(text: str, *, at: float) -> Transcribed:
+    return replace(plain_words(text, at=at), answered=True)
+
+
+def test_an_acknowledgement_that_answers_the_words_alone_leaves_the_turn_unacknowledged() -> None:
+    assert (
+        state_after(
+            answered_words("Thanks.", at=1.0),
+            SilenceLasted(ticket=0, at=2.0),
+            AcknowledgementReady(ticket=0, words="Thanks.", sentence="You're welcome.", pcm=SOUND),
+        ).acknowledged
+        is False
     )
