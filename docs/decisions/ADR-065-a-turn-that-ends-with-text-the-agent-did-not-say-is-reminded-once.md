@@ -1,6 +1,6 @@
 # ADR-065 — A turn that ends with text the agent did not say is reminded once
 
-**Date**: 2026-12-07, amended 2026-12-11 and 2026-12-12
+**Date**: 2026-12-07, amended 2026-12-11, 2026-12-12 and 2026-12-13
 **Status**: accepted
 
 ## Context
@@ -20,6 +20,7 @@ The bridge is the client of every prompt turn of its agent: it sees the text the
 - The reminder is `Words.unsaid`, a sentence of the core's language packs, `unsaid_reminder`, in the session's language: it names only the bridge's own tool, `reply`, and asks the agent to say the text with it or to end the turn without writing anything.
 - **A prompt the agent rejects is said, never reminded.** When the agent answers a prompt with an error instead of a stop reason, the adapter says `Words.failed_prompt`, a sentence of the core's language packs, `failed_prompt`, and ends the turn as if it were answered, whatever was written or billed before: a reminder would be one more prompt rejected the same way. On 2026-12-11, a session whose context was full answered every prompt with `Prompt is too long`: each of the speaker's sentences cost two rejected prompts, the user's and its reminder, and ended in silence.
 - A call of a subagent counts as speaking, since the bridge's own server is not always told which session called.
+- **A compaction of the agent's context is not a turn the agent stayed silent in**, decided on 2026-12-13 (#796). The bridge says it starts and that the words said meanwhile wait, as ADR-029 says; these sentences are the bridge's, so they do not count as the agent speaking, and a turn the compaction alone opened ends with it, with no reminder.
 
 ## Consequences
 

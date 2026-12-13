@@ -62,6 +62,8 @@ class Session:
     cancelling: bool
     children: tuple[Child, ...]
     calls: tuple[Call, ...]
+    compacting: bool
+    held: tuple[str, ...]
 
 
 QUIET: Final = Session(
@@ -78,6 +80,8 @@ QUIET: Final = Session(
     cancelling=False,
     children=(),
     calls=(),
+    compacting=False,
+    held=(),
 )
 
 
@@ -171,6 +175,16 @@ class Blocked:
     pass
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Compacting:
+    text: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Compacted:
+    stopped: bool
+
+
 class Unheard(Enum):
     TEXT = "text"
     RESULT = "result"
@@ -192,6 +206,16 @@ class Refuse:
     told: bool
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Hold:
+    pass
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Deliver:
+    words: tuple[str, ...]
+
+
 type Heard = (
     Prompted
     | Asked
@@ -203,6 +227,8 @@ type Heard = (
     | Told
     | Noticed
     | Blocked
+    | Compacting
+    | Compacted
     | ChildChanged
     | ChildSaid
     | ChildActed
@@ -210,7 +236,7 @@ type Heard = (
     | Billed
     | Closed
 )
-type Outcome = Update | Remind | Delegate | Refuse
+type Outcome = Update | Remind | Delegate | Refuse | Hold | Deliver
 
 
 def _spoken(text: str) -> AgentMessageChunk:
@@ -231,7 +257,7 @@ def _reminded(session: Session, unheard: Unheard) -> tuple[Session, Remind]:
 
 def _answered(session: Session, event: Answered) -> tuple[Session, tuple[Outcome, ...]]:
     running = max(session.running - 1, 0)
-    if running:
+    if running or session.compacting:
         return replace(session, running=running, cancelling=False), ()
     unheard = _unheard(session, stopped=event.stopped)
     if unheard is not None:
@@ -259,7 +285,7 @@ def _ended(session: Session) -> tuple[Session, tuple[Outcome, ...]]:
 
 def _rejected(session: Session, event: Rejected) -> tuple[Session, tuple[Outcome, ...]]:
     running = max(session.running - 1, 0)
-    if running:
+    if running or session.compacting:
         return replace(session, running=running, cancelling=False), (_spoken(event.text),)
     ended, outcomes = _ended(session)
     return ended, (_spoken(event.text), *outcomes)
@@ -429,6 +455,8 @@ def _prompted(session: Session) -> tuple[Session, tuple[Outcome, ...]]:
 
 
 def _asked(session: Session, event: Asked) -> tuple[Session, tuple[Outcome, ...]]:
+    if session.compacting:
+        return replace(session, held=(*session.held, *event.words)), (Hold(),)
     if not session.running:
         started, outcomes = _prompted(session)
         return replace(started, unannounced=True, words=event.words), outcomes
@@ -452,6 +480,33 @@ def _blocked(session: Session) -> tuple[Session, tuple[Outcome, ...]]:
     return replace(session, delegated=True), (Delegate(),)
 
 
+def _compacting(session: Session, event: Compacting) -> tuple[Session, tuple[Outcome, ...]]:
+    if session.compacting:
+        return session, ()
+    started = () if session.running else (TurnStarted(),)
+    return replace(session, compacting=True), (*started, _spoken(event.text))
+
+
+def _compacted(session: Session, event: Compacted) -> tuple[Session, tuple[Outcome, ...]]:
+    if not session.compacting:
+        return session, ()
+    over = replace(session, compacting=False, held=())
+    if session.held and not event.stopped:
+        delivered, _ = _asked(over, Asked(words=session.held))
+        return delivered, (Deliver(words=session.held),)
+    return (over, ()) if session.running else _ended(over)
+
+
+def _for_agent(session: Session, event: Blocked | Compacting | Compacted) -> tuple[Session, tuple[Outcome, ...]]:
+    match event:
+        case Blocked():
+            return _blocked(session)
+        case Compacting():
+            return _compacting(session, event)
+        case _:
+            return _compacted(session, event)
+
+
 def _for_turn(session: Session, event: Prompted | Asked | UsedTool) -> tuple[Session, tuple[Outcome, ...]]:
     match event:
         case Prompted():
@@ -468,8 +523,8 @@ def step(session: Session, event: Heard) -> tuple[Session, tuple[Outcome, ...]]:
             return _for_turn(session, event)
         case Answered() | Rejected():
             return _for_answer(session, event)
-        case Blocked():
-            return _blocked(session)
+        case Blocked() | Compacting() | Compacted():
+            return _for_agent(session, event)
         case ChildChanged() | ChildSaid() | ChildActed():
             return _for_child(session, event)
         case Called() | Billed() | Closed():

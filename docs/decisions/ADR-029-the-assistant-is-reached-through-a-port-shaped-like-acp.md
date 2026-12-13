@@ -1,6 +1,6 @@
 # ADR-029 — The assistant is reached through a port shaped like ACP
 
-**Date**: 2026-11-16, amended 2026-12-08, 2026-12-10 and 2026-12-11
+**Date**: 2026-11-16, amended 2026-12-08, 2026-12-10, 2026-12-11 and 2026-12-13
 **Status**: accepted
 
 ## Context
@@ -16,6 +16,8 @@ On 2026-12-08, #390 sets the resume after a restart and the source of the board.
 On 2026-12-10, #391 fills what ACP leaves to the bridge: the voice instructions, ending the session from the agent, and speaking only what the agent means to be said. The ACP SDK 1.1.0 generates, from the schema v1.35.0, an MCP server declared with `"type": "acp"` and a `serverId`, whose MCP messages travel over the ACP connection itself as `mcp/message` requests, wrapping the inner MCP method and its params; the agent advertises it with `mcpCapabilities.acp`, marked unstable in the schema. `claude-agent-acp` 0.115.1, read from its published package, advertises it and serves such a server to Claude Code as a local MCP endpoint of the 2026-07-28 protocol, which takes no `initialize`: Claude Code sends `server/discover`, whose answer carries the server's instructions, then `tools/list` and `tools/call`, each with the envelope of that protocol in its `_meta`. The MCP SDK for Python 2.3.0 serves that protocol in process, through `modern_on_request` and a pair of `DirectDispatcher`. The same schema lets an agent advertise MCP servers over `http` and `sse` too, which agents without MCP-over-ACP take.
 
 On 2026-12-11, in a voice session, the agent often began a turn with tools, reading files, calling `gh`, starting subagents, before saying a word: the acknowledgement played at once, then the speaker heard only the hold music for 17 to 29 s and took it for a change of behaviour. The voice instructions ask the agent to speak first, in the same message as its tools, and it does not always do so; a hook of Claude Code was tried and removed, since it tied the bridge to one agent. ACP v1 gives the client two holds on a tool: answering `session/request_permission`, which the agent sends only for the calls its own permission mode and settings make it ask about, and `session/cancel`, which ends the whole turn, not one call; it reports each tool call with a `tool_call` update carrying its title and kind before running it, and has no means for the client to refuse a call that asks nothing. `claude-agent-acp` 0.115.1, read from its published package, offers the permission modes `default`, `acceptEdits`, `plan`, `dontAsk`, `bypassPermissions` and `auto`, none of which asks the client about every tool; Claude Code runs its read-only tools, such as reading and searching files, without asking, which the session of 2026-12-11 showed. Its `session/cancel` cancels the prompts it received before the cancel, queued ones included, whose words Claude Code then drops, and runs a prompt received after it.
+
+On 2026-12-13, #796: when Claude Code compacts its context, the speaker heard nothing for a long while, and the words said meanwhile seemed lost. ACP v1, in the schema the SDK 1.1.0 generates, lets a client advertise `sessionCapabilities.compaction`; the agent then sends a `compaction_update` with an id and a status, `in_progress` when the compaction starts, then `completed`, `failed` or `cancelled`. `claude-agent-acp` 0.115.1, read from its published package, sends it to a client that advertises the capability, `cancelled` on an interrupt, and replays a completed one on `session/load`; to any other client, it reports the compaction as a tool call titled `Compact conversation`.
 
 ## Decision
 
@@ -67,6 +69,14 @@ The acknowledgement is the bridge's, said at once by the router; the announcemen
 - **The bridge says nothing of it.** A fallback sentence of the bridge would be a second acknowledgement; an agent that never speaks only gets its tools refused, and can still speak or end its turn.
 - **The conformance suite covers it.** A conforming assistant announces itself before using a tool on the user's words, and `AssistantSessionConformance` checks, through the port, that a tool asked for before speaking is refused in silence and the assistant told to speak first, that a tool reported before speaking cancels the turn and tells it so within one turn, and that a tool of the bridge used before speaking is refused with the reason; the fake agent takes the steps of a prompt that starts with given words.
 
+### The agent compacts its context (#796, 2026-12-13)
+
+- **The adapter advertises the compaction.** It sends `sessionCapabilities.compaction` in `initialize` and reads the agent's `compaction_update` on its root session; an agent that does not send one keeps its own way, such as `claude-agent-acp`'s tool call, which is then told like any other. A replayed update is dropped with the rest of the history.
+- **The compaction is said once and held as a turn.** Its start says `Words.compacting`, from the core's language packs, a sentence that names no tool; a start told again says nothing. Outside a turn, the compaction starts one, so that turn taking plays the hold music as for any work, and ends it when the compaction ends; during a turn, the turn stays open until both the compaction and the prompts are over. Its end is logged with its duration and its status.
+- **Words said meanwhile wait for its end.** `prompt` sends nothing while the compaction runs: the adapter says `Words.still_compacting`, keeps the words, and prompts them, in the order said, once the compaction ends; a stop during the compaction drops them, as it drops the turn. `tell` is not held, since the agent queues it and it carries no words of the user. Keeping, delivering and dropping are steps of the adapter's domain.
+- **A compaction is neither a tool nor speech.** It refuses nothing and lifts no refusal: it is no tool used before speaking, and its sentences, said by the bridge, do not count as the agent having spoken, for the reminder of a text left unsaid as for the announcement.
+- **The fake agent covers it.** It runs a compaction step, as `compaction_update`s for a client that advertises the capability and as the `Compact conversation` tool call otherwise.
+
 The acknowledgement is the core's alone, whatever the adapter: no adapter carries it to the agent.
 
 The ACP adapter is the only assistant (#393): the bridge, which no agent starts, launches the agent itself, and a voice session no longer starts inside an agent's own terminal session.
@@ -117,6 +127,10 @@ The ACP adapter is the only assistant (#393): the bridge, which no agent starts,
 - **Subagents as a notion of their own.** ACP has none, and tool calls already carry an id, a title, updates and an end, which is all the board needs.
 
 - **The instructions alone**, which already ask the agent to speak first: they are what failed on 2026-12-11.
+
+- **Reading `claude-agent-acp`'s `Compact conversation` tool call**, or its `_meta.claudeCode`: it needs no capability, but ties the adapter to one agent's title, where ACP has a standard update.
+- **Sending the words said during the compaction at once**, which the agent would queue: the speaker would hear nothing tell him they were kept, and a stop could not drop them.
+- **Counting the compaction as a tool used before speaking**: the agent does not choose it, and cancelling it would only start it again.
 - **A hook of the agent**, as tried with Claude Code: it holds for one agent only, and was removed.
 - **Refusing only through the permissions**, as the stop of ADR-010 does: the tools that make the silence, reading and searching files, ask none.
 - **A permission mode, or settings of the agent, that make it ask for every tool**: no mode of `claude-agent-acp` asks for every tool, and settings such as Claude Code's `permissions.ask` belong to one agent, as the hook did.

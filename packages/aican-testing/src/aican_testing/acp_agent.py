@@ -133,6 +133,10 @@ def _tool(wire: Wire, tool: Mapping[str, str]) -> None:
     )
 
 
+def _compaction(status: str) -> Message:
+    return {"sessionUpdate": "compaction_update", "compactionId": "compaction-1", "status": status}
+
+
 def _child_state(child: str, state: Message) -> Message:
     return {"sessionUpdate": "subagent_update", "sessionId": child, "state": state}
 
@@ -192,6 +196,7 @@ class Agent:
     instructions: str | None = None
     cancelled: bool = False
     subagents: bool = False
+    compaction: bool = False
     reloaded: bool = False
     prompts: int = 0
     later: list[Mapping[str, str]] = field(default_factory=list)
@@ -310,9 +315,19 @@ class Agent:
         self._remembered(step)
         return None
 
+    def _compact(self, seconds: float) -> None:
+        if not self.compaction:
+            _tool(self.wire, {"id": "compaction-1", "title": "Compact conversation", "content": ""})
+            return
+        self.wire.update(_compaction("in_progress"))
+        time.sleep(seconds)
+        self.wire.update(_compaction("completed"))
+
     def _remembered(self, step: Mapping[str, object]) -> None:
         if "pause" in step:
             time.sleep(cast("float", step["pause"]))
+        if "compact" in step:
+            self._compact(cast("float", step["compact"]))
         if "subagent" in step:
             self._run_subagent(cast("Mapping[str, str]", step["subagent"]))
         if "recall" in step:
@@ -338,6 +353,7 @@ class Agent:
         params = cast("Mapping[str, Mapping[str, object]]", message["params"])
         client = params.get("clientCapabilities", {})
         self.subagents = client.get("subagents") is not None
+        self.compaction = "compaction" in cast("Message", client.get("session", {}))
         self.client_meta = client.get("_meta")
         sessions: Message = {"resume": {}} if self.script.get("resumes") else {}
         capabilities: Message = {

@@ -19,7 +19,7 @@ from acp.schema import (
 from aican_assistant_acp.domain.action import Hidden
 from aican_assistant_acp.domain.permission import Option, Request
 from aican_assistant_acp.domain.session import Billed, Called, ChildActed, ChildChanged, ChildSaid, Said
-from aican_assistant_acp.implementation.acp.engine import heard_of, request_of
+from aican_assistant_acp.implementation.acp.engine import compaction_log, heard_of, request_of
 from aican_testing.assistant_conformance import WORDS
 from hypothesis import given
 from hypothesis import strategies as st
@@ -280,3 +280,15 @@ def test_a_command_with_a_background_flag_that_is_not_true_runs_in_the_foregroun
 
 def test_whose_request_it_is_comes_from_its_caller() -> None:
     assert not asked_with({"command": "ls"}).main
+
+
+def test_a_compaction_completed_is_logged_with_its_duration() -> None:
+    assert compaction_log("completed", None, 12.34) == "the agent compacted its context in 12.3 s"
+
+
+def test_a_compaction_failed_is_logged_with_its_duration_and_its_error() -> None:
+    assert compaction_log("failed", "too long", 2) == "the agent failed to compact its context after 2.0 s: too long"
+
+
+def test_a_compaction_cancelled_is_logged_with_its_duration() -> None:
+    assert compaction_log("cancelled", None, 0.5) == "the agent's compaction of its context ended cancelled after 0.5 s"

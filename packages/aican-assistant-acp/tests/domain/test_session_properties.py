@@ -11,6 +11,9 @@ from aican_assistant_acp.domain.session import (
     ChildChanged,
     ChildSaid,
     Closed,
+    Compacted,
+    Compacting,
+    Deliver,
     Heard,
     Outcome,
     Prompted,
@@ -185,3 +188,34 @@ def written_then_rejected(texts: list[str], *, reported: bool) -> list[Heard]:
 def test_a_rejected_prompt_never_reminds_the_agent(texts: list[str], *, reported: bool) -> None:
     _, told = played(written_then_rejected(texts, reported=reported))
     assert count(told, Remind) == 0
+
+
+COMPACTING: Final = Compacting(text="One moment.")
+COMPACTED: Final = Compacted(stopped=False)
+
+
+def delivered(told: tuple[Outcome, ...]) -> tuple[str, ...]:
+    return tuple(word for update in told if isinstance(update, Deliver) for word in update.words)
+
+
+@given(texts=st.lists(WORDS))
+def test_every_word_said_during_a_compaction_is_delivered_once_in_order(texts: list[str]) -> None:
+    _, told = played([COMPACTING, *(Asked(words=(text,)) for text in texts), COMPACTED])
+    assert delivered(told) == tuple(texts)
+
+
+def compacted_while_asked(texts: list[str]) -> list[Heard]:
+    answered: list[Heard] = [ANSWERED] if texts else []
+    return [COMPACTING, *(Asked(words=(text,)) for text in texts), COMPACTED, *answered]
+
+
+@given(texts=st.lists(WORDS))
+def test_a_compaction_outside_a_turn_starts_and_ends_one_turn(texts: list[str]) -> None:
+    _, told = played(compacted_while_asked(texts))
+    assert (count(told, TurnStarted), count(told, TurnEnded)) == (1, 1)
+
+
+@given(times=st.integers(min_value=1, max_value=5))
+def test_a_compaction_is_said_once_however_often_it_is_told(times: int) -> None:
+    _, told = played([COMPACTING] * times)
+    assert heard_aloud(told) == ["One moment."]

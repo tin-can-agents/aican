@@ -383,6 +383,24 @@ def test_the_fake_agent_runs_a_subagent_in_a_child_session() -> None:
     ]
 
 
+COMPACTION: Final[Message] = {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {"protocolVersion": 1, "clientCapabilities": {"session": {"compaction": {}}}},
+}
+
+
+def test_the_fake_agent_compacts_its_context_as_a_tool_call_for_a_client_without_compaction() -> None:
+    _, sent = played({"turn": [{"compact": 0}]}, INITIALIZE, PROMPT)
+    assert kinds(sent) == ["tool_call", "tool_call_update", "tool_call_update"]
+
+
+def test_the_fake_agent_tells_a_client_with_compaction_when_it_compacts_its_context() -> None:
+    _, sent = played({"turn": [{"compact": 0}]}, COMPACTION, PROMPT)
+    assert [update["status"] for update in updates(sent)] == ["in_progress", "completed"]
+
+
 def test_the_fake_agent_ends_a_background_subagent_after_the_turn() -> None:
     _, sent = played({"turn": [{"subagent": {**SUBAGENT, "background": "yes"}}]}, SUBAGENTS, PROMPT)
     assert (results(sent[-2:-1]), kinds(sent[-1:])) == ([{"stopReason": "end_turn"}], ["subagent_update"])
