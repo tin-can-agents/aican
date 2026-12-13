@@ -996,7 +996,7 @@ class ToolSettings(Section):
         default_factory=dict,
         description=(
             "The orders of a standard that a tool of no standard also takes, such as a pause or the volume: the "
-            "command of the standard, such as `org.mpris.MediaPlayer2.Player.Pause`, and the tool's command that "
+            "command of the standard, such as `org.example.Player.Pause`, and the tool's command that "
             "does the same. The order is then heard in the same sentences; the command still needs `auto`."
         ),
     )
