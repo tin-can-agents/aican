@@ -5,6 +5,19 @@ import anyio
 from aican_audio.pcm import SAMPLE_BYTES, ramp
 from aican_player.track import RATE, Ended
 
+from aican_player_builtin.domain.reading import (
+    Read,
+    Reading,
+    filled,
+    kept,
+    opened,
+    position,
+    reopened,
+    split,
+    taken_back,
+    wanted,
+)
+from aican_player_builtin.domain.resuming import Left, taken_up
 from aican_player_builtin.implementation.ffmpeg.decoding import Broken, decoded
 
 if TYPE_CHECKING:
@@ -20,69 +33,45 @@ KEPT: Final = 4
 type Frames = Iterator[bytes | Broken]
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
-class _Read:
-    pcm: bytes
-    ended: bool
-    reason: str | None
-
-
-def _read(frames: Frames, size: int) -> _Read:
+def _read(frames: Frames, size: int) -> Read:
     pcm = bytearray()
     for frame in frames:
         if isinstance(frame, Broken):
-            return _Read(pcm=bytes(pcm), ended=True, reason=frame.reason)
+            return Read(pcm=bytes(pcm), ended=True, reason=frame.reason)
         pcm += frame
         if len(pcm) >= size:
-            return _Read(pcm=bytes(pcm), ended=False, reason=None)
-    return _Read(pcm=bytes(pcm), ended=True, reason=None)
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class _Left:
-    track: Track
-    at: float
+            return Read(pcm=bytes(pcm), ended=False, reason=None)
+    return Read(pcm=bytes(pcm), ended=True, reason=None)
 
 
 @dataclass(slots=True, kw_only=True)
 class _Reading:
-    track: Track
-    start: float
+    state: Reading
     frames: Frames
-    decoded: int = 0
-    ahead: bytes = b""
-    sent: bytes = b""
-    ended: bool = False
-    heard: bool = False
-    reason: str | None = None
 
     async def fill(self, size: int) -> None:
-        if len(self.ahead) >= size or self.ended:
+        missing = wanted(self.state, size)
+        if not missing:
             return
-        frames, missing = self.frames, size - len(self.ahead)
-        read = await anyio.to_thread.run_sync(_read, frames, missing, abandon_on_cancel=True)
-        if frames is self.frames:
-            self.ahead += read.pcm
-            self.decoded += len(read.pcm)
-            self.ended, self.reason = read.ended, read.reason
-            self.heard = self.heard or bool(read.pcm)
+        opening = self.state.opening
+        read = await anyio.to_thread.run_sync(_read, self.frames, missing, abandon_on_cancel=True)
+        self.state = filled(self.state, read, opening)
 
     def split(self, size: int) -> bytes:
-        piece, self.ahead = self.ahead[:size], self.ahead[size:]
+        self.state, piece = split(self.state, size)
         return piece
 
     def keep(self, piece: bytes, size: int) -> None:
-        self.sent = (self.sent + piece)[-size:]
+        self.state = kept(self.state, piece, size)
 
     def take_back(self, size: int) -> None:
-        self.ahead = self.sent[len(self.sent) - min(size, len(self.sent)) :] + self.ahead
-        self.sent = b""
+        self.state = taken_back(self.state, size)
 
     def position(self, rate: int) -> float:
-        return self.start + (self.decoded - len(self.ahead)) / (rate * SAMPLE_BYTES)
+        return position(self.state, rate * SAMPLE_BYTES)
 
     def reopen(self, frames: Frames) -> None:
-        self.frames, self.ahead, self.ended, self.reason = frames, b"", False, None
+        self.state, self.frames = reopened(self.state), frames
 
 
 @dataclass(slots=True, kw_only=True)
@@ -94,7 +83,7 @@ class FfmpegPlayer:
     rate: int = RATE
     chunk: float = CHUNK
     reading: _Reading | None = field(default=None, init=False)
-    left: _Left | None = field(default=None, init=False)
+    left: Left | None = field(default=None, init=False)
     waiting: anyio.Event | None = field(default=None, init=False)
 
     def _size(self, seconds: float) -> int:
@@ -105,11 +94,11 @@ class FfmpegPlayer:
 
     def _taken_up(self, track: Track) -> float:
         left, self.left = self.left, None
-        return left.at if left is not None and left.track == track else 0.0
+        return taken_up(left, track)
 
     async def play(self, track: Track, /, *, rising: bool, resumed: bool) -> Ended:
         start = self._taken_up(track) if resumed else 0.0
-        reading = _Reading(track=track, start=start, frames=self._opened(track, start))
+        reading = _Reading(state=opened(track, start), frames=self._opened(track, start))
         self.reading, self.waiting = reading, None
         try:
             return await self._played(reading, rising=rising)
@@ -117,7 +106,7 @@ class FfmpegPlayer:
             if self.waiting is None:
                 self._fall(reading)
             if resumed:
-                self.left = _Left(track=track, at=reading.position(self.rate))
+                self.left = Left(track=track, at=reading.position(self.rate))
             raise
         finally:
             self.reading = None
@@ -128,8 +117,8 @@ class FfmpegPlayer:
             return
         self.waiting = anyio.Event()
         self._fall(self.reading)
-        if self.reading.track.live:
-            self.reading.reopen(self._opened(self.reading.track, 0.0))
+        if self.reading.state.track.live:
+            self.reading.reopen(self._opened(self.reading.state.track, 0.0))
 
     async def resume(self) -> None:
         await anyio.lowlevel.checkpoint()
@@ -169,7 +158,7 @@ class FfmpegPlayer:
     async def _paced(self, reading: _Reading) -> None:
         await self.sleep(self.chunk)
         while self.output.queued() > HELD_BACK * self._size(self.chunk):
-            if reading.track.live:
+            if reading.state.track.live:
                 _ = await self._piece(reading, self.chunk)
             await self.sleep(self.chunk)
 
@@ -181,7 +170,7 @@ class FfmpegPlayer:
             await self.waiting.wait()
             await self._rise(reading)
             await self._steady(reading)
-        return Ended(heard=reading.heard, reason=reading.reason)
+        return Ended(heard=reading.state.heard, reason=reading.state.reason)
 
 
 @dataclass(frozen=True, slots=True)
