@@ -5,6 +5,7 @@ import anyio
 from aican_audio.pcm import SAMPLE_BYTES, ramp
 from aican_player.track import RATE, Ended
 
+from aican_player_builtin.domain.resuming import Left, taken_up
 from aican_player_builtin.implementation.ffmpeg.decoding import Broken, decoded
 
 if TYPE_CHECKING:
@@ -36,12 +37,6 @@ def _read(frames: Frames, size: int) -> _Read:
         if len(pcm) >= size:
             return _Read(pcm=bytes(pcm), ended=False, reason=None)
     return _Read(pcm=bytes(pcm), ended=True, reason=None)
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class _Left:
-    track: Track
-    at: float
 
 
 @dataclass(slots=True, kw_only=True)
@@ -94,7 +89,7 @@ class FfmpegPlayer:
     rate: int = RATE
     chunk: float = CHUNK
     reading: _Reading | None = field(default=None, init=False)
-    left: _Left | None = field(default=None, init=False)
+    left: Left | None = field(default=None, init=False)
     waiting: anyio.Event | None = field(default=None, init=False)
 
     def _size(self, seconds: float) -> int:
@@ -105,7 +100,7 @@ class FfmpegPlayer:
 
     def _taken_up(self, track: Track) -> float:
         left, self.left = self.left, None
-        return left.at if left is not None and left.track == track else 0.0
+        return taken_up(left, track)
 
     async def play(self, track: Track, /, *, rising: bool, resumed: bool) -> Ended:
         start = self._taken_up(track) if resumed else 0.0
@@ -117,7 +112,7 @@ class FfmpegPlayer:
             if self.waiting is None:
                 self._fall(reading)
             if resumed:
-                self.left = _Left(track=track, at=reading.position(self.rate))
+                self.left = Left(track=track, at=reading.position(self.rate))
             raise
         finally:
             self.reading = None
