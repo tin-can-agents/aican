@@ -3192,8 +3192,11 @@ Feature: Turn taking
     the sentence being spoken, never for the speaker's silence nor for the hold music, which goes on
     and resumes on the new transport. A sentence whose voice has not started yet is said on the new
     transport. Until the new transport is active, the old one is still heard: what the speaker says is
-    kept, unacknowledged, and reaches the assistant once the new transport speaks; what the assistant
-    says, the announcements and the notifications wait and follow it. The bridge first says, on the
+    kept, unacknowledged, and reaches the assistant once the new transport speaks, but for an order to
+    one of the user's tools, which runs as soon as the transport that heard it, the old one or the new
+    one, has heard it; an order that fails meanwhile is kept, neither forwarded nor said, and reaches
+    the assistant with what failed once the new transport speaks. What the assistant says, the
+    announcements and the notifications wait and follow it. The bridge first says, on the
     new transport, that the transport changed. When the new transport fails, the bridge keeps the old
     one and says so on it; when the old one cannot be reopened either, the bridge recovers and holds
     everything until a transport speaks again, then says that the switch failed.
@@ -3328,6 +3331,73 @@ Feature: Turn taking
       And the assistant replied "Good."
       When the new transport is active
       Then the assistant hears the words before the reply is said
+
+    Scenario: An order given during the switch runs once the turn settles
+      Given the assistant is silent
+      And the bridge switched its transport
+      And the speaker gave the order "VLC pause."
+      When the speaker stays silent
+      Then the bridge runs the order "VLC pause."
+
+    Scenario: An order that ran during the switch is not run again once the new transport is active
+      Given the assistant is silent
+      And the bridge switched its transport
+      And the speaker gave the order "VLC pause."
+      And the speaker stayed silent
+      When the new transport is active
+      Then the bridge runs no order
+
+    Scenario: An order that fails during the switch is neither forwarded nor said
+      Given the assistant is silent
+      And the bridge switched its transport
+      And the speaker gave the order "VLC pause."
+      And the speaker stayed silent
+      When the order "VLC pause." fails because "VLC is not running"
+      Then nothing happens
+
+    Scenario: An order that failed during the switch reaches the assistant once the new transport is active
+      Given the assistant is silent
+      And the bridge switched its transport
+      And the speaker gave the order "VLC pause."
+      And the speaker stayed silent
+      And the order "VLC pause." failed because "VLC is not running"
+      When the new transport is active
+      Then the assistant hears "VLC pause." with the failure "VLC is not running"
+
+    Scenario: An order that ran before the switch is told with one that failed during it
+      Given the assistant is silent
+      And the order "VLC pause." ran
+      And the bridge switched its transport
+      And the order "VLC next." failed because "VLC is not running"
+      When the new transport is active
+      Then the assistant is told that the order "VLC pause." ran, and when
+
+    Scenario: An order that failed during the switch wakes the assistant once the new transport is active
+      Given the assistant is silent
+      And the bridge switched its transport
+      And the order "VLC pause." failed because "VLC is not running"
+      When the new transport is active
+      Then the assistant counts as working
+
+    Scenario: An order that ran, told with one that failed during the switch, is not told again
+      Given the assistant is silent
+      And the order "VLC pause." ran
+      And the bridge switched its transport
+      And the order "VLC next." failed because "VLC is not running"
+      And the new transport is now active
+      And the speaker said "Where are we?"
+      When the speaker stays silent
+      Then the assistant is told of no order
+
+    Scenario: An order that failed during a switch is not told again after the next one
+      Given the assistant is silent
+      And the bridge switched its transport
+      And the order "VLC pause." failed because "VLC is not running"
+      And the new transport is now active
+      And the bridge switched its transport
+      And the order "VLC next." failed because "VLC is not running"
+      When the new transport is active
+      Then the assistant hears "VLC next." with the failure "VLC is not running"
 
     Scenario: An acknowledgement chosen before the switch is not played
       Given the assistant is silent

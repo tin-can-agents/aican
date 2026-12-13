@@ -1055,6 +1055,7 @@ def test_a_conversation_starts_silent_idle_and_with_the_rules_it_is_given() -> N
         rebuilt=False,
         ordering=False,
         untold=(),
+        failures=(),
         held_since=None,
         voice_ready=True,
         loading=False,

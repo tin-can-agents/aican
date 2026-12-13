@@ -780,6 +780,7 @@ class Conversation:
     rebuilt: bool
     ordering: bool
     untold: tuple[RanOrder, ...]
+    failures: tuple[Forward, ...]
     held_since: float | None
     voice_ready: bool
     loading: bool
@@ -851,6 +852,7 @@ def new_conversation(
         rebuilt=False,
         ordering=False,
         untold=(),
+        failures=(),
         held_since=None,
         voice_ready=voice_ready,
         loading=False,
@@ -1353,10 +1355,23 @@ def _run_order(state: Conversation) -> Step:
     return _synthesize_next(ran, (RunOrder(text=text),))
 
 
+def _failure(state: Conversation, event: OrderFailed) -> Forward:
+    return Forward(text=event.text, interrupted=False, pieces=1, failure=event.reason, ran=state.untold)
+
+
 def _order_failed(state: Conversation, event: OrderFailed) -> Step:
-    forward = Forward(text=event.text, interrupted=False, pieces=1, failure=event.reason, ran=state.untold)
-    told = _synthesize_next(replace(state, working=True, untold=()), (forward,))
+    told = _synthesize_next(replace(state, working=True, untold=()), (_failure(state, event),))
     return _await_answer(*_await_hold_after_voice(*told, event.at))
+
+
+def _keep_failure(state: Conversation, event: OrderFailed) -> Step:
+    return replace(state, failures=(*state.failures, _failure(state, event)), untold=()), ()
+
+
+def _forward_failures(state: Conversation) -> Step:
+    if not state.failures:
+        return state, ()
+    return _await_answer(replace(state, failures=(), working=True), state.failures)
 
 
 def _answering(state: Conversation, *, answering: bool) -> Conversation:
@@ -1368,10 +1383,10 @@ def _answering(state: Conversation, *, answering: bool) -> Conversation:
 def _forward(state: Conversation, ticket: int, at: float) -> Step:
     if state.settling != ticket:
         return state, ()
-    if state.switching is not None:
-        return replace(state, settling=None, hearing=False), ()
     if state.ordering:
         return _run_order(state)
+    if state.switching is not None:
+        return replace(state, settling=None, hearing=False), ()
     acknowledging = not state.acknowledged and not is_talking(state, at)
     answered = acknowledging and state.answered and not state.interrupted and len(state.heard) == 1
     text = " ".join(state.heard)
@@ -1576,6 +1591,8 @@ def _on_order(state: Conversation, event: OrderFailed | OrderRan) -> Step:
     match event:
         case OrderFailed() if state.listening_paused:
             return state, (Dropped(),)
+        case OrderFailed() if state.switching is not None:
+            return _keep_failure(state, event)
         case OrderFailed():
             return _order_failed(state, event)
         case OrderRan(text=text, done=done, ran_at=ran_at):
@@ -2068,9 +2085,9 @@ def _switch(state: Conversation) -> Step:
 def _end_switch(state: Conversation, said: Command) -> Step:
     if state.switching is None:
         return state, ()
-    released = replace(state, switching=None)
+    released, failures = _forward_failures(replace(state, switching=None))
     told, forwarded = (released, ()) if released.hearing else _forward_heard(released)
-    return _synthesize_next(told, (said, *forwarded))
+    return _synthesize_next(told, (said, *failures, *forwarded))
 
 
 def _lose_transport(state: Conversation) -> Step:

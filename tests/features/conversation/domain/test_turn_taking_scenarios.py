@@ -841,6 +841,11 @@ def the_bridge_runs_the_order(turn: Turn, words: str) -> None:
     assert RunOrder(text=words) in turn.commands
 
 
+@then("the bridge runs no order")
+def the_bridge_runs_no_order(turn: Turn) -> None:
+    assert not any(isinstance(command, RunOrder) for command in turn.commands)
+
+
 @then(parsers.parse('the assistant hears "{words}" with the failure "{reason}"'))
 def claude_hears_with_the_failure(turn: Turn, words: str, reason: str) -> None:
     assert (forwarded(turn).text, forwarded(turn).failure) == (words, reason)
@@ -1151,6 +1156,11 @@ def the_bridge_does_not_wait_for_claude_code_to_answer(turn: Turn) -> None:
 @then("the bridge says that the assistant does not answer")
 def the_bridge_says_that_claude_code_does_not_answer(turn: Turn) -> None:
     assert any(isinstance(command, Synthesize) and command.sentence == UNANSWERED for command in turn.commands)
+
+
+@then("the assistant counts as working")
+def claude_counts_as_working(turn: Turn) -> None:
+    assert turn.state.working
 
 
 @then("the assistant no longer counts as working")
@@ -2073,6 +2083,11 @@ def the_bridge_switches_its_transport(turn: Turn) -> Turn:
 @when("the new transport is active", target_fixture="turn")
 def the_new_transport_is_active(turn: Turn) -> Turn:
     return after(turn, TransportSwitched())
+
+
+@given("the new transport is now active", target_fixture="turn")
+def the_new_transport_is_now_active(turn: Turn) -> Turn:
+    return the_new_transport_is_active(turn)
 
 
 @when("the new transport fails and the old one is kept", target_fixture="turn")

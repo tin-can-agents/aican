@@ -240,6 +240,7 @@ sequenceDiagram
     end
     opt you choose another transport among those allowed and run aican settings reload
         Note over bridge: the new transport opens beside the running one,<br/>and nothing new is said or forwarded
+        Note over bridge: a direct order heard meanwhile runs at once;<br/>if it fails, the agent hears of it once the switch ends
         alt it cannot open
             bridge->>you: on the running transport, « The switch failed: the connection stays as it was. »
         else it opens
