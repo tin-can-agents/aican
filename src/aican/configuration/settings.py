@@ -347,7 +347,7 @@ class HoldMusicSettings(AdaptedSection):
     replaced: ClassVar[bool] = True
     kept: ClassVar[frozenset[str]] = frozenset({"startup"})
     adapter: Annotated[str, Field(min_length=1)] = Field(
-        default="file",
+        default="playlist",
         description=(
             "Name of the audio source adapter, as its package registers it in the entry point group "
             "`aican.audio_sources`, of the music played while you wait for a reply. Its settings sit in the table "

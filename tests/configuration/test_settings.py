@@ -550,8 +550,8 @@ def test_smart_turn_is_chosen_from_the_environment(config_file: Path, monkeypatc
     assert load_settings(config_file).end_of_turn.adapter == "smart_turn"
 
 
-def test_the_hold_music_is_played_from_a_file_by_default(config_file: Path) -> None:
-    assert load_settings(config_file).hold_music.adapter == "file"
+def test_the_hold_music_is_played_from_a_playlist_by_default(config_file: Path) -> None:
+    assert load_settings(config_file).hold_music.adapter == "playlist"
 
 
 def test_the_hold_music_can_be_none(tmp_path: Path) -> None:
