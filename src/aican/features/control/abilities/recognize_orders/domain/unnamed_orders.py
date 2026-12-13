@@ -30,13 +30,13 @@ class Unaimed:
 
 
 def _latest(active: tuple[Running, ...]) -> tuple[Running, ...] | str:
-    ranked = tuple((each.rank, each) for each in active if each.rank is not None)
+    ranked = {each.rank: each for each in active if each.rank is not None}
     if len(active) == 1:
         return active
     if not ranked:
         aliases = ", ".join(each.alias for each in active)
         return f"several tools are active, none started since the bridge watches: {aliases}"
-    return (max(ranked, key=lambda pair: pair[0])[1],)
+    return (ranked[max(ranked)],)
 
 
 def _targets(aim: Aim, running: tuple[Running, ...], paused: frozenset[str]) -> tuple[Running, ...] | str:
