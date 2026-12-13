@@ -1205,8 +1205,7 @@ def _sounding_acknowledgement(state: Conversation, at: float) -> PlayAcknowledge
 
 
 def _paused(state: Conversation, stopped: tuple[Said, ...], at: float) -> Paused:
-    earlier = () if state.paused is None else state.paused.sentences
-    return Paused(sentences=(*earlier, *stopped), acknowledgement=_sounding_acknowledgement(state, at))
+    return Paused(sentences=stopped, acknowledgement=_sounding_acknowledgement(state, at))
 
 
 def _interrupt(state: Conversation, at: float) -> Step:

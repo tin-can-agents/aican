@@ -2435,6 +2435,33 @@ Feature: Turn taking
       When the speaker only makes a noise
       Then the acknowledgement plays again before the reply
 
+    Scenario: An acknowledgement played again and cut again comes back after the next noise
+      Given the assistant is silent
+      And the speaker said "Where are we?"
+      And the speaker stayed silent
+      And the acknowledgement was ready
+      And the acknowledgement played for 2.0 s
+      And the assistant replied "I found three of them."
+      And the assistant's voice for "I found three of them." was ready
+      And the speaker's voice was detected over the acknowledgement
+      And the speaker only made a noise
+      And the acknowledgement played for 2.0 s
+      And the speaker started talking at 7.5 s
+      When the speaker only makes a noise
+      Then the bridge plays the acknowledgement
+
+    Scenario: A noise after the voice came just as the acknowledgement ended does not play it again
+      Given the assistant is silent
+      And the speaker said "Where are we?"
+      And the speaker stayed silent
+      And the acknowledgement was ready
+      And the acknowledgement played for 2.0 s
+      And the assistant replied "I found three of them."
+      And the assistant's voice for "I found three of them." was ready
+      And the speaker started talking at 7 s
+      When the speaker only makes a noise
+      Then the bridge plays no acknowledgement
+
     Scenario: A noise over an acknowledgement with no reply behind it leaves it playing
       Given the assistant is silent
       And the speaker said "Where are we?"
@@ -2756,6 +2783,14 @@ Feature: Turn taking
       When the speaker stays silent
       Then the session goes on
 
+    Scenario: Words said before the goodbye is voiced keep the session going
+      Given the assistant is silent
+      And the assistant said goodbye with "See you tomorrow."
+      And the speaker said "Wait, one more thing."
+      And the speaker stayed silent
+      When the assistant's voice for "See you tomorrow." is ready
+      Then the session goes on
+
     Scenario: A noise over the goodbye still asks whether to end the session
       Given the assistant is silent
       And the assistant said goodbye with "See you tomorrow."
@@ -2830,6 +2865,14 @@ Feature: Turn taking
       And an agent finished and 0 are left at work
       When the person asks to end the session
       Then the bridge leaves as soon as asked
+
+    Scenario: An agent finishing while another works keeps the question about it
+      Given the assistant is silent
+      And an agent started and 2 are at work
+      And the assistant said goodbye with "See you tomorrow."
+      And an agent finished and 1 is left at work
+      When the assistant says goodbye with "Goodbye then."
+      Then the assistant starts saying "Goodbye then."
 
     Scenario: The person's command while the voice loads asks nothing
       Given the voice is loading
@@ -3467,6 +3510,20 @@ Feature: Turn taking
       Given the assistant is silent
       When the new transport fails and the old one is lost
       Then nothing happens
+
+    Scenario: A reply after a transport lost with no switch under way is said
+      Given the assistant is silent
+      And the new transport failed and the old one was lost
+      When the assistant replies "Good."
+      Then the assistant starts saying "Good."
+
+    Scenario: The bridge recovering hands nothing over once the sentence being voiced ends
+      Given the assistant is silent
+      And the assistant started saying "I found three of them."
+      And the bridge switched its transport
+      And the new transport failed and the old one was lost
+      When the voice of that sentence ends
+      Then the bridge does not hand the transport over yet
 
   Rule: Nothing the speaker says is taken until the voice is ready
     The bridge starts the assistant at once, before the speech server can speak, so that the
