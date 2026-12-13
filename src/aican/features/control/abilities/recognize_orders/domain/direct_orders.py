@@ -145,8 +145,8 @@ def _level(tool: ToolCommands, command: Command, found: Found) -> Level | None:
     level, declared = found.order.level, tool.orders.get(found.command)
     if level is None or declared is None:
         return level
-    parameter = next(iter(takes(command)), level.parameter)
-    return replace(level, parameter=parameter, scale=level.scale if declared.scale is None else declared.scale)
+    scale = level.scale if declared.scale is None else declared.scale
+    return next((replace(level, parameter=parameter, scale=scale) for parameter in takes(command)), level)
 
 
 def _call(command: Command, level: Level | None, intent: Intent) -> Call | str:
