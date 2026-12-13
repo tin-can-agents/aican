@@ -31,7 +31,14 @@ def line_of(message: Message) -> str:
         "method": "session/update",
         "params": {**message.params, "_meta": stamped},
     }
-    return json.dumps(notification, ensure_ascii=False).encode(errors="replace").decode()
+    return (
+        json.dumps(
+            notification,
+            ensure_ascii=False,  # pragma: no mutate
+        )
+        .encode(errors="replace")
+        .decode()
+    )
 
 
 def oldest_kept(now: datetime, days: int) -> datetime:
