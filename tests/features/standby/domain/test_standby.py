@@ -80,6 +80,10 @@ def test_a_bridge_that_slept_is_woken_again_by_an_arrival() -> None:
     assert last(MARC, MARC_LEFT, GraceLasted(ticket=0), MARC) == (Wake(),)
 
 
+def test_a_session_started_after_sleeping_on_the_grace_delay_starts_a_new_one() -> None:
+    assert last(MARC, MARC_LEFT, GraceLasted(ticket=0), SessionStarted()) == (Wake(), AwaitGrace(ticket=1))
+
+
 def test_coming_back_within_the_grace_delay_changes_nothing() -> None:
     assert last(MARC, MARC_LEFT, MARC) == ()
 
