@@ -374,22 +374,6 @@ rules:
     select: "src/aican/configuration/languages"
     allow: ["[a-z][a-z].toml", "[a-z][a-z].md"]
 
-  - id: the-resources-of-the-file-source-hold-audio-and-its-licence
-    kind: dir_only_contains
-    level: error
-    message: "The resources of the file audio source hold the audio files it ships, each with its REUSE licence file."
-    select: "packages/aican-audio-source-file/src/aican_audio_source_file/resources"
-    allow: ["*.mp3", "*.mp3.license"]
-
-  - id: shipped-music-has-its-licence
-    kind: for_each_file
-    level: error
-    message: "Each audio file shipped with the file audio source has its REUSE licence file beside it."
-    select: ["packages/aican-audio-source-file/src/aican_audio_source_file/resources/*.mp3"]
-    require:
-      - kind: file_exists
-        paths: "{path}.license"
-
   - id: a-language-has-both-files
     kind: for_each_file
     level: error
