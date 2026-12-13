@@ -2831,6 +2831,14 @@ Feature: Turn taking
       When the person asks to end the session
       Then the bridge leaves as soon as asked
 
+    Scenario: An agent finishing while another works keeps the question about it
+      Given the assistant is silent
+      And an agent started and 2 are at work
+      And the assistant said goodbye with "See you tomorrow."
+      And an agent finished and 1 is left at work
+      When the assistant says goodbye with "Goodbye then."
+      Then the assistant starts saying "Goodbye then."
+
     Scenario: The person's command while the voice loads asks nothing
       Given the voice is loading
       And an agent started and 1 is at work
