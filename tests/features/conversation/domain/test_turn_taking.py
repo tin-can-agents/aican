@@ -63,6 +63,7 @@ from aican.features.conversation.domain.turn_taking import (
     Synthesized,
     TakeRebuilt,
     Transcribed,
+    TransportSwitchAsked,
     TurnOver,
     TurnSettings,
     Uninterruptible,
@@ -1767,3 +1768,21 @@ def asked_to_resume(text: str) -> Transcribed:
 
 def test_once_the_order_to_resume_ran_the_line_is_no_longer_hung_up() -> None:
     assert state_after(ConversationEnded(), asked_to_resume("Let's resume.")).hung_up is False
+
+
+def test_words_settled_during_a_switch_are_no_longer_being_heard() -> None:
+    assert (
+        state_after(
+            TransportSwitchAsked(), plain_words("Where are we?", at=1.0), SilenceLasted(ticket=0, at=2.0)
+        ).hearing
+        is False
+    )
+
+
+def test_words_settled_during_a_switch_await_no_more_silence() -> None:
+    assert (
+        state_after(
+            TransportSwitchAsked(), plain_words("Where are we?", at=1.0), SilenceLasted(ticket=0, at=2.0)
+        ).settling
+        is None
+    )
