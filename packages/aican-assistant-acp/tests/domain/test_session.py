@@ -25,8 +25,12 @@ from aican_assistant_acp.domain.session import (
     ChildChanged,
     ChildSaid,
     Closed,
+    Compacted,
+    Compacting,
     Delegate,
+    Deliver,
     Heard,
+    Hold,
     Noticed,
     Outcome,
     Phase,
@@ -564,3 +568,83 @@ def test_a_tool_that_speaks_lifts_the_refusal_and_keeps_the_rest() -> None:
 
 def test_words_that_join_a_turn_already_running_only_count_one_more_prompt() -> None:
     assert after(RUNNING, ASKED) == replace(QUIET, running=2)
+
+
+COMPACTING: Final = Compacting(text="One moment.")
+COMPACTED: Final = Compacted(stopped=False)
+STOPPED: Final = Compacted(stopped=True)
+HELD: Final = Deliver(words=("Note.", "Hello."))
+
+
+def test_a_compaction_outside_a_turn_starts_one_and_is_said() -> None:
+    assert heard(QUIET, COMPACTING) == (TurnStarted(), said("One moment."))
+
+
+def test_a_compaction_during_a_turn_is_only_said() -> None:
+    assert heard(RUNNING, COMPACTING) == (said("One moment."),)
+
+
+def test_a_compaction_told_twice_is_said_once() -> None:
+    assert heard(QUIET, COMPACTING, COMPACTING) == (TurnStarted(), said("One moment."))
+
+
+def test_a_compaction_outside_a_turn_ends_its_turn_once_over() -> None:
+    assert heard(QUIET, COMPACTING, COMPACTED)[-1] == ENDED
+
+
+def test_a_compaction_outside_a_turn_leaves_nothing_behind() -> None:
+    assert after(QUIET, COMPACTING, COMPACTED) == QUIET
+
+
+def test_a_compaction_during_a_turn_leaves_the_turn_running_once_over() -> None:
+    assert after(RUNNING, COMPACTING, COMPACTED) == RUNNING
+
+
+def test_the_end_of_a_compaction_never_started_is_ignored() -> None:
+    assert heard(QUIET, COMPACTED) == ()
+
+
+def test_the_words_said_during_a_compaction_are_held() -> None:
+    assert heard(QUIET, COMPACTING, ASKED) == (TurnStarted(), said("One moment."), Hold())
+
+
+def test_the_words_held_are_delivered_once_the_compaction_is_over() -> None:
+    assert heard(QUIET, COMPACTING, ASKED, COMPACTED)[-1] == HELD
+
+
+def test_the_words_held_twice_are_delivered_together() -> None:
+    assert heard(QUIET, COMPACTING, ASKED, Asked(words=("More.",)), COMPACTED)[-1] == Deliver(
+        words=("Note.", "Hello.", "More.")
+    )
+
+
+def test_the_words_delivered_start_a_turn_whose_tools_are_refused_until_the_assistant_speaks() -> None:
+    assert after(QUIET, COMPACTING, ASKED, COMPACTED) == UNANNOUNCED
+
+
+def test_the_words_delivered_during_a_turn_join_it() -> None:
+    assert after(RUNNING, COMPACTING, ASKED, COMPACTED) == replace(QUIET, running=2)
+
+
+def test_the_words_held_are_dropped_when_the_compaction_is_stopped() -> None:
+    assert heard(QUIET, COMPACTING, ASKED, STOPPED)[-1] == ENDED
+
+
+def test_a_stopped_compaction_during_a_turn_leaves_the_turn_running() -> None:
+    assert after(RUNNING, COMPACTING, ASKED, STOPPED) == RUNNING
+
+
+def test_a_turn_answered_during_a_compaction_waits_for_its_end() -> None:
+    assert heard(RUNNING, COMPACTING, ANSWERED) == (said("One moment."),)
+
+
+def test_a_turn_answered_during_a_compaction_ends_with_it() -> None:
+    assert heard(RUNNING, COMPACTING, ANSWERED, COMPACTED)[-1] == ENDED
+
+
+def test_a_turn_rejected_during_a_compaction_waits_for_its_end() -> None:
+    assert heard(RUNNING, COMPACTING, REJECTED) == (said("One moment."), said("The agent could not answer."))
+
+
+def test_the_sentence_of_a_compaction_is_not_the_assistant_speaking() -> None:
+    assert heard(QUIET, Prompted(), COMPACTING, COMPACTED, Said(text="Done."), ANSWERED)[-1] == UNSAID

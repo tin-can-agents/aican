@@ -110,6 +110,8 @@ def bridge_of(
         refused_tool=language.refused_tool,
         new_session=language.new_session,
         failed_prompt=language.failed_prompt,
+        compacting=language.compacting,
+        still_compacting=language.still_compacting,
         unsaid=language.unsaid_reminder,
         unreported=language.unreported_reminder,
         foreground=language.foreground_refusal,

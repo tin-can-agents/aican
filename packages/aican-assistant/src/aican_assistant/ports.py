@@ -91,6 +91,8 @@ class Words:
     refused_tool: str
     new_session: str
     failed_prompt: str
+    compacting: str
+    still_compacting: str
     unsaid: str
     unreported: str
     foreground: str

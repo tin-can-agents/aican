@@ -14,6 +14,8 @@ from acp.schema import (
     AllowedOutcome,
     AudioContentBlock,
     ClientCapabilities,
+    ClientSessionCapabilities,
+    CompactionCapabilities,
     Cost,
     DeniedOutcome,
     EmbeddedResourceContentBlock,
@@ -28,6 +30,7 @@ from acp.schema import (
     PermissionOption,
     RequestPermissionResponse,
     ResourceContentBlock,
+    SessionUpdateCompactionUpdate,
     SessionUpdateSubagentUpdate,
     SseMcpServer,
     SubagentCapabilities,
@@ -37,6 +40,7 @@ from acp.schema import (
     ToolCallUpdate,
     UsageUpdate,
 )
+from aican_assistant.ports import AgentMessageChunk as Spoken
 from aican_assistant.ports import AgentOutput
 from aican_kernel.events import Failed, Ready
 from aican_kernel.problems import Category, Problem
@@ -77,7 +81,11 @@ from aican_assistant_acp.domain.session import (
     ChildChanged,
     ChildSaid,
     Closed,
+    Compacted,
+    Compacting,
     Delegate,
+    Deliver,
+    Hold,
     Noticed,
     Prompted,
     Refuse,
@@ -107,7 +115,7 @@ if TYPE_CHECKING:
     from anyio.abc import TaskGroup
 
     from aican_assistant_acp.domain.agent import Agent, Launch, SessionStore
-    from aican_assistant_acp.domain.session import Heard, Session
+    from aican_assistant_acp.domain.session import Heard, Outcome, Session
     from aican_assistant_acp.implementation.acp.stop import Stop
     from aican_assistant_acp.implementation.acp.voice import Relay, VoiceServer
 
@@ -118,6 +126,7 @@ MILLISECONDS: Final = 1000
 TERMINAL_OUTPUT: Final = {"terminal_output": True}
 ORIGIN: Final = "_claude/origin"
 BACKGROUND_WORK: Final = "task-notification"
+IN_PROGRESS: Final = "in_progress"
 
 REMINDED: Final = {
     Unheard.TEXT: "the agent wrote text it did not say: it is reminded to say it",
@@ -143,6 +152,16 @@ def _log_refusal(outcome: Refuse) -> None:
         logger.info("the agent used a tool before speaking: its turn is cancelled and it is told to speak first")
     else:
         logger.info("the agent used a tool before speaking again: its turn is cancelled")
+
+
+def compaction_log(status: str, error: str | None, seconds: float) -> str:
+    match status:
+        case "completed":
+            return f"the agent compacted its context in {seconds:.1f} s"
+        case "failed":
+            return f"the agent failed to compact its context after {seconds:.1f} s: {error}"
+        case _:
+            return f"the agent's compaction of its context ended {status} after {seconds:.1f} s"
 
 
 def now() -> datetime:
@@ -279,30 +298,61 @@ class _Client:
     reminders: list[Callable[[Unheard], None]] = field(default_factory=list)
     delegations: list[Callable[[], None]] = field(default_factory=list)
     refusals: list[Callable[[Refuse], None]] = field(default_factory=list)
+    deliveries: list[Callable[[tuple[str, ...]], None]] = field(default_factory=list)
+    compacting_since: float | None = None
 
     def unannounced(self) -> bool:
         return self.session.unannounced
 
-    async def heard(self, event: Heard) -> None:
+    async def _stepped(self, event: Heard) -> tuple[Outcome, ...]:
         async with self.lock:
             before = self.session
             self.session, outcomes = step(self.session, event)
             _log_announcement(before, self.session)
             for outcome in outcomes:
-                if isinstance(outcome, Remind):
-                    logger.info(REMINDED[outcome.unheard])
-                    for remind in self.reminders:
-                        remind(outcome.unheard)
-                elif isinstance(outcome, Delegate):
-                    logger.info("the agent is told to run its commands in the background or hand them out")
-                    for delegate in self.delegations:
-                        delegate()
-                elif isinstance(outcome, Refuse):
-                    _log_refusal(outcome)
-                    for refuse in self.refusals:
-                        refuse(outcome)
-                else:
-                    await self.bridge.heard(outcome)
+                await self._carried_out(outcome)
+            return outcomes
+
+    async def _carried_out(self, outcome: Outcome) -> None:
+        if isinstance(outcome, Remind):
+            logger.info(REMINDED[outcome.unheard])
+            for remind in self.reminders:
+                remind(outcome.unheard)
+        elif isinstance(outcome, Delegate):
+            logger.info("the agent is told to run its commands in the background or hand them out")
+            for delegate in self.delegations:
+                delegate()
+        elif isinstance(outcome, Refuse):
+            _log_refusal(outcome)
+            for refuse in self.refusals:
+                refuse(outcome)
+        elif isinstance(outcome, Hold):
+            logger.info("the user's words wait for the end of the agent's compaction")
+            await self.bridge.heard(Spoken(text=self.bridge.words.still_compacting, recording=None, closing=False))
+        elif isinstance(outcome, Deliver):
+            logger.info("the agent's compaction is over: the words that waited for it are prompted")
+            for deliver in self.deliveries:
+                deliver(outcome.words)
+        else:
+            await self.bridge.heard(outcome)
+
+    async def heard(self, event: Heard) -> None:
+        _ = await self._stepped(event)
+
+    async def held(self, event: Asked) -> bool:
+        return Hold() in await self._stepped(event)
+
+    async def _compaction(self, update: SessionUpdateCompactionUpdate) -> None:
+        if update.status == IN_PROGRESS:
+            if self.compacting_since is None:
+                self.compacting_since = anyio.current_time()
+                logger.info("the agent compacts its context")
+            await self.heard(Compacting(text=self.bridge.words.compacting))
+        elif self.compacting_since is not None:
+            seconds = anyio.current_time() - self.compacting_since
+            self.compacting_since = None
+            logger.info(compaction_log(update.status, update.error, seconds))
+            await self.heard(Compacted(stopped=self.stop.stopped))
 
     def observed(self, event: StreamEvent) -> None:
         if self.replaying:
@@ -330,6 +380,9 @@ class _Client:
         if self.replaying:
             return
         child = None if self.root in {None, session_id} else session_id
+        if child is None and isinstance(update, SessionUpdateCompactionUpdate):
+            await self._compaction(update)
+            return
         words = self.bridge.words
         hidden = Hidden(command=words.command_action, search=words.search_action, web=words.web_action)
         if child is None and isinstance(update, ToolCallStart):
@@ -410,8 +463,11 @@ class _Agent:
             await self._answered((self.client.bridge.words.unannounced, *refused.words))
 
     async def _asked(self, texts: tuple[str, ...]) -> None:
-        await self.client.heard(Asked(words=texts))
-        await self._answered(texts)
+        if not await self.client.held(Asked(words=texts)):
+            await self._answered(texts)
+
+    def deliver(self, words: tuple[str, ...]) -> None:
+        _ = self.tasks.start_soon(self._answered, words)
 
     async def prompt(self, prompt: ports.Prompt, /) -> None:
         _ = self.tasks.start_soon(self._asked, (*prompt.notes, prompt.text))
@@ -466,7 +522,10 @@ async def _initialized(connection: ClientSideConnection, bridge: ports.Bridge) -
     return await connection.initialize(
         protocol_version=PROTOCOL_VERSION,
         client_capabilities=ClientCapabilities(
-            terminal=False, subagents=SubagentCapabilities(), field_meta=TERMINAL_OUTPUT
+            terminal=False,
+            subagents=SubagentCapabilities(),
+            session=ClientSessionCapabilities(compaction=CompactionCapabilities()),
+            field_meta=TERMINAL_OUTPUT,
         ),
         client_info=Implementation(name=CLIENT_NAME, version=bridge.version),
     )
@@ -639,6 +698,7 @@ async def _conversing(
         link.client.reminders.append(agent.remind)
         link.client.delegations.append(agent.delegate)
         link.client.refusals.append(agent.refuse)
+        link.client.deliveries.append(agent.deliver)
         _ = tasks.start_soon(_watched, link.process, agent, context)
         if link.opened.lost_the_previous:
             _ = tasks.start_soon(_noticed, link.client, bridge)

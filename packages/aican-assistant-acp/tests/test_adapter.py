@@ -1,4 +1,5 @@
 import inspect
+import re
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import replace
@@ -19,6 +20,7 @@ from aican_assistant.ports import (
     ToolServer,
     TurnEnded,
     TurnStarted,
+    Update,
 )
 from aican_assistant.ports import AgentMessageChunk as AgentMessage
 from aican_assistant_acp.adapter import AcpAssistantAdapter
@@ -687,3 +689,77 @@ def parameters_of(*methods: Callable[..., object]) -> frozenset[str]:
 def test_the_refused_keys_are_the_parameters_of_the_requests_that_open_a_session() -> None:
     opening = (ClientSideConnection.new_session, ClientSideConnection.load_session, ClientSideConnection.resume_session)
     assert parameters_of(*opening) == REQUEST_PARAMETERS
+
+
+COMPACTING: Final = 1.0
+AGAIN: Final = Prompt(text="Again.", notes=())
+
+
+def compacting_told(told: anyio.Event) -> Callable[[Bridge], Bridge]:
+    def bridged(bridge: Bridge) -> Bridge:
+        async def heard(update: Update) -> None:
+            await bridge.heard(update)
+            if update == AgentMessage(text=WORDS.compacting, recording=None, closing=False):
+                told.set()
+
+        return replace(bridge, heard=heard)
+
+    return bridged
+
+
+def prompted_while_compacting(told: anyio.Event) -> Talk:
+    async def talk(session: Session, assistant: Assistant) -> None:
+        await assistant.prompt(HELLO)
+        await told.wait()
+        await assistant.prompt(AGAIN)
+        await session.ended.wait()
+        await assistant.close()
+
+    return talk
+
+
+def compacting_first(seconds: float) -> dict[str, object]:
+    first = [{"compact": seconds}, {"echo": True}]
+    return {"turn": [{"when": {"starts": HELLO.text, "then": first, "otherwise": [{"echo": True}]}}]}
+
+
+def compaction_lines(caplog: pytest.LogCaptureFixture) -> list[str]:
+    lines = [record.getMessage() for record in caplog.records if record.name.endswith(".engine")]
+    return [re.sub(r"\d+\.\d", "N", line) for line in lines if "compact" in line]
+
+
+async def test_the_agent_compacting_its_context_is_said(tmp_path: Path) -> None:
+    session = await held(section_of({"turn": [{"compact": 0}]}, tmp_path), prompted)
+    assert session.spoken == [WORDS.compacting]
+
+
+async def test_the_words_said_while_the_agent_compacts_its_context_reach_it_once_it_is_done(tmp_path: Path) -> None:
+    told = anyio.Event()
+    section = section_of(compacting_first(COMPACTING), tmp_path)
+    session = await held(section, prompted_while_compacting(told), bridged=compacting_told(told))
+    assert session.spoken == [WORDS.compacting, WORDS.still_compacting, "Hello. {}", "Again. {}"]
+
+
+async def test_the_compaction_of_the_agent_is_logged_with_its_duration(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level("INFO")
+    _ = await held(section_of({"turn": [{"compact": 0}]}, tmp_path), prompted)
+    assert compaction_lines(caplog) == ["the agent compacts its context", "the agent compacted its context in N s"]
+
+
+def compaction(status: str) -> dict[str, object]:
+    return {"update": {"sessionUpdate": "compaction_update", "compactionId": "c1", "status": status}}
+
+
+async def test_a_compaction_the_agent_tells_twice_is_said_once(tmp_path: Path) -> None:
+    script: dict[str, object] = {
+        "turn": [compaction("in_progress"), compaction("in_progress"), compaction("completed")]
+    }
+    session = await held(section_of(script, tmp_path), prompted)
+    assert session.spoken == [WORDS.compacting]
+
+
+async def test_the_end_of_a_compaction_never_told_says_nothing(tmp_path: Path) -> None:
+    session = await held(section_of({"turn": [compaction("failed")]}, tmp_path), prompted)
+    assert session.spoken == []
