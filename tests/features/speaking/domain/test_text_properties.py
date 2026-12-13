@@ -11,7 +11,16 @@ WORD = st.text(
     ),
     min_size=1,
 )
-SINGLE_SPACED_TEXT = st.lists(WORD).map(" ".join)
+
+
+def holds_a_letter_or_a_digit(text: str) -> bool:
+    return any(character.isalnum() for character in text)
+
+
+AUDIBLE_WORD = WORD.filter(holds_a_letter_or_a_digit)
+SPACES = st.text(alphabet=st.characters(categories=["Zs"]), min_size=1)
+SINGLE_SPACED_TEXT = st.lists(AUDIBLE_WORD).map(" ".join)
+SPACED_TEXT = st.lists(st.tuples(AUDIBLE_WORD, SPACES).map("".join)).map("".join)
 
 
 def unspaced(text: str) -> str:
@@ -22,7 +31,7 @@ def too_short_before_the_last(sentences: tuple[str, ...]) -> tuple[str, ...]:
     return tuple(sentence for sentence in sentences[:-1] if len(sentence) < SHORTEST_SENTENCE)
 
 
-@given(SPOKEN_TEXT)
+@given(SPACED_TEXT)
 def test_splitting_keeps_every_character_in_order_apart_from_spaces(text: str) -> None:
     assert unspaced(" ".join(split_sentences(text))) == unspaced(text)
 
@@ -35,3 +44,12 @@ def test_joining_the_sentences_with_a_space_gives_back_a_single_spaced_text(text
 @given(SPOKEN_TEXT)
 def test_only_the_last_sentence_may_be_shorter_than_the_shortest_sentence(text: str) -> None:
     assert too_short_before_the_last(split_sentences(text)) == ()
+
+
+def without_a_letter_or_a_digit(sentences: tuple[str, ...]) -> tuple[str, ...]:
+    return tuple(sentence for sentence in sentences if not holds_a_letter_or_a_digit(sentence))
+
+
+@given(SPOKEN_TEXT)
+def test_no_sentence_lacks_a_letter_or_a_digit(text: str) -> None:
+    assert without_a_letter_or_a_digit(split_sentences(text)) == ()

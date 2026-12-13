@@ -22,9 +22,13 @@ def _gather(sentences: tuple[str, ...], part: str) -> tuple[str, ...]:
     return (*sentences, part)
 
 
+def _audible(sentence: str) -> bool:
+    return any(character.isalnum() for character in sentence)
+
+
 def split_sentences(text: str) -> tuple[str, ...]:
     parts = (part for part in SENTENCE_END.split(text.strip()) if part)
-    return reduce(_gather, parts, ())
+    return tuple(filter(_audible, reduce(_gather, parts, ())))
 
 
 def for_the_ear(text: str) -> str:

@@ -83,3 +83,11 @@ def test_a_reply_becomes_sentences_written_for_the_ear() -> None:
         "Alright, I am looking into it.",
         "See the docs right now.",
     )
+
+
+def test_a_lone_full_stop_has_no_sentence() -> None:
+    assert split_sentences(".") == ()
+
+
+def test_a_last_sentence_without_a_letter_or_a_digit_is_dropped() -> None:
+    assert split_sentences("Everything is pushed now. \N{HORIZONTAL ELLIPSIS} !?") == ("Everything is pushed now.",)
