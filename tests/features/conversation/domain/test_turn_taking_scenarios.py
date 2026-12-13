@@ -841,6 +841,11 @@ def the_bridge_runs_the_order(turn: Turn, words: str) -> None:
     assert RunOrder(text=words) in turn.commands
 
 
+@then("the bridge runs no order")
+def the_bridge_runs_no_order(turn: Turn) -> None:
+    assert not any(isinstance(command, RunOrder) for command in turn.commands)
+
+
 @then(parsers.parse('the assistant hears "{words}" with the failure "{reason}"'))
 def claude_hears_with_the_failure(turn: Turn, words: str, reason: str) -> None:
     assert (forwarded(turn).text, forwarded(turn).failure) == (words, reason)

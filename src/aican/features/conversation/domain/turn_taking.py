@@ -1368,10 +1368,10 @@ def _answering(state: Conversation, *, answering: bool) -> Conversation:
 def _forward(state: Conversation, ticket: int, at: float) -> Step:
     if state.settling != ticket:
         return state, ()
-    if state.switching is not None:
-        return replace(state, settling=None, hearing=False), ()
     if state.ordering:
         return _run_order(state)
+    if state.switching is not None:
+        return replace(state, settling=None, hearing=False), ()
     acknowledging = not state.acknowledged and not is_talking(state, at)
     answered = acknowledging and state.answered and not state.interrupted and len(state.heard) == 1
     text = " ".join(state.heard)
