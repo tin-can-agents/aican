@@ -564,8 +564,9 @@ def test_nothing_heard_is_taken_before_the_voice_is_ready(events: list[Event]) -
 
 
 @given(st.lists(EVENTS, max_size=50))
-def test_words_heard_and_not_yet_forwarded_are_still_being_heard(events: list[Event]) -> None:
-    assert [state for state in states_of(events) if state.heard and not state.hearing] == []
+def test_words_heard_and_not_yet_forwarded_are_still_being_heard_or_held_by_a_switch(events: list[Event]) -> None:
+    held = [state for state in states_of(events) if state.heard and not state.hearing]
+    assert [state for state in held if state.switching is None] == []
 
 
 @given(st.lists(EVENTS, max_size=50))
