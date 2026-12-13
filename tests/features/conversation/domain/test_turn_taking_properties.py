@@ -603,6 +603,31 @@ def test_nothing_is_acknowledged_or_said_while_the_transport_switches(events: li
     assert [command for command in commands_while_switching(events) if isinstance(command, unsaid)] == []
 
 
+@given(st.lists(EVENTS, max_size=50))
+def test_no_failed_order_reaches_the_assistant_while_the_transport_switches(events: list[Event]) -> None:
+    forwarded = [command for command in commands_while_switching(events) if isinstance(command, Forward)]
+    assert [command for command in forwarded if command.failure is not None] == []
+
+
+def orders_failed(events: list[Event]) -> list[tuple[str, str]]:
+    return [(event.text, event.reason) for event in events if isinstance(event, OrderFailed)]
+
+
+def failures_told(events: list[Event]) -> list[tuple[str, str | None]]:
+    told = [command for command in commands_from(START, events) if isinstance(command, Forward)]
+    return [(command.text, command.failure) for command in told if command.failure is not None]
+
+
+def failures_kept(events: list[Event]) -> list[tuple[str, str | None]]:
+    kept = reduce(lambda state, event: step(state, event)[0], events, START).failures
+    return [(command.text, command.failure) for command in kept]
+
+
+@given(st.lists(EVENTS.filter(lambda event: not isinstance(event, ConversationEnded | PauseAsked)), max_size=50))
+def test_every_order_that_failed_is_told_once_in_its_order_or_waits_to_be(events: list[Event]) -> None:
+    assert failures_told(events) + failures_kept(events) == orders_failed(events)
+
+
 def switches(events: list[Event]) -> list[Command]:
     return [
         command for command in commands_from(START, events) if isinstance(command, PauseListening | ResumeListening)

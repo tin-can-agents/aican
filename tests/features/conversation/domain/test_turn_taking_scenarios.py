@@ -1158,6 +1158,11 @@ def the_bridge_says_that_claude_code_does_not_answer(turn: Turn) -> None:
     assert any(isinstance(command, Synthesize) and command.sentence == UNANSWERED for command in turn.commands)
 
 
+@then("the assistant counts as working")
+def claude_counts_as_working(turn: Turn) -> None:
+    assert turn.state.working
+
+
 @then("the assistant no longer counts as working")
 def claude_no_longer_counts_as_working(turn: Turn) -> None:
     assert not turn.state.working
@@ -2078,6 +2083,11 @@ def the_bridge_switches_its_transport(turn: Turn) -> Turn:
 @when("the new transport is active", target_fixture="turn")
 def the_new_transport_is_active(turn: Turn) -> Turn:
     return after(turn, TransportSwitched())
+
+
+@given("the new transport is now active", target_fixture="turn")
+def the_new_transport_is_now_active(turn: Turn) -> Turn:
+    return the_new_transport_is_active(turn)
 
 
 @when("the new transport fails and the old one is kept", target_fixture="turn")
