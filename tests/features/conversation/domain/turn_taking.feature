@@ -2756,6 +2756,14 @@ Feature: Turn taking
       When the speaker stays silent
       Then the session goes on
 
+    Scenario: Words said before the goodbye is voiced keep the session going
+      Given the assistant is silent
+      And the assistant said goodbye with "See you tomorrow."
+      And the speaker said "Wait, one more thing."
+      And the speaker stayed silent
+      When the assistant's voice for "See you tomorrow." is ready
+      Then the session goes on
+
     Scenario: A noise over the goodbye still asks whether to end the session
       Given the assistant is silent
       And the assistant said goodbye with "See you tomorrow."
