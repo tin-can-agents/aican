@@ -128,6 +128,18 @@ def test_an_address_the_description_does_not_give_is_refused() -> None:
     )
 
 
+def test_every_address_the_description_gives_is_listed_in_order_with_the_refusal() -> None:
+    servers = [{"url": "https://b.example.org"}, {"url": "https://a.example.org"}]
+    assert reason_of({**DOCUMENT, "servers": servers}, SERVICE) == (
+        f"its description does not give the address {ADDRESS}, but https://a.example.org, https://b.example.org"
+    )
+
+
+def test_an_address_is_kept_whole_but_its_final_slash() -> None:
+    service = replace(SERVICE, address="https://api.example.org/X")
+    assert not reason_of({**DOCUMENT, "servers": [{"url": "https://api.example.org/X/"}]}, service)
+
+
 @pytest.mark.parametrize("servers", [[{"url": "https://{region}.example.org"}], [{}], ["https"]])
 def test_an_address_to_complete_is_not_given(servers: list[object]) -> None:
     reason = f"its description does not give the address {ADDRESS}, but none"
