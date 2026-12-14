@@ -354,12 +354,16 @@ async def hanging_after_a_piece(sentence: str, hear: Hear) -> bool:
 @dataclass(frozen=True)
 class Switches:
     asked: list[str] = field(default_factory=list[str])
+    awaiting: list[bool] = field(default_factory=list[bool])
 
     def pause(self) -> None:
         self.asked.append("pause")
 
     def resume(self) -> None:
         self.asked.append("resume")
+
+    def await_yes(self, *, pending: bool) -> None:
+        self.awaiting.append(pending)
 
 
 UNSWITCHED = Switches()
@@ -970,6 +974,22 @@ async def test_a_yes_after_the_goodbye_ends_the_session() -> None:
         with anyio.fail_after(1):
             left = await talk.left.receive()
     assert left == "ended"
+
+
+async def test_a_short_yes_is_listened_for_once_the_question_is_asked() -> None:
+    switches = Switches()
+    async with talking(voices=Voices(listening=switches)) as talk:
+        await asked_to_confirm(talk)
+    assert switches.awaiting[-1]
+
+
+async def test_a_short_yes_is_no_longer_listened_for_once_the_speaker_said_yes() -> None:
+    switches = Switches()
+    async with talking(voices=Voices(listening=switches)) as talk:
+        await asked_to_confirm(talk)
+        await talk.say.send(yes())
+        _ = await talk.left.receive()
+    assert not switches.awaiting[-1]
 
 
 async def test_an_end_the_person_asks_for_closes_the_agent_without_ending_the_session() -> None:

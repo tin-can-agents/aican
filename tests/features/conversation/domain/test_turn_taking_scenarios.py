@@ -108,6 +108,7 @@ from aican.features.conversation.domain.turn_taking import (
     VoiceReady,
     WarnVoiceLost,
     WarnWorkRunning,
+    awaits_yes,
     new_conversation,
     step,
     unspoken,
@@ -1234,6 +1235,16 @@ def the_bridge_keeps_the_session_expired(turn: Turn) -> None:
 @then("the bridge keeps the session, since the assistant spoke again")
 def the_bridge_keeps_the_session_replied(turn: Turn) -> None:
     assert kept(turn) == (KeepSession(kept=Kept.REPLIED),)
+
+
+@then("the bridge listens for a short yes")
+def the_bridge_listens_for_a_short_yes(turn: Turn) -> None:
+    assert awaits_yes(turn.state)
+
+
+@then("the bridge does not listen for a short yes")
+def the_bridge_does_not_listen_for_a_short_yes(turn: Turn) -> None:
+    assert not awaits_yes(turn.state)
 
 
 @then("the bridge does not keep the session yet")

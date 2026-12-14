@@ -1,6 +1,6 @@
 import logging
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, assert_never
+from typing import TYPE_CHECKING, Final, assert_never
 
 import anyio
 
@@ -18,7 +18,15 @@ from aican.features.conversation.domain.turn_taking import (
     VoiceDetected,
 )
 from aican.features.hearing.abilities.listen.domain.heard import Heard, Speaking, TurnChecked, Utterance, VoiceStarted
-from aican.features.hearing.abilities.transcribe.domain.rescue import Begun, Dropped, Ended, Rescue, Said, Unheard
+from aican.features.hearing.abilities.transcribe.domain.rescue import (
+    Begun,
+    Dropped,
+    Ended,
+    Keeping,
+    Rescue,
+    Said,
+    Unheard,
+)
 from aican.features.hearing.domain.approval import approves
 from aican.features.hearing.domain.phrases import is_said
 from aican.features.hearing.domain.utterance import Dismissed
@@ -79,6 +87,12 @@ async def _route(
             assert_never(each)
 
 
+KEPT_BECAUSE: Final = {
+    Keeping.STOP: "it asks to stop",
+    Keeping.YES: "it says the awaited yes",
+}
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class HearingSide:
     events: ObjectSendStream[Event]
@@ -93,14 +107,24 @@ class HearingSide:
     async def heard(self, each: Heard) -> None:
         await _route(each, self.events, self.utterances, self.running.settings.end_of_turn.silence, self.player)
 
-    def stops(self, text: str, /) -> bool:
+    def _meant(self, text: str, /) -> str | None:
         match through(self.before.stages, text):
             case None:
-                return False
+                return None
             case str() as words:
-                return self.before.understanding(words).stops
+                return words
             case _:
-                return self.before.understanding(text).stops
+                return text
+
+    def keeps(self, text: str, /) -> Keeping | None:
+        words = self._meant(text)
+        if words is None:
+            return None
+        if self.before.understanding(words).stops:
+            return Keeping.STOP
+        if self.running.awaiting_yes and approves(words, self.language.ending.yes):
+            return Keeping.YES
+        return None
 
     async def told(self, rescue: Rescue, /) -> None:
         match rescue:
@@ -108,8 +132,8 @@ class HearingSide:
                 await self.events.send(SpeechStarted(at=at))
             case Ended(at=at):
                 await self.events.send(SpeechEnded(at=at, turn_probability=None))
-            case Said(text=text):
-                logger.info("kept a dismissed sound, since it asks to stop")
+            case Said(text=text, keeping=keeping):
+                logger.info("kept a dismissed sound, since %s", KEPT_BECAUSE[keeping])
                 await self.transcribed(text, None)
             case Dropped(voice=voice, duration=lasted):
                 logger.info("dismissed a sound of %.2f s holding %.2f s of voice", lasted, voice)

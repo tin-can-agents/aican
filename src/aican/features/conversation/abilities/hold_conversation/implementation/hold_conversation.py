@@ -76,6 +76,7 @@ from aican.features.conversation.domain.turn_taking import (
     VoiceNotification,
     WarnVoiceLost,
     WarnWorkRunning,
+    awaits_yes,
     new_conversation,
     step,
 )
@@ -823,6 +824,7 @@ async def hold_conversation(
                     taken = pending.pop(0)
                     _observe(ran.mouth, shell, taken)
                     state, commands = step(state, taken)
+                    ran.mouth.listening.await_yes(pending=awaits_yes(state))
                     ran = _Ran(mouth=ran.mouth, interjections=())
                     for command in commands:
                         ran = await _run(ran, emit, tasks, shell, command)

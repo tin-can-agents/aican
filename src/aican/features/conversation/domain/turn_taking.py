@@ -1075,6 +1075,10 @@ def _awaited(state: Conversation) -> int | None:
     return None if state.confirmation is None else state.confirmation.awaited
 
 
+def awaits_yes(state: Conversation) -> bool:
+    return _awaited(state) is not None
+
+
 def _await_confirmation(state: Conversation, commands: tuple[Command, ...], until: float) -> Step:
     ticket = state.next_silence
     awaiting = replace(state, confirmation=Confirmation(awaited=ticket, lapsed=False), next_silence=ticket + 1)

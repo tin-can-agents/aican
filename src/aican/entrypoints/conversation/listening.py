@@ -46,3 +46,6 @@ class ListeningSwitch:
     def resume(self) -> None:
         self._switch(paused=False)
         self.player.play(Kind.SIGNAL, resumed_sound())
+
+    def await_yes(self, *, pending: bool) -> None:
+        self.running.awaiting_yes = pending

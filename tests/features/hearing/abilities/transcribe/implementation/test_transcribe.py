@@ -6,8 +6,8 @@ import pytest
 from aican_transcriber.transcript import Transcript
 from anyio.abc import ObjectSendStream
 
-from aican.features.hearing.abilities.transcribe.domain.ports import Report, SpeechRecognizer
-from aican.features.hearing.abilities.transcribe.domain.rescue import Dropped, Ended, Rescue, Said
+from aican.features.hearing.abilities.transcribe.domain.ports import Keeps, Report, SpeechRecognizer
+from aican.features.hearing.abilities.transcribe.domain.rescue import Dropped, Ended, Keeping, Rescue, Said
 from aican.features.hearing.abilities.transcribe.implementation.transcribe import (
     Rescuing,
     Transcription,
@@ -57,8 +57,12 @@ async def told_nothing(_rescue: Rescue, /) -> None:
     pass
 
 
+def kept_when(words: str, keeping: Keeping) -> Keeps:
+    return lambda text: keeping if text == words else None
+
+
 def stopping_on(words: str) -> Rescuing:
-    return Rescuing(stops=lambda text: text == words, tell=told_nothing)
+    return Rescuing(keeps=kept_when(words, Keeping.STOP), tell=told_nothing)
 
 
 async def reported_with_confidence(transcribing: Transcription) -> tuple[str, float | None]:
@@ -83,13 +87,13 @@ async def nothing_reported(_text: str, _confidence: float | None, /) -> None:
     pass
 
 
-async def told_by(transcribing: Transcription, stopping: str) -> list[Rescue]:
+async def told_by(transcribing: Transcription, stopping: str, keeping: Keeping = Keeping.STOP) -> list[Rescue]:
     told: list[Rescue] = []
 
     async def tell(rescue: Rescue, /) -> None:
         told.append(rescue)
 
-    rescuing = Rescuing(stops=lambda text: text == stopping, tell=tell)
+    rescuing = Rescuing(keeps=kept_when(stopping, keeping), tell=tell)
     await transcribe_utterances(transcribing, one_dismissed_sound(), nothing_reported, rescuing)
     return told
 
@@ -119,7 +123,14 @@ async def test_what_is_heard_is_logged_with_its_scores(caplog: pytest.LogCapture
 async def test_a_dismissed_sound_heard_as_a_stop_is_told_as_ended_then_said() -> None:
     assert await told_by(transcription_by(SayingRecognizer("Stop.")), "Stop.") == [
         Ended(at=1.5),
-        Said(text="Stop."),
+        Said(text="Stop.", keeping=Keeping.STOP),
+    ]
+
+
+async def test_a_dismissed_sound_heard_as_the_awaited_yes_is_told_as_ended_then_said() -> None:
+    assert await told_by(transcription_by(SayingRecognizer("Oui.")), "Oui.", Keeping.YES) == [
+        Ended(at=1.5),
+        Said(text="Oui.", keeping=Keeping.YES),
     ]
 
 
@@ -130,7 +141,7 @@ async def test_a_dismissed_sound_heard_as_anything_else_stays_dismissed() -> Non
 async def test_the_recognizer_hears_the_audio_of_the_dismissed_sound() -> None:
     assert await told_by(transcription_by(EchoingRecognizer()), "4800 48000 fr") == [
         Ended(at=1.5),
-        Said(text="4800 48000 fr"),
+        Said(text="4800 48000 fr", keeping=Keeping.STOP),
     ]
 
 

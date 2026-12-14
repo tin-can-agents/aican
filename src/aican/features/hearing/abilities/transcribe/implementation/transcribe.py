@@ -9,9 +9,9 @@ if TYPE_CHECKING:
     from collections.abc import AsyncIterable, Callable
 
     from aican.features.hearing.abilities.transcribe.domain.ports import (
+        Keeps,
         Report,
         SpeechRecognizer,
-        Stops,
         Tell,
         Transcript,
     )
@@ -29,7 +29,7 @@ class Transcription:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Rescuing:
-    stops: Stops
+    keeps: Keeps
     tell: Tell
 
 
@@ -47,7 +47,7 @@ def _log(transcription: Transcription, transcript: Transcript, where: str) -> No
 async def _rescue(transcription: Transcription, sound: Dismissed, rescuing: Rescuing) -> None:
     transcript = await _recognized(transcription, sound.pcm)
     _log(transcription, transcript, " in a dismissed sound")
-    for each in rescued(sound, transcript.text, stops=rescuing.stops(transcript.text)):
+    for each in rescued(sound, transcript.text, keeping=rescuing.keeps(transcript.text)):
         await rescuing.tell(each)
 
 
