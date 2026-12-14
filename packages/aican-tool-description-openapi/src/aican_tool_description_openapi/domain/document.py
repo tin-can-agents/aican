@@ -8,7 +8,7 @@ from aican_tool_description_openapi.domain.service import Operation, Service, sa
 if TYPE_CHECKING:
     from aican_tool_description_openapi.domain.service import Secret
 
-NOT_NAME: Final = re.compile(r"[^a-z0-9]+")
+WORD: Final = re.compile(r"[a-z0-9]+")
 LONGEST_NAME: Final = 56
 METHODS: Final = frozenset({"get", "head", "post", "put", "patch", "delete", "options", "trace"})
 SECURE: Final = "https://"
@@ -49,7 +49,7 @@ def _table(value: object) -> Document:
 
 
 def name_of(operation: Operation) -> str:
-    return NOT_NAME.sub("_", said(operation).lower()).strip("_")
+    return "_".join(WORD.findall(said(operation).lower()))
 
 
 def _addresses(document: Document, description: str, joined: Joined) -> frozenset[str]:
