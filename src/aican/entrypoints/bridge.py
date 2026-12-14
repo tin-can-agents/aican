@@ -115,6 +115,9 @@ class Logged:
     async def close(self) -> None:
         await self.assistant.close()
 
+    async def end(self) -> None:
+        await self.assistant.end()
+
 
 def _log_pid_file(outcome: Written | Taken) -> None:
     match outcome:

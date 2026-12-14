@@ -89,6 +89,9 @@ class FollowingStops:
     async def close(self) -> None:
         await self.assistant.close()
 
+    async def end(self) -> None:
+        await self.assistant.end()
+
 
 def route_finder(understanding: Understanding) -> Callable[[str], str | None]:
     def route_of(words: str) -> str | None:

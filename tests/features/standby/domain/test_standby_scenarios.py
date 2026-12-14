@@ -8,6 +8,7 @@ from aican.features.standby.domain.standby import (
     AwaitGrace,
     Command,
     Departed,
+    EndConfirmed,
     Event,
     GraceLasted,
     HungUp,
@@ -17,6 +18,7 @@ from aican.features.standby.domain.standby import (
     Step,
     TransportChanged,
     TurnRuns,
+    Wake,
     asleep,
     step,
 )
@@ -59,6 +61,7 @@ def _turn(stepped: Step) -> Step:
 
 
 @given(parsers.parse("{speaker} leaves"), target_fixture="stepped")
+@when(parsers.parse("{speaker} leaves"), target_fixture="stepped")
 def _leaves(stepped: Step, speaker: str) -> Step:
     return _lived(stepped[0], Departed(speaker=speaker))
 
@@ -76,6 +79,16 @@ def _arrives(stepped: Step, speaker: str) -> Step:
 @when("the conversation ends", target_fixture="stepped")
 def _ends(stepped: Step) -> Step:
     return _lived(stepped[0], HungUp(), AgentQuit())
+
+
+@when("the speaker confirms the end of the session", target_fixture="stepped")
+def _confirmed(stepped: Step) -> Step:
+    return _lived(stepped[0], EndConfirmed())
+
+
+@when("the agent quits", target_fixture="stepped")
+def _quits(stepped: Step) -> Step:
+    return _lived(stepped[0], AgentQuit())
 
 
 @when("the grace delay lasts", target_fixture="stepped")
@@ -101,3 +114,8 @@ def _no_grace(stepped: Step) -> None:
 @then("the bridge sleeps")
 def _sleeps(stepped: Step) -> None:
     assert stepped[1] == (Sleep(),)
+
+
+@then("the bridge wakes")
+def _wakes(stepped: Step) -> None:
+    assert stepped[1] == (Wake(),)

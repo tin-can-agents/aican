@@ -9,6 +9,7 @@ from aican.features.standby.domain.standby import (
     Call,
     Command,
     Departed,
+    EndConfirmed,
     Event,
     GraceLasted,
     HungUp,
@@ -191,3 +192,15 @@ def test_someone_announced_again_after_a_goodbye_is_no_new_call() -> None:
 
 def test_a_goodbye_ends_the_turn_under_way() -> None:
     assert step(step(asleep(tells_presence=True), TurnRuns(running=True))[0], HungUp())[0].in_a_turn is False
+
+
+def test_a_confirmed_end_makes_the_grace_delay_under_way_void() -> None:
+    assert last(MARC, MARC_LEFT, EndConfirmed(), GraceLasted(ticket=0)) == ()
+
+
+def test_a_confirmed_end_after_a_goodbye_still_puts_the_bridge_to_sleep() -> None:
+    assert last(MARC, HungUp(), EndConfirmed()) == (Sleep(),)
+
+
+def test_a_bridge_asleep_after_a_confirmed_end_is_woken_by_a_session_started() -> None:
+    assert last(MARC, EndConfirmed(), SessionStarted()) == (Wake(),)

@@ -9,7 +9,7 @@ import pytest
 from aican.entrypoints.commands.session import START, STOP
 from aican.entrypoints.standby import Awake, Sentry, standing
 from aican.features.conversation.domain.turn_taking import AgentsChanged, AssistantBusy, AssistantIdle, TurnOver
-from aican.features.standby.domain.standby import HungUp
+from aican.features.standby.domain.standby import EndConfirmed, HungUp
 
 pytestmark = pytest.mark.anyio
 
@@ -128,6 +128,15 @@ async def test_the_bridge_sleeps_after_the_grace_delay() -> None:
     async with watching(Bridge(after=SHORT)) as sentry:
         arriving(sentry)
         leaving(sentry)
+        with anyio.fail_after(5.0):
+            await sentry.asleep.wait()
+        assert sentry.asleep.is_set()
+
+
+async def test_a_confirmed_end_puts_the_bridge_to_sleep_with_the_speaker_still_there() -> None:
+    async with watching(Bridge()) as sentry:
+        arriving(sentry)
+        sentry.tell(EndConfirmed())
         with anyio.fail_after(5.0):
             await sentry.asleep.wait()
         assert sentry.asleep.is_set()

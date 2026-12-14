@@ -51,3 +51,39 @@ Feature: Sleep across a change of transport
       When the transport changes for one that tells presence
       And the grace delay lasts
       Then the bridge sleeps
+
+  Rule: A confirmed end of the session puts the bridge to sleep at once
+
+    Scenario: A confirmed end puts the bridge to sleep though the speaker is still there
+      Given the bridge talks with marc on a transport that tells presence
+      When the speaker confirms the end of the session
+      Then the bridge sleeps
+
+    Scenario: A confirmed end puts the bridge to sleep though a turn runs
+      Given the bridge talks with marc on a transport that tells presence
+      And a turn runs
+      When the speaker confirms the end of the session
+      Then the bridge sleeps
+
+    Scenario: A confirmed end puts to sleep a bridge whose transport tells no presence
+      Given a session started on a transport that tells no presence
+      When the speaker confirms the end of the session
+      Then the bridge sleeps
+
+    Scenario: The agent that quits after a confirmed end orders nothing more
+      Given the bridge talks with marc on a transport that tells presence
+      When the speaker confirms the end of the session
+      And the agent quits
+      Then nothing is ordered
+
+    Scenario: A speaker who calls again after a confirmed end wakes the bridge
+      Given the bridge talks with marc on a transport that tells presence
+      When the speaker confirms the end of the session
+      And marc leaves
+      And marc arrives
+      Then the bridge wakes
+
+    Scenario: A confirmed end while asleep orders nothing
+      Given the bridge sleeps on a transport that tells presence
+      When the speaker confirms the end of the session
+      Then nothing is ordered

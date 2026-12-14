@@ -38,7 +38,7 @@ from aican.features.conversation.abilities.hold_conversation.domain.assistant im
     TurnStarted,
 )
 from aican.features.conversation.domain.turn_taking import Recording
-from aican.features.standby.domain.standby import AgentQuit, HungUp
+from aican.features.standby.domain.standby import AgentQuit, EndConfirmed, HungUp
 from aican.features.standby.domain.standby import Event as StandbyEvent
 from aican.libraries.console.invocation import Terminal
 
@@ -261,6 +261,12 @@ async def test_the_conversation_speaks_to_the_assistant_through_its_port() -> No
     ]
 
 
+async def test_a_confirmed_end_closes_the_agent_through_its_port() -> None:
+    listening = Listening()
+    await Spoken(assistant=listening).end()
+    assert listening.said == ["closed"]
+
+
 async def test_the_wait_of_a_reloaded_section_is_read_from_a_new_adapter() -> None:
     section = AssistantSettings.model_validate({"adapter": "acp", "acp": {"command": "agent", "unanswered_after": 4.0}})
     assert await unanswered_after_of(section, publish) == 4.0
@@ -341,6 +347,9 @@ class FakeAssistant:
 
     async def close(self) -> None:
         self.done.append("closed")
+
+    async def end(self) -> None:
+        self.done.append("ended")
 
 
 @dataclass(slots=True)
@@ -482,3 +491,41 @@ async def test_a_goodbye_tells_that_the_agent_hangs_up_then_quits() -> None:
     with anyio.fail_after(PATIENCE):
         await line.held(Conversations(line, [said_goodbye_then_called(line), left]))
     assert told == [HungUp(), AgentQuit()]
+
+
+async def test_a_confirmed_end_ends_the_agent_on_the_line() -> None:
+    assistant = FakeAssistant()
+    await taken_by(assistant, FakeRefusal()).end()
+    assert assistant.done == ["ended"]
+
+
+async def test_an_agent_whose_session_ended_is_not_reached_again() -> None:
+    assistant = FakeAssistant()
+    line = taken_by(assistant, FakeRefusal())
+    await line.end()
+    await everything(line)
+    assert assistant.done == ["ended"]
+
+
+async def test_a_confirmed_end_reaches_no_agent_gone() -> None:
+    assistant = FakeAssistant()
+    line = taken_by(assistant, FakeRefusal())
+    line.free()
+    await line.end()
+    assert assistant.done == []
+
+
+def confirmed_end_then_called(line: Line) -> Callable[[], Awaitable[None]]:
+    async def ending() -> None:
+        await line.end()
+        line.call()
+
+    return ending
+
+
+async def test_a_confirmed_end_tells_that_the_session_ended_then_that_the_agent_quits() -> None:
+    told: list[StandbyEvent] = []
+    line = Line(told.append)
+    with anyio.fail_after(PATIENCE):
+        await line.held(Conversations(line, [confirmed_end_then_called(line), left]))
+    assert told == [EndConfirmed(), AgentQuit()]

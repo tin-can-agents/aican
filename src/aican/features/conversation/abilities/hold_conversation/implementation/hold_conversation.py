@@ -447,8 +447,9 @@ async def _leave(mouth: Mouth, order: Leave) -> None:
     await mouth.sleep(max(0.0, order.until - mouth.clock()))
     if order.confirmed:
         logger.info("leaving: the speaker confirmed the end of the session")
-    else:
-        logger.info("leaving: the person asked to end the session")
+        await mouth.assistant.end()
+        return
+    logger.info("leaving: the person asked to end the session")
     await mouth.assistant.close()
 
 

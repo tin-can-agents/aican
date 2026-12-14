@@ -20,7 +20,7 @@ from aican.features.conversation.abilities.hold_conversation.domain.assistant im
     TurnStarted,
 )
 from aican.features.conversation.domain.turn_taking import Recording
-from aican.features.standby.domain.standby import AgentQuit, HungUp
+from aican.features.standby.domain.standby import AgentQuit, EndConfirmed, HungUp
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -178,6 +178,9 @@ class Spoken:
     async def close(self) -> None:
         await self.assistant.close()
 
+    async def end(self) -> None:
+        await self.assistant.close()
+
 
 class Line:
     def __init__(self, told: Callable[[StandbyEvent], None]) -> None:
@@ -211,12 +214,21 @@ class Line:
             await self._assistant.cancel()
 
     async def close(self) -> None:
-        assistant = self._assistant
-        self.hung_up, self._called = True, anyio.Event()
-        self._told(HungUp())
-        self.free()
+        assistant = self._hang_up(HungUp())
         if assistant is not None:
             await assistant.close()
+
+    async def end(self) -> None:
+        assistant = self._hang_up(EndConfirmed())
+        if assistant is not None:
+            await assistant.end()
+
+    def _hang_up(self, told: StandbyEvent) -> Assistant | None:
+        assistant = self._assistant
+        self.hung_up, self._called = True, anyio.Event()
+        self._told(told)
+        self.free()
+        return assistant
 
     def hoist(self) -> None:
         if self._refusal is not None:

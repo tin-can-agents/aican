@@ -436,6 +436,17 @@ async def test_a_goodbye_puts_to_sleep_a_bridge_whose_transport_tells_no_presenc
     assert await lived(fake(saying_goodbye), sleepy(home), START)
 
 
+async def confirming_the_end(conversation: FakeConversation, side: AssistantSide) -> None:
+    await side.assistant.prompt(BYE)
+    await conversation.until_the_goodbye(side)
+    await side.assistant.end()
+
+
+@pytest.mark.anyio
+async def test_a_confirmed_end_puts_to_sleep_a_bridge_the_speaker_has_not_left(home: Path) -> None:
+    assert await lived(fake(confirming_the_end), sleepy(home, 0.0))
+
+
 async def agent_up(home: Path) -> None:
     if not await anyio.Path(home / "session").exists():
         await anyio.sleep(0.01)

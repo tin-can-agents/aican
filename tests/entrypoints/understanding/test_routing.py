@@ -113,6 +113,7 @@ async def prompted(settings: Settings, text: str) -> tuple[bool, list[str]]:
     await assistant.tell("news")
     await assistant.cancel()
     await assistant.close()
+    await assistant.end()
     return flag.up, agent.asked
 
 
@@ -120,7 +121,7 @@ async def prompted(settings: Settings, text: str) -> tuple[bool, list[str]]:
 async def test_the_agent_is_asked_everything_and_its_tools_are_refused_after_a_stop(
     settings_of: SettingsOf, text: str, *, refused: bool
 ) -> None:
-    assert await prompted(settings_of(), text) == (refused, [text, "told news", "cancelled", "closed"])
+    assert await prompted(settings_of(), text) == (refused, [text, "told news", "cancelled", "closed", "ended"])
 
 
 async def reloaded(running: Settings, loaded: Settings) -> tuple[Settings, bool]:
