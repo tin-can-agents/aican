@@ -460,6 +460,7 @@ class KeepSession:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Confirmation:
     awaited: int | None
+    lapsed: bool
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -1063,7 +1064,7 @@ def _played(state: Conversation, synthesis: Synthesis) -> tuple[Scheduled, ...]:
     return (*state.playing, Scheduled(sentence=synthesis.sentence, ends_at=synthesis.ends_at))
 
 
-ASKING: Final = Confirmation(awaited=None)
+ASKING: Final = Confirmation(awaited=None, lapsed=False)
 
 
 def _closing(state: Conversation) -> bool:
@@ -1076,7 +1077,7 @@ def _awaited(state: Conversation) -> int | None:
 
 def _await_confirmation(state: Conversation, commands: tuple[Command, ...], until: float) -> Step:
     ticket = state.next_silence
-    awaiting = replace(state, confirmation=Confirmation(awaited=ticket), next_silence=ticket + 1)
+    awaiting = replace(state, confirmation=Confirmation(awaited=ticket, lapsed=False), next_silence=ticket + 1)
     return awaiting, (*commands, AwaitConfirmation(ticket=ticket, until=until + state.confirm_within))
 
 
@@ -1103,7 +1104,21 @@ def _keep_session(state: Conversation, kept: Kept) -> Step:
 def _expire(state: Conversation, ticket: int) -> Step:
     if _awaited(state) != ticket:
         return state, ()
+    if state.utterances > 0:
+        return replace(state, confirmation=Confirmation(awaited=ticket, lapsed=True)), ()
     return _await_hold(*_keep_session(state, Kept.EXPIRED), after=0.0)
+
+
+def _lapsed(state: Conversation) -> bool:
+    return state.confirmation is not None and state.confirmation.lapsed and state.utterances == 0
+
+
+def _expire_once_heard(taken: Step) -> Step:
+    state, commands = taken
+    if not _lapsed(state):
+        return taken
+    kept, more = _keep_session(state, Kept.EXPIRED)
+    return _await_hold(kept, (*commands, *more), after=0.0)
 
 
 def _leave_on_yes(state: Conversation, event: Transcribed) -> Step:
@@ -1535,9 +1550,9 @@ def _on_speaker(
         case VoiceDetected(at=at):
             return _interrupt(state, at)
         case Transcribed():
-            return _take(state, event)
+            return _expire_once_heard(_take(state, event))
         case SoundDismissed():
-            return _dismiss(state)
+            return _expire_once_heard(_dismiss(state))
         case SpeechStarted():
             return replace(state, utterances=state.utterances + 1, settling=None), ()
         case SpeechEnded(at=at, turn_probability=probability):

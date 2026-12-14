@@ -727,7 +727,7 @@ def yeses(events: list[Event]) -> int:
 
 
 def test_a_goodbye_heard_through_waits_for_the_speakers_yes() -> None:
-    assert goodbye_heard(START).confirmation == Confirmation(awaited=0)
+    assert goodbye_heard(START).confirmation == Confirmation(awaited=0, lapsed=False)
 
 
 @given(st.lists(EVENTS, max_size=50))

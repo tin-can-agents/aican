@@ -1236,6 +1236,11 @@ def the_bridge_keeps_the_session_replied(turn: Turn) -> None:
     assert kept(turn) == (KeepSession(kept=Kept.REPLIED),)
 
 
+@then("the bridge does not keep the session yet")
+def the_bridge_does_not_keep_the_session_yet(turn: Turn) -> None:
+    assert kept(turn) == ()
+
+
 @then("the bridge leaves as soon as asked")
 def the_bridge_leaves_as_soon_as_asked(turn: Turn) -> None:
     assert leaves(turn) == (Leave(until=SILENT_AT, confirmed=False),)
