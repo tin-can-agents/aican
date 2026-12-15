@@ -358,8 +358,8 @@ class HoldMusicSettings(AdaptedSection):
     )
     mode: Mode = Field(default="shuffled", description=MODE_DESCRIPTION)
     repeat: bool = Field(default=True, description=REPEAT_DESCRIPTION)
-    delay: float = Field(
-        default=2.0,
+    delay: NonNegativeFloat = Field(
+        default=0.0,
         description=(
             "How long after the agent starts working, or after the end of its voice, the music starts, in seconds."
         ),
