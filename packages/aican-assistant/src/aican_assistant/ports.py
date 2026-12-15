@@ -93,6 +93,7 @@ class Words:
     failed_prompt: str
     compacting: str
     still_compacting: str
+    compacted: str
     unsaid: str
     unreported: str
     foreground: str

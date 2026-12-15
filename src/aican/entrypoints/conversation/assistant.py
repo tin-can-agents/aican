@@ -112,6 +112,7 @@ def bridge_of(
         failed_prompt=language.failed_prompt,
         compacting=language.compacting,
         still_compacting=language.still_compacting,
+        compacted=language.compacted,
         unsaid=language.unsaid_reminder,
         unreported=language.unreported_reminder,
         foreground=language.foreground_refusal,

@@ -352,7 +352,7 @@ class _Client:
             seconds = anyio.current_time() - self.compacting_since
             self.compacting_since = None
             logger.info(compaction_log(update.status, update.error, seconds))
-            await self.heard(Compacted(stopped=self.stop.stopped))
+            await self.heard(Compacted(text=self.bridge.words.compacted, stopped=self.stop.stopped))
 
     def observed(self, event: StreamEvent) -> None:
         if self.replaying:

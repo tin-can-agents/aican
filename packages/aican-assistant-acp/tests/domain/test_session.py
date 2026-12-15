@@ -571,8 +571,8 @@ def test_words_that_join_a_turn_already_running_only_count_one_more_prompt() -> 
 
 
 COMPACTING: Final = Compacting(text="One moment.")
-COMPACTED: Final = Compacted(stopped=False)
-STOPPED: Final = Compacted(stopped=True)
+COMPACTED: Final = Compacted(text="I am back.", stopped=False)
+STOPPED: Final = Compacted(text="I am back.", stopped=True)
 HELD: Final = Deliver(words=("Note.", "Hello."))
 
 
@@ -598,6 +598,18 @@ def test_a_compaction_outside_a_turn_leaves_nothing_behind() -> None:
 
 def test_a_compaction_during_a_turn_leaves_the_turn_running_once_over() -> None:
     assert after(RUNNING, COMPACTING, COMPACTED) == RUNNING
+
+
+def test_the_end_of_a_compaction_is_said() -> None:
+    assert heard(RUNNING, COMPACTING, COMPACTED) == (said("One moment."), said("I am back."))
+
+
+def test_the_end_of_a_compaction_is_said_before_the_words_held_are_delivered() -> None:
+    assert heard(QUIET, COMPACTING, ASKED, COMPACTED)[-2:] == (said("I am back."), HELD)
+
+
+def test_the_end_of_a_stopped_compaction_says_nothing() -> None:
+    assert heard(RUNNING, COMPACTING, STOPPED) == (said("One moment."),)
 
 
 def test_the_end_of_a_compaction_never_started_is_ignored() -> None:
