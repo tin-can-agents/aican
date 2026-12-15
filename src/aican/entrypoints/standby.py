@@ -53,6 +53,7 @@ class Sentry:
         self._told: MemoryObjectReceiveStream[Event] = told
         self.woken: anyio.Event = anyio.Event()
         self.asleep: anyio.Event = anyio.Event()
+        self.there: frozenset[str] = frozenset()
 
     def tell(self, event: Event) -> None:
         with suppress(anyio.ClosedResourceError, anyio.BrokenResourceError):
@@ -94,6 +95,7 @@ class Sentry:
         async with anyio.create_task_group() as tasks:
             async for event in self._told:
                 state, commands = step(state, event)
+                self.there = state.there
                 for command in commands:
                     await self._carry_out(command, awake, tasks)
 

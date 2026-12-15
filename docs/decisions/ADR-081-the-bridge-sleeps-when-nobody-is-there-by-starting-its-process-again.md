@@ -18,6 +18,7 @@ Unloading an engine inside the process does not give everything back: the CUDA c
 - **The grace delay starts once nobody is there and no work runs**, neither a turn of the agent nor one of its agents. Leaving without a word cuts no work.
 - **A confirmed goodbye puts the bridge to sleep at once**, whoever is still there and whatever the grace delay: the speaker said yes to ending the session, so nothing is left to wait for. The line tells the domain so, apart from a hang-up, which `aican session stop` and leaving the call still bring and which waits as before. The maintainer decided so on 2026-12-14.
 - **To sleep, the bridge closes everything, then replaces its process by a new one**, launched as `aican service run` launches it ([ADR-074](ADR-074-the-bridge-is-a-service-launched-as-the-packages-of-its-adapters-declare.md)): the same process for systemd, with nothing of the old one in memory. The launches are computed again from the settings file as it is then, so that a reload that chose an adapter launched another way takes effect at the next sleep; settings that choose no adapter end the bridge instead. The agent is quit without closing its session, which the next wake reloads, unless a goodbye had closed it. The transport reconnects, while nobody is there to notice.
+- **Who was there when the bridge fell asleep crosses into the new process**, in the variable `AICAN_ASLEEP_AMONG` of its environment, and the domain starts asleep with them there. A transport announces on connect everyone it sees, which the domain could not tell from an arrival: someone a confirmed goodbye left in the call would wake the new process at once. Only someone who joins afterwards, or `aican session start`, wakes it.
 - **A reload that changes the transport while the bridge sleeps starts it again at once**, the same way: nobody is there, nothing but the transport is loaded, and the new transport may need another launch. A reload that keeps the transport leaves it asleep.
 - **Ending a conversation while work runs is confirmed.** Turn taking holds the end, has the bridge ask aloud whether to stop everything, and tells the agent so; asked again, by the agent or by the person, the end is taken.
 - **The notice of the wake is the recording kept in the cache of the voice**, sent on the transport before any engine is loaded. The speech adapter is opened first, since it holds that cache and starts its server.
@@ -32,6 +33,7 @@ Unloading an engine inside the process does not give everything back: the CUDA c
 - Someone who stays in the call after `aican session stop` keeps the bridge awake; after a confirmed goodbye, the bridge sleeps though they stay. They leave and come back, or run `aican session start`, to talk again.
 - After a confirmed goodbye, the order to resume the conversation by voice ([ADR-054](ADR-054-the-bridge-runs-an-order-that-names-a-tool-from-its-accepted-sheet-recognised-with-hassil.md)) can no longer be heard: the bridge sleeps and hears nothing.
 - A first wake, before the voice ever spoke, has no recording to play.
+- Someone who was there when the bridge fell asleep, then left and came back while its process started again, is taken as never having left: they leave and come back once more, or run `aican session start`.
 
 ## Alternatives considered
 
@@ -39,5 +41,6 @@ Unloading an engine inside the process does not give everything back: the CUDA c
 - **The engines in a process of their own**, started at each wake: every port would be crossed by a protocol between processes.
 - **Starting the same command again, with `execv` and the environment it inherited.** An adapter chosen by a reload would not be launched as its package declares until the bridge is started by hand.
 - **Ending the process and letting systemd start it again.** It waits ten seconds and counts the starts against its limit, and a bridge run in a terminal would not come back.
+- **A transport that tells who is present on connect apart from who joins**, rather than carrying who was there: every adapter of the transport contract would change, for a distinction only the standby needs.
 - **A request on the session bus for `aican session`**: the local control that would serve it is an adapter one may turn off.
 - **The presence of the machine's user defined in the PipeWire adapter**, told of the orders by the core: the adapter would need to know whether someone speaks, which only the core hears.
