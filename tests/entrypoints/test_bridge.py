@@ -122,6 +122,7 @@ class FakeConversation:
     talk: Talk
     calls: int
     started: int = 0
+    failures: int = 0
     retuned: list[Settings] = field(default_factory=list[Settings])
     told: list[SessionUpdate] = field(default_factory=list[SessionUpdate])
     reloaded: anyio.Event = field(default_factory=anyio.Event)
@@ -153,12 +154,19 @@ class FakeConversation:
                     self.over.set()
                 self.sessions.give(START)
 
+            async def failed() -> None:
+                self.failures += 1
+                if self.failures > self.calls:
+                    self.over.set()
+
             async def leave() -> None:
                 self.over.set()
 
             side.worked(AssistantBusy(at=0.0))
             await self.loading()
-            task_status.started(Conversing(retune=self.retune, started=started, ended=ended, leave=leave))
+            task_status.started(
+                Conversing(retune=self.retune, started=started, ended=ended, failed=failed, leave=leave)
+            )
             await anyio.sleep_forever()
 
     async def retune(self, settings: Settings) -> Settings:
@@ -336,13 +344,19 @@ async def test_a_second_bridge_says_that_a_reload_reaches_the_first(
     assert f"{pid_file()} is held by another bridge" in caplog.text
 
 
-@pytest.mark.anyio
-async def test_a_bridge_whose_agent_cannot_be_launched_ends(home: Path) -> None:
+def unlaunchable(home: Path) -> Configuration:
     file = {**file_of(home, {}), "assistant": {"acp": {"command": str(home / "no-agent")}}}
-    configuration = Configuration(path=home / "config.toml", loaded=Loaded(settings=settings_of(file), file=file))
-    conversation = fake(asking)
-    assert not await watched(conversation, configuration, frozenset())
-    assert conversation.started == 0
+    return Configuration(path=home / "config.toml", loaded=Loaded(settings=settings_of(file), file=file))
+
+
+@pytest.mark.anyio
+async def test_a_bridge_whose_agent_cannot_be_launched_says_so(home: Path) -> None:
+    assert (await served(unlaunchable(home), asking)).failures == 1
+
+
+@pytest.mark.anyio
+async def test_a_bridge_whose_agent_cannot_be_launched_launches_it_again_on_a_new_call(home: Path) -> None:
+    assert (await served(unlaunchable(home), asking, calls=1)).failures == 2
 
 
 def logging_to(home: Path, name: str, level: str = "INFO") -> Settings:
@@ -369,12 +383,12 @@ def test_a_logging_that_cannot_be_applied_is_kept(home: Path) -> None:
 def started_with(home: Path, text: str) -> None:
     config = home / "config.toml"
     _ = config.write_text(text, encoding="utf-8")
-    main(["--config", str(config)], talk=fake(silent))
+    main(["--config", str(config)], talk=fake(asking))
 
 
 def test_the_bridge_runs_on_the_settings_file_given(home: Path) -> None:
-    started_with(home, toml_of(home, str(home / "no-agent"), ()))
-    assert "the agent could not be launched" in (home / "aican.log").read_text(encoding="utf-8")
+    started_with(home, toml_of(home, *launch(CRASHING)))
+    assert "the bridge wakes up" in (home / "aican.log").read_text(encoding="utf-8")
 
 
 def test_the_bridge_does_not_start_on_refused_settings(home: Path) -> None:

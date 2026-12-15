@@ -13,6 +13,7 @@ from aican.features.conversation.abilities.hold_conversation.domain.assistant im
 from aican.features.conversation.abilities.hold_conversation.domain.news import NewsWording
 from aican.features.conversation.abilities.hold_conversation.domain.ports import (
     Acknowledgement,
+    AgentFailedNotice,
     Handover,
     Listening,
     NotificationVoice,
@@ -31,6 +32,7 @@ from aican.features.conversation.abilities.hold_conversation.implementation.hold
 )
 from aican.features.conversation.domain.end_of_turn import Combination, EndOfTurn
 from aican.features.conversation.domain.turn_taking import (
+    AgentFailed,
     AgentsChanged,
     Asked,
     AssistantBusy,
@@ -273,6 +275,17 @@ def no_transport_notice() -> tuple[str, bytes] | None:
     return None
 
 
+AGENT_FAILED_CLIP = b"\x12\x00" * 480
+
+
+def agent_failure_noticed() -> tuple[str, bytes] | None:
+    return ("The agent could not start.", AGENT_FAILED_CLIP)
+
+
+def no_agent_failure_notice() -> tuple[str, bytes] | None:
+    return None
+
+
 @dataclass(frozen=True)
 class Handovers:
     done: list[str] = field(default_factory=list[str])
@@ -395,6 +408,7 @@ class Voices:
     requested_music: RequestedMusic = UNREQUESTED
     transport_changed: TransportNotice = change_noticed
     transport_failed: TransportNotice = keeping_noticed
+    agent_failed: AgentFailedNotice = agent_failure_noticed
     handover: Handover = UNHANDED
 
 
@@ -536,6 +550,7 @@ async def talking(
         requested_music=voices.requested_music,
         transport_changed=voices.transport_changed,
         transport_failed=voices.transport_failed,
+        agent_failed=voices.agent_failed,
         transport_handed_over=voices.handover,
     )
     emit = say.clone()
@@ -1529,4 +1544,27 @@ async def test_a_new_transport_active_before_its_notice_is_recorded_is_logged(
 async def test_a_failed_switch_before_its_notice_is_recorded_is_logged(caplog: pytest.LogCaptureFixture) -> None:
     assert "the new transport failed and the old one is kept, and no recorded notice says it yet" in (
         await said_without_a_notice(TransportKept(), caplog)
+    )
+
+
+async def test_an_agent_that_could_not_start_is_said_with_its_notice() -> None:
+    async with talking(music=False) as talk:
+        await talk.say.send(AgentFailed())
+        played = await talk.played.receive()
+    assert played == AGENT_FAILED_CLIP
+
+
+async def logged_without_an_agent_failure_notice(caplog: pytest.LogCaptureFixture) -> str:
+    caplog.set_level("INFO")
+    async with talking(voices=Voices(agent_failed=no_agent_failure_notice), music=False) as talk:
+        await talk.say.send(AgentFailed())
+        await anyio.wait_all_tasks_blocked()
+    return caplog.text
+
+
+async def test_an_agent_that_could_not_start_before_its_notice_is_recorded_is_logged(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    assert "the agent could not start, and no recorded notice says it yet" in (
+        await logged_without_an_agent_failure_notice(caplog)
     )

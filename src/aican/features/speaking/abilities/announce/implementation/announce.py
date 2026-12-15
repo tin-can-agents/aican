@@ -69,6 +69,9 @@ class Spoken:
     def transport_failed(self) -> tuple[str, bytes] | None:
         return self._clip(self.announcements.wording.transport_failed)
 
+    def agent_failed(self) -> tuple[str, bytes] | None:
+        return self._clip(self.announcements.wording.agent_failed)
+
     def order_done(self, order: str | None, channel: str | None, /, *, at_limit: bool) -> tuple[str, bytes] | None:
         confirmations = self.announcements.wording.confirmations
         return self._clip(confirmation_for(confirmations, order, channel, at_limit=at_limit))

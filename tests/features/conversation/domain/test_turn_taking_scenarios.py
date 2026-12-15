@@ -9,6 +9,7 @@ from aican.features.conversation.domain.turn_taking import (
     Acknowledge,
     AcknowledgementMissed,
     AcknowledgementReady,
+    AgentFailed,
     AgentsChanged,
     Announce,
     AnswerLasted,
@@ -70,6 +71,7 @@ from aican.features.conversation.domain.turn_taking import (
     ResumeListening,
     RunOrder,
     Said,
+    SayAgentFailed,
     SayNotification,
     SayTransportChanged,
     SayTransportFailed,
@@ -2164,3 +2166,13 @@ def the_bridge_says_that_the_switch_failed(turn: Turn) -> None:
 @then("the assistant hears the words before the reply is said")
 def the_assistant_hears_the_words_before_the_reply_is_said(turn: Turn) -> None:
     assert position(turn.commands, Forward) < position(turn.commands, Synthesize)
+
+
+@when("the agent is found unable to start", target_fixture="turn")
+def the_agent_is_found_unable_to_start(turn: Turn) -> Turn:
+    return after(turn, AgentFailed())
+
+
+@then("the bridge says that the agent could not start")
+def the_bridge_says_that_the_agent_could_not_start(turn: Turn) -> None:
+    assert turn.commands == (SayAgentFailed(),)

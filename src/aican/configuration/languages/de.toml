@@ -27,6 +27,7 @@ voice_failed = "Der Sprachsynthesizer konnte nicht starten: Bitte am Computer na
 voice_ready = "Bereit zum Start."
 transport_changed = "Verbindung umgeschaltet."
 transport_failed = "Das Umschalten ist fehlgeschlagen: Die Verbindung bleibt, wie sie war."
+agent_failed = "Der Agent konnte nicht starten."
 reply_tool_description = "Eine Antwort laut im Kopfhörer des Nutzers sprechen"
 reply_text_description = "Der zu sprechende Text, für das Ohr geschrieben"
 end_tool_description = "Laut auf Wiedersehen sagen und dann die ganze Sprachsitzung beenden, die Brücke und diese Claude-Code-Sitzung, sobald der Nutzer es mit einem Ja bestätigt"

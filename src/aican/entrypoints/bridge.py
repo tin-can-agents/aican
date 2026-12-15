@@ -328,7 +328,7 @@ class _Service:
 
     async def _conversation(self, wiring: Wiring, tasks: TaskGroup) -> None:
         publish = self.bus.publish
-        greeted = anyio.Event()
+        greeted, reached = anyio.Event(), anyio.Event()
         self.board.board = EMPTY_BOARD
         async with (
             published(ASSISTANT, opened_assistant(self.serving.settings.assistant, publish), publish) as peer,
@@ -337,6 +337,7 @@ class _Service:
             _ = loading.start_soon(self._load, peer, wiring, tasks)
 
             async def talk_to(assistant: ports.Assistant) -> None:
+                reached.set()
                 self.line.take(Spoken(assistant=assistant), peer.tool_refusal)
                 try:
                     await (await self._conversing()).started()
@@ -347,9 +348,15 @@ class _Service:
 
             async with relaying(accepted_relays(self.serving.settings, self._serving_tools())):
                 await peer.serve(self._bridge(wiring, greeted), talk_to)
-            loading.cancel_scope.cancel()
-        if self.conversing is not None:
-            await self.conversing.ended()
+        conversing = await self._conversing()
+        if not reached.is_set():
+            await self._unreached(conversing)
+        await conversing.ended()
+
+    async def _unreached(self, conversing: Conversing) -> None:
+        logger.warning("the agent could not start: the bridge stays and waits for a new call")
+        await conversing.failed()
+        self.line.lost()
 
 
 async def serve(

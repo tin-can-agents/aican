@@ -13,7 +13,7 @@ from aican_transport.received import Frame
 from aican.entrypoints.control.direct_orders import direct_orders_of
 from aican.entrypoints.control.local import Local, entered_local, open_listeners
 from aican.entrypoints.control.orders import AskedOfTheConversation
-from aican.entrypoints.conversation.call import call_ended, call_left, call_started
+from aican.entrypoints.conversation.call import call_ended, call_failed, call_left, call_started
 from aican.entrypoints.conversation.mouth import base_mouth
 from aican.entrypoints.conversation.updates import AssistantSide, relay_updates
 from aican.entrypoints.hearing.heard import HearingSide
@@ -91,6 +91,7 @@ class Conversing:
     retune: Callable[[Settings], Awaitable[Settings]]
     started: Callable[[], Awaitable[None]]
     ended: Callable[[], Awaitable[None]]
+    failed: Callable[[], Awaitable[None]]
     leave: Callable[[], Awaitable[None]]
 
 
@@ -393,6 +394,7 @@ async def converse(
                 retune=partial(retune, tunable),
                 started=partial(call_started, tunable),
                 ended=partial(call_ended, tunable),
+                failed=partial(call_failed, tunable),
                 leave=partial(call_left, tunable),
             )
         )
