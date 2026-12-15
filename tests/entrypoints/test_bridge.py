@@ -224,7 +224,7 @@ async def served(
     with anyio.fail_after(PATIENCE):
         async with anyio.create_task_group() as tasks:
             settings = configuration.loaded.settings
-            _ = tasks.start_soon(serve, conversation, settings, language_pack("en"), reloading)
+            _ = tasks.start_soon(serve, conversation, settings, language_pack("en"), reloading, frozenset[str]())
             await conversation.over.wait()
             tasks.cancel_scope.cancel()
     return conversation
@@ -413,7 +413,7 @@ async def lived(conversation: FakeConversation, configuration: Configuration, *o
         rewatch=ignored,
     )
     with anyio.fail_after(PATIENCE):
-        return await serve(conversation, configuration.loaded.settings, language_pack("en"), reloading)
+        return await serve(conversation, configuration.loaded.settings, language_pack("en"), reloading, frozenset())
 
 
 async def silent(_conversation: FakeConversation, side: AssistantSide) -> None:
@@ -490,6 +490,25 @@ async def test_nothing_is_loaded_until_a_communication_starts(home: Path) -> Non
     assert conversation.started == 0
 
 
+async def slept_among(home: Path, there: frozenset[str]) -> bool:
+    configuration = sleepy(home, 0.0, 0.01)
+    conversation = fake(silent)
+    reloading = Reloading(
+        configuration=configuration,
+        hangups=hung_up(configuration.path, None),
+        sessions=conversation.sessions,
+        rewatch=ignored,
+    )
+    with anyio.move_on_after(1.0):
+        return await serve(conversation, configuration.loaded.settings, language_pack("en"), reloading, there)
+    return False
+
+
+@pytest.mark.anyio
+async def test_a_bridge_started_asleep_is_not_woken_by_whoever_was_there_when_it_fell_asleep(home: Path) -> None:
+    assert not await slept_among(home, frozenset({"loopback"}))
+
+
 @pytest.mark.anyio
 async def test_settings_reloaded_while_asleep_are_taken_at_the_next_wake(home: Path) -> None:
     configuration = sleepy(home, 60.0)
@@ -502,7 +521,7 @@ async def test_settings_reloaded_while_asleep_are_taken_at_the_next_wake(home: P
         rewatch=ignored,
     )
     with anyio.move_on_after(1.0):
-        _ = await serve(conversation, configuration.loaded.settings, language_pack("en"), reloading)
+        _ = await serve(conversation, configuration.loaded.settings, language_pack("en"), reloading, frozenset())
     assert (configuration.loaded.settings.hang_after, conversation.retuned) == (7.0, [])
 
 
@@ -520,7 +539,7 @@ async def reloaded_asleep(home: Path, text: str, configuration: Configuration | 
         rewatch=ignored,
     )
     with anyio.move_on_after(1.0):
-        return await serve(conversation, configuration.loaded.settings, language_pack("en"), reloading)
+        return await serve(conversation, configuration.loaded.settings, language_pack("en"), reloading, frozenset())
     return False
 
 

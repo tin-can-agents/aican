@@ -127,11 +127,11 @@ class Standby:
 type Step = tuple[Standby, tuple[Command, ...]]
 
 
-def asleep(*, tells_presence: bool) -> Standby:
+def asleep(*, tells_presence: bool, there: frozenset[str]) -> Standby:
     return Standby(
         tells_presence=tells_presence,
         phase=Phase.ASLEEP,
-        there=frozenset(),
+        there=there,
         in_a_turn=False,
         agents=0,
         grace=None,

@@ -42,17 +42,17 @@ def _lived(state: Standby, *events: Event) -> Step:
     target_fixture="stepped",
 )
 def _talking(speaker: str, telling: str) -> Step:
-    return _lived(asleep(tells_presence=TELLING[telling]), Arrived(speaker=speaker))
+    return _lived(asleep(tells_presence=TELLING[telling], there=frozenset()), Arrived(speaker=speaker))
 
 
 @given(parsers.parse("the bridge sleeps on a transport that {telling}"), target_fixture="stepped")
 def _sleeping(telling: str) -> Step:
-    return _lived(asleep(tells_presence=TELLING[telling]))
+    return _lived(asleep(tells_presence=TELLING[telling], there=frozenset()))
 
 
 @given(parsers.parse("a session started on a transport that {telling}"), target_fixture="stepped")
 def _session(telling: str) -> Step:
-    return _lived(asleep(tells_presence=TELLING[telling]), SessionStarted())
+    return _lived(asleep(tells_presence=TELLING[telling], there=frozenset()), SessionStarted())
 
 
 @given("a turn runs", target_fixture="stepped")

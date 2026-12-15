@@ -41,7 +41,7 @@ class Bridge:
 async def watching(bridge: Bridge) -> AsyncGenerator[Sentry]:
     with standing() as sentry:
         async with anyio.create_task_group() as tasks:
-            _ = tasks.start_soon(partial(sentry.watch, bridge.awake, tells_presence=True))
+            _ = tasks.start_soon(partial(sentry.watch, bridge.awake, tells_presence=True, there=frozenset()))
             yield sentry
             tasks.cancel_scope.cancel()
 

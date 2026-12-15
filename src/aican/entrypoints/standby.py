@@ -88,8 +88,8 @@ class Sentry:
         async for number in sessions:
             self.tell(SessionStarted() if number == START else SessionStopped())
 
-    async def watch(self, awake: Awake, *, tells_presence: bool) -> None:
-        state = asleep(tells_presence=tells_presence)
+    async def watch(self, awake: Awake, *, tells_presence: bool, there: frozenset[str]) -> None:
+        state = asleep(tells_presence=tells_presence, there=there)
         logger.info("the bridge is asleep: nothing is loaded until a communication starts")
         async with anyio.create_task_group() as tasks:
             async for event in self._told:

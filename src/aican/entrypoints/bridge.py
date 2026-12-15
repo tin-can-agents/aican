@@ -348,7 +348,9 @@ class _Service:
             await self.conversing.ended()
 
 
-async def serve(converse: Converse, settings: Settings, language: LanguagePack, reloading: Reloading) -> bool:
+async def serve(
+    converse: Converse, settings: Settings, language: LanguagePack, reloading: Reloading, there: frozenset[str]
+) -> bool:
     updates_in, updates_out = anyio.create_memory_object_stream[SessionUpdate](math.inf)
     bus = Bus(buffer=BUFFER)
 
@@ -394,17 +396,20 @@ async def serve(converse: Converse, settings: Settings, language: LanguagePack, 
                 ),
             )
             with service.relaunch:
-                await _lived(service, opening, tasks)
+                await _lived(service, opening, tasks, there)
             tasks.cancel_scope.cancel()
         return sentry.asleep.is_set()
 
 
 async def _lived(
-    service: _Service, opening: Callable[[], AbstractAsyncContextManager[Switched[Transport]]], tasks: TaskGroup
+    service: _Service,
+    opening: Callable[[], AbstractAsyncContextManager[Switched[Transport]]],
+    tasks: TaskGroup,
+    there: frozenset[str],
 ) -> None:
     async with opening() as transports:
         tells_presence = transports.current.capabilities.tells_presence
-        _ = tasks.start_soon(partial(service.sentry.watch, service.awake, tells_presence=tells_presence))
+        _ = tasks.start_soon(partial(service.sentry.watch, service.awake, tells_presence=tells_presence, there=there))
         if tells_presence:
             await service.live(transports)
             return
@@ -431,7 +436,7 @@ async def _serve_reloading(
         _log_pid_file(pid_file)
         reloading = Reloading(configuration=configuration, hangups=hangups, sessions=sessions, rewatch=rewatch)
         async with ending_on_termination():
-            outcome.asleep = await serve(converse, settings, language_pack(settings.language), reloading)
+            outcome.asleep = await serve(converse, settings, language_pack(settings.language), reloading, frozenset())
 
 
 async def watched(converse: Converse, configuration: Configuration) -> bool:

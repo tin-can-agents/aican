@@ -45,7 +45,9 @@ EVENTS: st.SearchStrategy[Event] = st.one_of(
 
 
 def lived(events: list[Event], *, tells_presence: bool) -> Standby:
-    return reduce(lambda state, event: step(state, event)[0], events, asleep(tells_presence=tells_presence))
+    return reduce(
+        lambda state, event: step(state, event)[0], events, asleep(tells_presence=tells_presence, there=frozenset())
+    )
 
 
 def changed(events: list[Event], *, before: bool, after: bool) -> Step:
