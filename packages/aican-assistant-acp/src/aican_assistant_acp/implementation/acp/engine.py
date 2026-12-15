@@ -104,6 +104,7 @@ from aican_assistant_acp.implementation.acp.loopback import AUTHORIZATION, serve
 from aican_assistant_acp.implementation.acp.voice import Failure, Voice, relayed, voice_server
 
 if TYPE_CHECKING:
+    from asyncio import StreamReader
     from asyncio.subprocess import Process
     from collections.abc import AsyncGenerator, Awaitable, Callable
     from contextlib import AbstractAsyncContextManager
@@ -127,6 +128,7 @@ MILLISECONDS: Final = 1000
 TERMINAL_OUTPUT: Final = {"terminal_output": True}
 ORIGIN: Final = "_claude/origin"
 BACKGROUND_WORK: Final = "task-notification"
+ERROR_OUTPUT_DRAINED_WITHIN: Final = 1.0
 IN_PROGRESS: Final = "in_progress"
 
 REMINDED: Final = {
@@ -730,6 +732,31 @@ async def _quit_at_last[P](spawning: AbstractAsyncContextManager[P]) -> AsyncGen
             _ = await spawning.__aexit__(None, None, None)
 
 
+async def _line_of(errors: StreamReader) -> bytes | None:
+    try:
+        return await errors.readline()
+    except ValueError:
+        return None
+
+
+async def logged_lines(errors: StreamReader) -> None:
+    while (line := await _line_of(errors)) != b"":
+        if line is None:
+            logger.warning("the agent wrote a line on its error output too long to log")
+        else:
+            logger.info("the agent wrote on its error output: %s", line.decode(errors="replace").rstrip())
+
+
+@asynccontextmanager
+async def _error_output_logged(process: Process) -> AsyncGenerator[None]:
+    async with anyio.create_task_group() as tasks:
+        _ = tasks.start_soon(logged_lines, cast("StreamReader", process.stderr))
+        try:
+            yield
+        finally:
+            tasks.cancel_scope.deadline = anyio.current_time() + ERROR_OUTPUT_DRAINED_WITHIN
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class _Launching:
     launch: Launch
@@ -757,12 +784,12 @@ async def _attempted(launching: _Launching) -> _Died | None:
                 *agent.args,
                 env=environment_of(without(agent.inherited, bridge.accepted.secrets), os.environ, agent.environment),
                 cwd=agent.directory,
-                transport_kwargs={"stderr": None},
                 use_unstable_protocol=True,
                 observers=[client.observed],
             )
         ) as (connection, process),
     ):
+        await lasting.enter_async_context(_error_output_logged(process))
         starting = _Starting(
             connection=connection,
             agent=agent,

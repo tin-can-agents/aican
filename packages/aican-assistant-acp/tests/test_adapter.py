@@ -28,7 +28,7 @@ from aican_assistant_acp.settings import REQUEST_PARAMETERS
 from aican_kernel.adapter import Context, Section
 from aican_kernel.events import Ready
 from aican_kernel.problems import Category
-from aican_testing.acp_agent import LATER, SESSION_ID, launch
+from aican_testing.acp_agent import LAST_WORDS, LATER, SESSION_ID, launch
 from aican_testing.assistant_conformance import (
     ACCEPTED,
     ANNOUNCEMENT,
@@ -775,6 +775,22 @@ async def test_the_compaction_of_the_agent_is_logged_with_its_duration(
     caplog.set_level("INFO")
     _ = await held(section_of({"turn": [{"compact": 0}]}, tmp_path), prompted)
     assert compaction_lines(caplog) == ["the agent compacts its context", "the agent compacted its context in N s"]
+
+
+def error_output_lines(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [
+        record.getMessage()
+        for record in caplog.records
+        if record.name.endswith(".engine") and LAST_WORDS in record.getMessage()
+    ]
+
+
+async def test_what_the_agent_writes_on_its_error_output_is_logged(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level("INFO")
+    _ = await held(dying(1, tmp_path), prompted)
+    assert error_output_lines(caplog) == [f"the agent wrote on its error output: {LAST_WORDS}"]
 
 
 def compaction(status: str) -> dict[str, object]:
