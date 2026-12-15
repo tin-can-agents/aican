@@ -191,7 +191,7 @@ def test_a_rejected_prompt_never_reminds_the_agent(texts: list[str], *, reported
 
 
 COMPACTING: Final = Compacting(text="One moment.")
-COMPACTED: Final = Compacted(stopped=False)
+COMPACTED: Final = Compacted(text="I am back.", stopped=False)
 
 
 def delivered(told: tuple[Outcome, ...]) -> tuple[str, ...]:

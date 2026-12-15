@@ -123,6 +123,7 @@ class LanguagePack(_Strict):
     failed_prompt: str
     compacting: str
     still_compacting: str
+    compacted: str
     unsaid_reminder: str
     unreported_reminder: str
     voice_back: str

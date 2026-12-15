@@ -730,14 +730,14 @@ def compaction_lines(caplog: pytest.LogCaptureFixture) -> list[str]:
 
 async def test_the_agent_compacting_its_context_is_said(tmp_path: Path) -> None:
     session = await held(section_of({"turn": [{"compact": 0}]}, tmp_path), prompted)
-    assert session.spoken == [WORDS.compacting]
+    assert session.spoken == [WORDS.compacting, WORDS.compacted]
 
 
 async def test_the_words_said_while_the_agent_compacts_its_context_reach_it_once_it_is_done(tmp_path: Path) -> None:
     told = anyio.Event()
     section = section_of(compacting_first(COMPACTING), tmp_path)
     session = await held(section, prompted_while_compacting(told), bridged=compacting_told(told))
-    assert session.spoken == [WORDS.compacting, WORDS.still_compacting, "Hello. {}", "Again. {}"]
+    assert session.spoken == [WORDS.compacting, WORDS.still_compacting, WORDS.compacted, "Hello. {}", "Again. {}"]
 
 
 async def test_the_compaction_of_the_agent_is_logged_with_its_duration(
@@ -757,7 +757,7 @@ async def test_a_compaction_the_agent_tells_twice_is_said_once(tmp_path: Path) -
         "turn": [compaction("in_progress"), compaction("in_progress"), compaction("completed")]
     }
     session = await held(section_of(script, tmp_path), prompted)
-    assert session.spoken == [WORDS.compacting]
+    assert session.spoken == [WORDS.compacting, WORDS.compacted]
 
 
 async def test_the_end_of_a_compaction_never_told_says_nothing(tmp_path: Path) -> None:

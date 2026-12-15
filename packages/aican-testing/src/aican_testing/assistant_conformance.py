@@ -113,6 +113,7 @@ WORDS: Final = Words(
     failed_prompt="The agent could not answer.",
     compacting="One moment.",
     still_compacting="Still a moment.",
+    compacted="I am back.",
     unsaid="Say it with reply.",
     unreported="Say the result with reply.",
     foreground="Hand it out within {seconds} s.",

@@ -182,6 +182,7 @@ class Compacting:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Compacted:
+    text: str
     stopped: bool
 
 
@@ -491,10 +492,12 @@ def _compacted(session: Session, event: Compacted) -> tuple[Session, tuple[Outco
     if not session.compacting:
         return session, ()
     over = replace(session, compacting=False, held=())
+    said = () if event.stopped else (_spoken(event.text),)
     if session.held and not event.stopped:
         delivered, _ = _asked(over, Asked(words=session.held))
-        return delivered, (Deliver(words=session.held),)
-    return (over, ()) if session.running else _ended(over)
+        return delivered, (*said, Deliver(words=session.held))
+    ended, outcomes = (over, ()) if session.running else _ended(over)
+    return ended, (*said, *outcomes)
 
 
 def _for_agent(session: Session, event: Blocked | Compacting | Compacted) -> tuple[Session, tuple[Outcome, ...]]:
