@@ -64,6 +64,8 @@ from aican_testing.conformance import AdapterConformance, Settled, context, said
 
 CRASH: Final = 3
 QUICK: Final = 1000
+DEATHLESS: Final = 99
+RECALL: Final = {"recall": {"remembered": "We met.", "fresh": "Hello."}}
 
 
 def recalling(remembered: str, fresh: str) -> dict[str, object]:
@@ -288,6 +290,16 @@ def voiceless(bridge: Bridge) -> Bridge:
     return replace(bridge, voice_ready=never)
 
 
+def dying(times: int, saved: Path) -> Section:
+    _ = (saved / "session").write_text(SESSION_ID, encoding="utf-8")
+    script: dict[str, object] = {
+        "resumes": True,
+        "dies": {"times": times, "tally": str(saved / "tally")},
+        "turn": [RECALL],
+    }
+    return section_of(script, saved)
+
+
 def never_voiced(bridge: Bridge) -> Bridge:
     return replace(bridge, until_voice_ready=never_ready)
 
@@ -500,6 +512,11 @@ async def test_an_agent_of_another_protocol_could_not_start(tmp_path: Path) -> N
 
 async def test_an_agent_that_cannot_be_launched_could_not_start() -> None:
     session = await held({"command": "/nonexistent/agent"}, prompted)
+    assert session.failures == [Category.COULD_NOT_START]
+
+
+async def test_an_agent_that_dies_while_its_session_resumes_could_not_start(tmp_path: Path) -> None:
+    session = await held(dying(DEATHLESS, tmp_path), prompted)
     assert session.failures == [Category.COULD_NOT_START]
 
 

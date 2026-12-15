@@ -668,6 +668,14 @@ async def _session(starting: _Starting, bridge: ports.Bridge, saved: SessionStor
     return _Opened(session_id=created.session_id, lost_the_previous=previous is not None)
 
 
+async def _survived(starting: _Starting, bridge: ports.Bridge, saved: SessionStore) -> _Opened | Problem:
+    try:
+        return await _session(starting, bridge, saved)
+    except ConnectionError as error:
+        message = "the agent died while its session opened"
+        return Problem(category=Category.COULD_NOT_START, message=message, detail=str(error))
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class _Link:
     connection: ClientSideConnection
@@ -759,7 +767,7 @@ async def served(launch: Launch, stop: Stop, context: Context, bridge: ports.Bri
                 server=voice_server(voice, OWN_SERVER),
                 lasting=lasting,
             )
-            session = await _session(starting, bridge, launch.saved)
+            session = await _survived(starting, bridge, launch.saved)
             if isinstance(session, Problem):
                 await _failed(context, session.category, session.message, session.detail)
                 return

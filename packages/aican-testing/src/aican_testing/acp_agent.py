@@ -5,6 +5,7 @@ import sys
 import time
 from collections import deque
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import IO, TYPE_CHECKING, Final, cast
 from urllib.parse import urlsplit
 
@@ -16,6 +17,8 @@ METHOD_NOT_FOUND: Final = -32601
 INTERNAL_ERROR: Final = -32603
 RESOURCE_NOT_FOUND: Final = -32002
 LATER: Final = 0.3
+DEATH: Final = 1
+LAST_WORDS: Final = "the scripted agent dies while it resumes its session"
 BOOT: Final = "import sys; from aican_testing.acp_agent import run; run(sys.argv[1:], sys.stdin, sys.stdout)"
 MCP_ENVELOPE: Final = {
     "io.modelcontextprotocol/protocolVersion": "2026-07-28",
@@ -180,6 +183,20 @@ def _echo(message: Message) -> str:
     params = cast("Mapping[str, object]", message["params"])
     blocks = cast("Sequence[Mapping[str, str]]", params["prompt"])
     return " ".join([*(block["text"] for block in blocks), json.dumps(params.get("_meta") or {}, sort_keys=True)])
+
+
+def _dying(dies: Mapping[str, object] | None) -> bool:
+    if dies is None:
+        return False
+    tally = Path(cast("str", dies["tally"]))
+    deaths = len(tally.read_text(encoding="utf-8")) if tally.exists() else 0
+    if deaths >= cast("int", dies["times"]):
+        return False
+    with tally.open("a", encoding="utf-8") as counted:
+        _ = counted.write("x")
+    _ = sys.stderr.write(f"{LAST_WORDS}\n")
+    _ = sys.stderr.flush()
+    return True
 
 
 def _error(message: Message, code: int, text: str) -> Message:
@@ -391,6 +408,12 @@ class Agent:
         ]
         self.endpoint = over_http[0] if over_http else None
 
+    def _resumed(self, message: Message) -> int | None:
+        if _dying(cast("Mapping[str, object] | None", self.script.get("dies"))):
+            return DEATH
+        self._reload(message, replayed=False)
+        return None
+
     def _new_session(self, message: Message) -> None:
         self._declared(message)
         self.wire.send({"id": message["id"], "result": {"sessionId": SESSION_ID}})
@@ -404,7 +427,7 @@ class Agent:
             case "session/load":
                 self._reload(message, replayed=True)
             case "session/resume":
-                self._reload(message, replayed=False)
+                return self._resumed(message)
             case "session/prompt":
                 return self._turn(message)
             case "session/close" if self.script.get("closes") == "exit":
