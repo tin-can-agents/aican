@@ -468,6 +468,40 @@ def ended(_line: Line) -> Callable[[], Awaitable[None]]:
     return left
 
 
+def lost_then_called(line: Line) -> Callable[[], Awaitable[None]]:
+    async def ending() -> None:
+        await anyio.lowlevel.checkpoint()
+        line.lost()
+        line.call()
+
+    return ending
+
+
+def called_then_lost(line: Line) -> Callable[[], Awaitable[None]]:
+    async def ending() -> None:
+        await anyio.lowlevel.checkpoint()
+        line.call()
+        line.lost()
+
+    return ending
+
+
+async def test_a_new_call_after_an_agent_that_could_not_start_starts_a_new_conversation() -> None:
+    assert await conversations_held(lost_then_called, ended) == 2
+
+
+async def test_without_a_new_call_after_an_agent_that_could_not_start_the_bridge_waits() -> None:
+    assert await conversations_held(called_then_lost, ended) == 1
+
+
+async def test_an_agent_that_could_not_start_tells_that_the_line_hangs_up_then_the_agent_quits() -> None:
+    told: list[StandbyEvent] = []
+    line = Line(told.append)
+    with anyio.fail_after(PATIENCE):
+        await line.held(Conversations(line, [lost_then_called(line), left]))
+    assert told == [HungUp(), AgentQuit()]
+
+
 async def test_a_new_call_after_a_goodbye_starts_a_new_conversation() -> None:
     assert await conversations_held(said_goodbye_then_called, ended) == 2
 

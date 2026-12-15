@@ -56,6 +56,10 @@ class TransportNotice(Protocol):
     def __call__(self) -> tuple[str, bytes] | None: ...
 
 
+class AgentFailedNotice(Protocol):
+    def __call__(self) -> tuple[str, bytes] | None: ...
+
+
 class Handover(Protocol):
     def __call__(self) -> None: ...
 

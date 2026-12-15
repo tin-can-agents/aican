@@ -52,6 +52,7 @@ from aican.features.conversation.domain.turn_taking import (
     ResumeListening,
     RunOrder,
     Said,
+    SayAgentFailed,
     SayNotification,
     SayTransportChanged,
     SayTransportFailed,
@@ -99,6 +100,7 @@ if TYPE_CHECKING:
     from aican.features.conversation.abilities.hold_conversation.domain.news import NewsWording
     from aican.features.conversation.abilities.hold_conversation.domain.ports import (
         Acknowledgement,
+        AgentFailedNotice,
         Announcement,
         Assistant,
         ClipSpeaker,
@@ -168,6 +170,7 @@ class Mouth:
     requested_music: RequestedMusic
     transport_changed: TransportNotice
     transport_failed: TransportNotice
+    agent_failed: AgentFailedNotice
     transport_handed_over: Handover
 
 
@@ -354,11 +357,12 @@ async def _say_voice_failed(mouth: Mouth) -> Interjected | None:
 
 
 async def _say_readiness(
-    mouth: Mouth, order: SayVoiceStarting | SayVoiceFailed | SayTransportChanged | SayTransportFailed
+    mouth: Mouth,
+    order: SayVoiceStarting | SayVoiceFailed | SayTransportChanged | SayTransportFailed | SayAgentFailed,
 ) -> Interjected | None:
     match order:
-        case SayTransportChanged() | SayTransportFailed():
-            return _say_transport(mouth, order)
+        case SayTransportChanged() | SayTransportFailed() | SayAgentFailed():
+            return _say_notice(mouth, order)
         case SayVoiceStarting():
             return _say_voice_starting(mouth)
         case SayVoiceFailed():
@@ -602,10 +606,11 @@ async def _clip(
     | SayVoiceFailed
     | ConfirmOrder
     | SayTransportChanged
-    | SayTransportFailed,
+    | SayTransportFailed
+    | SayAgentFailed,
 ) -> Interjected | None:
     match command:
-        case SayVoiceStarting() | SayVoiceFailed() | SayTransportChanged() | SayTransportFailed():
+        case SayVoiceStarting() | SayVoiceFailed() | SayTransportChanged() | SayTransportFailed() | SayAgentFailed():
             return await _say_readiness(mouth, command)
         case PlayAcknowledgement():
             return _acknowledge(mouth, command)
@@ -637,12 +642,14 @@ async def _hand_over(mouth: Mouth, order: HandOverTransport) -> None:
     mouth.transport_handed_over()
 
 
-def _say_transport(mouth: Mouth, order: SayTransportChanged | SayTransportFailed) -> Interjected | None:
+def _say_notice(mouth: Mouth, order: SayTransportChanged | SayTransportFailed | SayAgentFailed) -> Interjected | None:
     match order:
         case SayTransportChanged():
             clip, said = mouth.transport_changed(), "the new transport is active"
         case SayTransportFailed():
             clip, said = mouth.transport_failed(), "the new transport failed and the old one is kept"
+        case SayAgentFailed():
+            clip, said = mouth.agent_failed(), "the agent could not start"
         case _:
             assert_never(order)
     if clip is None:
@@ -735,6 +742,7 @@ async def _execute(
             | ConfirmOrder()
             | SayTransportChanged()
             | SayTransportFailed()
+            | SayAgentFailed()
         ):
             return await _clip(mouth, command)
         case StartHoldMusic() | StopHoldMusic() | StartStartupMusic() | StopStartupMusic():

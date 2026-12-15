@@ -27,6 +27,7 @@ voice_failed = "El sintetizador de voz no ha podido arrancar: hay que mirarlo en
 voice_ready = "Listo para empezar."
 transport_changed = "Conexión cambiada."
 transport_failed = "El cambio ha fallado: la conexión sigue igual."
+agent_failed = "El agente no ha conseguido arrancar."
 reply_tool_description = "Decir una respuesta en voz alta en los auriculares del usuario"
 reply_text_description = "El texto que se va a decir, escrito para el oído"
 end_tool_description = "Despedirse en voz alta y luego terminar toda la sesión de voz, el puente y esta sesión de Claude Code, una vez que el usuario lo confirme con un sí"

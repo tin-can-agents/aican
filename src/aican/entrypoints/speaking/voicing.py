@@ -40,6 +40,7 @@ def wording_of(language: LanguagePack) -> Wording:
         voice_failed=language.voice_failed,
         transport_changed=language.transport_changed,
         transport_failed=language.transport_failed,
+        agent_failed=language.agent_failed,
         confirmations=Confirmations(
             general=language.confirmations.general,
             by_order={

@@ -17,6 +17,7 @@ class Wording:
     voice_failed: str
     transport_changed: str
     transport_failed: str
+    agent_failed: str
     confirmations: Confirmations
 
 
@@ -39,5 +40,6 @@ def every_sentence(wording: Wording) -> tuple[str, ...]:
         wording.voice_failed,
         wording.transport_changed,
         wording.transport_failed,
+        wording.agent_failed,
         *every_confirmation(wording.confirmations),
     )

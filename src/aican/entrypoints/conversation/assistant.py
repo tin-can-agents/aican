@@ -214,6 +214,9 @@ class Line:
         if self._assistant is not None:
             await self._assistant.cancel()
 
+    def lost(self) -> None:
+        _ = self._hang_up(HungUp())
+
     async def close(self) -> None:
         assistant = self._hang_up(HungUp())
         if assistant is not None:

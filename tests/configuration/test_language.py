@@ -306,6 +306,15 @@ def test_english_says_that_the_switch_of_the_connection_failed_in_english() -> N
     assert language_pack("en").transport_failed == "The switch failed: the connection stays as it was."
 
 
+def test_english_says_that_the_agent_could_not_start_in_english() -> None:
+    assert language_pack("en").agent_failed == "The agent did not manage to start."
+
+
+def test_a_language_file_missing_the_sentence_of_an_agent_that_could_not_start_is_refused() -> None:
+    with pytest.raises(ValidationError):
+        _ = parse_language_pack(MINIMAL_PACK.replace('agent_failed = "No agent."', ""), instructions="")
+
+
 def test_english_tells_the_assistant_a_cut_is_not_the_user_s_words_in_english() -> None:
     assert language_pack("en").local_control.cut_while_talking.startswith("Not the user's words")
 
@@ -557,6 +566,7 @@ voice_failed = "Failed."
 voice_ready = "Ready."
 transport_changed = "Switched."
 transport_failed = "Not switched."
+agent_failed = "No agent."
 reply_tool_description = "Speak"
 reply_text_description = "Text"
 end_tool_description = "End"

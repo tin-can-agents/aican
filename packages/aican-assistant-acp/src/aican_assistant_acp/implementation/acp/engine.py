@@ -59,6 +59,7 @@ from aican_assistant_acp.domain.permission import (
     refused_name,
     speaks,
 )
+from aican_assistant_acp.domain.relaunch import GiveUp, Relaunch, after_a_death
 from aican_assistant_acp.domain.reopening import Fresh, Load, Reopening, Resume, reopening
 from aican_assistant_acp.domain.servers import (
     OWN_AFTER_A_STOP,
@@ -103,6 +104,7 @@ from aican_assistant_acp.implementation.acp.loopback import AUTHORIZATION, serve
 from aican_assistant_acp.implementation.acp.voice import Failure, Voice, relayed, voice_server
 
 if TYPE_CHECKING:
+    from asyncio import StreamReader
     from asyncio.subprocess import Process
     from collections.abc import AsyncGenerator, Awaitable, Callable
     from contextlib import AbstractAsyncContextManager
@@ -126,6 +128,7 @@ MILLISECONDS: Final = 1000
 TERMINAL_OUTPUT: Final = {"terminal_output": True}
 ORIGIN: Final = "_claude/origin"
 BACKGROUND_WORK: Final = "task-notification"
+ERROR_OUTPUT_DRAINED_WITHIN: Final = 1.0
 IN_PROGRESS: Final = "in_progress"
 
 REMINDED: Final = {
@@ -669,6 +672,18 @@ async def _session(starting: _Starting, bridge: ports.Bridge, saved: SessionStor
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class _Died:
+    detail: str
+
+
+async def _survived(starting: _Starting, bridge: ports.Bridge, saved: SessionStore) -> _Opened | Problem | _Died:
+    try:
+        return await _session(starting, bridge, saved)
+    except ConnectionError as error:
+        return _Died(detail=str(error))
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class _Link:
     connection: ClientSideConnection
     process: Process
@@ -717,6 +732,108 @@ async def _quit_at_last[P](spawning: AbstractAsyncContextManager[P]) -> AsyncGen
             _ = await spawning.__aexit__(None, None, None)
 
 
+async def _line_of(errors: StreamReader) -> bytes | None:
+    try:
+        return await errors.readline()
+    except ValueError:
+        return None
+
+
+async def logged_lines(errors: StreamReader) -> None:
+    while (line := await _line_of(errors)) != b"":
+        if line is None:
+            logger.warning("the agent wrote a line on its error output too long to log")
+        else:
+            logger.info("the agent wrote on its error output: %s", line.decode(errors="replace").rstrip())
+
+
+@asynccontextmanager
+async def _error_output_logged(process: Process) -> AsyncGenerator[None]:
+    async with anyio.create_task_group() as tasks:
+        _ = tasks.start_soon(logged_lines, cast("StreamReader", process.stderr))
+        try:
+            yield
+        finally:
+            tasks.cancel_scope.deadline = anyio.current_time() + ERROR_OUTPUT_DRAINED_WITHIN
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _Launching:
+    launch: Launch
+    stop: Stop
+    context: Context
+    bridge: ports.Bridge
+    converse: ports.Converse
+    found: tuple[Named, ...]
+    accepted: Accepted
+
+
+async def _attempted(launching: _Launching) -> _Died | None:
+    agent = launching.launch.agent
+    bridge = launching.bridge
+    client = _Client(
+        bridge=bridge, directory=agent.directory, accepted=launching.accepted, stop=launching.stop, lock=anyio.Lock()
+    )
+    voice = Voice(bridge=bridge, spoke=client.spoke, meta=agent.tool_meta, unannounced=client.unannounced)
+    async with (
+        AsyncExitStack() as lasting,
+        _quit_at_last(
+            spawn_agent_process(
+                cast("Client", cast("object", client)),
+                agent.command,
+                *agent.args,
+                env=environment_of(without(agent.inherited, bridge.accepted.secrets), os.environ, agent.environment),
+                cwd=agent.directory,
+                use_unstable_protocol=True,
+                observers=[client.observed],
+            )
+        ) as (connection, process),
+    ):
+        await lasting.enter_async_context(_error_output_logged(process))
+        starting = _Starting(
+            connection=connection,
+            agent=agent,
+            found=launching.found,
+            client=client,
+            server=voice_server(voice, OWN_SERVER),
+            lasting=lasting,
+        )
+        session = await _survived(starting, bridge, launching.launch.saved)
+        match session:
+            case _Died():
+                return session
+            case Problem(category=category, message=message, detail=detail):
+                await _failed(launching.context, category, message, detail)
+                return None
+            case _Opened():
+                client.root = session.session_id
+                link = _Link(
+                    connection=connection, process=process, opened=session, client=client, saved=launching.launch.saved
+                )
+                await _conversing(link, launching.stop, bridge, launching.converse, launching.context)
+                return None
+            case _:
+                assert_never(session)
+
+
+async def _launched(launching: _Launching, deaths: int) -> None:
+    died = await _attempted(launching)
+    if died is None:
+        return
+    agent = launching.launch.agent
+    decided = after_a_death(deaths + 1, relaunches=agent.relaunches, pause=agent.relaunch_after)
+    match decided:
+        case Relaunch(after=after):
+            logger.warning("the agent died before its session was open, launched again in %s s: %s", after, died.detail)
+            await anyio.sleep(after)
+            await _launched(launching, deaths + 1)
+        case GiveUp(deaths=times):
+            message = f"the agent died {times} times before its session was open"
+            await _failed(launching.context, Category.COULD_NOT_START, message, died.detail)
+        case _:
+            assert_never(decided)
+
+
 async def served(launch: Launch, stop: Stop, context: Context, bridge: ports.Bridge, converse: ports.Converse) -> None:
     agent = launch.agent
     found = named(bridge.accepted.servers)
@@ -731,40 +848,10 @@ async def served(launch: Launch, stop: Stop, context: Context, bridge: ports.Bri
         speaking=OWN_SPEAKING,
         foreground_limit=agent.foreground_limit,
     )
-    client = _Client(bridge=bridge, directory=agent.directory, accepted=accepted, stop=stop, lock=anyio.Lock())
-    voice = Voice(bridge=bridge, spoke=client.spoke, meta=agent.tool_meta, unannounced=client.unannounced)
+    launching = _Launching(
+        launch=launch, stop=stop, context=context, bridge=bridge, converse=converse, found=found, accepted=accepted
+    )
     try:
-        async with (
-            AsyncExitStack() as lasting,
-            _quit_at_last(
-                spawn_agent_process(
-                    cast("Client", cast("object", client)),
-                    agent.command,
-                    *agent.args,
-                    env=environment_of(
-                        without(agent.inherited, bridge.accepted.secrets), os.environ, agent.environment
-                    ),
-                    cwd=agent.directory,
-                    transport_kwargs={"stderr": None},
-                    use_unstable_protocol=True,
-                    observers=[client.observed],
-                )
-            ) as (connection, process),
-        ):
-            starting = _Starting(
-                connection=connection,
-                agent=agent,
-                found=found,
-                client=client,
-                server=voice_server(voice, OWN_SERVER),
-                lasting=lasting,
-            )
-            session = await _session(starting, bridge, launch.saved)
-            if isinstance(session, Problem):
-                await _failed(context, session.category, session.message, session.detail)
-                return
-            client.root = session.session_id
-            link = _Link(connection=connection, process=process, opened=session, client=client, saved=launch.saved)
-            await _conversing(link, stop, bridge, converse, context)
+        await _launched(launching, 0)
     except OSError as error:
         await _failed(context, Category.COULD_NOT_START, "the agent could not be launched", str(error))

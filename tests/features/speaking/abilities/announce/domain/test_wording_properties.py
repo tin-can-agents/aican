@@ -16,6 +16,7 @@ WORDINGS = st.builds(
     voice_failed=SENTENCES,
     transport_changed=SENTENCES,
     transport_failed=SENTENCES,
+    agent_failed=SENTENCES,
     confirmations=st.builds(Confirmations, general=SENTENCES, by_order=st.just(NO_ORDER)),
 )
 

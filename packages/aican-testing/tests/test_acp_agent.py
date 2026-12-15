@@ -3,11 +3,12 @@ import json
 import sys
 from collections.abc import Mapping
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
 from typing import Final, cast, override
 
 import anyio
 import pytest
-from aican_testing.acp_agent import BOOT, MCP_ENVELOPE, SESSION_ID, Message, launch, run
+from aican_testing.acp_agent import BOOT, LAST_WORDS, MCP_ENVELOPE, SESSION_ID, Message, launch, run
 
 INITIALIZE: Final[Message] = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 1}}
 NEW_SESSION: Final[Message] = {
@@ -351,6 +352,27 @@ def test_the_fake_agent_replays_its_history_before_it_loads_a_session() -> None:
 def test_the_fake_agent_resumes_a_session_without_its_history() -> None:
     _, sent = played({"turn": [RECALL]}, reloading("session/resume", SESSION_ID), PROMPT)
     assert spoken(sent) == "We met."
+
+
+def dying(times: int, tally: Path) -> Message:
+    return {"dies": {"times": times, "tally": str(tally)}, "turn": [RECALL]}
+
+
+def test_the_fake_agent_dies_while_it_resumes_a_session_as_many_times_as_its_script_says(tmp_path: Path) -> None:
+    assert played(dying(1, tmp_path / "tally"), reloading("session/resume", SESSION_ID), PROMPT) == (1, [])
+
+
+def test_the_fake_agent_resumes_a_session_once_it_died_as_many_times_as_its_script_says(tmp_path: Path) -> None:
+    _ = played(dying(1, tmp_path / "tally"), reloading("session/resume", SESSION_ID))
+    _, sent = played(dying(1, tmp_path / "tally"), reloading("session/resume", SESSION_ID), PROMPT)
+    assert spoken(sent) == "We met."
+
+
+def test_the_fake_agent_writes_its_last_words_on_its_error_output(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _ = played(dying(1, tmp_path / "tally"), reloading("session/resume", SESSION_ID))
+    assert capsys.readouterr().err == f"{LAST_WORDS}\n"
 
 
 def test_the_fake_agent_knows_only_its_own_session() -> None:

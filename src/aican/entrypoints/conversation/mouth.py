@@ -57,6 +57,7 @@ def mouth_of(base: Mouth, pipeline: Pipeline) -> Mouth:
         voice_failed=spoken.voice_failed,
         transport_changed=spoken.transport_changed,
         transport_failed=spoken.transport_failed,
+        agent_failed=spoken.agent_failed,
         notification_voice=partial(voice_of, engine),
         retiring=retiring,
     )
@@ -116,6 +117,7 @@ def base_mouth(settings: Settings, kit: Kit, running: Running) -> Mouth:
         voice_failed_written=partial(written, pipeline.transport.transports, language.voice_failed),
         transport_changed=spoken.transport_changed,
         transport_failed=spoken.transport_failed,
+        agent_failed=spoken.agent_failed,
         transport_handed_over=pipeline.transport.carrier.handed_over,
         startup_music=audio_out.music.holding(STARTUP_MUSIC),
         retiring=retiring,

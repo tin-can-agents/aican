@@ -1,6 +1,6 @@
 # ADR-011 — A goodbye ends the agent's session
 
-**Date**: 2026-11-11, amended 2026-12-10 and 2026-12-11
+**Date**: 2026-11-11, amended 2026-12-10, 2026-12-11 and 2026-12-15
 **Status**: accepted
 
 ## Context
@@ -24,6 +24,7 @@ The bridge reaches its agent over the Agent Client Protocol v1 and launches it i
 - While agents are at work, the goodbye is not said: the bridge asks aloud whether to stop everything, and the agent, told so, calls `end_session` again when the speaker agrees. That second goodbye is then said and confirmed as any other.
 - The tools the user accepted are read again for each new agent.
 - An agent that stops by itself, without a goodbye, still ends the bridge, which reloads the session at its next start.
+- An agent that could not start, its session never open, does not end the bridge, decided on 2026-12-15 (#826): the bridge says so, in a sentence of the language pack, keeps its engines loaded and waits for a new call, as after `aican session stop`, which launches it again.
 - The bridge allows `end_session` without asking, as it does every tool of its own server, since the speaker has no screen to answer a permission prompt; after a stop, it allows only `reply`.
 
 ## Consequences

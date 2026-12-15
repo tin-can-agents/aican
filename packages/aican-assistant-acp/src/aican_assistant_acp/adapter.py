@@ -60,6 +60,8 @@ def agent_of(settings: AcpSettings) -> Agent:
         tool_meta=dict(settings.tool_meta),
         foreground_limit=settings.foreground_limit,
         session_meta=dict(settings.session_meta),
+        relaunches=settings.relaunches,
+        relaunch_after=settings.relaunch_after,
     )
 
 

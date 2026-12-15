@@ -1,3 +1,4 @@
+import asyncio
 from datetime import UTC, datetime
 from typing import Final
 
@@ -19,12 +20,13 @@ from acp.schema import (
 from aican_assistant_acp.domain.action import Hidden
 from aican_assistant_acp.domain.permission import Option, Request
 from aican_assistant_acp.domain.session import Billed, Called, ChildActed, ChildChanged, ChildSaid, Said
-from aican_assistant_acp.implementation.acp.engine import compaction_log, heard_of, request_of
+from aican_assistant_acp.implementation.acp.engine import compaction_log, heard_of, logged_lines, request_of
 from aican_testing.assistant_conformance import WORDS
 from hypothesis import given
 from hypothesis import strategies as st
 
 MORNING: Final = datetime(2026, 12, 8, 9, 0, tzinfo=UTC)
+SHORT_LIMIT: Final = 8
 
 
 HIDDEN: Final = Hidden(command=WORDS.command_action, search=WORDS.search_action, web=WORDS.web_action)
@@ -292,3 +294,20 @@ def test_a_compaction_failed_is_logged_with_its_duration_and_its_error() -> None
 
 def test_a_compaction_cancelled_is_logged_with_its_duration() -> None:
     assert compaction_log("cancelled", None, 0.5) == "the agent's compaction of its context ended cancelled after 0.5 s"
+
+
+def error_output(data: bytes) -> asyncio.StreamReader:
+    errors = asyncio.StreamReader(limit=SHORT_LIMIT)
+    errors.feed_data(data)
+    errors.feed_eof()
+    return errors
+
+
+@pytest.mark.anyio
+async def test_a_line_of_the_agent_s_error_output_too_long_to_log_is_skipped(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO")
+    await logged_lines(error_output(b"a line far too long\nshort\n"))
+    assert [record.getMessage() for record in caplog.records] == [
+        "the agent wrote a line on its error output too long to log",
+        "the agent wrote on its error output: short",
+    ]

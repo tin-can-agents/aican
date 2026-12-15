@@ -28,7 +28,7 @@ from aican_assistant_acp.settings import REQUEST_PARAMETERS
 from aican_kernel.adapter import Context, Section
 from aican_kernel.events import Ready
 from aican_kernel.problems import Category
-from aican_testing.acp_agent import LATER, SESSION_ID, launch
+from aican_testing.acp_agent import LAST_WORDS, LATER, SESSION_ID, launch
 from aican_testing.assistant_conformance import (
     ACCEPTED,
     ANNOUNCEMENT,
@@ -64,6 +64,8 @@ from aican_testing.conformance import AdapterConformance, Settled, context, said
 
 CRASH: Final = 3
 QUICK: Final = 1000
+DEATHLESS: Final = 99
+LAUNCHES: Final = 3
 
 
 def recalling(remembered: str, fresh: str) -> dict[str, object]:
@@ -288,6 +290,16 @@ def voiceless(bridge: Bridge) -> Bridge:
     return replace(bridge, voice_ready=never)
 
 
+def dying(times: int, saved: Path) -> Section:
+    _ = (saved / "session").write_text(SESSION_ID, encoding="utf-8")
+    script: dict[str, object] = {
+        "resumes": True,
+        "dies": {"times": times, "tally": str(saved / "tally")},
+        "turn": [recalling("We met.", "Hello.")],
+    }
+    return {**section_of(script, saved), "relaunch_after": 0}
+
+
 def never_voiced(bridge: Bridge) -> Bridge:
     return replace(bridge, until_voice_ready=never_ready)
 
@@ -501,6 +513,23 @@ async def test_an_agent_of_another_protocol_could_not_start(tmp_path: Path) -> N
 async def test_an_agent_that_cannot_be_launched_could_not_start() -> None:
     session = await held({"command": "/nonexistent/agent"}, prompted)
     assert session.failures == [Category.COULD_NOT_START]
+
+
+async def test_an_agent_that_keeps_dying_while_its_session_resumes_could_not_start(tmp_path: Path) -> None:
+    session = await held(dying(DEATHLESS, tmp_path), prompted)
+    assert session.failures == [Category.COULD_NOT_START]
+
+
+async def test_an_agent_that_dies_while_its_session_resumes_is_launched_again_on_the_same_session(
+    tmp_path: Path,
+) -> None:
+    session = await held(dying(1, tmp_path), prompted)
+    assert session.spoken == ["We met."]
+
+
+async def test_an_agent_that_keeps_dying_is_launched_twice_more_by_default(tmp_path: Path) -> None:
+    _ = await held(dying(DEATHLESS, tmp_path), prompted)
+    assert len((tmp_path / "tally").read_text(encoding="utf-8")) == LAUNCHES
 
 
 @pytest.mark.parametrize("names", [("…",), ("my notes", "My-Notes")])
@@ -746,6 +775,22 @@ async def test_the_compaction_of_the_agent_is_logged_with_its_duration(
     caplog.set_level("INFO")
     _ = await held(section_of({"turn": [{"compact": 0}]}, tmp_path), prompted)
     assert compaction_lines(caplog) == ["the agent compacts its context", "the agent compacted its context in N s"]
+
+
+def error_output_lines(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [
+        record.getMessage()
+        for record in caplog.records
+        if record.name.endswith(".engine") and LAST_WORDS in record.getMessage()
+    ]
+
+
+async def test_what_the_agent_writes_on_its_error_output_is_logged(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level("INFO")
+    _ = await held(dying(1, tmp_path), prompted)
+    assert error_output_lines(caplog) == [f"the agent wrote on its error output: {LAST_WORDS}"]
 
 
 def compaction(status: str) -> dict[str, object]:

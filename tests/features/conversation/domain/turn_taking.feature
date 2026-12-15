@@ -3718,3 +3718,18 @@ Feature: Turn taking
       And the voice became ready
       When the voice becomes ready
       Then nothing happens
+
+  Rule: The bridge says that the agent could not start
+    An agent that cannot be launched, or that keeps dying before its session is open, leaves the
+    bridge in the channel with no one to talk to. A clip recorded at an earlier start says so, as
+    for a voice that cannot start, and the bridge then waits for a new call, as after a goodbye.
+
+    Scenario: The bridge says that the agent could not start
+      Given the assistant is silent
+      When the agent is found unable to start
+      Then the bridge says that the agent could not start
+
+    Scenario: An agent unable to start while the voice loads is said too
+      Given the voice is loading
+      When the agent is found unable to start
+      Then the bridge says that the agent could not start

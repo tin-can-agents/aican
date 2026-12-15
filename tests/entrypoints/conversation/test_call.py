@@ -3,9 +3,10 @@ import anyio.lowlevel
 import pytest
 
 from aican.configuration.language import language_pack
-from aican.entrypoints.conversation.call import call_ended, call_left, call_started, voice_followed
+from aican.entrypoints.conversation.call import call_ended, call_failed, call_left, call_started, voice_followed
 from aican.entrypoints.lifecycle import Watch
 from aican.features.conversation.domain.turn_taking import (
+    AgentFailed,
     Asked,
     ConversationEnded,
     Event,
@@ -87,6 +88,12 @@ async def test_a_call_that_ends_takes_nothing_heard_any_more(wire: Wire) -> None
         _ = await started(wired)
         await call_ended(wired.tunable)
         assert (wired.tunable.running.voice_ready, taken(wired.events)) == (False, [ConversationEnded()])
+
+
+async def test_an_agent_that_could_not_start_is_told_to_the_conversation(wire: Wire) -> None:
+    async with wire() as wired:
+        await call_failed(wired.tunable)
+        assert taken(wired.events) == [AgentFailed()]
 
 
 async def told_after(*verdicts: bool) -> list[str]:

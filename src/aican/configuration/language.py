@@ -140,6 +140,7 @@ class LanguagePack(_Strict):
     voice_ready: str
     transport_changed: str
     transport_failed: str
+    agent_failed: str
     confirmations: ConfirmationWording
     reply_tool_description: str
     reply_text_description: str

@@ -268,6 +268,11 @@ class VoiceFailed:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class AgentFailed:
+    pass
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class ConversationEnded:
     pass
 
@@ -330,6 +335,7 @@ type Event = (
     | VoiceLoading
     | VoiceReady
     | VoiceFailed
+    | AgentFailed
     | ConversationEnded
     | AcknowledgementReady
     | AcknowledgementMissed
@@ -556,6 +562,11 @@ class SayVoiceFailed:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class SayAgentFailed:
+    pass
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class StartStartupMusic:
     pass
 
@@ -643,6 +654,7 @@ type Command = (
     | Dropped
     | SayVoiceStarting
     | SayVoiceFailed
+    | SayAgentFailed
     | StartStartupMusic
     | StopStartupMusic
     | PauseListening
@@ -1763,6 +1775,7 @@ def _on_bridge(
     | VoiceLoading
     | VoiceReady
     | VoiceFailed
+    | AgentFailed
     | ConversationEnded
     | TransportSwitchAsked
     | TransportSwitched
@@ -1780,7 +1793,7 @@ def _on_bridge(
             return _on_reload(state, event)
         case PlaybackPaused() | PlaybackResumed():
             return _on_playback(state, event)
-        case VoiceLoading() | VoiceReady() | VoiceFailed() | ConversationEnded():
+        case VoiceLoading() | VoiceReady() | VoiceFailed() | AgentFailed() | ConversationEnded():
             return _on_readiness(state, event)
         case _:
             assert_never(event)
@@ -1965,7 +1978,9 @@ def _voice_failed(state: Conversation) -> Step:
     return replace(state, loading=False), (*silenced, SayVoiceFailed())
 
 
-def _on_readiness(state: Conversation, event: VoiceLoading | VoiceReady | VoiceFailed | ConversationEnded) -> Step:
+def _on_readiness(
+    state: Conversation, event: VoiceLoading | VoiceReady | VoiceFailed | AgentFailed | ConversationEnded
+) -> Step:
     match event:
         case VoiceLoading(said=said):
             return _loading(state, said=said)
@@ -1973,6 +1988,8 @@ def _on_readiness(state: Conversation, event: VoiceLoading | VoiceReady | VoiceF
             return _voice_ready(state, event)
         case VoiceFailed():
             return _voice_failed(state)
+        case AgentFailed():
+            return state, (SayAgentFailed(),)
         case ConversationEnded():
             return _ended(state)
         case _:
@@ -2067,6 +2084,7 @@ def _step(state: Conversation, event: Event) -> Step:
             | VoiceLoading()
             | VoiceReady()
             | VoiceFailed()
+            | AgentFailed()
             | ConversationEnded()
             | TransportSwitchAsked()
             | TransportSwitched()

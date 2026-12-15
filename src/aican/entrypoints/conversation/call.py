@@ -6,6 +6,7 @@ import anyio
 
 from aican.entrypoints.control.tools import declared_tools, waiting_notice
 from aican.features.conversation.domain.turn_taking import (
+    AgentFailed,
     Asked,
     ConversationEnded,
     LeaveAsked,
@@ -68,6 +69,10 @@ async def call_ended(tunable: Tunable) -> None:
     tunable.running.voice_ready = False
     _ = tunable.kit.pipeline.audio_out.music.background.stop()
     await tunable.events.send(ConversationEnded())
+
+
+async def call_failed(tunable: Tunable) -> None:
+    await tunable.events.send(AgentFailed())
 
 
 async def call_left(tunable: Tunable) -> None:
