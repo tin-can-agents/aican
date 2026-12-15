@@ -587,7 +587,7 @@ def test_the_hold_music_keeps_its_fades_beside_its_adapter(tmp_path: Path) -> No
     path = tmp_path / "config.toml"
     _ = path.write_text(MINIMAL + "[hold_music]\nfade_in = 2.0\n", encoding="utf-8")
     music = load_settings(path).hold_music
-    assert (music.fade_in, music.fade_out, music.delay) == (2.0, 0.3, 2.0)
+    assert (music.fade_in, music.fade_out, music.delay) == (2.0, 0.3, 0.0)
 
 
 def test_the_former_volume_of_the_hold_music_says_what_replaced_it(tmp_path: Path) -> None:
