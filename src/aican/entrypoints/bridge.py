@@ -8,11 +8,12 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol, assert_never, cast
+from typing import TYPE_CHECKING, Final, Never, Protocol, assert_never, cast
 
 import anyio
 from aican_kernel.adapter import Context
 from aican_kernel.bus import Bus
+from pydantic import TypeAdapter
 
 from aican.configuration.language import LanguagePack, language_pack
 from aican.configuration.log_config import logging_of, reapply_logging
@@ -67,6 +68,7 @@ if TYPE_CHECKING:
     from contextlib import AbstractAsyncContextManager
 
     from aican_assistant import ports
+    from aican_kernel.launches import Environment
     from aican_transport.ports import Transport
     from anyio.abc import TaskGroup, TaskStatus
     from anyio.streams.memory import MemoryObjectReceiveStream, MemoryObjectSendStream
@@ -83,6 +85,8 @@ logger = logging.getLogger(__name__)
 type Retune = Callable[[Settings], Awaitable[Settings]]
 
 BUFFER = 16
+ASLEEP_AMONG: Final = "AICAN_ASLEEP_AMONG"
+AMONG: Final = TypeAdapter[frozenset[str]](frozenset[str])
 
 
 def now() -> datetime:
@@ -114,6 +118,9 @@ class Logged:
 
     async def close(self) -> None:
         await self.assistant.close()
+
+    async def end(self) -> None:
+        await self.assistant.end()
 
 
 def _log_pid_file(outcome: Written | Taken) -> None:
@@ -345,7 +352,9 @@ class _Service:
             await self.conversing.ended()
 
 
-async def serve(converse: Converse, settings: Settings, language: LanguagePack, reloading: Reloading) -> bool:
+async def serve(
+    converse: Converse, settings: Settings, language: LanguagePack, reloading: Reloading, there: frozenset[str]
+) -> Asleep | None:
     updates_in, updates_out = anyio.create_memory_object_stream[SessionUpdate](math.inf)
     bus = Bus(buffer=BUFFER)
 
@@ -391,17 +400,20 @@ async def serve(converse: Converse, settings: Settings, language: LanguagePack, 
                 ),
             )
             with service.relaunch:
-                await _lived(service, opening, tasks)
+                await _lived(service, opening, tasks, there)
             tasks.cancel_scope.cancel()
-        return sentry.asleep.is_set()
+        return Asleep(there=sentry.there) if sentry.asleep.is_set() else None
 
 
 async def _lived(
-    service: _Service, opening: Callable[[], AbstractAsyncContextManager[Switched[Transport]]], tasks: TaskGroup
+    service: _Service,
+    opening: Callable[[], AbstractAsyncContextManager[Switched[Transport]]],
+    tasks: TaskGroup,
+    there: frozenset[str],
 ) -> None:
     async with opening() as transports:
         tells_presence = transports.current.capabilities.tells_presence
-        _ = tasks.start_soon(partial(service.sentry.watch, service.awake, tells_presence=tells_presence))
+        _ = tasks.start_soon(partial(service.sentry.watch, service.awake, tells_presence=tells_presence, there=there))
         if tells_presence:
             await service.live(transports)
             return
@@ -411,13 +423,22 @@ async def _lived(
         await service.live(transports)
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Asleep:
+    there: frozenset[str]
+
+
 @dataclass(slots=True, kw_only=True)
 class _Outcome:
-    asleep: bool = False
+    asleep: Asleep | None = None
 
 
 async def _serve_reloading(
-    converse: Converse, configuration: Configuration, outcome: _Outcome, rewatch: Callable[[float], None]
+    converse: Converse,
+    configuration: Configuration,
+    there: frozenset[str],
+    outcome: _Outcome,
+    rewatch: Callable[[float], None],
 ) -> None:
     settings = configuration.loaded.settings
     with (
@@ -428,16 +449,16 @@ async def _serve_reloading(
         _log_pid_file(pid_file)
         reloading = Reloading(configuration=configuration, hangups=hangups, sessions=sessions, rewatch=rewatch)
         async with ending_on_termination():
-            outcome.asleep = await serve(converse, settings, language_pack(settings.language), reloading)
+            outcome.asleep = await serve(converse, settings, language_pack(settings.language), reloading, there)
 
 
-async def watched(converse: Converse, configuration: Configuration) -> bool:
+async def watched(converse: Converse, configuration: Configuration, there: frozenset[str]) -> Asleep | None:
     settings = configuration.loaded.settings
     outcome = _Outcome()
     async with reporting_errors(Bus(buffer=BUFFER).publish):
         with watching_crashes(crash_file_of(settings.log_file)) as watch:
             await watching_hangs(
-                watch, settings.hang_after, partial(_serve_reloading, converse, configuration, outcome)
+                watch, settings.hang_after, partial(_serve_reloading, converse, configuration, there, outcome)
             )
     return outcome.asleep
 
@@ -454,6 +475,13 @@ def config_file(arguments: list[str] | None) -> Path:
     return parser.parse_args(arguments, namespace=Options()).config
 
 
+def _among(replace: Replace, there: frozenset[str]) -> Replace:
+    def replaced(program: str, arguments: tuple[str, ...], environment: Environment, /) -> Never:
+        return replace(program, arguments, {**environment, ASLEEP_AMONG: AMONG.dump_json(there).decode()})
+
+    return replaced
+
+
 def main(
     arguments: list[str] | None = None,
     replace: Replace = os.execvpe,
@@ -466,9 +494,11 @@ def main(
         message = f"the settings of {path} are refused, so nothing started:\n{report(settings)}"
         raise SystemExit(message)
     configure_logging(settings.log_file, settings.log_retention, settings.logging)
-    asleep = run_logged(watched, talk, Configuration(path=path, loaded=Loaded(settings=settings, file=file)))
-    if asleep:
+    there = AMONG.validate_json(os.environ.get(ASLEEP_AMONG, "[]"))
+    configuration = Configuration(path=path, loaded=Loaded(settings=settings, file=file))
+    asleep = run_logged(watched, talk, configuration, there)
+    if asleep is not None:
         logger.info("the bridge starts again, asleep, with nothing loaded")
-        failure = launch_failure(path, os.environ, replace)
+        failure = launch_failure(path, os.environ, _among(replace, asleep.there))
         logger.error(failure)
         raise SystemExit(failure)

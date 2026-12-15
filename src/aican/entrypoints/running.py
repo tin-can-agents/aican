@@ -14,6 +14,7 @@ class Running:
     voice_ready: bool = False
     said_to_start: bool = False
     listening_paused: bool = False
+    awaiting_yes: bool = False
 
     def writes_words(self) -> bool:
         return not self.listening_paused

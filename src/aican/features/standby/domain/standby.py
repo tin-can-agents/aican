@@ -49,6 +49,11 @@ class AgentQuit:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class EndConfirmed:
+    pass
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class GraceLasted:
     ticket: int
 
@@ -68,6 +73,7 @@ type Event = (
     | AgentsAtWork
     | HungUp
     | AgentQuit
+    | EndConfirmed
     | GraceLasted
     | TransportChanged
 )
@@ -121,11 +127,11 @@ class Standby:
 type Step = tuple[Standby, tuple[Command, ...]]
 
 
-def asleep(*, tells_presence: bool) -> Standby:
+def asleep(*, tells_presence: bool, there: frozenset[str]) -> Standby:
     return Standby(
         tells_presence=tells_presence,
         phase=Phase.ASLEEP,
-        there=frozenset(),
+        there=there,
         in_a_turn=False,
         agents=0,
         grace=None,
@@ -197,7 +203,7 @@ def _on_work(state: Standby, event: Spoke | TurnRuns | AgentsAtWork) -> Step:
             assert_never(event)
 
 
-def _on_end(state: Standby, event: HungUp | AgentQuit | GraceLasted) -> Step:
+def _on_end(state: Standby, event: HungUp | AgentQuit | EndConfirmed | GraceLasted) -> Step:
     match event:
         case HungUp():
             return replace(state, phase=Phase.HUNG_UP, in_a_turn=False, agents=0), ()
@@ -205,6 +211,8 @@ def _on_end(state: Standby, event: HungUp | AgentQuit | GraceLasted) -> Step:
             return _slept(state)
         case AgentQuit():
             return _rest(state, ())
+        case EndConfirmed():
+            return (state, ()) if state.phase is Phase.ASLEEP else _slept(state)
         case GraceLasted(ticket=ticket):
             return _slept(state) if ticket == state.grace else (state, ())
         case _:
@@ -219,7 +227,7 @@ def step(state: Standby, event: Event) -> Step:
             return _on_session(state, event)
         case Spoke() | TurnRuns() | AgentsAtWork():
             return _on_work(state, event)
-        case HungUp() | AgentQuit() | GraceLasted():
+        case HungUp() | AgentQuit() | EndConfirmed() | GraceLasted():
             return _on_end(state, event)
         case TransportChanged(tells_presence=tells_presence):
             return _rest(replace(state, tells_presence=tells_presence, there=frozenset()), ())

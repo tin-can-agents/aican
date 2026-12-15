@@ -17,7 +17,15 @@ from aican.features.conversation.domain.turn_taking import (
     VoiceDetected,
 )
 from aican.features.hearing.abilities.listen.domain.heard import Heard, Speaking, TurnChecked, Utterance, VoiceStarted
-from aican.features.hearing.abilities.transcribe.domain.rescue import Begun, Dropped, Ended, Rescue, Said, Unheard
+from aican.features.hearing.abilities.transcribe.domain.rescue import (
+    Begun,
+    Dropped,
+    Ended,
+    Keeping,
+    Rescue,
+    Said,
+    Unheard,
+)
 from aican.features.hearing.domain.utterance import Dismissed
 from tests.entrypoints.conftest import Wire, taken
 
@@ -83,16 +91,40 @@ async def test_the_end_of_turn_judged_is_logged(
     assert told in caplog.messages
 
 
-@pytest.mark.parametrize(("text", "stops"), [("stop", True), ("question", False), ("thanks for watching", False)])
-async def test_a_text_stops_when_its_meaning_does(wire: Wire, text: str, *, stops: bool) -> None:
+@pytest.mark.parametrize(
+    ("text", "keeping"), [("stop", Keeping.STOP), ("question", None), ("thanks for watching", None)]
+)
+async def test_a_text_is_kept_when_its_meaning_stops(wire: Wire, text: str, keeping: Keeping | None) -> None:
     async with wire() as wired:
-        assert wired.heard.stops(text) is stops
+        assert wired.heard.keeps(text) is keeping
 
 
-async def test_an_order_that_means_no_stop_does_not_stop(wire: Wire) -> None:
+async def test_an_order_that_means_no_stop_is_not_kept(wire: Wire) -> None:
     async with wire() as wired:
         wired.pipeline.before_the_agent.orders.grammar = louder
-        assert not wired.heard.stops("speak louder")
+        assert wired.heard.keeps("speak louder") is None
+
+
+async def kept_while_a_yes_is_awaited(wire: Wire, text: str, *, awaiting: bool) -> Keeping | None:
+    async with wire() as wired:
+        wired.tunable.running.awaiting_yes = awaiting
+        return wired.heard.keeps(text)
+
+
+@pytest.mark.parametrize(
+    ("text", "awaiting", "keeping"),
+    [
+        ("Yes.", True, Keeping.YES),
+        ("Yes.", False, None),
+        ("okay", True, None),
+        ("Thanks for watching.", True, None),
+        ("stop", True, Keeping.STOP),
+    ],
+)
+async def test_a_yes_is_kept_only_while_it_is_awaited(
+    wire: Wire, text: str, keeping: Keeping | None, *, awaiting: bool
+) -> None:
+    assert await kept_while_a_yes_is_awaited(wire, text, awaiting=awaiting) is keeping
 
 
 async def told(wire: Wire, rescue: Rescue) -> list[Event]:
@@ -139,9 +171,30 @@ async def test_a_goodbye_heard_with_enough_confidence_takes_the_end_route(wire: 
 
 
 async def test_a_dismissed_sound_that_asks_to_stop_is_taken_as_said(wire: Wire) -> None:
-    (event,) = await told(wire, Said(text="stop"))
+    (event,) = await told(wire, Said(text="stop", keeping=Keeping.STOP))
     assert isinstance(event, Transcribed)
     assert (event.text, event.stops) == ("stop", True)
+
+
+async def test_a_dismissed_sound_that_says_the_awaited_yes_is_taken_as_a_yes(wire: Wire) -> None:
+    (event,) = await told(wire, Said(text="Yes.", keeping=Keeping.YES))
+    assert isinstance(event, Transcribed)
+    assert event.confirming
+
+
+@pytest.mark.parametrize(
+    ("keeping", "logged"),
+    [
+        (Keeping.STOP, "kept a dismissed sound, since it asks to stop"),
+        (Keeping.YES, "kept a dismissed sound, since it says the awaited yes"),
+    ],
+)
+async def test_why_a_dismissed_sound_is_kept_is_logged(
+    wire: Wire, caplog: pytest.LogCaptureFixture, keeping: Keeping, logged: str
+) -> None:
+    with caplog.at_level(logging.INFO):
+        _ = await told(wire, Said(text="Yes.", keeping=keeping))
+    assert logged in caplog.messages
 
 
 async def test_words_are_transcribed_with_what_they_mean(wire: Wire) -> None:
@@ -233,8 +286,8 @@ async def test_nothing_said_while_the_listening_is_paused_is_logged(
         wired.tunable.running.listening_paused = True
         wired.pipeline.before_the_agent.orders.grammar = louder if text == "speak louder" else unheard
         with caplog.at_level(logging.DEBUG):
-            await wired.heard.told(Said(text=text))
-            _ = wired.heard.stops(text)
+            await wired.heard.told(Said(text=text, keeping=Keeping.STOP))
+            _ = wired.heard.keeps(text)
     assert [message for message in caplog.messages if repr(text) in message] == []
 
 

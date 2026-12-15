@@ -9,6 +9,7 @@ from aican.features.standby.domain.standby import (
     Call,
     Command,
     Departed,
+    EndConfirmed,
     Event,
     GraceLasted,
     HungUp,
@@ -37,11 +38,11 @@ def _stepped(before: tuple[Standby, tuple[Command, ...]], event: Event) -> tuple
 
 def last(*events: Event, tells_presence: bool = True) -> tuple[Command, ...]:
     nothing: tuple[Command, ...] = ()
-    return reduce(_stepped, events, (asleep(tells_presence=tells_presence), nothing))[1]
+    return reduce(_stepped, events, (asleep(tells_presence=tells_presence, there=frozenset()), nothing))[1]
 
 
 def test_the_bridge_starts_asleep_with_nobody_there() -> None:
-    assert asleep(tells_presence=True) == Standby(
+    assert asleep(tells_presence=True, there=frozenset()) == Standby(
         tells_presence=True,
         phase=Phase.ASLEEP,
         there=frozenset(),
@@ -190,4 +191,19 @@ def test_someone_announced_again_after_a_goodbye_is_no_new_call() -> None:
 
 
 def test_a_goodbye_ends_the_turn_under_way() -> None:
-    assert step(step(asleep(tells_presence=True), TurnRuns(running=True))[0], HungUp())[0].in_a_turn is False
+    assert (
+        step(step(asleep(tells_presence=True, there=frozenset()), TurnRuns(running=True))[0], HungUp())[0].in_a_turn
+        is False
+    )
+
+
+def test_a_confirmed_end_makes_the_grace_delay_under_way_void() -> None:
+    assert last(MARC, MARC_LEFT, EndConfirmed(), GraceLasted(ticket=0)) == ()
+
+
+def test_a_confirmed_end_after_a_goodbye_still_puts_the_bridge_to_sleep() -> None:
+    assert last(MARC, HungUp(), EndConfirmed()) == (Sleep(),)
+
+
+def test_a_bridge_asleep_after_a_confirmed_end_is_woken_by_a_session_started() -> None:
+    assert last(MARC, EndConfirmed(), SessionStarted()) == (Wake(),)

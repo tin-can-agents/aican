@@ -62,5 +62,19 @@ async def test_the_sound_of_a_pause_is_heard_through_it(wire: Wire) -> None:
         assert (any(heard), player.queued(Kind.SIGNAL), player.queued(Kind.VOICE)) == (True, 0, 96_000)
 
 
+async def test_a_yes_awaited_is_told_to_what_is_heard(wire: Wire) -> None:
+    async with wire() as wired:
+        switch_of(wired).await_yes(pending=True)
+        assert wired.tunable.running.awaiting_yes
+
+
+async def test_a_yes_no_longer_awaited_is_told_to_what_is_heard(wire: Wire) -> None:
+    async with wire() as wired:
+        switch = switch_of(wired)
+        switch.await_yes(pending=True)
+        switch.await_yes(pending=False)
+        assert not wired.tunable.running.awaiting_yes
+
+
 def test_a_pause_and_a_resume_sound_different() -> None:
     assert paused_sound() != resumed_sound()

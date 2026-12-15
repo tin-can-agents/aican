@@ -21,7 +21,7 @@ from aican.configuration.language import LanguagePack, language_pack
 from aican.configuration.reload import Configuration, Loaded
 from aican.configuration.sections import validated
 from aican.configuration.settings import Settings, default_config_file, history_directory
-from aican.entrypoints.bridge import Reloading, config_file, main, now, relogged, serve, watched
+from aican.entrypoints.bridge import ASLEEP_AMONG, Asleep, Reloading, config_file, main, now, relogged, serve, watched
 from aican.entrypoints.commands.running_bridge import pid_file
 from aican.entrypoints.commands.session import START, STOP
 from aican.entrypoints.conversation.updates import AssistantSide
@@ -224,7 +224,7 @@ async def served(
     with anyio.fail_after(PATIENCE):
         async with anyio.create_task_group() as tasks:
             settings = configuration.loaded.settings
-            _ = tasks.start_soon(serve, conversation, settings, language_pack("en"), reloading)
+            _ = tasks.start_soon(serve, conversation, settings, language_pack("en"), reloading, frozenset[str]())
             await conversation.over.wait()
             tasks.cancel_scope.cancel()
     return conversation
@@ -309,7 +309,7 @@ async def test_the_settings_reloaded_are_handed_to_the_conversation(home: Path) 
 async def ended_by_its_agent(home: Path) -> FakeConversation:
     conversation = fake(asking)
     with anyio.fail_after(PATIENCE):
-        _ = await watched(conversation, configuration_of(home, CRASHING))
+        _ = await watched(conversation, configuration_of(home, CRASHING), frozenset())
     return conversation
 
 
@@ -341,7 +341,7 @@ async def test_a_bridge_whose_agent_cannot_be_launched_ends(home: Path) -> None:
     file = {**file_of(home, {}), "assistant": {"acp": {"command": str(home / "no-agent")}}}
     configuration = Configuration(path=home / "config.toml", loaded=Loaded(settings=settings_of(file), file=file))
     conversation = fake(asking)
-    assert not await watched(conversation, configuration)
+    assert not await watched(conversation, configuration, frozenset())
     assert conversation.started == 0
 
 
@@ -403,7 +403,7 @@ def sleepy(home: Path, *visits: float) -> Configuration:
     return Configuration(path=home / "config.toml", loaded=Loaded(settings=settings_of(file), file=file))
 
 
-async def lived(conversation: FakeConversation, configuration: Configuration, *orders: int) -> bool:
+async def lived(conversation: FakeConversation, configuration: Configuration, *orders: int) -> Asleep | None:
     for order in orders:
         conversation.sessions.give(order)
     reloading = Reloading(
@@ -413,7 +413,7 @@ async def lived(conversation: FakeConversation, configuration: Configuration, *o
         rewatch=ignored,
     )
     with anyio.fail_after(PATIENCE):
-        return await serve(conversation, configuration.loaded.settings, language_pack("en"), reloading)
+        return await serve(conversation, configuration.loaded.settings, language_pack("en"), reloading, frozenset())
 
 
 async def silent(_conversation: FakeConversation, side: AssistantSide) -> None:
@@ -434,6 +434,17 @@ async def test_the_session_of_an_agent_left_without_a_goodbye_is_kept_for_the_ne
 @pytest.mark.anyio
 async def test_a_goodbye_puts_to_sleep_a_bridge_whose_transport_tells_no_presence(home: Path) -> None:
     assert await lived(fake(saying_goodbye), sleepy(home), START)
+
+
+async def confirming_the_end(conversation: FakeConversation, side: AssistantSide) -> None:
+    await side.assistant.prompt(BYE)
+    await conversation.until_the_goodbye(side)
+    await side.assistant.end()
+
+
+@pytest.mark.anyio
+async def test_a_confirmed_end_puts_to_sleep_a_bridge_the_speaker_has_not_left(home: Path) -> None:
+    assert await lived(fake(confirming_the_end), sleepy(home, 0.0))
 
 
 async def agent_up(home: Path) -> None:
@@ -479,6 +490,25 @@ async def test_nothing_is_loaded_until_a_communication_starts(home: Path) -> Non
     assert conversation.started == 0
 
 
+async def slept_among(home: Path, there: frozenset[str]) -> Asleep | None:
+    configuration = sleepy(home, 0.0, 0.01)
+    conversation = fake(silent)
+    reloading = Reloading(
+        configuration=configuration,
+        hangups=hung_up(configuration.path, None),
+        sessions=conversation.sessions,
+        rewatch=ignored,
+    )
+    with anyio.move_on_after(1.0):
+        return await serve(conversation, configuration.loaded.settings, language_pack("en"), reloading, there)
+    return None
+
+
+@pytest.mark.anyio
+async def test_a_bridge_started_asleep_is_not_woken_by_whoever_was_there_when_it_fell_asleep(home: Path) -> None:
+    assert not await slept_among(home, frozenset({"loopback"}))
+
+
 @pytest.mark.anyio
 async def test_settings_reloaded_while_asleep_are_taken_at_the_next_wake(home: Path) -> None:
     configuration = sleepy(home, 60.0)
@@ -491,7 +521,7 @@ async def test_settings_reloaded_while_asleep_are_taken_at_the_next_wake(home: P
         rewatch=ignored,
     )
     with anyio.move_on_after(1.0):
-        _ = await serve(conversation, configuration.loaded.settings, language_pack("en"), reloading)
+        _ = await serve(conversation, configuration.loaded.settings, language_pack("en"), reloading, frozenset())
     assert (configuration.loaded.settings.hang_after, conversation.retuned) == (7.0, [])
 
 
@@ -499,7 +529,7 @@ def visited(home: Path, visits: str) -> str:
     return toml_of(home, *launch(SAYING_GOODBYE)).replace("visits = [0.0]", f"visits = [{visits}]")
 
 
-async def reloaded_asleep(home: Path, text: str, configuration: Configuration | None = None) -> bool:
+async def reloaded_asleep(home: Path, text: str, configuration: Configuration | None = None) -> Asleep | None:
     configuration = configuration or sleepy(home, 60.0)
     conversation = fake(silent)
     reloading = Reloading(
@@ -509,8 +539,8 @@ async def reloaded_asleep(home: Path, text: str, configuration: Configuration | 
         rewatch=ignored,
     )
     with anyio.move_on_after(1.0):
-        return await serve(conversation, configuration.loaded.settings, language_pack("en"), reloading)
-    return False
+        return await serve(conversation, configuration.loaded.settings, language_pack("en"), reloading, frozenset())
+    return None
 
 
 @pytest.mark.anyio
@@ -556,13 +586,14 @@ async def test_another_setting_that_needs_a_restart_leaves_the_bridge_asleep(hom
 
 
 class RelaunchedError(Exception):
-    def __init__(self, arguments: tuple[str, ...]) -> None:
+    def __init__(self, arguments: tuple[str, ...], environment: Environment) -> None:
         super().__init__(arguments)
         self.arguments: tuple[str, ...] = arguments
+        self.environment: Environment = environment
 
 
-def relaunched(_program: str, arguments: tuple[str, ...], _environment: Environment, /) -> Never:
-    raise RelaunchedError(arguments)
+def relaunched(_program: str, arguments: tuple[str, ...], environment: Environment, /) -> Never:
+    raise RelaunchedError(arguments, environment)
 
 
 def rewriting(config: Path, text: str) -> Talk:
@@ -582,6 +613,14 @@ def asleep_after(home: Path, talk: Talk) -> tuple[str, ...]:
     return relaunch.value.arguments
 
 
+def relaunched_among_those_there(home: Path) -> Environment:
+    config = home / "config.toml"
+    _ = config.write_text(toml_of(home, *launch(SAYING_GOODBYE)), encoding="utf-8")
+    with pytest.raises(RelaunchedError) as relaunch:
+        main(["--config", str(config)], relaunched, fake(confirming_the_end))
+    return relaunch.value.environment
+
+
 def choosing(home: Path, transport: str) -> str:
     return toml_of(home, *launch(SAYING_GOODBYE)).replace('adapter = "loopback"', f'adapter = "{transport}"')
 
@@ -590,6 +629,10 @@ def test_a_bridge_that_goes_to_sleep_is_launched_again_as_the_service_launches_i
     config = home / "config.toml"
     scripts = Path(sysconfig.get_path("scripts"))
     assert asleep_after(home, silent) == (str(scripts / "aican-bridge"), "--config", str(config))
+
+
+def test_a_bridge_that_goes_to_sleep_is_launched_again_knowing_who_was_there(home: Path) -> None:
+    assert relaunched_among_those_there(home)[ASLEEP_AMONG] == '["loopback"]'
 
 
 def test_a_bridge_that_goes_to_sleep_is_launched_as_its_current_settings_file_declares(home: Path) -> None:

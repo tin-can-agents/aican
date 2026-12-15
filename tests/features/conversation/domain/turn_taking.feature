@@ -2724,6 +2724,52 @@ Feature: Turn taking
       When the wait for the speaker's yes ends
       Then the bridge keeps the session, since no yes came in time
 
+    Scenario: The wait for the yes that ends while the speaker speaks waits for the end of the words
+      Given the assistant is silent
+      And the bridge asked whether to end the session
+      And the speaker began some words
+      When the wait for the speaker's yes ends
+      Then nothing happens
+
+    Scenario: A yes the speaker was saying when the wait ended still ends the session
+      Given the assistant is silent
+      And the bridge asked whether to end the session
+      And the speaker began some words
+      And the wait for the speaker's yes ended
+      When the speaker says yes with "Yes."
+      Then the bridge leaves once the yes is heard
+
+    Scenario: A noise the speaker was making when the wait ended keeps the session going
+      Given the assistant is silent
+      And the bridge asked whether to end the session
+      And the speaker began some words
+      And the wait for the speaker's yes ended
+      When the speaker only makes a noise
+      Then the bridge keeps the session, since no yes came in time
+
+    Scenario: A sound too short the speaker was making when the wait ended keeps the session going
+      Given the assistant is silent
+      And the bridge asked whether to end the session
+      And the speaker began some words
+      And the wait for the speaker's yes ended
+      When the speaker makes a sound too short to be heard
+      Then the bridge keeps the session, since no yes came in time
+
+    Scenario: Other words the speaker was saying when the wait ended keep the session going
+      Given the assistant is silent
+      And the bridge asked whether to end the session
+      And the speaker began some words
+      And the wait for the speaker's yes ended
+      When the speaker says "No, one more thing."
+      Then the bridge keeps the session, since the speaker declined
+
+    Scenario: A noise while the wait goes on keeps the bridge waiting for the yes
+      Given the assistant is silent
+      And the bridge asked whether to end the session
+      And the speaker began some words
+      When the speaker only makes a noise
+      Then the bridge does not keep the session yet
+
     Scenario: A yes once the wait ended is only words
       Given the assistant is silent
       And the bridge asked whether to end the session
@@ -2737,6 +2783,38 @@ Feature: Turn taking
       And the speaker said "No, one more thing."
       When the wait for the speaker's yes ends
       Then nothing happens
+
+    Scenario: The bridge listens for a yes too short to pass for words once the question is said
+      Given the assistant is silent
+      And the assistant said goodbye with "See you tomorrow."
+      And the assistant's voice for "See you tomorrow." was ready
+      When the assistant's voice for "Shall I end the session?" is ready
+      Then the bridge listens for a short yes
+
+    Scenario: The bridge does not listen for a short yes before the question is said
+      Given the assistant is silent
+      And the assistant said goodbye with "See you tomorrow."
+      When the assistant's voice for "See you tomorrow." is ready
+      Then the bridge does not listen for a short yes
+
+    Scenario: The bridge still listens for a short yes once the wait ended while the speaker speaks
+      Given the assistant is silent
+      And the bridge asked whether to end the session
+      And the speaker began some words
+      When the wait for the speaker's yes ends
+      Then the bridge listens for a short yes
+
+    Scenario: The bridge no longer listens for a short yes once the wait ended
+      Given the assistant is silent
+      And the bridge asked whether to end the session
+      When the wait for the speaker's yes ends
+      Then the bridge does not listen for a short yes
+
+    Scenario: The bridge no longer listens for a short yes once the speaker said yes
+      Given the assistant is silent
+      And the bridge asked whether to end the session
+      When the speaker says yes with "Yes."
+      Then the bridge does not listen for a short yes
 
     Scenario: A reply of the assistant while the bridge waits for the yes keeps the session going
       Given the assistant is silent

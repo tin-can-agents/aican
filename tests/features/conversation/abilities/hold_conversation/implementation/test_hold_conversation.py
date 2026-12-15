@@ -354,12 +354,16 @@ async def hanging_after_a_piece(sentence: str, hear: Hear) -> bool:
 @dataclass(frozen=True)
 class Switches:
     asked: list[str] = field(default_factory=list[str])
+    awaiting: list[bool] = field(default_factory=list[bool])
 
     def pause(self) -> None:
         self.asked.append("pause")
 
     def resume(self) -> None:
         self.asked.append("resume")
+
+    def await_yes(self, *, pending: bool) -> None:
+        self.awaiting.append(pending)
 
 
 UNSWITCHED = Switches()
@@ -426,8 +430,7 @@ class FakeOrders:
 class FakeAssistant:
     prompts: MemoryObjectSendStream[Prompt]
     told: MemoryObjectSendStream[str]
-    closed: MemoryObjectSendStream[float]
-    started: float
+    closed: MemoryObjectSendStream[str]
 
     async def prompt(self, prompt: Prompt) -> None:
         await self.prompts.send(prompt)
@@ -439,7 +442,10 @@ class FakeAssistant:
         await self.told.send(CANCELLED)
 
     async def close(self) -> None:
-        await self.closed.send(anyio.current_time() - self.started)
+        await self.closed.send("closed")
+
+    async def end(self) -> None:
+        await self.closed.send("ended")
 
 
 @dataclass(frozen=True)
@@ -448,7 +454,7 @@ class Talk:
     played: ObjectReceiveStream[bytes]
     clips: ObjectReceiveStream[bytes]
     forwarded: ObjectReceiveStream[Prompt]
-    left: MemoryObjectReceiveStream[float]
+    left: MemoryObjectReceiveStream[str]
     reports: list[Report]
     told: ObjectReceiveStream[str]
     refused: ObjectReceiveStream[str]
@@ -481,13 +487,13 @@ async def talking(
     played_in, played_out = anyio.create_memory_object_stream[bytes](100)
     clips_in, clips_out = anyio.create_memory_object_stream[bytes](100)
     forwarded_in, forwarded_out = anyio.create_memory_object_stream[Prompt](100)
-    left_in, left_out = anyio.create_memory_object_stream[float](100)
+    left_in, left_out = anyio.create_memory_object_stream[str](100)
     told_in, told_out = anyio.create_memory_object_stream[str](100)
     refused_in, refused_out = anyio.create_memory_object_stream[str](100)
     orders = FakeOrders()
     rebuild, rebuilds = anyio.create_memory_object_stream[Mouth](100)
     reports: list[Report] = []
-    assistant = FakeAssistant(prompts=forwarded_in, told=told_in, closed=left_in, started=anyio.current_time())
+    assistant = FakeAssistant(prompts=forwarded_in, told=told_in, closed=left_in)
     hold_music = FakeMusic(played=played_in)
     waits = Waits()
 
@@ -961,13 +967,37 @@ async def test_a_goodbye_alone_never_closes_the_session() -> None:
             _ = talk.left.receive_nowait()
 
 
-async def test_a_yes_after_the_goodbye_closes_the_session() -> None:
+async def test_a_yes_after_the_goodbye_ends_the_session() -> None:
     async with talking() as talk:
         await asked_to_confirm(talk)
         await talk.say.send(yes())
         with anyio.fail_after(1):
-            closed = await talk.left.receive()
-    assert closed >= 0.0
+            left = await talk.left.receive()
+    assert left == "ended"
+
+
+async def test_a_short_yes_is_listened_for_once_the_question_is_asked() -> None:
+    switches = Switches()
+    async with talking(voices=Voices(listening=switches)) as talk:
+        await asked_to_confirm(talk)
+    assert switches.awaiting[-1]
+
+
+async def test_a_short_yes_is_no_longer_listened_for_once_the_speaker_said_yes() -> None:
+    switches = Switches()
+    async with talking(voices=Voices(listening=switches)) as talk:
+        await asked_to_confirm(talk)
+        await talk.say.send(yes())
+        _ = await talk.left.receive()
+    assert not switches.awaiting[-1]
+
+
+async def test_an_end_the_person_asks_for_closes_the_agent_without_ending_the_session() -> None:
+    async with talking() as talk:
+        await talk.say.send(LeaveAsked(at=0.0))
+        with anyio.fail_after(1):
+            left = await talk.left.receive()
+    assert left == "closed"
 
 
 async def test_the_question_is_logged(caplog: pytest.LogCaptureFixture) -> None:

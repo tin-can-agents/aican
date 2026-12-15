@@ -10,6 +10,7 @@ from aican.features.standby.domain.standby import (
     AwaitGrace,
     Command,
     Departed,
+    EndConfirmed,
     Event,
     GraceLasted,
     HungUp,
@@ -37,13 +38,16 @@ EVENTS: st.SearchStrategy[Event] = st.one_of(
     st.builds(AgentsAtWork, count=st.integers(min_value=0, max_value=3)),
     st.builds(HungUp),
     st.builds(AgentQuit),
+    st.builds(EndConfirmed),
     st.builds(GraceLasted, ticket=st.integers(min_value=0, max_value=5)),
     st.builds(TransportChanged, tells_presence=st.booleans()),
 )
 
 
 def lived(events: list[Event], *, tells_presence: bool) -> Standby:
-    return reduce(lambda state, event: step(state, event)[0], events, asleep(tells_presence=tells_presence))
+    return reduce(
+        lambda state, event: step(state, event)[0], events, asleep(tells_presence=tells_presence, there=frozenset())
+    )
 
 
 def changed(events: list[Event], *, before: bool, after: bool) -> Step:
@@ -94,3 +98,9 @@ def test_a_sleeping_bridge_awaits_no_grace_delay(events: list[Event], *, tells_p
 def test_an_arrival_always_leaves_the_bridge_in_conversation(events: list[Event], speaker: str) -> None:
     state = lived([*events, Departed(speaker=speaker)], tells_presence=True)
     assert step(state, Arrived(speaker=speaker))[0].phase is Phase.IN_CONVERSATION
+
+
+@given(events=st.lists(EVENTS, max_size=30), speaker=SPEAKERS, turn=st.booleans())
+def test_a_confirmed_end_always_leaves_the_bridge_asleep(events: list[Event], speaker: str, *, turn: bool) -> None:
+    state = lived([*events, Arrived(speaker=speaker), TurnRuns(running=turn)], tells_presence=True)
+    assert step(state, EndConfirmed())[0].phase is Phase.ASLEEP

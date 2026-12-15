@@ -121,6 +121,9 @@ class Agent:
     async def close(self) -> None:
         self.asked.append("closed")
 
+    async def end(self) -> None:
+        self.asked.append("ended")
+
 
 @dataclass(slots=True, kw_only=True)
 class Raised:
