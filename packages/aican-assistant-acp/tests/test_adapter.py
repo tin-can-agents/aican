@@ -65,7 +65,7 @@ from aican_testing.conformance import AdapterConformance, Settled, context, said
 CRASH: Final = 3
 QUICK: Final = 1000
 DEATHLESS: Final = 99
-RECALL: Final = {"recall": {"remembered": "We met.", "fresh": "Hello."}}
+LAUNCHES: Final = 3
 
 
 def recalling(remembered: str, fresh: str) -> dict[str, object]:
@@ -295,9 +295,9 @@ def dying(times: int, saved: Path) -> Section:
     script: dict[str, object] = {
         "resumes": True,
         "dies": {"times": times, "tally": str(saved / "tally")},
-        "turn": [RECALL],
+        "turn": [recalling("We met.", "Hello.")],
     }
-    return section_of(script, saved)
+    return {**section_of(script, saved), "relaunch_after": 0}
 
 
 def never_voiced(bridge: Bridge) -> Bridge:
@@ -515,9 +515,21 @@ async def test_an_agent_that_cannot_be_launched_could_not_start() -> None:
     assert session.failures == [Category.COULD_NOT_START]
 
 
-async def test_an_agent_that_dies_while_its_session_resumes_could_not_start(tmp_path: Path) -> None:
+async def test_an_agent_that_keeps_dying_while_its_session_resumes_could_not_start(tmp_path: Path) -> None:
     session = await held(dying(DEATHLESS, tmp_path), prompted)
     assert session.failures == [Category.COULD_NOT_START]
+
+
+async def test_an_agent_that_dies_while_its_session_resumes_is_launched_again_on_the_same_session(
+    tmp_path: Path,
+) -> None:
+    session = await held(dying(1, tmp_path), prompted)
+    assert session.spoken == ["We met."]
+
+
+async def test_an_agent_that_keeps_dying_is_launched_twice_more_by_default(tmp_path: Path) -> None:
+    _ = await held(dying(DEATHLESS, tmp_path), prompted)
+    assert len((tmp_path / "tally").read_text(encoding="utf-8")) == LAUNCHES
 
 
 @pytest.mark.parametrize("names", [("…",), ("my notes", "My-Notes")])

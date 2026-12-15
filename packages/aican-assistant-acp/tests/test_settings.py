@@ -78,3 +78,16 @@ def test_the_former_settings_of_the_agent_session_are_refused() -> None:
 def test_a_key_of_the_meta_of_the_session_that_names_a_parameter_of_its_requests_is_refused() -> None:
     with pytest.raises(ValidationError, match="system_prompt"):
         _ = AcpSettings.model_validate({"command": "agent", "session_meta": {"system_prompt": "Be brief."}})
+
+
+def test_an_agent_that_dies_while_its_session_opens_is_launched_twice_more_by_default() -> None:
+    assert AcpSettings.model_validate({"command": "agent"}).relaunches == 2
+
+
+def test_an_agent_that_died_is_launched_again_after_a_second_by_default() -> None:
+    assert AcpSettings.model_validate({"command": "agent"}).relaunch_after == 1.0
+
+
+def test_a_negative_number_of_relaunches_is_refused() -> None:
+    with pytest.raises(ValueError, match="relaunches"):
+        _ = AcpSettings.model_validate({"command": "agent", "relaunches": -1})

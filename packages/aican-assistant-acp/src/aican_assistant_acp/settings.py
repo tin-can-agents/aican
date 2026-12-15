@@ -1,7 +1,16 @@
 from pathlib import Path
 from typing import Annotated, ClassVar, Final
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, JsonValue, NonNegativeFloat, PositiveFloat
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    NonNegativeFloat,
+    NonNegativeInt,
+    PositiveFloat,
+)
 
 REQUEST_PARAMETERS: Final = frozenset(
     {
@@ -125,6 +134,25 @@ class AcpSettings(BaseModel):
         description=(
             "Seconds after words reach the agent with nothing heard from it yet, before the bridge says that it "
             "does not answer and stops the hold music."
+        ),
+    )
+
+    relaunches: NonNegativeInt = Field(
+        default=2,
+        strict=False,
+        description=(
+            "How many more times the bridge launches the agent when it dies before its session is open, such as "
+            "while it resumes the saved one: each launch resumes the same session again, and a new one starts only "
+            "if the agent refuses it. Past them, the bridge says that the agent could not start and stays in the "
+            "channel. 0 launches it only once. A change needs a restart."
+        ),
+    )
+    relaunch_after: NonNegativeFloat = Field(
+        default=1.0,
+        strict=False,
+        description=(
+            "Seconds the bridge waits, after the agent died before its session was open, before it launches it "
+            "again. A change needs a restart."
         ),
     )
 

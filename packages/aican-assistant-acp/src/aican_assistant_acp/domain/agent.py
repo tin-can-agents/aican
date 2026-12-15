@@ -13,6 +13,8 @@ class Agent:
     tool_meta: dict[str, object]
     foreground_limit: float
     session_meta: dict[str, object]
+    relaunches: int
+    relaunch_after: float
 
 
 class SessionStore(Protocol):
