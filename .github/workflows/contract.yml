@@ -51,7 +51,7 @@ jobs:
 
   report:
     needs: [contract]
-    if: failure()
+    if: always() && (needs.contract.result == 'failure' || needs.contract.result == 'cancelled')
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
@@ -87,5 +87,5 @@ jobs:
           if [ -n "$number" ]; then
             gh issue comment "$number" --body-file "$body"
           else
-            gh issue create --title "$title" --label bug --body-file "$body"
+            gh issue create --title "$title" --label "contract failure" --body-file "$body"
           fi
