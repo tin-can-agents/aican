@@ -1,0 +1,123 @@
+import math
+import secrets
+import socket
+import ssl
+import struct
+import subprocess
+from collections.abc import AsyncGenerator, Generator
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Final, cast
+
+import anyio
+import pytest
+from aican_kernel.adapter import Section
+from anyio.from_thread import start_blocking_portal
+from anyio.streams.tls import TLSAttribute
+from pymumble_rev import ClientConfig, MumbleClient
+
+PATIENCE: Final = 10.0
+POLL: Final = 0.05
+HOST: Final = "127.0.0.1"
+TONE: Final = b"".join(struct.pack("<h", int(8000 * math.sin(2 * math.pi * 440 * n / 48000))) for n in range(960))
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Server:
+    port: int
+    password: str
+    certificate: Path
+
+
+class Tone:
+    def read(self, size: int) -> bytes:
+        return (TONE * (size // len(TONE) + 1))[:size]
+
+
+def free_port() -> int:
+    with socket.socket() as probe:
+        probe.bind((HOST, 0))
+        _, port = cast("tuple[str, int]", probe.getsockname())
+        return port
+
+
+def configuration(directory: Path, port: int, password: str) -> Path:
+    lines = (
+        f"database={directory / 'mumble-server.sqlite'}",
+        f"host={HOST}",
+        f"port={port}",
+        f"serverpassword={password}",
+        "bonjour=false",
+        'ice=""',
+        "users=10",
+    )
+    path = directory / "mumble-server.ini"
+    _ = path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
+
+
+def unverified() -> ssl.SSLContext:
+    context = ssl.create_default_context()
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    return context
+
+
+async def certificate(port: int) -> str:
+    async with await anyio.connect_tcp(HOST, port, ssl_context=unverified(), tls_standard_compatible=False) as stream:
+        return ssl.DER_cert_to_PEM_cert(cast("bytes", stream.extra_attributes[TLSAttribute.peer_certificate_binary]()))
+
+
+async def polled(port: int) -> str:
+    try:
+        return await certificate(port)
+    except OSError:
+        await anyio.sleep(POLL)
+    return await polled(port)
+
+
+@asynccontextmanager
+async def running_server(directory: Path) -> AsyncGenerator[Server]:
+    port = free_port()
+    password = secrets.token_hex(8)
+    command = ["mumble-server", "-fg", "-ini", str(configuration(directory, port, password))]
+    with (directory / "mumble-server.log").open("wb") as log:
+        daemon = await anyio.open_process(command, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
+    async with daemon:
+        try:
+            with anyio.fail_after(PATIENCE):
+                served = await polled(port)
+            pinned = directory / "server.pem"
+            _ = pinned.write_text(served, encoding="utf-8")
+            yield Server(port=port, password=password, certificate=pinned)
+        finally:
+            daemon.terminate()
+
+
+@asynccontextmanager
+async def speaking(server: Server, name: str) -> AsyncGenerator[None]:
+    context = ssl.create_default_context(cafile=str(server.certificate))
+    context.check_hostname = False
+    config = ClientConfig(username=name, password=server.password, client_type="bot")
+    async with MumbleClient(HOST, config, port=server.port, ssl_context=context) as client:
+        _ = client.play(Tone())
+        yield
+
+
+@asynccontextmanager
+async def spoken_to(directory: Path) -> AsyncGenerator[Server]:
+    async with running_server(directory) as server, speaking(server, "marc"):
+        yield server
+
+
+@pytest.fixture
+def local_mumble_section(tmp_path: Path) -> Generator[Section]:
+    with start_blocking_portal() as portal, portal.wrap_async_context_manager(spoken_to(tmp_path)) as server:
+        yield {
+            "host": HOST,
+            "port": server.port,
+            "password": server.password,
+            "username": "claude",
+            "server_certificate": str(server.certificate),
+        }
