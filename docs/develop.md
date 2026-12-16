@@ -15,6 +15,8 @@ The tests that load a real engine, such as a model to download, carry the `integ
 uv run pytest -m integration --no-cov
 ```
 
+An adapter of an external system, such as the agent reached over ACP, an MCP server or the Mumble server, is tried in that stage on a local reproduction that the repository maintains and that implements the same interface: the official server of the protocol's SDK where it has one, or the real daemon the test starts from a declared system package, such as `mumble-server`. Its contract test runs the same conformance suite on the real system, nightly and on demand in a workflow of its own, for as long as it needs: it never blocks a merge, and a failure opens an issue with its report, or adds it to the one still open, so that the drift is reproduced locally. A system that costs money or needs a paid account, such as OpenAI or Sentry, has no contract test. A trial of the whole bridge stays a trial by hand.
+
 Besides example tests, [Hypothesis](https://hypothesis.readthedocs.io) checks properties of the domains over generated cases, and [mutmut](https://mutmut.readthedocs.io) injects faults into the domains to check the tests catch them; a weekly workflow lists the surviving mutants in its summary and fails if any survives. A line whose mutants change no behaviour, and that no test or simpler code can get rid of, carries `# pragma: no mutate`, alone on its line. [Renovate](https://docs.renovatebot.com) keeps the dependencies, the actions and the actionlint hook up to date.
 
 ## Issues
