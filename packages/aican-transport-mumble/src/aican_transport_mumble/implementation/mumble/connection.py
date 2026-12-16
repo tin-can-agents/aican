@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
+import anyio
 import stamina
 from pymumble_rev import ClientConfig, MumbleClient, MumbleError
 
@@ -37,8 +38,12 @@ async def connected(access: Access) -> AsyncGenerator[MumbleClient]:
         ssl_context=pinned_context(access.server_certificate),
         receive_audio=True,
     )
-    async with client:
+    await client.connect()
+    try:
         yield client
+    finally:
+        with anyio.CancelScope(shield=True):
+            await client.close()
 
 
 async def stay_connected(access: Access, session: Callable[[MumbleClient], Awaitable[None]]) -> None:
