@@ -21,6 +21,8 @@ from pymumble_rev import ClientConfig, MumbleClient
 PATIENCE: Final = 10.0
 POLL: Final = 0.05
 HOST: Final = "127.0.0.1"
+IMAGE: Final = "mumblevoip/mumble-server:v1.6"
+IMAGE_PORT: Final = 64738
 TONE: Final = b"".join(struct.pack("<h", int(8000 * math.sin(2 * math.pi * 440 * n / 48000))) for n in range(960))
 
 
@@ -83,7 +85,7 @@ async def certificate(port: int) -> str:
 async def polled(port: int) -> str:
     try:
         return await certificate(port)
-    except OSError:
+    except OSError, anyio.EndOfStream, anyio.BrokenResourceError:
         await anyio.sleep(POLL)
     return await polled(port)
 
@@ -93,6 +95,37 @@ async def local_daemon(directory: Path, port: int, password: str) -> Launch:
         command=("mumble-server", "-fg", "-ini", str(configuration(directory, port, password))),
         environment={},
     )
+
+
+async def digest(image: str) -> str:
+    inspected = await anyio.run_process(("docker", "image", "inspect", "--format", "{{index .RepoDigests 0}}", image))
+    return inspected.stdout.decode().strip()
+
+
+def official_image(item: pytest.Item) -> Launcher:
+    async def launch(_directory: Path, port: int, password: str) -> Launch:
+        item.add_report_section("setup", "image", IMAGE)
+        _ = await anyio.run_process(("docker", "pull", "--quiet", IMAGE), stdout=None, stderr=None)
+        item.add_report_section("setup", "digest", await digest(IMAGE))
+        return Launch(
+            command=(
+                "docker",
+                "run",
+                "--rm",
+                "--pull",
+                "never",
+                "--publish",
+                f"{HOST}:{port}:{IMAGE_PORT}/tcp",
+                "--publish",
+                f"{HOST}:{port}:{IMAGE_PORT}/udp",
+                "--env",
+                "MUMBLE_CONFIG_SERVERPASSWORD",
+                IMAGE,
+            ),
+            environment={"MUMBLE_CONFIG_SERVERPASSWORD": password},
+        )
+
+    return launch
 
 
 @asynccontextmanager
@@ -149,3 +182,8 @@ def sections(directory: Path, launcher: Launcher) -> Generator[Section]:
 @pytest.fixture
 def local_mumble_section(tmp_path: Path) -> Generator[Section]:
     yield from sections(tmp_path, local_daemon)
+
+
+@pytest.fixture
+def official_mumble_section(tmp_path: Path, request: pytest.FixtureRequest) -> Generator[Section]:
+    yield from sections(tmp_path, official_image(cast("pytest.Item", request.node)))
