@@ -89,3 +89,25 @@ jobs:
           else
             gh issue create --title "$title" --label "contract failure" --body-file "$body"
           fi
+
+  close:
+    needs: [contract]
+    if: needs.contract.result == 'success'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SHA: ${{ github.sha }}
+        run: |
+          title="Contract tests fail against the real systems"
+          number=$(gh issue list --state open --limit 1000 --json number,title |
+            jq -r --arg title "$title" 'map(select(.title == $title)) | first // empty | .number')
+          if [ -z "$number" ]; then
+            exit 0
+          fi
+          gh issue close "$number" --comment "The nightly contract tests pass again on $SHA: $RUN"
