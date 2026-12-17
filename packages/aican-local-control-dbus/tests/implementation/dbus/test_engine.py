@@ -210,6 +210,21 @@ async def test_without_a_bridge_on_the_session_bus_a_choice_of_the_transport_say
     assert chosen == Unreached(reason=f"no bridge answers as {NAME}: org.freedesktop.DBus.Error.ServiceUnknown")
 
 
+async def chosen_from_an_older_bridge(address: str) -> TransportChoice | Unreached:
+    older = await MessageBus(bus_address=address).connect()
+    _ = await older.request_name(NAME)
+    async with opened_control(address, context(Published())) as control:
+        chosen = await control.choose_transport("pipewire")
+    older.disconnect()
+    return chosen
+
+
+async def test_a_bridge_older_than_the_choice_of_the_transport_is_told_to_be_started_again(bus: str) -> None:
+    assert await chosen_from_an_older_bridge(bus) == Unreached(
+        reason="the running bridge ran before this version of Aican was installed; start it again"
+    )
+
+
 async def test_a_choice_of_the_transport_is_logged_with_its_caller_and_outcome(
     bus: str, caplog: pytest.LogCaptureFixture
 ) -> None:

@@ -164,6 +164,8 @@ def _choice_of(name: str, reply: Message) -> TransportChoice | Unreached:
         return Disallowed(reason=_text_of(reply))
     if (reply.error_name or "").startswith(error_name("")):
         return KeptOn(reason=_text_of(reply))
+    if reply.error_name == ErrorType.UNKNOWN_METHOD.value:
+        return Unreached(reason="the running bridge ran before this version of Aican was installed; start it again")
     return Unreached(reason=f"no bridge answers as {NAME}: {reply.error_name}")
 
 
