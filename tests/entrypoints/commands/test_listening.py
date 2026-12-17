@@ -43,7 +43,7 @@ class Switches:
 
     async def choose_transport(self, name: str, /) -> TransportChoice:
         self.asked.append(f"transport {name}")
-        return KeptOn(transport=name, reason="this fake switches only the listening")
+        return KeptOn(reason="this fake switches only the listening")
 
 
 async def unpublished(_event: Event, /) -> None: ...

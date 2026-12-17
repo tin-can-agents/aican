@@ -225,8 +225,8 @@ class NoOrder:
     def pause(self) -> None: ...
     def resume(self) -> None: ...
     def notify(self, _sentence: str, _kind: str, /) -> None: ...
-    async def choose_transport(self, name: str, /) -> TransportChoice:
-        return KeptOn(transport=name, reason="this fake takes no order")
+    async def choose_transport(self, _name: str, /) -> TransportChoice:
+        return KeptOn(reason="this fake takes no order")
 
 
 TEA: Final = Terms(expires_after=60.0, uninterruptible_for=3.0)

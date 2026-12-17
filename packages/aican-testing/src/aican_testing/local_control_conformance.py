@@ -34,7 +34,7 @@ class Unasked:
 
     async def choose_transport(self, name: str, /) -> TransportChoice:
         self.asked.append(f"a choice of the transport nobody asked for: {name}")
-        return KeptOn(transport=name, reason="nobody asked for it")
+        return KeptOn(reason="nobody asked for it")
 
 
 def reached(*asked: object) -> list[str]:

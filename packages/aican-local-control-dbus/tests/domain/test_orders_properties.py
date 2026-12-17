@@ -1,22 +1,6 @@
-from aican_local_control.choices import AlreadyOn, Disallowed, KeptOn, SwitchedTo, TransportChoice
-from aican_local_control_dbus.domain.orders import (
-    INTERFACE,
-    INTROSPECTABLE,
-    Order,
-    answer_of,
-    choice_of,
-    error_name,
-    order_of,
-)
+from aican_local_control_dbus.domain.orders import INTERFACE, INTROSPECTABLE, Order, error_name, order_of
 from hypothesis import given
 from hypothesis import strategies as st
-
-choices = st.one_of(
-    st.builds(SwitchedTo, transport=st.text()),
-    st.builds(AlreadyOn, transport=st.text()),
-    st.builds(KeptOn, transport=st.text(), reason=st.text()),
-    st.builds(Disallowed, transport=st.text(), allowed=st.lists(st.text()).map(tuple)),
-)
 
 
 @given(st.text(), st.text())
@@ -39,8 +23,3 @@ def test_every_member_it_does_not_have_is_unknown(member: str, signature: str) -
 @given(st.text())
 def test_every_error_keeps_the_name_of_its_refusal(refusal: str) -> None:
     assert error_name(refusal).endswith(refusal)
-
-
-@given(choices)
-def test_every_choice_of_the_transport_survives_its_answer(choice: TransportChoice) -> None:
-    assert choice_of(answer_of(choice)) == choice

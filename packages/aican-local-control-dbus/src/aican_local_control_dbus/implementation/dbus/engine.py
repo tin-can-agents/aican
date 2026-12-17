@@ -1,11 +1,12 @@
 import logging
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Final, Protocol, cast, override
+from typing import TYPE_CHECKING, Final, Protocol, assert_never, cast, override
 
 import anyio
 from aican_kernel.events import Failed
 from aican_kernel.problems import Category, Problem
+from aican_local_control.choices import AlreadyOn, Disallowed, KeptOn, SwitchedTo
 from aican_local_control.ports import LocalControl, Unreached
 from dbus_fast import ArgDirection, DBusFastError, ErrorType, Message, MessageType, NameFlag, RequestNameReply
 from dbus_fast.aio import MessageBus
@@ -16,10 +17,7 @@ from aican_local_control_dbus.domain.orders import (
     INTROSPECTABLE,
     NAME,
     PATH,
-    Answer,
     Order,
-    answer_of,
-    choice_of,
     error_name,
     order_of,
 )
@@ -52,12 +50,7 @@ def interface() -> Interface:
             Method(
                 "ChooseTransport",
                 in_args=[Arg("s", ArgDirection.IN, "name")],
-                out_args=[
-                    Arg("s", ArgDirection.OUT, "outcome"),
-                    Arg("s", ArgDirection.OUT, "transport"),
-                    Arg("s", ArgDirection.OUT, "reason"),
-                    Arg("as", ArgDirection.OUT, "allowed"),
-                ],
+                out_args=[Arg("b", ArgDirection.OUT, "already_on")],
             ),
         ],
     )
@@ -107,7 +100,19 @@ async def _chosen(bus: Sending, orders: Orders, message: Message) -> None:
     (name,) = cast("list[str]", message.body)
     choice = await orders.choose_transport(name)
     logger.info("local control: the transport %s chosen by %s: %s", name, message.sender, choice)
-    _ = await bus.send(Message.new_method_return(message, "sssas", list(answer_of(choice))))
+    _ = await bus.send(_replied(message, choice))
+
+
+def _replied(message: Message, choice: TransportChoice) -> Message:
+    match choice:
+        case SwitchedTo() | AlreadyOn():
+            return Message.new_method_return(message, "b", [isinstance(choice, AlreadyOn)])
+        case KeptOn(reason=reason):
+            return Message.new_error(message, error_name("Kept"), reason)
+        case Disallowed(reason=reason):
+            return Message.new_error(message, error_name("Disallowed"), reason)
+        case _:
+            assert_never(choice)
 
 
 def choosing(tasks: TaskGroup, bus: Sending, orders: Orders) -> Callable[[Message], bool]:
@@ -149,6 +154,22 @@ async def _until_gone(bus: MessageBus) -> None:
         await bus.wait_for_disconnect()
     except (OSError, EOFError, DBusFastError) as error:
         logger.warning("local control is off: the session bus went away (%r)", error)
+
+
+def _choice_of(name: str, reply: Message) -> TransportChoice | Unreached:
+    if reply.message_type is not MessageType.ERROR:
+        (already_on,) = cast("list[bool]", reply.body)
+        return AlreadyOn(transport=name) if already_on else SwitchedTo(transport=name)
+    if reply.error_name == error_name("Disallowed"):
+        return Disallowed(reason=_text_of(reply))
+    if (reply.error_name or "").startswith(error_name("")):
+        return KeptOn(reason=_text_of(reply))
+    return Unreached(reason=f"no bridge answers as {NAME}: {reply.error_name}")
+
+
+def _text_of(reply: Message) -> str:
+    (text,) = cast("list[str]", reply.body)
+    return text
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -193,9 +214,7 @@ class DbusLocalControl(LocalControl):
                 destination=NAME, path=PATH, interface=INTERFACE, member="ChooseTransport", signature="s", body=[name]
             )
         )
-        if reply.message_type is MessageType.ERROR:
-            return Unreached(reason=f"no bridge answers as {NAME}: {reply.error_name}")
-        return choice_of(cast("Answer", tuple(cast("list[object]", reply.body))))
+        return _choice_of(name, reply)
 
     async def _asked(self, member: str) -> Unreached | None:
         reply = await self.bus.call(Message(destination=NAME, path=PATH, interface=INTERFACE, member=member))

@@ -46,22 +46,16 @@
     <method name="ChooseTransport">
       <tp:docstring>
         Switch the running bridge to a transport its settings allow, for the rest of its session. The next session
-        opens the transport the settings file names again. The reply comes once the switch has been tried.
+        opens the transport the settings file names again. The reply comes once the switch has been tried. Fails
+        with io.github.tin_can_agents.Aican.Error.Disallowed when the settings do not allow it, its message naming
+        those they allow, or .Error.Kept when it could not open, its message saying why the bridge keeps the
+        running one.
       </tp:docstring>
       <arg name="name" type="s" direction="in">
         <tp:docstring>The name of the transport, such as mumble or pipewire.</tp:docstring>
       </arg>
-      <arg name="outcome" type="s" direction="out">
-        <tp:docstring>switched, already_on, kept or disallowed.</tp:docstring>
-      </arg>
-      <arg name="transport" type="s" direction="out">
-        <tp:docstring>The transport the bridge runs on after the request, or the one refused.</tp:docstring>
-      </arg>
-      <arg name="reason" type="s" direction="out">
-        <tp:docstring>Why the transport was kept, empty for any other outcome.</tp:docstring>
-      </arg>
-      <arg name="allowed" type="as" direction="out">
-        <tp:docstring>The transports the settings allow, given when the name is not one of them.</tp:docstring>
+      <arg name="already_on" type="b" direction="out">
+        <tp:docstring>True when the bridge already ran on this transport, false when it switched to it.</tp:docstring>
       </arg>
     </method>
   </interface>

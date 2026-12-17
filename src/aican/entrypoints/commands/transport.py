@@ -21,11 +21,8 @@ def _answered(name: str, answer: TransportChoice | Unreached) -> str:
             return f"the bridge now uses the transport {transport}, until the session ends"
         case AlreadyOn(transport=transport):
             return f"the bridge already uses the transport {transport}, and keeps it until the session ends"
-        case KeptOn(reason=reason):
+        case KeptOn(reason=reason) | Disallowed(reason=reason):
             raise click.ClickException(reason)
-        case Disallowed(allowed=allowed):
-            message = f"the transport {name} is refused: the running bridge allows only {', '.join(allowed)}"
-            raise click.ClickException(message)
         case Unreached(reason=reason):
             message = f"the bridge cannot be asked to use the transport {name}: {reason}"
             raise click.ClickException(message)

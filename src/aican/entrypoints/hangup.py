@@ -115,7 +115,8 @@ async def _chosen(
     transport = configuration.loaded.settings.transport
     asked = with_transport(configuration.loaded, name)
     if name not in transport.allowed:
-        return Disallowed(transport=name, allowed=transport.allowed)
+        reason = f"the transport {name} is refused: the running bridge allows only {', '.join(transport.allowed)}"
+        return Disallowed(reason=reason)
     if keeps_adapter(transport, asked.settings.transport):
         configuration.chosen = name
         logger.info("the transport %s is chosen for this session", name)
@@ -123,7 +124,7 @@ async def _chosen(
     taken = await _switched(configuration, asked, environ, effects)
     if not keeps_adapter(asked.settings.transport, taken.transport):
         reason = f"the transport {name} could not open: the bridge keeps {transport.adapter}, and its log says why"
-        return KeptOn(transport=transport.adapter, reason=reason)
+        return KeptOn(reason=reason)
     configuration.chosen = name
     logger.info("the transport %s is chosen for this session", name)
     return SwitchedTo(transport=name)

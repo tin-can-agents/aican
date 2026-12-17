@@ -70,13 +70,13 @@ class FakeOrders:
     async def choose_transport(self, name: str, /) -> TransportChoice:
         await anyio.lowlevel.checkpoint()
         self.orders.append(f"transport: {name}")
-        return CHOSEN.get(name, KeptOn(transport="mumble", reason=f"{name} could not open"))
+        return CHOSEN.get(name, KeptOn(reason=f"{name} could not open"))
 
 
 CHOSEN: Final[dict[str, TransportChoice]] = {
     "pipewire": SwitchedTo(transport="pipewire"),
     "mumble": AlreadyOn(transport="mumble"),
-    "livekit": Disallowed(transport="livekit", allowed=("mumble", "pipewire")),
+    "livekit": Disallowed(reason="the running bridge allows only mumble, pipewire"),
 }
 
 
@@ -176,16 +176,9 @@ async def test_without_a_bridge_on_the_session_bus_a_switch_of_the_listening_say
     assert switched == [unreached, unreached]
 
 
-async def chosen_by_another(address: str, name: str) -> tuple[TransportChoice | Unreached, list[str]]:
-    orders = FakeOrders()
-    async with serving(address, orders), opened_control(address, context(Published())) as other:
-        chosen = await other.choose_transport(name)
-    return chosen, orders.orders
-
-
-async def test_a_choice_of_the_transport_asked_from_another_program_reaches_the_running_bridge(bus: str) -> None:
-    _, orders = await chosen_by_another(bus, "pipewire")
-    assert orders == ["transport: pipewire"]
+async def chosen_by_another(address: str, name: str) -> TransportChoice | Unreached:
+    async with serving(address, FakeOrders()), opened_control(address, context(Published())) as other:
+        return await other.choose_transport(name)
 
 
 @pytest.mark.parametrize(
@@ -193,15 +186,22 @@ async def test_a_choice_of_the_transport_asked_from_another_program_reaches_the_
     [
         ("pipewire", SwitchedTo(transport="pipewire")),
         ("mumble", AlreadyOn(transport="mumble")),
-        ("livekit", Disallowed(transport="livekit", allowed=("mumble", "pipewire"))),
-        ("speakers", KeptOn(transport="mumble", reason="speakers could not open")),
+        ("livekit", Disallowed(reason="the running bridge allows only mumble, pipewire")),
+        ("speakers", KeptOn(reason="speakers could not open")),
     ],
 )
 async def test_a_choice_of_the_transport_is_answered_with_what_the_bridge_did(
     bus: str, name: str, outcome: TransportChoice
 ) -> None:
-    chosen, _ = await chosen_by_another(bus, name)
-    assert chosen == outcome
+    assert await chosen_by_another(bus, name) == outcome
+
+
+@pytest.mark.parametrize(("name", "error"), [("livekit", "Disallowed"), ("speakers", "Kept")])
+async def test_a_choice_of_the_transport_the_bridge_refuses_is_an_error_with_its_reason(
+    bus: str, name: str, error: str
+) -> None:
+    reply, _ = await called(bus, order("ChooseTransport", "s", [name]))
+    assert reply.error == f"{NAME}.Error.{error}"
 
 
 async def test_without_a_bridge_on_the_session_bus_a_choice_of_the_transport_says_so(bus: str) -> None:

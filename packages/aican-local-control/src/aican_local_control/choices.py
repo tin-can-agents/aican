@@ -13,14 +13,12 @@ class AlreadyOn:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class KeptOn:
-    transport: str
     reason: str
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Disallowed:
-    transport: str
-    allowed: tuple[str, ...]
+    reason: str
 
 
 type TransportChoice = SwitchedTo | AlreadyOn | KeptOn | Disallowed

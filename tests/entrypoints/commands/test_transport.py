@@ -90,13 +90,13 @@ async def test_a_transport_already_used_is_said_to_be_kept_until_the_session_end
 
 
 async def test_a_transport_that_cannot_open_fails_with_the_reason(session_bus: Path) -> None:
-    kept = KeptOn(transport="mumble", reason="the transport loopback could not open")
+    kept = KeptOn(reason="the transport loopback could not open")
     result, _ = await chosen_while_served(session_bus, "loopback", kept)
     assert (result.exit_code, "the transport loopback could not open" in result.stderr) == (1, True)
 
 
 async def test_a_transport_the_running_bridge_does_not_allow_fails_with_those_it_allows(session_bus: Path) -> None:
-    refused = Disallowed(transport="loopback", allowed=("mumble",))
+    refused = Disallowed(reason="the transport loopback is refused: the running bridge allows only mumble")
     result, _ = await chosen_while_served(session_bus, "loopback", refused)
     assert (result.exit_code, "the running bridge allows only mumble" in result.stderr) == (1, True)
 

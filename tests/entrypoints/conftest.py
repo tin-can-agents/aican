@@ -345,8 +345,8 @@ async def _entered[P](adapters: AsyncExitStack, port: P) -> Switched[P]:
 def unrung() -> None: ...
 
 
-async def kept(name: str) -> TransportChoice:
-    return KeptOn(transport=name, reason="no transport is chosen in this test")
+async def kept(_name: str) -> TransportChoice:
+    return KeptOn(reason="no transport is chosen in this test")
 
 
 async def _local(adapters: AsyncExitStack, events: MemoryObjectSendStream[Event]) -> Local:

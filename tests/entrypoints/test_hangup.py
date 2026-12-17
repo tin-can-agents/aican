@@ -352,7 +352,7 @@ async def refused_after_requests(path: Path, *requests: str) -> Requested:
 @pytest.mark.anyio
 async def test_a_transport_the_bridge_was_not_launched_for_is_disallowed(tmp_path: Path) -> None:
     assert (await taken_after(tmp_path / "config.toml", "choose pipewire")).answers == [
-        Disallowed(transport="pipewire", allowed=("loopback", "mumble"))
+        Disallowed(reason="the transport pipewire is refused: the running bridge allows only loopback, mumble")
     ]
 
 
@@ -376,7 +376,7 @@ async def test_a_transport_chosen_is_handed_over(tmp_path: Path) -> None:
 @pytest.mark.anyio
 async def test_a_transport_chosen_that_does_not_open_keeps_the_running_one(tmp_path: Path) -> None:
     assert (await refused_after_requests(tmp_path / "config.toml", "choose loopback")).answers == [
-        KeptOn(transport="mumble", reason=WAITED)
+        KeptOn(reason=WAITED)
     ]
 
 
