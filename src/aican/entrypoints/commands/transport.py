@@ -36,7 +36,7 @@ def _answered(name: str, answer: TransportChoice | Unreached) -> str:
 @click.command(
     help=(
         "Have the running bridge use another transport until the session ends, as if [transport] adapter named "
-        "it, without writing it to the settings file. Does nothing when no voice session runs."
+        "it, without writing it to the settings file. Fails when no voice session runs, or while the bridge sleeps."
     ),
     epilog="NAME: the transport to use, one of those [transport] allowed lists.",
 )
