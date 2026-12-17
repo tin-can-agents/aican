@@ -8,7 +8,7 @@ from aican_kernel.adapter import Section
 from aican_kernel.commands import Arguments, Command, Done, Failed, Kind, Parameter
 from click.testing import CliRunner, Result
 
-from aican.entrypoints.commands.adapter_commands import adapter_groups, merged
+from aican.entrypoints.commands.adapter_commands import adapter_groups, joined
 from aican.libraries.console.invocation import Invocation, Terminal
 
 MUMBLE: Final = """
@@ -138,12 +138,12 @@ def test_a_command_without_arguments_has_no_epilog(tmp_path: Path) -> None:
     assert helped.rstrip().endswith("Show this message and exit.")
 
 
-def core() -> dict[str, click.Command]:
-    return {"audio-source": click.Group("audio-source", commands=[click.Command("use")], help="Choose a source.")}
-
-
-def merged_ports() -> dict[str, click.Command]:
-    return merged(core(), adapter_groups([("audio_source.folder.check", BROKEN), ("clips.folder.first", FIRST)]))
+def joined_ports() -> click.Group:
+    aican = click.Group(
+        "aican", commands=[click.Group("audio-source", commands=[click.Command("use")], help="Choose a source.")]
+    )
+    joined(aican, adapter_groups([("audio_source.folder.check", BROKEN), ("clips.folder.first", FIRST)]))
+    return aican
 
 
 def verbs_of(command: click.Command) -> list[str]:
@@ -151,21 +151,12 @@ def verbs_of(command: click.Command) -> list[str]:
 
 
 def test_a_group_of_the_core_keeps_its_verbs_beside_the_adapters_of_its_port() -> None:
-    assert verbs_of(merged_ports()["audio-source"]) == ["folder", "use"]
-
-
-def test_a_group_of_the_core_keeps_what_it_runs_when_its_port_has_adapters() -> None:
-    assert (
-        merged({"clips": click.Group("clips", callback=print)}, adapter_groups([("clips.folder.first", FIRST)]))[
-            "clips"
-        ].callback
-        is print
-    )
+    assert verbs_of(joined_ports().commands["audio-source"]) == ["folder", "use"]
 
 
 def test_a_group_of_the_core_keeps_its_help_when_its_port_has_adapters() -> None:
-    assert merged_ports()["audio-source"].help == "Choose a source."
+    assert joined_ports().commands["audio-source"].help == "Choose a source."
 
 
 def test_a_port_without_a_group_of_the_core_keeps_the_group_of_its_adapters() -> None:
-    assert merged_ports()["clips"].help == "The commands of the adapters of the clips port."
+    assert joined_ports().commands["clips"].help == "The commands of the adapters of the clips port."

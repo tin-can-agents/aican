@@ -10,7 +10,7 @@ from aican.configuration.settings import default_config_file
 from aican.entrypoints.commands import listening as listenings
 from aican.entrypoints.commands import session as sessions
 from aican.entrypoints.commands import transport as transports
-from aican.entrypoints.commands.adapter_commands import adapter_groups, merged
+from aican.entrypoints.commands.adapter_commands import adapter_groups, joined
 from aican.entrypoints.commands.authorize import allow, deny, listed, refresh
 from aican.entrypoints.commands.history import clear
 from aican.entrypoints.commands.reload import reload
@@ -92,9 +92,6 @@ tools.add_command(deny)
 tools.add_command(listed)
 tools.add_command(refresh)
 settings.add_command(reload)
-aican.commands.update(
-    merged(
-        aican.commands,
-        adapter_groups([(name, command) for name, command in registered_commands() if isinstance(command, Command)]),
-    )
+joined(
+    aican, adapter_groups([(name, command) for name, command in registered_commands() if isinstance(command, Command)])
 )
