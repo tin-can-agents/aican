@@ -11,7 +11,7 @@ from aican_transport.audio import RATE
 from aican_transport.received import Frame
 
 from aican.entrypoints.control.direct_orders import direct_orders_of
-from aican.entrypoints.control.local import Local, entered_local, open_listeners
+from aican.entrypoints.control.local import Local, Ordering, entered_local, open_listeners
 from aican.entrypoints.control.orders import AskedOfTheConversation
 from aican.entrypoints.conversation.call import call_ended, call_failed, call_left, call_started
 from aican.entrypoints.conversation.mouth import base_mouth
@@ -70,6 +70,7 @@ if TYPE_CHECKING:
 
     from aican_encoder.ports import Scores
     from aican_kernel.bus import Bus
+    from aican_local_control.choices import TransportChoice
     from aican_speech.ports import Synthesis
     from aican_tool_sound.ports import ToolSound
     from anyio.abc import TaskStatus
@@ -104,6 +105,7 @@ class Wiring:
     bus: Bus
     clips: Clips
     listening: ListeningDesk
+    choose_transport: Callable[[str], Awaitable[TransportChoice]]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -192,7 +194,9 @@ async def _entered(
     )
     running.said_to_start = await said_to_start(settings, language, voice.current, wiring.exchange)
     scores, understanding = await entered_understanding(adapters, settings, language, bus, running.writes_words)
-    local = await entered_local(adapters, bridge, running, language, bus)
+    local = await entered_local(
+        adapters, Ordering(bridge=bridge, choose=wiring.choose_transport), running, language, bus
+    )
     levels = Levels(player=None)
     orders = direct_orders_of(local, settings, levels, wiring.called, running)
     recording = Recorded(

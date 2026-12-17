@@ -65,6 +65,12 @@ class Reloaded:
 class Configuration:
     path: Path
     loaded: Loaded
+    chosen: str | None = None
+
+
+def with_transport(loaded: Loaded, adapter: str) -> Loaded:
+    transport = loaded.settings.transport.model_copy(update={"adapter": adapter})
+    return replace(loaded, settings=loaded.settings.model_copy(update={"transport": transport}))
 
 
 def read_settings(config_file: Path) -> Loaded | Unreadable:

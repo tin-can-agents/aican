@@ -1,18 +1,29 @@
 import logging
 import signal
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, assert_never
 
 import anyio
 from aican_kernel import events
+from aican_local_control.choices import AlreadyOn, Disallowed, KeptOn, SwitchedTo, TransportChoice
 
-from aican.configuration.reload import Loaded, Reloaded, Unreadable, read_settings, reloaded, taken
+from aican.configuration.reload import (
+    Loaded,
+    Reloaded,
+    Unreadable,
+    keeps_adapter,
+    read_settings,
+    reloaded,
+    taken,
+    with_transport,
+)
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, AsyncIterable, Awaitable, Callable, Mapping
 
     from aican_kernel.adapter import Publish
+    from anyio.abc import ObjectSendStream
 
     from aican.configuration.reload import Configuration
     from aican.configuration.settings import Settings
@@ -67,22 +78,81 @@ async def _reload(configuration: Configuration, environ: Mapping[str, str], effe
         case Unreadable(reason=reason):
             logger.warning("settings not reloaded, the running ones are kept: %s", reason)
         case Loaded():
-            reload = await _retuned(reloaded(running=running, loaded=read, environ=environ), running, effects.retune)
+            chosen = read if configuration.chosen is None else with_transport(read, configuration.chosen)
+            reload = await _retuned(reloaded(running=running, loaded=chosen, environ=environ), running, effects.retune)
             _log(reload)
-            configuration.loaded = Loaded(settings=reload.settings, file=reload.file)
-            if reload.applied:
-                await effects.publish(events.Reloaded(changed=frozenset(reload.applied)))
+            await _taken(configuration, reload, effects)
             if reload.restart:
                 effects.restarting(reload.restart)
         case _:
             assert_never(read)
 
 
+async def _taken(configuration: Configuration, reload: Reloaded, effects: Effects) -> None:
+    configuration.loaded = Loaded(settings=reload.settings, file=reload.file)
+    if reload.applied:
+        await effects.publish(events.Reloaded(changed=frozenset(reload.applied)))
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Choice:
+    transport: str
+    answer: Callable[[TransportChoice], Awaitable[None]]
+
+
+async def _switched(
+    configuration: Configuration, asked: Loaded, environ: Mapping[str, str], effects: Effects
+) -> Settings:
+    running = configuration.loaded
+    reload = await _retuned(reloaded(running=running, loaded=asked, environ=environ), running, effects.retune)
+    _log(replace(reload, restart=()))
+    await _taken(configuration, reload, effects)
+    return reload.settings
+
+
+async def _chosen(
+    configuration: Configuration, name: str, environ: Mapping[str, str], effects: Effects
+) -> TransportChoice:
+    transport = configuration.loaded.settings.transport
+    asked = with_transport(configuration.loaded, name)
+    if name not in transport.allowed:
+        return Disallowed(transport=name, allowed=transport.allowed)
+    if keeps_adapter(transport, asked.settings.transport):
+        configuration.chosen = name
+        return AlreadyOn(transport=name)
+    taken = await _switched(configuration, asked, environ, effects)
+    if not keeps_adapter(asked.settings.transport, taken.transport):
+        reason = f"the transport {name} could not open: the bridge keeps {transport.adapter}, and its log says why"
+        return KeptOn(transport=transport.adapter, reason=reason)
+    configuration.chosen = name
+    logger.info("the transport %s is chosen for this session", name)
+    return SwitchedTo(transport=name)
+
+
 async def reload_on(
-    hangups: AsyncIterable[object], configuration: Configuration, environ: Mapping[str, str], effects: Effects
+    requests: AsyncIterable[object], configuration: Configuration, environ: Mapping[str, str], effects: Effects
 ) -> None:
-    async for _ in hangups:
-        await _reload(configuration, environ, effects)
+    async for request in requests:
+        match request:
+            case Choice(transport=name, answer=answer):
+                await answer(await _chosen(configuration, name, environ, effects))
+            case _:
+                await _reload(configuration, environ, effects)
+
+
+async def forwarded(hangups: AsyncIterable[object], requests: ObjectSendStream[object]) -> None:
+    async for hangup in hangups:
+        await requests.send(hangup)
+
+
+def chooser(requests: ObjectSendStream[object]) -> Callable[[str], Awaitable[TransportChoice]]:
+    async def choose(name: str) -> TransportChoice:
+        answers_in, answers_out = anyio.create_memory_object_stream[TransportChoice](1)
+        async with answers_in, answers_out:
+            await requests.send(Choice(transport=name, answer=answers_in.send))
+            return await answers_out.receive()
+
+    return choose
 
 
 async def _end_on(terminations: AsyncIterable[object], scope: anyio.CancelScope) -> None:

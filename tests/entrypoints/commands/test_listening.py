@@ -5,6 +5,7 @@ from typing import Final
 import anyio
 import pytest
 from aican_kernel.events import Event
+from aican_local_control.choices import KeptOn, TransportChoice
 from click.testing import CliRunner, Result
 
 from aican.configuration.settings import LocalControlSettings
@@ -39,6 +40,10 @@ class Switches:
 
     def resume(self) -> None:
         self.asked.append("resume")
+
+    async def choose_transport(self, name: str, /) -> TransportChoice:
+        self.asked.append(f"transport {name}")
+        return KeptOn(transport=name, reason="this fake switches only the listening")
 
 
 async def unpublished(_event: Event, /) -> None: ...

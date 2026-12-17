@@ -1,7 +1,7 @@
 import logging
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Final, cast, override
+from typing import TYPE_CHECKING, Final, Protocol, cast, override
 
 import anyio
 from aican_kernel.events import Failed
@@ -16,21 +16,29 @@ from aican_local_control_dbus.domain.orders import (
     INTROSPECTABLE,
     NAME,
     PATH,
+    Answer,
     Order,
+    answer_of,
+    choice_of,
     error_name,
     order_of,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Callable
+    from collections.abc import AsyncGenerator, Awaitable, Callable
 
     from aican_kernel.adapter import Context
+    from aican_local_control.choices import TransportChoice
     from aican_local_control.ports import Orders
-    from anyio.abc import TaskStatus
+    from anyio.abc import TaskGroup, TaskStatus
 
 OWNED: Final = frozenset({RequestNameReply.PRIMARY_OWNER, RequestNameReply.ALREADY_OWNER})
 
 logger = logging.getLogger(__name__)
+
+
+class Sending(Protocol):
+    def send(self, msg: Message, /) -> Awaitable[object]: ...
 
 
 def interface() -> Interface:
@@ -41,6 +49,16 @@ def interface() -> Interface:
             Method("Pause"),
             Method("Announce", in_args=[Arg("s", ArgDirection.IN, "sentence"), Arg("s", ArgDirection.IN, "kind")]),
             Method("Resume"),
+            Method(
+                "ChooseTransport",
+                in_args=[Arg("s", ArgDirection.IN, "name")],
+                out_args=[
+                    Arg("s", ArgDirection.OUT, "outcome"),
+                    Arg("s", ArgDirection.OUT, "transport"),
+                    Arg("s", ArgDirection.OUT, "reason"),
+                    Arg("as", ArgDirection.OUT, "allowed"),
+                ],
+            ),
         ],
     )
 
@@ -85,12 +103,29 @@ def _announce(orders: Orders, message: Message) -> Message:
     return Message.new_error(message, error_name(refused.name), refused.reason)
 
 
-def _answer(orders: Orders, message: Message) -> Message | None:
+async def _chosen(bus: Sending, orders: Orders, message: Message) -> None:
+    (name,) = cast("list[str]", message.body)
+    choice = await orders.choose_transport(name)
+    logger.info("local control: the transport %s chosen by %s: %s", name, message.sender, choice)
+    _ = await bus.send(Message.new_method_return(message, "sssas", list(answer_of(choice))))
+
+
+def choosing(tasks: TaskGroup, bus: Sending, orders: Orders) -> Callable[[Message], bool]:
+    def choose(message: Message) -> bool:
+        _ = tasks.start_soon(_chosen, bus, orders, message)
+        return True
+
+    return choose
+
+
+def _answer(orders: Orders, message: Message, choose: Callable[[Message], bool]) -> Message | bool | None:
     match order_of(message.interface, message.member, message.signature):
         case (Order.CUT | Order.PAUSE | Order.RESUME) as order:
             return _obey(orders, message, order)
         case Order.ANNOUNCE:
             return _announce(orders, message)
+        case Order.CHOOSE_TRANSPORT:
+            return choose(message)
         case Order.DESCRIBE:
             return Message.new_method_return(message, "s", [description()])
         case Order.UNKNOWN:
@@ -99,12 +134,12 @@ def _answer(orders: Orders, message: Message) -> Message | None:
             return None
 
 
-def answering(orders: Orders) -> Callable[[Message], Message | None]:
-    def answer(message: Message) -> Message | None:
+def answering(orders: Orders, choose: Callable[[Message], bool]) -> Callable[[Message], Message | bool | None]:
+    def answer(message: Message) -> Message | bool | None:
         if message.message_type is not MessageType.METHOD_CALL or message.path != PATH:
             return None
         logger.info("local control: %s.%s called by %s", message.interface, message.member, message.sender)
-        return _answer(orders, message)
+        return _answer(orders, message, choose)
 
     return answer
 
@@ -127,7 +162,12 @@ class DbusLocalControl(LocalControl):
 
     @override
     async def serve(self, orders: Orders, /, *, task_status: TaskStatus[None] = anyio.TASK_STATUS_IGNORED) -> None:
-        self.bus.add_message_handler(answering(orders))
+        async with anyio.create_task_group() as choices:
+            self.bus.add_message_handler(answering(orders, choosing(choices, self.bus, orders)))
+            await self._served(task_status)
+            choices.cancel_scope.cancel()
+
+    async def _served(self, task_status: TaskStatus[None]) -> None:
         if await self.bus.request_name(NAME, NameFlag.DO_NOT_QUEUE) not in OWNED:
             logger.warning("local control is off: another program, maybe another bridge, owns %s", NAME)
             await self._failed(Category.COULD_NOT_START, "another program owns the name of the bridge")
@@ -145,6 +185,17 @@ class DbusLocalControl(LocalControl):
     @override
     async def resume_listening(self) -> Unreached | None:
         return await self._asked("Resume")
+
+    @override
+    async def choose_transport(self, name: str, /) -> TransportChoice | Unreached:
+        reply = await self.bus.call(
+            Message(
+                destination=NAME, path=PATH, interface=INTERFACE, member="ChooseTransport", signature="s", body=[name]
+            )
+        )
+        if reply.message_type is MessageType.ERROR:
+            return Unreached(reason=f"no bridge answers as {NAME}: {reply.error_name}")
+        return choice_of(cast("Answer", tuple(cast("list[object]", reply.body))))
 
     async def _asked(self, member: str) -> Unreached | None:
         reply = await self.bus.call(Message(destination=NAME, path=PATH, interface=INTERFACE, member=member))

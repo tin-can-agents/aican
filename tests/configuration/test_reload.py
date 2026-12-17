@@ -21,6 +21,7 @@ from aican.configuration.reload import (
     reloaded,
     tuned,
     voice_changed,
+    with_transport,
 )
 from aican.configuration.settings import EndOfTurnRuleSettings, Settings
 
@@ -742,3 +743,20 @@ def test_a_transport_switched_to_keeps_the_transports_allowed_until_the_next_sta
 def test_a_transport_outside_those_the_bridge_was_launched_for_is_not_applied() -> None:
     reload = reload_of(transported("mumble", "mumble"), transported("loopback", "loopback"), NO_ENVIRONMENT)
     assert reload.settings.transport.adapter == "mumble"
+
+
+def loaded_of(*sections: str) -> Loaded:
+    file = file_of(AGENT, *sections)
+    return Loaded(settings=Settings.model_validate(file), file=file)
+
+
+def test_a_transport_chosen_replaces_the_one_of_the_file() -> None:
+    assert with_transport(loaded_of(), "loopback").settings.transport.adapter == "loopback"
+
+
+def test_a_transport_chosen_keeps_the_file_as_it_was_read() -> None:
+    assert with_transport(loaded_of(), "loopback").file == loaded_of().file
+
+
+def test_a_transport_chosen_keeps_every_other_setting() -> None:
+    assert with_transport(loaded_of("[end_of_turn]\nsettle = 2.0\n"), "loopback").settings.end_of_turn.settle == 2.0

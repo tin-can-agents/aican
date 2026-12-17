@@ -6,10 +6,12 @@ from pathlib import Path
 from typing import Final
 
 import anyio
+import anyio.lowlevel
 import pytest
 from aican_kernel.adapter import Context
 from aican_kernel.events import Event, Failed
 from aican_kernel.problems import Category
+from aican_local_control.choices import AlreadyOn, Disallowed, KeptOn, SwitchedTo, TransportChoice
 from aican_local_control.ports import Orders, Unreached
 from aican_local_control_dbus.domain.orders import INTERFACE, NAME, PATH
 from aican_local_control_dbus.implementation.dbus.engine import opened_control
@@ -64,6 +66,18 @@ class FakeOrders:
             return Refusal(name="UnknownKind", reason=f"unknown kind {kind!r}")
         self.orders.append(f"{kind}: {sentence}")
         return None
+
+    async def choose_transport(self, name: str, /) -> TransportChoice:
+        await anyio.lowlevel.checkpoint()
+        self.orders.append(f"transport: {name}")
+        return CHOSEN.get(name, KeptOn(transport="mumble", reason=f"{name} could not open"))
+
+
+CHOSEN: Final[dict[str, TransportChoice]] = {
+    "pipewire": SwitchedTo(transport="pipewire"),
+    "mumble": AlreadyOn(transport="mumble"),
+    "livekit": Disallowed(transport="livekit", allowed=("mumble", "pipewire")),
+}
 
 
 @dataclass(slots=True)
@@ -160,6 +174,48 @@ async def test_without_a_bridge_on_the_session_bus_a_switch_of_the_listening_say
         switched = [await control.pause_listening(), await control.resume_listening()]
     unreached = Unreached(reason=f"no bridge answers as {NAME}: org.freedesktop.DBus.Error.ServiceUnknown")
     assert switched == [unreached, unreached]
+
+
+async def chosen_by_another(address: str, name: str) -> tuple[TransportChoice | Unreached, list[str]]:
+    orders = FakeOrders()
+    async with serving(address, orders), opened_control(address, context(Published())) as other:
+        chosen = await other.choose_transport(name)
+    return chosen, orders.orders
+
+
+async def test_a_choice_of_the_transport_asked_from_another_program_reaches_the_running_bridge(bus: str) -> None:
+    _, orders = await chosen_by_another(bus, "pipewire")
+    assert orders == ["transport: pipewire"]
+
+
+@pytest.mark.parametrize(
+    ("name", "outcome"),
+    [
+        ("pipewire", SwitchedTo(transport="pipewire")),
+        ("mumble", AlreadyOn(transport="mumble")),
+        ("livekit", Disallowed(transport="livekit", allowed=("mumble", "pipewire"))),
+        ("speakers", KeptOn(transport="mumble", reason="speakers could not open")),
+    ],
+)
+async def test_a_choice_of_the_transport_is_answered_with_what_the_bridge_did(
+    bus: str, name: str, outcome: TransportChoice
+) -> None:
+    chosen, _ = await chosen_by_another(bus, name)
+    assert chosen == outcome
+
+
+async def test_without_a_bridge_on_the_session_bus_a_choice_of_the_transport_says_so(bus: str) -> None:
+    async with opened_control(bus, context(Published())) as control:
+        chosen = await control.choose_transport("pipewire")
+    assert chosen == Unreached(reason=f"no bridge answers as {NAME}: org.freedesktop.DBus.Error.ServiceUnknown")
+
+
+async def test_a_choice_of_the_transport_is_logged_with_its_caller_and_outcome(
+    bus: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level("INFO")
+    _ = await chosen_by_another(bus, "pipewire")
+    assert "local control: the transport pipewire chosen by :1." in caplog.text
 
 
 async def test_an_announcement_reaches_the_bridge_with_its_kind(bus: str) -> None:

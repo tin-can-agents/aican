@@ -25,3 +25,8 @@ async def test_a_pause_of_the_listening_says_that_no_bridge_takes_orders() -> No
 @pytest.mark.anyio
 async def test_a_resume_of_the_listening_says_that_no_bridge_takes_orders() -> None:
     assert await Unreachable().resume_listening() == NO_BRIDGE
+
+
+@pytest.mark.anyio
+async def test_a_choice_of_the_transport_says_that_no_bridge_takes_orders() -> None:
+    assert await Unreachable().choose_transport("pipewire") == NO_BRIDGE

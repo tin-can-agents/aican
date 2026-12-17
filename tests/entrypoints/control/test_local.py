@@ -4,12 +4,13 @@ from typing import Final
 
 import pytest
 from aican_kernel.bus import Bus
+from aican_local_control.choices import SwitchedTo, TransportChoice
 from anyio import create_memory_object_stream
 from anyio.streams.memory import MemoryObjectSendStream
 
 from aican.configuration.language import LanguagePack, language_pack
 from aican.configuration.settings import Settings
-from aican.entrypoints.control.local import Local, entered_local, open_listeners, rebuilt_local
+from aican.entrypoints.control.local import Local, Ordering, entered_local, open_listeners, rebuilt_local
 from aican.entrypoints.control.orders import AskedOfTheConversation
 from aican.entrypoints.control.tools import STATE_FILE, declared_tools
 from aican.entrypoints.running import Running
@@ -73,8 +74,8 @@ def accepted(settings: Settings, hints: Hints = NO_HINTS) -> Settings:
     return settings
 
 
-def asked_of(sending: MemoryObjectSendStream[Event]) -> AskedOfTheConversation:
-    return AskedOfTheConversation(events=sending)
+def asked_of(sending: MemoryObjectSendStream[Event]) -> Ordering:
+    return Ordering(bridge=AskedOfTheConversation(events=sending), choose=switching_to)
 
 
 async def notified(settings: Settings, kind: str) -> tuple[Refused | None, list[Event]]:
@@ -88,6 +89,33 @@ async def notified(settings: Settings, kind: str) -> tuple[Refused | None, list[
 
 def running(settings: Settings) -> Running:
     return Running(settings=settings, told=RunTold(hearing={}, speech={}, assistant={}), unanswered_after=1.0)
+
+
+async def switching_to(name: str) -> TransportChoice:
+    return SwitchedTo(transport=name)
+
+
+async def chosen(settings: Settings, name: str) -> TransportChoice:
+    sending, receiving = create_memory_object_stream[Event](4)
+    with sending, receiving:
+        async with AsyncExitStack() as adapters:
+            local = await entered_local(adapters, asked_of(sending), running(settings), english(), Bus(buffer=16))
+            return await local.orders.choose_transport(name)
+
+
+async def test_a_program_choosing_the_transport_reaches_the_bridge(settings_of: SettingsOf) -> None:
+    assert await chosen(settings_of(), "pipewire") == SwitchedTo(transport="pipewire")
+
+
+async def test_a_program_may_still_order_once_the_transport_can_be_chosen(settings_of: SettingsOf) -> None:
+    sending, receiving = create_memory_object_stream[Event](4)
+    with sending, receiving:
+        async with AsyncExitStack() as adapters:
+            local = await entered_local(adapters, asked_of(sending), running(settings_of()), english(), Bus(buffer=16))
+            local.orders.cut()
+            local.orders.pause()
+            local.orders.resume()
+            assert receiving.statistics().current_buffer_used == 3
 
 
 async def test_a_program_may_have_the_kinds_of_notification_of_the_settings_said(settings_of: SettingsOf) -> None:
