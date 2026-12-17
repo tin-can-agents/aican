@@ -46,6 +46,7 @@ dependencies = [
     "pydantic-settings>=2.16.2",
     "pydantic>=2.14.2",
     "rich>=15.0.0",
+    "tomlkit>=0.15.3",
 ]
 
 [project.scripts]
@@ -606,6 +607,7 @@ forbidden_modules = [
     "soxr",
     "stamina",
     "tokenizers",
+    "tomlkit",
     "transformers",
     "uvicorn",
 ]
@@ -673,6 +675,7 @@ forbidden_modules = [
     "soxr",
     "stamina",
     "tokenizers",
+    "tomlkit",
     "transformers",
     "uvicorn",
 ]
@@ -879,6 +882,14 @@ allowed_importers = [
     "aican_recording_files.implementation.disk.state",
     "aican_telemetry_sink_opentelemetry.implementation.disk.state",
     "aican_transport_livekit.implementation.disk.files",
+]
+
+[[tool.importlinter.contracts]]
+name = "Only the writer of the settings file imports tomlkit"
+type = "protected"
+protected_modules = ["tomlkit"]
+allowed_importers = [
+    "aican.configuration.settings_file",
 ]
 
 [[tool.importlinter.contracts]]
