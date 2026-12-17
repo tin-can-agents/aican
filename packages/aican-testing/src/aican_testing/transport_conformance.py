@@ -10,15 +10,18 @@ import pytest
 from aican_kernel.adapter import Context, Section
 from aican_kernel.bus import Bus
 from aican_transport.audio import BLOCK_BYTES, WIDTH
-from aican_transport.received import Frame, Received
+from aican_transport.received import Frame, Received, Written
 from aican_transport.settings import TABLE
 
 if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator, Callable
+
     from aican_transport.ports import Transport, TransportAdapter
 
 PATIENCE: Final = 10.0
 FRAMES: Final = 8
 QUIET: Final = 0.1
+MESSAGE: Final = "A message."
 
 
 class Recorded:
@@ -122,6 +125,79 @@ async def unsaid(adapter: TransportAdapter, section: Section) -> list[str]:
     return [] if written in {True, False} else [f"writing a message said {written!r}"]
 
 
+async def _gathered(
+    received: AsyncGenerator[Received], items: list[Received], enough: Callable[[list[Received]], bool]
+) -> None:
+    while not enough(items):
+        items.append(await anext(received))
+
+
+def _framed(items: list[Received]) -> bool:
+    return any(isinstance(item, Frame) for item in items)
+
+
+def _messaged(items: list[Received]) -> bool:
+    return any(isinstance(item, Written) for item in items)
+
+
+def _counted(count: int) -> Callable[[list[Received]], bool]:
+    return lambda items: sum(isinstance(item, Frame) for item in items) >= count
+
+
+def messages(items: list[Received]) -> list[Written]:
+    return [item for item in items if isinstance(item, Written)]
+
+
+async def _read_back(transport: Transport, received: AsyncGenerator[Received], items: list[Received]) -> bool:
+    with anyio.fail_after(PATIENCE):
+        await _gathered(received, items, _framed)
+    written = await transport.write(MESSAGE)
+    if transport.capabilities.carries_text:
+        with anyio.move_on_after(PATIENCE):
+            await _gathered(received, items, _messaged)
+    return written
+
+
+async def written_while_carrying(adapter: TransportAdapter, section: Section) -> tuple[bool, bool, list[Written]]:
+    items: list[Received] = []
+    async with adapter.opened(section, context()) as transport:
+        async with aclosing(transport.carry(Recorded())) as received:
+            written = await _read_back(transport, received, items)
+        return transport.capabilities.carries_text, written, messages(items)
+
+
+async def received_while_carrying(
+    adapter: TransportAdapter, section: Section, count: int
+) -> tuple[bool, list[Received]]:
+    items: list[Received] = []
+    async with adapter.opened(section, context()) as transport:
+        with anyio.fail_after(PATIENCE):
+            async with aclosing(transport.carry(Recorded())) as received:
+                await _gathered(received, items, _counted(count))
+        return transport.capabilities.carries_text, items
+
+
+def unwritten(*, carries: bool, written: bool) -> list[str]:
+    return ["a transport that carries text could not write a message"] * (carries and not written)
+
+
+def unread(delivered: list[Written], expected: str, *, carries: bool) -> list[str]:
+    came = any(each.text == expected for each in delivered)
+    return [f"the message {expected!r} written in the room never came"] * (carries and not came)
+
+
+def stray(items: list[Received], *, carries: bool) -> list[str]:
+    return [
+        f"a transport that does not carry text delivered {each.text!r}, written by {each.speaker.id}"
+        for each in messages(items)
+        if not carries
+    ]
+
+
+def anonymous_messages(delivered: list[Written]) -> list[str]:
+    return [f"the message {each.text!r} names no speaker" for each in delivered if not each.speaker.id]
+
+
 def undescribed(adapter: TransportAdapter) -> list[str]:
     properties = adapter.schema.get("properties")
     named: Mapping[str, object] = cast("Mapping[str, object]", properties) if isinstance(properties, Mapping) else {}
@@ -173,6 +249,10 @@ def missing(frames: list[Frame], count: int) -> list[str]:
 
 class TransportConformance:
     pytestmark: ClassVar[list[pytest.MarkDecorator]] = [pytest.mark.anyio]
+
+    @pytest.fixture
+    def transport_message(self) -> str:
+        return MESSAGE
 
     def test_every_setting_of_the_adapter_has_a_description(self, transport_adapter: TransportAdapter) -> None:
         nothing_wrong(undescribed(transport_adapter))
@@ -239,6 +319,30 @@ class TransportConformance:
         self, transport_adapter: TransportAdapter, transport_section: Section
     ) -> None:
         nothing_wrong(await unsaid(transport_adapter, transport_section))
+
+    async def test_a_transport_that_carries_text_writes_a_message(
+        self, transport_adapter: TransportAdapter, transport_section: Section
+    ) -> None:
+        carries, written, _ = await written_while_carrying(transport_adapter, transport_section)
+        nothing_wrong(unwritten(carries=carries, written=written))
+
+    async def test_a_transport_that_carries_text_delivers_a_message_written_in_its_room(
+        self, transport_adapter: TransportAdapter, transport_section: Section, transport_message: str
+    ) -> None:
+        carries, _, delivered = await written_while_carrying(transport_adapter, transport_section)
+        nothing_wrong(unread(delivered, transport_message, carries=carries))
+
+    async def test_every_message_delivered_names_its_speaker(
+        self, transport_adapter: TransportAdapter, transport_section: Section
+    ) -> None:
+        _, _, delivered = await written_while_carrying(transport_adapter, transport_section)
+        nothing_wrong(anonymous_messages(delivered))
+
+    async def test_a_transport_that_does_not_carry_text_delivers_no_message(
+        self, transport_adapter: TransportAdapter, transport_section: Section
+    ) -> None:
+        carries, items = await received_while_carrying(transport_adapter, transport_section, FRAMES)
+        nothing_wrong(stray(items, carries=carries))
 
     async def test_the_sound_still_comes_after_a_discard(
         self, transport_adapter: TransportAdapter, transport_section: Section

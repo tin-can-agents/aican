@@ -9,7 +9,7 @@ import anyio
 from aican_kernel.problems import Category, Problem
 from aican_transport.audio import RATE, WIDTH
 from aican_transport.capabilities import NO_CAPABILITIES, Capabilities
-from aican_transport.received import Frame, Overrun, Received, Speaker, SpeakerJoined, SpeakerLeft
+from aican_transport.received import Frame, Overrun, Received, Speaker, SpeakerJoined, SpeakerLeft, Written
 from aican_transport.settings import DEFAULT_REFERENCE_DELAY, LISTENED, REFERENCE_DELAY
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -113,24 +113,36 @@ class Loopback:
         self._clock: Callable[[], float] = clock
         self._tasks: TaskGroup = tasks
         self._ahead: bytearray = bytearray()
+        self._inbox: _Inbox | None = None
 
     @property
     def capabilities(self) -> Capabilities:
-        return replace(NO_CAPABILITIES, exact_timing=True, overlaps=True, tells_presence=bool(self._settings.visits))
+        return replace(
+            NO_CAPABILITIES,
+            exact_timing=True,
+            overlaps=True,
+            tells_presence=bool(self._settings.visits),
+            carries_text=True,
+        )
 
     async def carry(self, outgoing: Outgoing, /) -> AsyncGenerator[Received]:
         inbox = _Inbox(self._settings.queue)
         scope = cast("anyio.CancelScope", await self._tasks.start(self._device, outgoing, inbox))
         visits = cast("anyio.CancelScope", await self._tasks.start(self._visits, inbox))
+        self._inbox = inbox
         try:
             while True:
                 yield await inbox.next()
         finally:
+            self._inbox = None
             scope.cancel()
             visits.cancel()
 
-    async def write(self, _text: str, /) -> bool:
-        return False
+    async def write(self, text: str, /) -> bool:
+        if self._inbox is None:
+            return False
+        self._inbox.tell(Written(speaker=LOOPBACK, text=text))
+        return True
 
     def discard(self) -> None:
         self._ahead[:] = bytes(len(self._ahead))
