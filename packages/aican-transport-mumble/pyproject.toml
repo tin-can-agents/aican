@@ -41,4 +41,4 @@ requires = ["uv_build>=0.13.7,<0.14"]
 build-backend = "uv_build"
 
 [tool.aican.tests]
-system-packages = ["libopus0"]
+system-packages = ["libopus0", "mumble-server"]

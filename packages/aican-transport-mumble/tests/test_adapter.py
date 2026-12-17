@@ -85,6 +85,16 @@ class TestTheMumbleTransportConforms(TransportConformance, AdapterConformance):
         return said_its_first_word
 
 
+class TestTheMumbleTransportConformsOnALocalServer(TransportConformance):
+    @pytest.fixture
+    def transport_adapter(self) -> MumbleTransportAdapter:
+        return MumbleTransportAdapter()
+
+    @pytest.fixture
+    def transport_section(self, local_mumble_section: Section) -> Section:
+        return local_mumble_section
+
+
 def test_the_settings_given_raise_no_problem() -> None:
     assert MumbleTransportAdapter().problems(SECTION) == []
 
