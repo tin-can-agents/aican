@@ -15,11 +15,12 @@ import pytest
 from aican_kernel.adapter import Section
 from anyio.from_thread import start_blocking_portal
 from anyio.streams.tls import TLSAttribute
-from pymumble_rev import ClientConfig, MumbleClient
+from pymumble_rev import ClientConfig, MumbleClient, events
 
 PATIENCE: Final = 10.0
 POLL: Final = 0.05
 HOST: Final = "127.0.0.1"
+ANSWER: Final = "Read you."
 TONE: Final = b"".join(struct.pack("<h", int(8000 * math.sin(2 * math.pi * 440 * n / 48000))) for n in range(960))
 
 
@@ -95,6 +96,15 @@ async def running_server(directory: Path) -> AsyncGenerator[Server]:
             daemon.terminate()
 
 
+async def answering(client: MumbleClient) -> None:
+    async for event in client.events():
+        match event:
+            case events.TextMessage(channel_ids=channel_ids) if channel_ids:
+                await client.send_text(ANSWER, channel_ids=channel_ids)
+            case _:
+                pass
+
+
 @asynccontextmanager
 async def speaking(server: Server, name: str) -> AsyncGenerator[None]:
     context = ssl.create_default_context(cafile=str(server.certificate))
@@ -102,13 +112,21 @@ async def speaking(server: Server, name: str) -> AsyncGenerator[None]:
     config = ClientConfig(username=name, password=server.password, client_type="bot")
     async with MumbleClient(HOST, config, port=server.port, ssl_context=context) as client:
         _ = client.play(Tone())
-        yield
+        async with anyio.create_task_group() as tasks:
+            _ = tasks.start_soon(answering, client)
+            yield
+            tasks.cancel_scope.cancel()
 
 
 @asynccontextmanager
 async def spoken_to(directory: Path) -> AsyncGenerator[Server]:
     async with running_server(directory) as server, speaking(server, "marc"):
         yield server
+
+
+@pytest.fixture
+def local_mumble_answer() -> str:
+    return ANSWER
 
 
 @pytest.fixture

@@ -107,6 +107,10 @@ class TestTheMumbleTransportConformsOnALocalServer(TransportConformance):
     def transport_section(self, local_mumble_section: Section) -> Section:
         return local_mumble_section
 
+    @pytest.fixture
+    def transport_message(self, local_mumble_answer: str) -> str:
+        return local_mumble_answer
+
 
 def test_the_settings_given_raise_no_problem() -> None:
     assert MumbleTransportAdapter().problems(SECTION) == []
