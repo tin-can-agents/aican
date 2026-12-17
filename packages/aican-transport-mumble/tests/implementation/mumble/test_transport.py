@@ -8,7 +8,16 @@ import pytest
 from aican_kernel.events import Event, Failed, Ready
 from aican_kernel.problems import Category, Problem
 from aican_transport.capabilities import NO_CAPABILITIES
-from aican_transport.received import Frame, Received, Speaker, SpeakerJoined, SpeakerLeft, Stalled, TransmissionEnded
+from aican_transport.received import (
+    Frame,
+    Received,
+    Speaker,
+    SpeakerJoined,
+    SpeakerLeft,
+    Stalled,
+    TransmissionEnded,
+    Written,
+)
 from aican_transport_mumble.implementation.mumble.transport import Client, Counted, Mumble, Presence, pump, speaker_of
 from pymumble_rev import MumbleError, ServerState, User, events, opus
 from pymumble_rev.audio import AudioSource
@@ -214,6 +223,57 @@ async def test_a_stall_is_logged_with_the_frames_skipped(caplog: pytest.LogCaptu
     assert "audio stalled 500 ms before frame 8, 6 frames skipped" in caplog.text
 
 
+def written_by(
+    actor: int | None, message: str, *, channel_ids: tuple[int, ...] = (0,), sessions: tuple[int, ...] = ()
+) -> events.TextMessage:
+    return events.TextMessage(actor=actor, message=message, sessions=sessions, channel_ids=channel_ids, tree_ids=())
+
+
+async def test_a_message_written_in_the_channel_of_the_bridge_is_carried_with_its_writer() -> None:
+    assert await pumped(written_by(1, "Hello.")) == [Written(speaker=MARC, text="Hello.")]
+
+
+async def test_a_message_is_carried_in_order_with_the_voice() -> None:
+    assert [type(each) for each in await pumped(audio_from(1, 0), written_by(1, "Hello."), audio_from(1, 1))] == [
+        Frame,
+        Written,
+        Frame,
+    ]
+
+
+async def test_a_message_written_in_another_channel_is_not_carried() -> None:
+    assert await pumped(written_by(1, "Hello.", channel_ids=(4,))) == []
+
+
+async def test_a_private_message_to_the_bridge_is_not_carried() -> None:
+    assert await pumped(written_by(1, "Hello.", channel_ids=(), sessions=(3,))) == []
+
+
+async def test_a_message_of_the_server_itself_is_not_carried() -> None:
+    assert await pumped(written_by(None, "Welcome.")) == []
+
+
+async def test_a_message_of_an_unknown_session_is_not_carried() -> None:
+    assert await pumped(written_by(9, "Hello.")) == []
+
+
+async def test_no_message_is_carried_before_the_server_says_who_the_bridge_is() -> None:
+    carried: list[Received] = []
+    await pump(
+        FakeClient(received=(written_by(1, "Hello."),), state=ServerState(users=USERS)),
+        carried.append,
+        steady,
+        Counted(),
+        Presence(),
+    )
+    assert carried == []
+
+
+async def test_a_message_is_carried_as_the_plain_text_its_html_shows() -> None:
+    told = written_by(1, "It&#39;s &lt;b&gt; &amp; <b>down</b>.<br />Up <a href='https://example.org'>here</a>.")
+    assert await pumped(told) == [Written(speaker=MARC, text="It's <b> & down.\nUp here.")]
+
+
 def in_the_channel(*sessions: int) -> ServerState:
     return ServerState(session=3, users={session: USERS[session] for session in (3, *sessions)})
 
@@ -369,8 +429,10 @@ def sent(clients: tuple[FakeClient, ...]) -> list[bytes | None]:
     return [source.read(len(TWENTY_MS)) for client in clients for source in client.playing]
 
 
-def test_the_transport_trusts_no_capability_but_tells_who_speaks_and_who_is_there() -> None:
-    assert mumble_over().capabilities == replace(NO_CAPABILITIES, several_speakers=True, tells_presence=True)
+def test_the_transport_trusts_no_capability_but_tells_who_speaks_who_is_there_and_what_is_written() -> None:
+    assert mumble_over().capabilities == replace(
+        NO_CAPABILITIES, several_speakers=True, tells_presence=True, carries_text=True
+    )
 
 
 async def test_the_audio_of_the_connection_is_carried() -> None:
