@@ -8,7 +8,7 @@ from aican_kernel.adapter import Section
 from aican_kernel.commands import Arguments, Command, Done, Failed, Kind, Parameter
 from click.testing import CliRunner, Result
 
-from aican.entrypoints.commands.adapter_commands import adapter_groups
+from aican.entrypoints.commands.adapter_commands import adapter_groups, merged
 from aican.libraries.console.invocation import Invocation, Terminal
 
 MUMBLE: Final = """
@@ -136,3 +136,27 @@ def test_the_help_of_a_command_describes_its_options_and_its_arguments(tmp_path:
 def test_a_command_without_arguments_has_no_epilog(tmp_path: Path) -> None:
     helped = invoked(tmp_path, CLIPS, ["audio-source", "folder", "check", "--help"]).output
     assert helped.rstrip().endswith("Show this message and exit.")
+
+
+def core() -> dict[str, click.Command]:
+    return {"audio-source": click.Group("audio-source", commands=[click.Command("use")], help="Choose a source.")}
+
+
+def merged_ports() -> dict[str, click.Command]:
+    return merged(core(), adapter_groups([("audio_source.folder.check", BROKEN), ("clips.folder.first", FIRST)]))
+
+
+def verbs_of(command: click.Command) -> list[str]:
+    return sorted(command.commands) if isinstance(command, click.Group) else []
+
+
+def test_a_group_of_the_core_keeps_its_verbs_beside_the_adapters_of_its_port() -> None:
+    assert verbs_of(merged_ports()["audio-source"]) == ["folder", "use"]
+
+
+def test_a_group_of_the_core_keeps_its_help_when_its_port_has_adapters() -> None:
+    assert merged_ports()["audio-source"].help == "Choose a source."
+
+
+def test_a_port_without_a_group_of_the_core_keeps_the_group_of_its_adapters() -> None:
+    assert merged_ports()["clips"].help == "The commands of the adapters of the clips port."

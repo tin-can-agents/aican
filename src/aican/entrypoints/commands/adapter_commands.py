@@ -11,7 +11,7 @@ from aican.configuration.settings import read_config
 from aican.libraries.console.console import console, said
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
 
     from aican.libraries.console.invocation import Invocation
 
@@ -106,3 +106,15 @@ def adapter_groups(registered: Sequence[tuple[str, Command]]) -> list[click.Grou
         )
         for port, adapters in sorted(verbs.items())
     ]
+
+
+def _joined(core: click.Command | None, adapters: click.Group) -> click.Group:
+    match core:
+        case click.Group(commands=verbs, help=described):
+            return click.Group(adapters.name, commands={**adapters.commands, **verbs}, help=described)
+        case _:
+            return adapters
+
+
+def merged(core: Mapping[str, click.Command], adapters: Sequence[click.Group]) -> dict[str, click.Command]:
+    return {group.name or "": _joined(core.get(group.name or ""), group) for group in adapters}

@@ -36,6 +36,7 @@ if TYPE_CHECKING:
     from aican_grammar.ports import GrammarAdapter, Recognizer
     from aican_kernel.adapter import Publish, Section
     from aican_kernel.events import Event as KernelEvent
+    from aican_local_control.choices import TransportChoice
     from aican_local_control.ports import LocalControl, LocalControlAdapter, Orders, Unreached
     from aican_tool_watch.ports import ToolWatchAdapter
     from anyio.streams.memory import MemoryObjectSendStream
@@ -108,6 +109,11 @@ async def listening_paused(settings: AdaptedSection) -> Unreached | None:
 async def listening_resumed(settings: AdaptedSection) -> Unreached | None:
     async with _reached(settings) as control:
         return await control.resume_listening()
+
+
+async def transport_chosen(settings: AdaptedSection, name: str) -> TransportChoice | Unreached:
+    async with _reached(settings) as control:
+        return await control.choose_transport(name)
 
 
 def watched_tools(settings: ToolWatchSettings, tools: tuple[ToolCommands, ...]) -> tuple[WatchedTool, ...]:

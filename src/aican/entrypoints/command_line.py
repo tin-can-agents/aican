@@ -9,7 +9,8 @@ from aican_kernel.discovery import registered_commands
 from aican.configuration.settings import default_config_file
 from aican.entrypoints.commands import listening as listenings
 from aican.entrypoints.commands import session as sessions
-from aican.entrypoints.commands.adapter_commands import adapter_groups
+from aican.entrypoints.commands import transport as transports
+from aican.entrypoints.commands.adapter_commands import adapter_groups, merged
 from aican.entrypoints.commands.authorize import allow, deny, listed, refresh
 from aican.entrypoints.commands.history import clear
 from aican.entrypoints.commands.reload import reload
@@ -66,6 +67,18 @@ def listening() -> None:
     pass
 
 
+@aican.group(
+    help=(
+        "Choose the transport of the running bridge for the session, list those its settings allow, and run the "
+        "commands of the transport adapters."
+    )
+)
+def transport() -> None:
+    pass
+
+
+transport.add_command(transports.use)
+transport.add_command(transports.listed)
 listening.add_command(listenings.pause)
 listening.add_command(listenings.resume)
 session.add_command(sessions.start)
@@ -80,10 +93,8 @@ tools.add_command(listed)
 tools.add_command(refresh)
 settings.add_command(reload)
 aican.commands.update(
-    {
-        group.name or "": group
-        for group in adapter_groups(
-            [(name, command) for name, command in registered_commands() if isinstance(command, Command)]
-        )
-    }
+    merged(
+        aican.commands,
+        adapter_groups([(name, command) for name, command in registered_commands() if isinstance(command, Command)]),
+    )
 )
