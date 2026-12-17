@@ -15,6 +15,8 @@ The tests that load a real engine, such as a model to download, carry the `integ
 uv run pytest -m integration --no-cov
 ```
 
+The integration tests of the LiveKit transport start the server the LiveKit project publishes as the Docker image `livekit/livekit-server`, pinned to a tag and its digest in `packages/aican-transport-livekit/tests/conftest.py`, on the host's network and bound to the loopback: they need Docker, and no account. Renovate does not follow that pin: a new version is a manual update.
+
 Besides example tests, [Hypothesis](https://hypothesis.readthedocs.io) checks properties of the domains over generated cases, and [mutmut](https://mutmut.readthedocs.io) injects faults into the domains to check the tests catch them; a weekly workflow lists the surviving mutants in its summary and fails if any survives. A line whose mutants change no behaviour, and that no test or simpler code can get rid of, carries `# pragma: no mutate`, alone on its line. [Renovate](https://docs.renovatebot.com) keeps the dependencies, the actions and the actionlint hook up to date.
 
 ## Issues

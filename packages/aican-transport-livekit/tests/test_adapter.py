@@ -294,3 +294,14 @@ async def test_the_call_of_a_phone_revoked_since_is_never_made() -> None:
     async with adapter.opened(SECTION, Context(brick="transport", clock=context().clock, publish=publish)):
         await told.wait()
     assert calls == []
+
+
+@pytest.mark.integration
+class TestTheLiveKitTransportConformsOnALocalServer(TransportConformance):
+    @pytest.fixture
+    def transport_adapter(self, local_livekit_adapter: LiveKitTransportAdapter) -> LiveKitTransportAdapter:
+        return local_livekit_adapter
+
+    @pytest.fixture
+    def transport_section(self, local_livekit_section: Section) -> Section:
+        return local_livekit_section
