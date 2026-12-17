@@ -2,13 +2,14 @@ import logging
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Iterator
 from dataclasses import dataclass, field, replace
 from html import escape
+from html.parser import HTMLParser
 from itertools import count
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Protocol, override
 
 from aican_kernel.events import Failed, Ready
 from aican_kernel.problems import Category, Problem
 from aican_transport.capabilities import NO_CAPABILITIES, Capabilities
-from aican_transport.received import Frame, SpeakerJoined, SpeakerLeft, Stalled, TransmissionEnded
+from aican_transport.received import Frame, SpeakerJoined, SpeakerLeft, Stalled, TransmissionEnded, Written
 from pymumble_rev import MumbleError, events, opus
 
 from aican_transport_mumble.domain.speakers import identified, removal
@@ -44,6 +45,35 @@ def speaker_of(user: User) -> Speaker:
 
 def _removal(event: events.UserLeft) -> str:
     return removal(event.actor, event.reason, banned=event.ban)
+
+
+class _Text(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+
+    @override
+    def handle_data(self, data: str) -> None:
+        self.parts.append(data)
+
+    @override
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "br":
+            self.parts.append("\n")
+
+
+def plain(message: str) -> str:
+    text = _Text()
+    text.feed(message)
+    text.close()
+    return "".join(text.parts)
+
+
+def written(state: ServerState, event: events.TextMessage) -> list[Received]:
+    here, actor = state.myself, event.actor
+    if here is None or actor is None or actor not in state.users or here.channel_id not in event.channel_ids:
+        return []
+    return [Written(speaker=speaker_of(state.users[actor]), text=plain(event.message))]
 
 
 def _report_presence(event: events.Event) -> None:
@@ -148,19 +178,19 @@ async def pump(
         _report_presence(event)
         match event:
             case events.UserJoined() | events.UserUpdated():
-                for each in presence.moved(there(client.state)):
-                    deliver(each)
+                carried = presence.moved(there(client.state))
             case events.UserLeft(user=user):
                 _ = voices.pop(user.session, None)
-                for each in presence.moved(there(client.state)):
-                    deliver(each)
+                carried = presence.moved(there(client.state))
             case events.AudioReceived(sender_session=session) if session in client.state.users:
                 voice = voices.setdefault(session, Voice())
-                speaker = speaker_of(client.state.users[session])
-                for each in _hear(voice, event, speaker, clock, counted):
-                    deliver(each)
+                carried = _hear(voice, event, speaker_of(client.state.users[session]), clock, counted)
+            case events.TextMessage():
+                carried = written(client.state, event)
             case _:
-                pass
+                carried = []
+        for each in carried:
+            deliver(each)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -188,7 +218,7 @@ class Mumble:
 
     @property
     def capabilities(self) -> Capabilities:
-        return replace(NO_CAPABILITIES, several_speakers=True, tells_presence=True)
+        return replace(NO_CAPABILITIES, several_speakers=True, tells_presence=True, carries_text=True)
 
     async def run(self) -> None:
         await self.connection(self._session)
