@@ -181,7 +181,7 @@ packages/
   aican-player/                the contract of the player port: its protocols, the track it plays and the discovery of its adapters
   aican-player-builtin/        the player built in, which plays in the call what FFmpeg decodes, registered as `builtin`
   aican-player-mpris/          a media player of yours driven over MPRIS on the session bus, registered as `mpris` (dbus-fast)
-  aican-transport-mumble/  the Mumble transport, registered as `mumble`: pinned server certificate, reconnection, one speaker per certificate (pymumble-rev)
+  aican-transport-mumble/  the Mumble transport, registered as `mumble`: pinned server certificate, reconnection, one speaker per certificate, the text messages of its channel (pymumble-rev)
   aican-transport-livekit/      the LiveKit transport, registered as `livekit`: encrypted end to end, its key sealed for each paired phone under HPKE and signed by the bridge, refuses to start without one (livekit, cryptography, PyJWT)
   aican-transport-pipewire/     the adapter of this machine's microphone and speakers, through PipeWire's JACK interface
   aican-voice-detector/                    the contract of the voice detection port: its protocols, the key of [voice_activity] its adapters share, and the discovery of its adapters

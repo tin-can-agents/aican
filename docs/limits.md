@@ -1,7 +1,7 @@
 # Limits
 
 - Permissions are not answered by voice.
-- The bridge reads no message written in the room of a transport: it only logs who wrote one, and no transport delivers them yet.
+- The bridge reads no message written in the room of a transport: it only logs who wrote one.
 - Without headphones and without [echo cancellation](configuration.md#cancel-the-echo), the bridge's own voice coming back still cuts the reply, which resumes its sentence from the start: the echo is recognised in the words, after the voice was already detected. With it, the bridge follows the delay of the echo, but until two estimates agree, at the start and after a jump of the delay, half a second to a second of echo may get through; and some echo gets through even at the right delay, which the filter on the words drops.
 - Interrupting the agent cuts its voice, not its task. Asking it to stop cancels its turn and refuses every permission it asks, but that of `reply` and those of the tools of the servers you accepted, until your next words: a tool that asks no permission is not refused.
 - The bridge refuses the main agent a command in the foreground that may last longer than `assistant.acp.foreground_limit`, and tells it to run it in the background or hand it to a background agent ([ADR-073](decisions/ADR-073-a-command-of-the-main-agent-holds-the-conversation-a-few-seconds-at-most.md)); it sees only the commands whose permission the agent asks, so one the agent's own settings allow still runs in the foreground, and the agent may still think or read at length while you wait.
