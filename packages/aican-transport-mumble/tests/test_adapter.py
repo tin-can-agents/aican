@@ -95,6 +95,17 @@ class TestTheMumbleTransportConformsOnALocalServer(TransportConformance):
         return local_mumble_section
 
 
+@pytest.mark.contract
+class TestTheMumbleTransportConformsOnTheOfficialImage(TransportConformance):
+    @pytest.fixture
+    def transport_adapter(self) -> MumbleTransportAdapter:
+        return MumbleTransportAdapter()
+
+    @pytest.fixture
+    def transport_section(self, official_mumble_section: Section) -> Section:
+        return official_mumble_section
+
+
 def test_the_settings_given_raise_no_problem() -> None:
     assert MumbleTransportAdapter().problems(SECTION) == []
 

@@ -1,0 +1,1 @@
+FROM mumblevoip/mumble-server:v1.6@sha256:5955fdc77ef9f34d078a21f4d109be36da2e52a986da750c731b86b724c76c32
