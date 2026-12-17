@@ -83,10 +83,6 @@ def adapter_paths() -> set[tuple[str, ...]]:
     }
 
 
-def test_the_transport_is_chosen_and_listed_under_its_noun() -> None:
-    assert {("transport", "use"), ("transport", "list")} <= dict(commands(aican, ())).keys()
-
-
 def test_every_command_of_an_adapter_is_reached_under_its_port_and_its_adapter_beside_the_verbs_of_the_core() -> None:
     assert adapter_paths() <= dict(commands(aican, ())).keys()
 

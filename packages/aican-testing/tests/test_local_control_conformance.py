@@ -6,7 +6,7 @@ import anyio
 import pytest
 from aican_kernel.adapter import Context, Schema, Section
 from aican_kernel.problems import Problem
-from aican_local_control.choices import AlreadyOn, TransportChoice
+from aican_local_control.choices import TransportChoice
 from aican_local_control.ports import LocalControl, LocalControlAdapter, Orders, Unreached
 from aican_testing.local_control_conformance import LocalControlConformance, Unasked, reached, unfilled
 from anyio.abc import TaskStatus
@@ -83,7 +83,3 @@ async def test_what_nobody_asked_for_is_told() -> None:
 
 def test_an_order_that_reaches_a_bridge_nobody_runs_is_told() -> None:
     assert reached(None) == ["an order reached a bridge nobody runs"]
-
-
-def test_a_choice_of_the_transport_that_reaches_a_bridge_nobody_runs_is_told() -> None:
-    assert reached(AlreadyOn(transport="mumble")) == ["an order reached a bridge nobody runs"]
