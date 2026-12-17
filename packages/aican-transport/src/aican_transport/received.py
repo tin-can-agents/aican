@@ -36,6 +36,12 @@ class SpeakerLeft:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class Written:
+    speaker: Speaker
+    text: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Stalled:
     waited: float
 
@@ -50,4 +56,6 @@ class Underrun:
     missed: int
 
 
-type Received = Frame | TransmissionEnded | Speaking | SpeakerJoined | SpeakerLeft | Stalled | Overrun | Underrun
+type Received = (
+    Frame | TransmissionEnded | Speaking | SpeakerJoined | SpeakerLeft | Written | Stalled | Overrun | Underrun
+)
