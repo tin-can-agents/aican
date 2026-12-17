@@ -455,6 +455,12 @@ async def test_the_transport_already_on_is_logged_once_chosen(tmp_path: Path, lo
     assert "the transport mumble is chosen for this session" in logs.text
 
 
+@pytest.mark.anyio
+async def test_a_transport_chosen_is_not_logged_as_a_reload(tmp_path: Path, logs: pytest.LogCaptureFixture) -> None:
+    _ = await taken_after(tmp_path / "config.toml", "choose loopback")
+    assert "settings reloaded" not in logs.text
+
+
 async def chosen_through_the_reload(path: Path, name: str) -> list[TransportChoice]:
     configuration = Configuration(path=path, loaded=running_from_whole(path))
     published = Published()

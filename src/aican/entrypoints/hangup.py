@@ -1,7 +1,7 @@
 import logging
 import signal
 from contextlib import asynccontextmanager, suppress
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, assert_never
 
 import anyio
@@ -105,7 +105,6 @@ async def _switched(
 ) -> Settings:
     running = configuration.loaded
     reload = await _retuned(reloaded(running=running, loaded=asked, environ=environ), running, effects.retune)
-    _log(replace(reload, restart=()))
     await _taken(configuration, reload, effects)
     return reload.settings
 
