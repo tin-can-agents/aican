@@ -93,8 +93,8 @@ fi
 package="$(basename "$folder")"
 echo "$package: its own dependencies only"
 in_environment "${sync[@]}" --quiet --package "$package" --exact
-if [ "${STAGE:-}" = integration ]; then
-  with_tools pytest "$folder/tests" -m integration --no-cov --quiet -p no:cacheprovider
+if [ "${STAGE:-}" = integration ] || [ "${STAGE:-}" = contract ]; then
+  with_tools pytest "$folder/tests" -m "$STAGE" --no-cov --quiet -p no:cacheprovider
   exit 0
 fi
 with_tools deptry "$folder/src" --config "$folder/pyproject.toml"
