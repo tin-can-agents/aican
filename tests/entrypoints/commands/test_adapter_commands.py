@@ -154,6 +154,15 @@ def test_a_group_of_the_core_keeps_its_verbs_beside_the_adapters_of_its_port() -
     assert verbs_of(merged_ports()["audio-source"]) == ["folder", "use"]
 
 
+def test_a_group_of_the_core_keeps_what_it_runs_when_its_port_has_adapters() -> None:
+    assert (
+        merged({"clips": click.Group("clips", callback=print)}, adapter_groups([("clips.folder.first", FIRST)]))[
+            "clips"
+        ].callback
+        is print
+    )
+
+
 def test_a_group_of_the_core_keeps_its_help_when_its_port_has_adapters() -> None:
     assert merged_ports()["audio-source"].help == "Choose a source."
 

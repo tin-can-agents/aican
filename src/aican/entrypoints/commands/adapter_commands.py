@@ -110,8 +110,8 @@ def adapter_groups(registered: Sequence[tuple[str, Command]]) -> list[click.Grou
 
 def _joined(core: click.Command | None, adapters: click.Group) -> click.Group:
     match core:
-        case click.Group(commands=verbs, help=described):
-            return click.Group(adapters.name, commands={**adapters.commands, **verbs}, help=described)
+        case click.Group(commands=verbs, help=described, callback=run):
+            return click.Group(adapters.name, commands={**adapters.commands, **verbs}, help=described, callback=run)
         case _:
             return adapters
 
