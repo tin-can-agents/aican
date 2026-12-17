@@ -6,6 +6,7 @@ import anyio
 from aican_local_control.ports import LocalControl, Unreached
 
 if TYPE_CHECKING:
+    from aican_local_control.choices import TransportChoice
     from aican_local_control.ports import Orders
     from anyio.abc import TaskStatus
 
@@ -27,4 +28,8 @@ class Unreachable(LocalControl):
 
     @override
     async def resume_listening(self) -> Unreached | None:
+        return UNREACHED
+
+    @override
+    async def choose_transport(self, _name: str, /) -> TransportChoice | Unreached:
         return UNREACHED

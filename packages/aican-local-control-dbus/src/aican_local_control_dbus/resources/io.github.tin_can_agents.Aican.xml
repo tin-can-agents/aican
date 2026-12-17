@@ -43,5 +43,20 @@
         no call back after a goodbye: the command "aican session start" does.
       </tp:docstring>
     </method>
+    <method name="ChooseTransport">
+      <tp:docstring>
+        Switch the running bridge to a transport its settings allow, for the rest of its session. The next session
+        opens the transport the settings file names again. The reply comes once the switch has been tried. Fails
+        with io.github.tin_can_agents.Aican.Error.Disallowed when the settings do not allow it, its message naming
+        those they allow, or .Error.Kept when it could not open, its message saying why the bridge keeps the
+        running one.
+      </tp:docstring>
+      <arg name="name" type="s" direction="in">
+        <tp:docstring>The name of the transport, such as mumble or pipewire.</tp:docstring>
+      </arg>
+      <arg name="already_on" type="b" direction="out">
+        <tp:docstring>True when the bridge already ran on this transport, false when it switched to it.</tp:docstring>
+      </arg>
+    </method>
   </interface>
 </node>

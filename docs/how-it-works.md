@@ -242,7 +242,7 @@ sequenceDiagram
             Note over bridge: the old voice and clips play until the whole set is ready,<br/>then the new ones are taken once nothing is said, heard or held
         end
     end
-    opt you choose another transport among those allowed and run aican settings reload
+    opt you choose another transport among those allowed and run aican settings reload, or aican transport use for the session
         Note over bridge: the new transport opens beside the running one,<br/>and nothing new is said or forwarded
         Note over bridge: a direct order heard meanwhile runs at once;<br/>if it fails, the agent hears of it once the switch ends
         alt it cannot open

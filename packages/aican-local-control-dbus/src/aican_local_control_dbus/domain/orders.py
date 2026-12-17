@@ -12,6 +12,7 @@ class Order(Enum):
     PAUSE = "pause"
     RESUME = "resume"
     ANNOUNCE = "announce"
+    CHOOSE_TRANSPORT = "choose_transport"
     DESCRIBE = "describe"
     UNKNOWN = "unknown"
 
@@ -21,6 +22,7 @@ ORDERS: Final[dict[tuple[str | None, str | None, str], Order]] = {
     (INTERFACE, "Pause", ""): Order.PAUSE,
     (INTERFACE, "Resume", ""): Order.RESUME,
     (INTERFACE, "Announce", "ss"): Order.ANNOUNCE,
+    (INTERFACE, "ChooseTransport", "s"): Order.CHOOSE_TRANSPORT,
     (INTROSPECTABLE, "Introspect", ""): Order.DESCRIBE,
 }
 

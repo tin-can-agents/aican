@@ -40,7 +40,7 @@ from aican.entrypoints.conversation.call import voice_followed
 from aican.entrypoints.conversation.updates import AssistantSide
 from aican.entrypoints.crashes import crash_file_of, watching_crashes, watching_hangs
 from aican.entrypoints.error_reporting import reporting_errors
-from aican.entrypoints.hangup import Effects, ending_on_termination, reload_on
+from aican.entrypoints.hangup import Effects, chooser, ending_on_termination, forwarded, reload_on
 from aican.entrypoints.lifecycle import draining_of, published, switched, watching
 from aican.entrypoints.logs import configure_logging, run_logged
 from aican.entrypoints.speaking.audio_source import CLIP_SOURCE, location_of, opened_clips
@@ -69,6 +69,7 @@ if TYPE_CHECKING:
 
     from aican_assistant import ports
     from aican_kernel.launches import Environment
+    from aican_local_control.choices import TransportChoice
     from aican_transport.ports import Transport
     from anyio.abc import TaskGroup, TaskStatus
     from anyio.streams.memory import MemoryObjectReceiveStream, MemoryObjectSendStream
@@ -200,6 +201,7 @@ class _Service:
     line: Line
     board: WorkBoard
     output: Callable[[ports.AgentOutput], None]
+    choose_transport: Callable[[str], Awaitable[TransportChoice]]
     loaded: anyio.Event = field(default_factory=anyio.Event)
     conversing: Conversing | None = None
     relaunch: anyio.CancelScope = field(default_factory=anyio.CancelScope)
@@ -269,6 +271,7 @@ class _Service:
                 bus=self.bus,
                 clips=clips,
                 listening=ListeningDesk(),
+                choose_transport=self.choose_transport,
             )
             await self.line.held(partial(self._conversation, wiring, tasks))
 
@@ -363,6 +366,7 @@ async def serve(
     converse: Converse, settings: Settings, language: LanguagePack, reloading: Reloading, there: frozenset[str]
 ) -> Asleep | None:
     updates_in, updates_out = anyio.create_memory_object_stream[SessionUpdate](math.inf)
+    requests_in, requests_out = anyio.create_memory_object_stream[object](math.inf)
     bus = Bus(buffer=BUFFER)
 
     def opening() -> AbstractAsyncContextManager[Switched[Transport]]:
@@ -374,6 +378,8 @@ async def serve(
         async with (
             updates_in,
             updates_out,
+            requests_in,
+            requests_out,
             opened_agent_output(settings.agent_output, history_directory(), now, bus.publish) as output,
             watching(bus, SPEECH_SYNTHESIS) as voice_watch,
             watching(bus, TRANSPORT) as transport_watch,
@@ -393,11 +399,13 @@ async def serve(
                 line=Line(sentry.tell),
                 board=WorkBoard(clock=now),
                 output=output,
+                choose_transport=chooser(requests_in),
             )
             _ = tasks.start_soon(sentry.ordered, reloading.sessions)
+            _ = tasks.start_soon(forwarded, reloading.hangups, requests_in)
             _ = tasks.start_soon(
                 reload_on,
-                reloading.hangups,
+                requests_out,
                 reloading.configuration,
                 os.environ,
                 Effects(

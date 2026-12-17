@@ -106,3 +106,12 @@ def adapter_groups(registered: Sequence[tuple[str, Command]]) -> list[click.Grou
         )
         for port, adapters in sorted(verbs.items())
     ]
+
+
+def joined(core: click.Group, adapters: Sequence[click.Group]) -> None:
+    for port in adapters:
+        match core.commands.get(port.name or ""):
+            case click.Group() as group:
+                group.commands = {**port.commands, **group.commands}
+            case _:
+                core.add_command(port)

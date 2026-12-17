@@ -4,12 +4,13 @@ from typing import Final
 
 import pytest
 from aican_kernel.bus import Bus
+from aican_local_control.choices import KeptOn, TransportChoice
 from anyio import create_memory_object_stream
 from anyio.streams.memory import MemoryObjectSendStream
 
 from aican.configuration.language import LanguagePack, language_pack
 from aican.configuration.settings import Settings
-from aican.entrypoints.control.local import Local, entered_local, open_listeners, rebuilt_local
+from aican.entrypoints.control.local import Local, entered_local, open_listeners, rebuilt_local, taken_orders
 from aican.entrypoints.control.orders import AskedOfTheConversation
 from aican.entrypoints.control.tools import STATE_FILE, declared_tools
 from aican.entrypoints.running import Running
@@ -18,6 +19,7 @@ from aican.features.control.abilities.authorize_tools.domain.authorization impor
 from aican.features.control.abilities.authorize_tools.implementation.ledger_file import LedgerFile
 from aican.features.control.abilities.recognize_orders.domain.repertoire import Declared
 from aican.features.control.abilities.take_orders.domain.orders import Refused
+from aican.features.control.abilities.take_orders.implementation.take_orders import TakenOrders
 from aican.features.control.domain.sheet import NO_HINTS, NO_INPUT, Command, Hints, Sheet
 from aican.features.control.implementation.sheet_document import sheet_document
 from aican.features.conversation.domain.turn_taking import Event, NotificationAsked
@@ -73,17 +75,23 @@ def accepted(settings: Settings, hints: Hints = NO_HINTS) -> Settings:
     return settings
 
 
-def asked_of(sending: MemoryObjectSendStream[Event]) -> AskedOfTheConversation:
-    return AskedOfTheConversation(events=sending)
+def asked_of(sending: MemoryObjectSendStream[Event], runs: Running) -> TakenOrders[TransportChoice]:
+    return taken_orders(AskedOfTheConversation(events=sending), kept, runs)
 
 
 async def notified(settings: Settings, kind: str) -> tuple[Refused | None, list[Event]]:
     sending, receiving = create_memory_object_stream[Event](4)
     with sending, receiving:
         async with AsyncExitStack() as adapters:
-            local = await entered_local(adapters, asked_of(sending), running(settings), english(), Bus(buffer=16))
+            local = await entered_local(
+                adapters, asked_of(sending, running(settings)), running(settings), english(), Bus(buffer=16)
+            )
             refused = local.orders.notify("Tea is ready.", kind)
             return refused, [receiving.receive_nowait() for _ in range(receiving.statistics().current_buffer_used)]
+
+
+async def kept(_name: str) -> TransportChoice:
+    return KeptOn(reason="no transport is chosen in this test")
 
 
 def running(settings: Settings) -> Running:
@@ -115,7 +123,9 @@ async def reloaded(
     bus = Bus(buffer=16)
     with sending, receiving:
         async with AsyncExitStack() as adapters:
-            local = await entered_local(adapters, asked_of(sending), running(running_settings), language, bus)
+            local = await entered_local(
+                adapters, asked_of(sending, running(running_settings)), running(running_settings), language, bus
+            )
             if listening:
                 await open_listeners(local, running_settings, bus)
             return await rebuilt_local(local, language, running_settings, loaded, bus), local
@@ -183,7 +193,7 @@ async def reloaded_once_closed(before: Settings, after: Settings) -> Settings:
     bus = Bus(buffer=16)
     with sending, receiving:
         async with AsyncExitStack() as adapters:
-            local = await entered_local(adapters, asked_of(sending), running(before), english(), bus)
+            local = await entered_local(adapters, asked_of(sending, running(before)), running(before), english(), bus)
         return await rebuilt_local(local, english(), before, after, bus)
 
 

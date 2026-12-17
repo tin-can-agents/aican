@@ -11,6 +11,7 @@ from aican_grammar.vocabulary import Vocabulary
 from aican_kernel.adapter import Context, Schema, Section
 from aican_kernel.events import Event, Ready, Starting, Stopped
 from aican_kernel.problems import Problem
+from aican_local_control.choices import KeptOn, TransportChoice
 from aican_local_control.ports import LocalControl, LocalControlAdapter, Orders, Unreached
 from aican_tool_call import ports
 from aican_tool_watch.ports import ToolWatch as ToolWatchPort
@@ -138,6 +139,9 @@ class Control:
     async def resume_listening(self) -> Unreached | None:
         return Unreached(reason="this fake serves only")
 
+    async def choose_transport(self, _name: str, /) -> Unreached:
+        return Unreached(reason="this fake serves only")
+
 
 @dataclass(frozen=True, slots=True)
 class ControlAdapter(Described, LocalControlAdapter):
@@ -221,6 +225,8 @@ class NoOrder:
     def pause(self) -> None: ...
     def resume(self) -> None: ...
     def notify(self, _sentence: str, _kind: str, /) -> None: ...
+    async def choose_transport(self, _name: str, /) -> TransportChoice:
+        return KeptOn(reason="this fake takes no order")
 
 
 TEA: Final = Terms(expires_after=60.0, uninterruptible_for=3.0)

@@ -3,9 +3,12 @@ from pathlib import Path
 from typing import Final
 
 import click
+from aican_kernel.commands import Command
+from aican_kernel.discovery import registered_commands
 from click.testing import CliRunner
 
 from aican.entrypoints.command_line import aican
+from aican.entrypoints.commands.adapter_commands import spelled
 from aican.libraries.console.invocation import Terminal
 
 TRANSPORT: Final = """
@@ -70,6 +73,18 @@ def test_the_tools_are_allowed_denied_listed_and_refreshed_under_their_noun() ->
     assert {("tools", "allow"), ("tools", "deny"), ("tools", "list"), ("tools", "refresh")} <= dict(
         commands(aican, ())
     ).keys()
+
+
+def adapter_paths() -> set[tuple[str, ...]]:
+    return {
+        tuple(spelled(part) for part in name.split(".", maxsplit=2))
+        for name, command in registered_commands()
+        if isinstance(command, Command)
+    }
+
+
+def test_every_command_of_an_adapter_is_reached_under_its_port_and_its_adapter_beside_the_verbs_of_the_core() -> None:
+    assert adapter_paths() <= dict(commands(aican, ())).keys()
 
 
 def test_the_settings_are_reloaded_under_their_noun() -> None:

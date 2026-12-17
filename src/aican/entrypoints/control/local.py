@@ -30,11 +30,12 @@ from aican.features.control.abilities.take_orders.domain.orders import Terms
 from aican.features.control.abilities.take_orders.implementation.take_orders import TakenOrders
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Awaitable, Callable, Mapping
     from contextlib import AbstractAsyncContextManager
 
     from aican_grammar.ports import Recognizer
     from aican_kernel.bus import Bus
+    from aican_local_control.choices import TransportChoice
     from aican_tool_call.ports import ToolCallAdapter
 
     from aican.configuration.language import LanguagePack
@@ -56,7 +57,7 @@ class Local:
     watch: Switched[ToolWatch | None]
     grammar: Switched[Recognizer]
     calls: Switched[Carrying]
-    orders: TakenOrders
+    orders: TakenOrders[TransportChoice]
 
 
 def _orderable(command: SheetCommand, adapters: tuple[ToolCallAdapter, ...]) -> bool:
@@ -106,13 +107,9 @@ def _tool_calls_opened(settings: Settings, repertoire: Repertoire, bus: Bus) -> 
     return opened_tool_calls(settings.tool_calls, actions, bus.publish)
 
 
-async def entered_local(
-    adapters: AsyncExitStack,
-    bridge: Bridge,
-    running: Running,
-    language: LanguagePack,
-    bus: Bus,
-) -> Local:
+def taken_orders(
+    bridge: Bridge, choose: Callable[[str], Awaitable[TransportChoice]], running: Running
+) -> TakenOrders[TransportChoice]:
     def terms() -> Mapping[str, Terms]:
         control = running.settings.local_control
         return {
@@ -123,6 +120,16 @@ async def entered_local(
             for kind, expires_after in control.notifications.items()
         }
 
+    return TakenOrders(bridge=bridge, terms=terms, choose=choose)
+
+
+async def entered_local(
+    adapters: AsyncExitStack,
+    orders: TakenOrders[TransportChoice],
+    running: Running,
+    language: LanguagePack,
+    bus: Bus,
+) -> Local:
     repertoire = _repertoire(running.settings)
     local = Local(
         repertoire=repertoire,
@@ -134,7 +141,7 @@ async def entered_local(
         calls=await adapters.enter_async_context(
             switched(_tool_calls_opened(running.settings, repertoire, bus), draining_of(running.settings, "tool_calls"))
         ),
-        orders=TakenOrders(bridge=bridge, terms=terms),
+        orders=orders,
     )
     _ = await _open_grammar(local, running.settings, language, bus)
     return local

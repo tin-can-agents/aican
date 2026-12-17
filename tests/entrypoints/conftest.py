@@ -14,6 +14,7 @@ from aican_effect.ports import Effect
 from aican_encoder.ports import Scores
 from aican_kernel.bus import Bus
 from aican_kernel.events import Ready
+from aican_local_control.choices import KeptOn, TransportChoice
 from aican_speech.ports import Cache, Shaping, Synthesis, SynthesisFailed
 from aican_telemetry_sink import reports
 from aican_tool_call import ports
@@ -344,6 +345,10 @@ async def _entered[P](adapters: AsyncExitStack, port: P) -> Switched[P]:
 def unrung() -> None: ...
 
 
+async def kept(_name: str) -> TransportChoice:
+    return KeptOn(reason="no transport is chosen in this test")
+
+
 async def _local(adapters: AsyncExitStack, events: MemoryObjectSendStream[Event]) -> Local:
     def terms() -> Mapping[str, Terms]:
         return {}
@@ -354,7 +359,7 @@ async def _local(adapters: AsyncExitStack, events: MemoryObjectSendStream[Event]
         watch=await _entered(adapters, None),
         grammar=await adapters.enter_async_context(switched(no_grammar(), DRAINING)),
         calls=await _entered(adapters, NoCalls()),
-        orders=TakenOrders(bridge=AskedOfTheConversation(events=events), terms=terms),
+        orders=TakenOrders(bridge=AskedOfTheConversation(events=events), terms=terms, choose=kept),
     )
 
 
