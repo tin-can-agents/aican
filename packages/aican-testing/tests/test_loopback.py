@@ -119,7 +119,12 @@ async def test_a_full_queue_drops_the_oldest_frame_and_counts_it() -> None:
 
 async def test_the_loopback_declares_exact_timing_and_echoes_what_it_plays() -> None:
     assert await capabilities() == Capabilities(
-        cancels_echo=False, exact_timing=True, several_speakers=False, overlaps=True, tells_presence=False
+        cancels_echo=False,
+        exact_timing=True,
+        several_speakers=False,
+        overlaps=True,
+        tells_presence=False,
+        carries_text=False,
     )
 
 

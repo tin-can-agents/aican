@@ -170,7 +170,12 @@ def test_a_ticket_shows_neither_its_token_nor_its_key() -> None:
 
 def test_the_transport_names_several_speakers_tells_their_presence_and_trusts_nothing_else() -> None:
     assert lived(connecting()).livekit.capabilities == Capabilities(
-        cancels_echo=False, exact_timing=False, several_speakers=True, overlaps=False, tells_presence=True
+        cancels_echo=False,
+        exact_timing=False,
+        several_speakers=True,
+        overlaps=False,
+        tells_presence=True,
+        carries_text=False,
     )
 
 
