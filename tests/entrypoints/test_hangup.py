@@ -467,6 +467,33 @@ async def test_a_choice_reaches_the_reload_and_brings_its_answer_back(tmp_path: 
     assert await chosen_through_the_reload(tmp_path / "config.toml", "mumble") == [AlreadyOn(transport="mumble")]
 
 
+async def asked(choose: Callable[[str], Awaitable[TransportChoice]], name: str) -> None:
+    _ = await choose(name)
+
+
+async def left_by_its_caller(name: str) -> object:
+    requests_in, requests_out = anyio.create_memory_object_stream[object](math.inf)
+    async with requests_in, requests_out, anyio.create_task_group() as tasks:
+        _ = tasks.start_soon(asked, chooser(requests_in), name)
+        request = await requests_out.receive()
+        tasks.cancel_scope.cancel()
+        return request
+
+
+async def one_request(request: object) -> AsyncIterator[object]:
+    yield request
+
+
+@pytest.mark.anyio
+async def test_a_choice_whose_caller_has_left_is_still_taken(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    configuration = Configuration(path=path, loaded=running_from_whole(path))
+    published = Published()
+    effects = Effects(retune=unchanged, publish=published, restarting=published.restarting)
+    await reload_on(one_request(await left_by_its_caller("mumble")), configuration, NO_ENVIRONMENT, effects)
+    assert configuration.chosen == "mumble"
+
+
 async def two_hangups() -> AsyncIterator[object]:
     yield signal.SIGHUP
     yield signal.SIGHUP

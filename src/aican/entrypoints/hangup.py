@@ -1,6 +1,6 @@
 import logging
 import signal
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, assert_never
 
@@ -135,7 +135,9 @@ async def reload_on(
     async for request in requests:
         match request:
             case Choice(transport=name, answer=answer):
-                await answer(await _chosen(configuration, name, environ, effects))
+                chosen = await _chosen(configuration, name, environ, effects)
+                with suppress(anyio.ClosedResourceError, anyio.BrokenResourceError):
+                    await answer(chosen)
             case _:
                 await _reload(configuration, environ, effects)
 
