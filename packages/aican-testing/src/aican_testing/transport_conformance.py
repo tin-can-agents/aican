@@ -81,10 +81,13 @@ async def pulled_after_its_carry(adapter: TransportAdapter, section: Section) ->
 
 async def pulled_while_another_carries(adapter: TransportAdapter, section: Section) -> list[str]:
     old = Recorded()
-    async with adapter.opened(section, context()) as first, adapter.opened(section, context()) as second:
-        _ = await _frames(first, old, FRAMES)
-        closed = len(old.asked)
-        _ = await _frames(second, Recorded(), FRAMES)
+    async with adapter.opened(section, context()) as first:
+        if not first.capabilities.overlaps:
+            return []
+        async with adapter.opened(section, context()) as second:
+            _ = await _frames(first, old, FRAMES)
+            closed = len(old.asked)
+            _ = await _frames(second, Recorded(), FRAMES)
     return _late(old, closed)
 
 
