@@ -29,6 +29,7 @@
     "THIRD-PARTY-MODELS.txt",
     "config.example.toml",
     "conftest.py",
+    "containers",
     "packages",
     "scripts",
     "src",

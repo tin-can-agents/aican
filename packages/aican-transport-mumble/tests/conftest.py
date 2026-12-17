@@ -21,7 +21,7 @@ from pymumble_rev import ClientConfig, MumbleClient
 PATIENCE: Final = 10.0
 POLL: Final = 0.05
 HOST: Final = "127.0.0.1"
-IMAGE: Final = "mumblevoip/mumble-server:v1.6"
+IMAGE: Final = Path(__file__).parents[3] / "containers" / "mumble-server.Dockerfile"
 IMAGE_PORT: Final = 64738
 TONE: Final = b"".join(struct.pack("<h", int(8000 * math.sin(2 * math.pi * 440 * n / 48000))) for n in range(960))
 
@@ -97,16 +97,15 @@ async def local_daemon(directory: Path, port: int, password: str) -> Launch:
     )
 
 
-async def digest(image: str) -> str:
-    inspected = await anyio.run_process(("docker", "image", "inspect", "--format", "{{index .RepoDigests 0}}", image))
-    return inspected.stdout.decode().strip()
+def pinned_image() -> str:
+    return IMAGE.read_text(encoding="utf-8").removeprefix("FROM ").strip()
 
 
 def official_image(item: pytest.Item) -> Launcher:
     async def launch(_directory: Path, port: int, password: str) -> Launch:
-        item.add_report_section("setup", "image", IMAGE)
-        _ = await anyio.run_process(("docker", "pull", "--quiet", IMAGE), stdout=None, stderr=None)
-        item.add_report_section("setup", "digest", await digest(IMAGE))
+        image = pinned_image()
+        item.add_report_section("setup", "image", image)
+        _ = await anyio.run_process(("docker", "pull", "--quiet", image), stdout=None, stderr=None)
         return Launch(
             command=(
                 "docker",
@@ -120,7 +119,7 @@ def official_image(item: pytest.Item) -> Launcher:
                 f"{HOST}:{port}:{IMAGE_PORT}/udp",
                 "--env",
                 "MUMBLE_CONFIG_SERVERPASSWORD",
-                IMAGE,
+                image,
             ),
             environment={"MUMBLE_CONFIG_SERVERPASSWORD": password},
         )
