@@ -1,6 +1,16 @@
 import pytest
-from aican_testing.transport_conformance import backwards, broken_blocks, missing, nothing_wrong, uncounted
-from aican_transport.received import Frame, Speaker
+from aican_testing.transport_conformance import (
+    anonymous_messages,
+    backwards,
+    broken_blocks,
+    missing,
+    nothing_wrong,
+    stray,
+    uncounted,
+    unread,
+    unwritten,
+)
+from aican_transport.received import Frame, Speaker, Written
 
 SOMEONE = Speaker(id="someone", name="Someone")
 
@@ -39,3 +49,47 @@ def test_a_frame_captured_before_the_one_it_follows_is_wrong() -> None:
 
 def test_too_few_frames_is_wrong() -> None:
     assert missing([], 2) == ["0 frames received instead of 2"]
+
+
+def message(text: str, *, by: Speaker = SOMEONE) -> Written:
+    return Written(speaker=by, text=text)
+
+
+def test_a_transport_that_carries_text_and_could_not_write_is_wrong() -> None:
+    assert unwritten(carries=True, written=False) == ["a transport that carries text could not write a message"]
+
+
+def test_a_transport_that_carries_text_and_wrote_is_right() -> None:
+    assert unwritten(carries=True, written=True) == []
+
+
+def test_a_transport_that_does_not_carry_text_may_write_or_not() -> None:
+    assert unwritten(carries=False, written=False) == []
+
+
+def test_a_message_expected_and_not_delivered_by_a_transport_that_carries_text_is_wrong() -> None:
+    assert unread([message("Other")], "Hello", carries=True) == ["the message 'Hello' written in the room never came"]
+
+
+def test_a_message_expected_and_delivered_is_right() -> None:
+    assert unread([message("Other"), message("Hello")], "Hello", carries=True) == []
+
+
+def test_a_transport_that_does_not_carry_text_is_expected_to_deliver_nothing() -> None:
+    assert unread([], "Hello", carries=False) == []
+
+
+def test_a_message_delivered_by_a_transport_that_does_not_carry_text_is_wrong() -> None:
+    assert stray([frame(position=0, at=0.0), message("Hello")], carries=False) == [
+        "a transport that does not carry text delivered 'Hello', written by someone"
+    ]
+
+
+def test_a_message_delivered_by_a_transport_that_carries_text_is_right() -> None:
+    assert stray([message("Hello")], carries=True) == []
+
+
+def test_a_message_that_names_no_writer_is_wrong() -> None:
+    assert anonymous_messages([message("Hello", by=Speaker(id="", name=""))]) == [
+        "the message 'Hello' names no speaker"
+    ]

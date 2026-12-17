@@ -10,7 +10,7 @@ from aican_testing.loopback import LOOPBACK, LoopbackTransportAdapter
 from aican_testing.transport_conformance import Recorded, TransportConformance, context
 from aican_transport.capabilities import Capabilities
 from aican_transport.discovery import transport_adapter
-from aican_transport.received import Frame, Overrun, Received, SpeakerJoined, SpeakerLeft
+from aican_transport.received import Frame, Overrun, Received, SpeakerJoined, SpeakerLeft, Written
 
 pytestmark = pytest.mark.anyio
 
@@ -117,10 +117,37 @@ async def test_a_full_queue_drops_the_oldest_frame_and_counts_it() -> None:
     assert isinstance(await received_after_a_pause({"block": 10, "real_time": False, "queue": 1}), Overrun)
 
 
-async def test_the_loopback_declares_exact_timing_and_echoes_what_it_plays() -> None:
+async def test_the_loopback_declares_exact_timing_and_echoes_what_it_plays_and_writes() -> None:
     assert await capabilities() == Capabilities(
-        cancels_echo=False, exact_timing=True, several_speakers=False, overlaps=True, tells_presence=False
+        cancels_echo=False,
+        exact_timing=True,
+        several_speakers=False,
+        overlaps=True,
+        tells_presence=False,
+        carries_text=True,
     )
+
+
+async def read_back(text: str) -> Received:
+    async with LoopbackTransportAdapter().opened(FAST, context()) as transport:
+        with anyio.fail_after(PATIENCE):
+            async with aclosing(transport.carry(Recorded())) as items:
+                _ = await anext(items)
+                _ = await transport.write(text)
+                return await anext(items)
+
+
+async def written_without_a_carry() -> bool:
+    async with LoopbackTransportAdapter().opened(FAST, context()) as transport:
+        return await transport.write("Hello")
+
+
+async def test_a_message_written_on_the_loopback_comes_back_from_its_speaker() -> None:
+    assert await read_back("Hello") == Written(speaker=LOOPBACK, text="Hello")
+
+
+async def test_a_message_written_while_nothing_is_carried_is_said_not_written() -> None:
+    assert not await written_without_a_carry()
 
 
 async def presences(section: Section, count: int) -> list[Received]:

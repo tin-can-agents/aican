@@ -20,6 +20,7 @@ from aican_transport.received import (
     Stalled,
     TransmissionEnded,
     Underrun,
+    Written,
 )
 
 from aican.configuration.settings import TransportSettings
@@ -193,6 +194,20 @@ async def test_an_exchange_carries_what_is_plugged_in() -> None:
     await exchange.heard(frame_of(MARC))
     exchange.waited(0.5)
     assert (kept.frames, kept.stalls, exchange.sent(4, 0.0)) == ([frame_of(MARC)], [0.5], outgoing_audio(4, 0.0))
+
+
+async def test_a_message_written_in_the_room_passes_nothing_on() -> None:
+    assert await delivered(Written(speaker=MARC, text="Bonjour")) == Delivered()
+
+
+async def test_a_message_written_in_the_room_is_logged_unread_with_who_wrote_it(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level("INFO")
+    _ = await delivered(Written(speaker=MARC, text="Bonjour"))
+    assert "a message written by 'Marc', speaker marc-hash, is not read: the bridge reads no written message" in (
+        caplog.text
+    )
 
 
 async def test_an_overrun_is_logged_with_the_samples_dropped(caplog: pytest.LogCaptureFixture) -> None:

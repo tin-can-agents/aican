@@ -17,6 +17,7 @@ from aican_transport.received import (
     Stalled,
     TransmissionEnded,
     Underrun,
+    Written,
 )
 
 from aican.configuration.reload import keeps_adapter
@@ -137,6 +138,12 @@ async def carry(transport: Transport, outgoing: Outgoing, told: Told, listened: 
                         await told.frames(each)
                 case TransmissionEnded() | Speaking() | SpeakerJoined() | SpeakerLeft():
                     _on_presence(each, told, heard=_is_listened(listened, each.speaker))
+                case Written(speaker=speaker):
+                    logger.info(
+                        "a message written by %r, speaker %s, is not read: the bridge reads no written message",
+                        speaker.name,
+                        speaker.id,
+                    )
                 case Stalled() | Overrun() | Underrun():
                     _on_queue(each, told)
                 case _:
