@@ -26,7 +26,7 @@ from aican.features.control.abilities.recognize_orders.domain.repertoire import 
     Repertoire,
     ToolCommands,
 )
-from aican.features.control.abilities.take_orders.domain.orders import Refused, Terms
+from aican.features.control.abilities.take_orders.domain.orders import Terms
 from aican.features.control.abilities.take_orders.implementation.take_orders import TakenOrders
 
 if TYPE_CHECKING:
@@ -51,40 +51,13 @@ logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class Ordering:
-    bridge: Bridge
-    choose: Callable[[str], Awaitable[TransportChoice]]
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ServedOrders:
-    taken: TakenOrders
-    choose: Callable[[str], Awaitable[TransportChoice]]
-
-    def cut(self) -> None:
-        self.taken.cut()
-
-    def pause(self) -> None:
-        self.taken.pause()
-
-    def resume(self) -> None:
-        self.taken.resume()
-
-    def notify(self, sentence: str, kind: str, /) -> Refused | None:
-        return self.taken.notify(sentence, kind)
-
-    async def choose_transport(self, name: str, /) -> TransportChoice:
-        return await self.choose(name)
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
 class Local:
     repertoire: Repertoire
     control: Switched[None]
     watch: Switched[ToolWatch | None]
     grammar: Switched[Recognizer]
     calls: Switched[Carrying]
-    orders: ServedOrders
+    orders: TakenOrders[TransportChoice]
 
 
 def _orderable(command: SheetCommand, adapters: tuple[ToolCallAdapter, ...]) -> bool:
@@ -134,13 +107,9 @@ def _tool_calls_opened(settings: Settings, repertoire: Repertoire, bus: Bus) -> 
     return opened_tool_calls(settings.tool_calls, actions, bus.publish)
 
 
-async def entered_local(
-    adapters: AsyncExitStack,
-    ordering: Ordering,
-    running: Running,
-    language: LanguagePack,
-    bus: Bus,
-) -> Local:
+def taken_orders(
+    bridge: Bridge, choose: Callable[[str], Awaitable[TransportChoice]], running: Running
+) -> TakenOrders[TransportChoice]:
     def terms() -> Mapping[str, Terms]:
         control = running.settings.local_control
         return {
@@ -151,6 +120,16 @@ async def entered_local(
             for kind, expires_after in control.notifications.items()
         }
 
+    return TakenOrders(bridge=bridge, terms=terms, choose=choose)
+
+
+async def entered_local(
+    adapters: AsyncExitStack,
+    orders: TakenOrders[TransportChoice],
+    running: Running,
+    language: LanguagePack,
+    bus: Bus,
+) -> Local:
     repertoire = _repertoire(running.settings)
     local = Local(
         repertoire=repertoire,
@@ -162,7 +141,7 @@ async def entered_local(
         calls=await adapters.enter_async_context(
             switched(_tool_calls_opened(running.settings, repertoire, bus), draining_of(running.settings, "tool_calls"))
         ),
-        orders=ServedOrders(taken=TakenOrders(bridge=ordering.bridge, terms=terms), choose=ordering.choose),
+        orders=orders,
     )
     _ = await _open_grammar(local, running.settings, language, bus)
     return local

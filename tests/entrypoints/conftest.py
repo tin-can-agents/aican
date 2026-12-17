@@ -29,7 +29,7 @@ from anyio.streams.memory import MemoryObjectReceiveStream, MemoryObjectSendStre
 from aican.configuration.language import LanguagePack, language_pack
 from aican.configuration.settings import Settings
 from aican.entrypoints.control.direct_orders import direct_orders_of
-from aican.entrypoints.control.local import Local, ServedOrders
+from aican.entrypoints.control.local import Local
 from aican.entrypoints.control.orders import AskedOfTheConversation, no_grammar
 from aican.entrypoints.conversation.mouth import base_mouth
 from aican.entrypoints.conversation.updates import AssistantSide
@@ -359,7 +359,7 @@ async def _local(adapters: AsyncExitStack, events: MemoryObjectSendStream[Event]
         watch=await _entered(adapters, None),
         grammar=await adapters.enter_async_context(switched(no_grammar(), DRAINING)),
         calls=await _entered(adapters, NoCalls()),
-        orders=ServedOrders(taken=TakenOrders(bridge=AskedOfTheConversation(events=events), terms=terms), choose=kept),
+        orders=TakenOrders(bridge=AskedOfTheConversation(events=events), terms=terms, choose=kept),
     )
 
 
