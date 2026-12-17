@@ -128,7 +128,7 @@ src/aican/
     pid_file/      a PID file held with flock while its process runs, which tells a running process from a stale file
   resources/       the systemd unit of the service
   configuration/   settings (pydantic-settings), their sections, languages, default instructions, and what a reloaded file changes
-  entrypoints/     the aican command (service install, run, stop and uninstall, session start and stop, listening pause and resume, tools allow, deny, list, refresh, settings reload, and the commands adapters register), aican-bridge, aican-serve-tool, and the wiring of the bridge
+  entrypoints/     the aican command (service install, run, stop and uninstall, session start and stop, listening pause and resume, transport use and list, tools allow, deny, list, refresh, settings reload, and the commands adapters register), aican-bridge, aican-serve-tool, and the wiring of the bridge
     hearing/, understanding/, conversation/, speaking/, control/   the wiring of each feature to the adapters the settings choose
     commands/      the verbs of the aican command
 ```
