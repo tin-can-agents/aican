@@ -113,21 +113,23 @@ async def _chosen(
     configuration: Configuration, name: str, environ: Mapping[str, str], effects: Effects
 ) -> TransportChoice:
     transport = configuration.loaded.settings.transport
-    asked = with_transport(configuration.loaded, name)
     if name not in transport.allowed:
         reason = f"the transport {name} is refused: the running bridge allows only {', '.join(transport.allowed)}"
         return Disallowed(reason=reason)
+    asked = with_transport(configuration.loaded, name)
     if keeps_adapter(transport, asked.settings.transport):
-        configuration.chosen = name
-        logger.info("the transport %s is chosen for this session", name)
-        return AlreadyOn(transport=name)
+        return _kept_for_the_session(configuration, AlreadyOn(transport=name))
     taken = await _switched(configuration, asked, environ, effects)
     if not keeps_adapter(asked.settings.transport, taken.transport):
         reason = f"the transport {name} could not open: the bridge keeps {transport.adapter}, and its log says why"
         return KeptOn(reason=reason)
-    configuration.chosen = name
-    logger.info("the transport %s is chosen for this session", name)
-    return SwitchedTo(transport=name)
+    return _kept_for_the_session(configuration, SwitchedTo(transport=name))
+
+
+def _kept_for_the_session[Taken: AlreadyOn | SwitchedTo](configuration: Configuration, taken: Taken) -> Taken:
+    configuration.chosen = taken.transport
+    logger.info("the transport %s is chosen for this session", taken.transport)
+    return taken
 
 
 async def reload_on(
