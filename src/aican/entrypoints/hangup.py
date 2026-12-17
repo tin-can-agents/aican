@@ -119,6 +119,7 @@ async def _chosen(
         return Disallowed(transport=name, allowed=transport.allowed)
     if keeps_adapter(transport, asked.settings.transport):
         configuration.chosen = name
+        logger.info("the transport %s is chosen for this session", name)
         return AlreadyOn(transport=name)
     taken = await _switched(configuration, asked, environ, effects)
     if not keeps_adapter(asked.settings.transport, taken.transport):
