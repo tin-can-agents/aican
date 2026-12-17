@@ -1,7 +1,7 @@
 # ADR-045 — The bridge reloads its free settings on SIGHUP
 
-**Date**: 2026-11-30, amended 2026-12-10
-**Status**: accepted; amended on 2026-12-06 (#242, #320): each section declares its own free keys, a reload is published as an event, and the keys every adapter of a step shares apply when they hold; amended on 2026-12-10 (#293): the echo filter is gone
+**Date**: 2026-11-30, amended 2026-12-10 and 2026-12-17
+**Status**: accepted; amended on 2026-12-06 (#242, #320): each section declares its own free keys, a reload is published as an event, and the keys every adapter of a step shares apply when they hold; amended on 2026-12-10 (#293): the echo filter is gone; amended on 2026-12-17 (#803): the file is read by the bridge and written by the person, but for `transport.adapter`, which a command writes on request
 
 ## Context
 
@@ -14,6 +14,7 @@ No systemd unit ran the bridge when this was decided: it was started from a term
 ## Decision
 
 - **SIGHUP asks for a reload**, the Unix convention for a service and what `systemctl reload` sends. The file is never watched: an editor saves in steps, and a typo would apply in the middle of a conversation. The bridge opens anyio's `open_signal_receiver(signal.SIGHUP)` around the session and hands each hangup to `reload_on`, which runs in the task group of the session.
+- **The file is read, never written by the bridge.** The person writes it; the bridge reads it at start and at each reload, and writes nothing back, not even what a reload could not apply. The one exception is `transport.adapter`, which `aican transport use --permanent` writes on request, alone, keeping the rest of the file as it was.
 - **Read and validated whole, in a thread.** `read_settings` reads `config.toml` and validates it, section by section, as at start, in a worker thread; an unreadable or missing file, a file that is not TOML, or a section refused come back as `Unreadable` with the reason, and the running settings stay. The reason leaves out the input values, so that a password typed in the wrong place never reaches the log.
 - **Only the free settings apply, and each section names its own.** The model of each section, and of each sub-section of an adapter, declares the keys of its own settings a reload may apply; the root declares the steps and its own keys. `tuned()` walks them and names no key of an adapter: the running settings take the free keys of the new file, recursing into the sub-sections they name, and keep the rest. Adding an adapter never touches the reload. The log names what applied, and every other key that changed as needing a restart, comparing the running settings with the file's.
 - **What applies must still hold.** The free keys of a section apply together when its model still validates with them; otherwise each applies alone when it holds, and the others wait for a restart, such as a `first_audio_timeout` above the running `timeout`.
