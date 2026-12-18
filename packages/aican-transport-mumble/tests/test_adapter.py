@@ -85,6 +85,7 @@ class TestTheMumbleTransportConforms(TransportConformance, AdapterConformance):
         return said_its_first_word
 
 
+@pytest.mark.contract
 class TestTheMumbleTransportConformsOnALocalServer(TransportConformance):
     @pytest.fixture
     def transport_adapter(self) -> MumbleTransportAdapter:
