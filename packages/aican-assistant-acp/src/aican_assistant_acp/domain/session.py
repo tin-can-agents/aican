@@ -9,6 +9,7 @@ from aican_assistant.ports import (
     ToolCallUpdate,
     TurnEnded,
     TurnStarted,
+    Unsaid,
 )
 
 if TYPE_CHECKING:
@@ -53,6 +54,7 @@ class Call:
 class Session:
     running: int
     written: int
+    writing: str
     said: int
     reminding: bool
     aloud: bool
@@ -71,6 +73,7 @@ class Session:
 QUIET: Final = Session(
     running=0,
     written=0,
+    writing="",
     said=0,
     reminding=False,
     aloud=False,
@@ -263,6 +266,19 @@ def _reminded(session: Session, unheard: Unheard) -> tuple[Session, Remind]:
     return replace(session, running=1, reminding=True), Remind(unheard=unheard)
 
 
+def _unsaid_told(session: Session, unheard: Unheard) -> tuple[Update, ...]:
+    if unheard is Unheard.RESULT:
+        return ()
+    unsaid = Unsaid(
+        said=session.said,
+        written=session.written,
+        ratio=UNSAID_RATIO,
+        floor=UNSAID_MINIMUM,
+        text=session.writing,
+    )
+    return (unsaid,)
+
+
 def _answered(session: Session, event: Answered) -> tuple[Session, tuple[Outcome, ...]]:
     running = max(session.running - 1, 0)
     if running or session.compacting:
@@ -270,7 +286,7 @@ def _answered(session: Session, event: Answered) -> tuple[Session, tuple[Outcome
     unheard = _unheard(session, stopped=event.stopped)
     if unheard is not None:
         reminded, remind = _reminded(replace(session, cancelling=False), unheard)
-        return reminded, (remind,)
+        return reminded, (*_unsaid_told(session, unheard), remind)
     return _ended(session)
 
 
@@ -279,6 +295,7 @@ def _ended(session: Session) -> tuple[Session, tuple[Outcome, ...]]:
         session,
         running=0,
         written=0,
+        writing="",
         said=0,
         reminding=False,
         aloud=False,
@@ -449,8 +466,9 @@ def _for_calls(session: Session, event: Called | Billed | Closed) -> tuple[Sessi
 def _for_root(session: Session, event: Said | Spoke | Told | Noticed) -> tuple[Session, tuple[Outcome, ...]]:
     match event:
         case Said(text=text):
-            written = len(text.strip()) if session.running else 0
-            return replace(session, written=session.written + written), ()
+            if not session.running:
+                return session, ()
+            return replace(session, written=session.written + len(text.strip()), writing=session.writing + text), ()
         case Spoke(chunk=chunk):
             said = session.said + len(chunk.text.strip())
             return replace(session, said=said, aloud=True, unannounced=False), (chunk,)

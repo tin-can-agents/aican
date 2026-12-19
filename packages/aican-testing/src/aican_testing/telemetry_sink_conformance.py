@@ -10,6 +10,7 @@ from aican_telemetry_sink.reports import (
     Forwarded,
     Span,
     Understood,
+    Unsaid,
 )
 
 from aican_testing.conformance import context, nothing_wrong, problems, undescribed
@@ -47,6 +48,7 @@ REPORTS: Final[tuple[Report, ...]] = (
         at=2.0,
     ),
     AudioStalled(waited=0.1),
+    Unsaid(said=4, written=150, ratio=3, floor=120, text="A long list.", at=2.5),
 )
 
 

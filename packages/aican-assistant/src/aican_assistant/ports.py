@@ -63,6 +63,15 @@ class ClipStopRequested:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class Unsaid:
+    said: int
+    written: int
+    ratio: int
+    floor: int
+    text: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class AgentOutput:
     conversation: str
     directory: str
@@ -70,7 +79,7 @@ class AgentOutput:
 
 
 type Activity = TurnStarted | TurnEnded | ToolCall | ToolCallUpdate | ToolCallCompleted
-type Update = AgentMessageChunk | ClipStopRequested | Activity
+type Update = AgentMessageChunk | ClipStopRequested | Unsaid | Activity
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

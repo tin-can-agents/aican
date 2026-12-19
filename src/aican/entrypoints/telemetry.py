@@ -10,6 +10,7 @@ from aican_telemetry_sink.reports import (
     Forwarded,
     Span,
     Understood,
+    Unsaid,
 )
 from aican_telemetry_sink.settings import ATTRIBUTES
 
@@ -53,31 +54,45 @@ def _forwarded(report: turn_trace.Forwarded) -> Forwarded:
     )
 
 
+def _chosen(report: turn_trace.AcknowledgementChosen) -> AcknowledgementChosen:
+    return AcknowledgementChosen(
+        words=report.words,
+        sentence=report.sentence,
+        source=report.source,
+        reason=report.reason,
+        phrasing=report.phrasing,
+        voicing=report.voicing,
+        waited=report.waited,
+        at=report.at,
+    )
+
+
+def _event(
+    report: turn_trace.Forwarded | turn_trace.Acknowledged | turn_trace.AcknowledgementChosen | turn_trace.Unsaid,
+) -> Report:
+    match report:
+        case turn_trace.Forwarded():
+            return _forwarded(report)
+        case turn_trace.Acknowledged(sentence=sentence, words=words, at=at):
+            return Acknowledged(sentence=sentence, words=words, at=at)
+        case turn_trace.AcknowledgementChosen():
+            return _chosen(report)
+        case turn_trace.Unsaid(said=said, written=written, ratio=ratio, floor=floor, text=text, at=at):
+            return Unsaid(said=said, written=written, ratio=ratio, floor=floor, text=text, at=at)
+        case _:
+            assert_never(report)
+
+
 def told(report: turn_trace.Report) -> Report:
     match report:
         case turn_trace.FinishedTurn():
             return _turn(report)
         case turn_trace.Counted(name=name):
             return Counted(name=name)
-        case turn_trace.Forwarded():
-            return _forwarded(report)
-        case turn_trace.Acknowledged(sentence=sentence, words=words, at=at):
-            return Acknowledged(sentence=sentence, words=words, at=at)
-        case turn_trace.AcknowledgementChosen():
-            return AcknowledgementChosen(
-                words=report.words,
-                sentence=report.sentence,
-                source=report.source,
-                reason=report.reason,
-                phrasing=report.phrasing,
-                voicing=report.voicing,
-                waited=report.waited,
-                at=report.at,
-            )
         case turn_trace.AudioStalled(waited=waited):
             return AudioStalled(waited=waited)
         case _:
-            assert_never(report)
+            return _event(report)
 
 
 def opened_telemetry(

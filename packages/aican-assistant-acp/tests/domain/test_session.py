@@ -9,9 +9,12 @@ from aican_assistant.ports import (
     ToolCallUpdate,
     TurnEnded,
     TurnStarted,
+    Unsaid,
 )
 from aican_assistant_acp.domain.session import (
     QUIET,
+    UNSAID_MINIMUM,
+    UNSAID_RATIO,
     UNTITLED,
     UNTITLED_COMMAND,
     Answered,
@@ -73,6 +76,8 @@ LONG_TEXT: Final = (
     Said(text="10. Cheese, a hard one\n11. Rice, basmati\n12. Coffee, ground\n"),
 )
 
+WRITTEN_LIST: Final = tuple(each.text for each in LONG_TEXT)
+
 
 def heard(session: Session, *events: Heard) -> tuple[Outcome, ...]:
     told: tuple[Outcome, ...] = ()
@@ -90,6 +95,16 @@ def after(session: Session, *events: Heard) -> Session:
 
 def said(text: str) -> AgentMessageChunk:
     return AgentMessageChunk(text=text, recording=None, closing=False)
+
+
+def unsaid(*written: str, spoken: str = "") -> Unsaid:
+    return Unsaid(
+        said=len(spoken),
+        written=sum(len(each.strip()) for each in written),
+        ratio=UNSAID_RATIO,
+        floor=UNSAID_MINIMUM,
+        text="".join(written),
+    )
 
 
 def child(*, label: str | None, state: str | None) -> ChildChanged:
@@ -117,12 +132,13 @@ def test_the_text_the_assistant_writes_is_never_said() -> None:
 
 
 def test_a_turn_that_wrote_text_and_said_nothing_reminds_the_assistant_instead_of_ending() -> None:
-    assert heard(QUIET, Prompted(), Said(text="Done."), ANSWERED) == (TurnStarted(), UNSAID)
+    assert heard(QUIET, Prompted(), Said(text="Done."), ANSWERED) == (TurnStarted(), unsaid("Done."), UNSAID)
 
 
 def test_a_reminded_turn_that_says_nothing_again_ends_in_silence() -> None:
     assert heard(QUIET, Prompted(), Said(text="Done."), ANSWERED, Said(text="Done."), ANSWERED) == (
         TurnStarted(),
+        unsaid("Done."),
         UNSAID,
         ENDED,
     )
@@ -170,11 +186,26 @@ def test_a_turn_that_says_a_little_and_writes_beyond_the_minimum_reminds_the_ass
     assert written_beside_said(written=121, said=10)[-1] == UNSAID
 
 
+def test_a_reminder_tells_what_was_said_and_written_and_the_threshold_crossed() -> None:
+    assert heard(QUIET, Prompted(), spoke(SHORT_REPLY), *LONG_TEXT, ANSWERED)[-2] == unsaid(
+        *WRITTEN_LIST, spoken=SHORT_REPLY
+    )
+
+
+def test_a_reminder_of_an_unreported_result_tells_nothing_unsaid() -> None:
+    assert heard(RUNNING, REPORTED, Said(text="Done."), ANSWERED) == (UNREPORTED,)
+
+
+def test_the_text_written_before_a_turn_is_not_told_in_its_reminder() -> None:
+    assert heard(QUIET, Said(text="Earlier."), Prompted(), Said(text="Done."), ANSWERED)[-2] == unsaid("Done.")
+
+
 def test_a_turn_that_says_a_short_sentence_beside_much_text_is_reminded_once() -> None:
     once = (spoke(SHORT_REPLY), *LONG_TEXT, ANSWERED)
     assert heard(QUIET, Prompted(), *once, *once) == (
         TurnStarted(),
         said(SHORT_REPLY),
+        unsaid(*WRITTEN_LIST, spoken=SHORT_REPLY),
         UNSAID,
         said(SHORT_REPLY),
         ENDED,
@@ -369,6 +400,7 @@ def test_a_notice_of_the_bridge_is_said() -> None:
 def test_what_the_bridge_tells_is_said_and_does_not_count_as_the_assistant_speaking() -> None:
     assert heard(RUNNING, Said(text="Let me run it."), Told(text="rm is refused."), ANSWERED) == (
         said("rm is refused."),
+        unsaid("Let me run it."),
         UNSAID,
     )
 
@@ -584,7 +616,12 @@ def test_a_turn_that_ends_before_the_assistant_speaks_leaves_no_refusal_behind()
 
 
 def test_a_turn_reminded_before_the_assistant_speaks_still_refuses_its_tools() -> None:
-    assert heard(QUIET, ASKED, Said(text="Done."), ANSWERED, BEFORE) == (TurnStarted(), UNSAID, REFUSED)
+    assert heard(QUIET, ASKED, Said(text="Done."), ANSWERED, BEFORE) == (
+        TurnStarted(),
+        unsaid("Done."),
+        UNSAID,
+        REFUSED,
+    )
 
 
 UNANNOUNCED: Final = replace(RUNNING, unannounced=True, words=("Note.", "Hello."))
@@ -601,7 +638,7 @@ def test_the_cancelled_prompt_rejected_leaves_the_refusal_told_and_the_turn_runn
 
 def test_a_turn_cancelled_twice_before_speaking_is_reminded_of_its_text_with_its_tools_still_refused() -> None:
     assert after(QUIET, *TOLD_AGAIN, Said(text="Done."), ANSWERED) == replace(
-        UNANNOUNCED, refused=True, written=len("Done."), reminding=True
+        UNANNOUNCED, refused=True, written=len("Done."), writing="Done.", reminding=True
     )
 
 

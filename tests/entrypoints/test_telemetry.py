@@ -16,6 +16,7 @@ from aican.features.conversation.domain.turn_trace import (
     Report,
     Span,
     Understood,
+    Unsaid,
 )
 
 pytestmark = pytest.mark.anyio
@@ -81,6 +82,10 @@ TRANSLATED: tuple[tuple[Report, reports.Report], ...] = (
         ),
     ),
     (AudioStalled(waited=0.25), reports.AudioStalled(waited=0.25)),
+    (
+        Unsaid(said=4, written=150, ratio=3, floor=120, text="A long list.", at=2.0),
+        reports.Unsaid(said=4, written=150, ratio=3, floor=120, text="A long list.", at=2.0),
+    ),
 )
 
 
