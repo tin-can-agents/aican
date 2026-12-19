@@ -65,6 +65,13 @@ BEFORE: Final = UsedTool(speaking=False)
 SPEAKING: Final = UsedTool(speaking=True)
 REFUSED: Final = Refuse(words=("Note.", "Hello."), told=True)
 REJECTED: Final = Rejected(text="The agent could not answer.")
+SHORT_REPLY: Final = "Here is the full list."
+LONG_REPLY: Final = "Milk, eggs, flour, butter, sugar, salt, yeast, apples, pears, cheese, rice and coffee."
+LONG_TEXT: Final = (
+    Said(text="1. Milk, two litres\n2. Eggs, a dozen\n3. Flour, one kilo\n4. Butter, salted\n"),
+    Said(text="5. Sugar, brown\n6. Salt, coarse\n7. Yeast, dry\n8. Apples, four\n9. Pears, ripe\n"),
+    Said(text="10. Cheese, a hard one\n11. Rice, basmati\n12. Coffee, ground\n"),
+)
 
 
 def heard(session: Session, *events: Heard) -> tuple[Outcome, ...]:
@@ -126,8 +133,27 @@ def test_the_turn_after_a_reminded_one_may_be_reminded_again() -> None:
     assert heard(QUIET, *reminded, *reminded).count(UNSAID) == 2
 
 
-def test_a_turn_that_spoke_and_wrote_more_ends() -> None:
+def test_a_turn_that_spoke_and_wrote_a_little_more_ends() -> None:
     assert heard(QUIET, Prompted(), spoke("Here."), Said(text="Details."), ANSWERED)[-1] == ENDED
+
+
+def test_a_turn_that_says_a_short_sentence_and_writes_much_more_reminds_the_assistant() -> None:
+    assert heard(QUIET, Prompted(), spoke(SHORT_REPLY), *LONG_TEXT, ANSWERED)[-1] == UNSAID
+
+
+def test_a_turn_that_says_most_of_what_it_writes_ends() -> None:
+    assert heard(QUIET, Prompted(), spoke(LONG_REPLY), Said(text="The list is above."), ANSWERED)[-1] == ENDED
+
+
+def test_a_turn_that_says_a_short_sentence_beside_much_text_is_reminded_once() -> None:
+    once = (spoke(SHORT_REPLY), *LONG_TEXT, ANSWERED)
+    assert heard(QUIET, Prompted(), *once, *once) == (
+        TurnStarted(),
+        said(SHORT_REPLY),
+        UNSAID,
+        said(SHORT_REPLY),
+        ENDED,
+    )
 
 
 def test_a_turn_without_text_ends_in_silence() -> None:
@@ -550,7 +576,7 @@ def test_the_cancelled_prompt_rejected_leaves_the_refusal_told_and_the_turn_runn
 
 def test_a_turn_cancelled_twice_before_speaking_is_reminded_of_its_text_with_its_tools_still_refused() -> None:
     assert after(QUIET, *TOLD_AGAIN, Said(text="Done."), ANSWERED) == replace(
-        UNANNOUNCED, refused=True, wrote=True, reminding=True
+        UNANNOUNCED, refused=True, written=len("Done."), reminding=True
     )
 
 
@@ -559,7 +585,9 @@ def test_a_turn_cancelled_twice_before_speaking_leaves_nothing_behind() -> None:
 
 
 def test_what_the_assistant_says_lifts_the_refusal_and_keeps_the_words() -> None:
-    assert after(QUIET, ASKED, spoke("Let me look.")) == replace(UNANNOUNCED, unannounced=False, spoke=True, aloud=True)
+    assert after(QUIET, ASKED, spoke("Let me look.")) == replace(
+        UNANNOUNCED, unannounced=False, said=len("Let me look."), aloud=True
+    )
 
 
 def test_a_tool_that_speaks_lifts_the_refusal_and_keeps_the_rest() -> None:

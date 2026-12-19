@@ -87,6 +87,12 @@ def test_a_turn_is_reminded_at_most_once(turns: list[tuple[list[str], list[str]]
     assert count(told, Remind) <= len(turns)
 
 
+@given(chunks=st.lists(WORDS))
+def test_a_turn_that_says_what_it_writes_is_never_reminded(chunks: list[str]) -> None:
+    _, told = played(turn(chunks, chunks))
+    assert count(told, Remind) == 0
+
+
 @given(chunks=st.lists(WORDS), replies=st.lists(WORDS))
 def test_only_what_is_sent_to_be_said_is_said(chunks: list[str], replies: list[str]) -> None:
     _, told = played(turn(chunks, replies))
