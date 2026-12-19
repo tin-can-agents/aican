@@ -23,6 +23,7 @@ COMMAND_TOOLS: Final = frozenset({"Bash", "PowerShell"})
 COMPLETED: Final = "completed"
 ENDED_CALLS: Final = frozenset({COMPLETED, "failed"})
 UNSAID_RATIO: Final = 3
+UNSAID_MINIMUM: Final = 120
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -245,12 +246,17 @@ def _spoken(text: str) -> AgentMessageChunk:
     return AgentMessageChunk(text=text, recording=None, closing=False)
 
 
+def _unsaid(session: Session) -> bool:
+    beyond = session.written > UNSAID_RATIO * session.said
+    return beyond and (not session.said or session.written > UNSAID_MINIMUM)
+
+
 def _unheard(session: Session, *, stopped: bool) -> Unheard | None:
     if session.reminding or stopped:
         return None
     if session.unreported:
         return Unheard.RESULT
-    return Unheard.TEXT if session.written > UNSAID_RATIO * session.said else None
+    return Unheard.TEXT if _unsaid(session) else None
 
 
 def _reminded(session: Session, unheard: Unheard) -> tuple[Session, Remind]:

@@ -145,6 +145,31 @@ def test_a_turn_that_says_most_of_what_it_writes_ends() -> None:
     assert heard(QUIET, Prompted(), spoke(LONG_REPLY), Said(text="The list is above."), ANSWERED)[-1] == ENDED
 
 
+def test_a_turn_that_says_a_short_sentence_beside_a_short_note_ends() -> None:
+    note = Said(text="The notes are in /home/user/notes/shopping.md, beside last week's list.")
+    assert heard(QUIET, Prompted(), spoke(SHORT_REPLY), note, ANSWERED)[-1] == ENDED
+
+
+def written_beside_said(*, written: int, said: int) -> tuple[Outcome, ...]:
+    return heard(QUIET, Prompted(), spoke("s" * said), Said(text="w" * written), ANSWERED)
+
+
+def test_a_turn_that_writes_three_times_what_it_says_ends() -> None:
+    assert written_beside_said(written=150, said=50)[-1] == ENDED
+
+
+def test_a_turn_that_writes_more_than_three_times_what_it_says_reminds_the_assistant() -> None:
+    assert written_beside_said(written=151, said=50)[-1] == UNSAID
+
+
+def test_a_turn_that_says_a_little_and_writes_up_to_the_minimum_ends() -> None:
+    assert written_beside_said(written=120, said=10)[-1] == ENDED
+
+
+def test_a_turn_that_says_a_little_and_writes_beyond_the_minimum_reminds_the_assistant() -> None:
+    assert written_beside_said(written=121, said=10)[-1] == UNSAID
+
+
 def test_a_turn_that_says_a_short_sentence_beside_much_text_is_reminded_once() -> None:
     once = (spoke(SHORT_REPLY), *LONG_TEXT, ANSWERED)
     assert heard(QUIET, Prompted(), *once, *once) == (
