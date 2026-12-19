@@ -22,6 +22,7 @@ UNTITLED_COMMAND: Final = "command"
 COMMAND_TOOLS: Final = frozenset({"Bash", "PowerShell"})
 COMPLETED: Final = "completed"
 ENDED_CALLS: Final = frozenset({COMPLETED, "failed"})
+UNSAID_RATIO: Final = 3
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -50,8 +51,8 @@ class Call:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Session:
     running: int
-    wrote: bool
-    spoke: bool
+    written: int
+    said: int
     reminding: bool
     aloud: bool
     unreported: bool
@@ -68,8 +69,8 @@ class Session:
 
 QUIET: Final = Session(
     running=0,
-    wrote=False,
-    spoke=False,
+    written=0,
+    said=0,
     reminding=False,
     aloud=False,
     unreported=False,
@@ -249,7 +250,7 @@ def _unheard(session: Session, *, stopped: bool) -> Unheard | None:
         return None
     if session.unreported:
         return Unheard.RESULT
-    return Unheard.TEXT if session.wrote and not session.spoke else None
+    return Unheard.TEXT if session.written > UNSAID_RATIO * session.said else None
 
 
 def _reminded(session: Session, unheard: Unheard) -> tuple[Session, Remind]:
@@ -271,8 +272,8 @@ def _ended(session: Session) -> tuple[Session, tuple[Outcome, ...]]:
     ended = replace(
         session,
         running=0,
-        wrote=False,
-        spoke=False,
+        written=0,
+        said=0,
         reminding=False,
         aloud=False,
         unreported=False,
@@ -442,9 +443,11 @@ def _for_calls(session: Session, event: Called | Billed | Closed) -> tuple[Sessi
 def _for_root(session: Session, event: Said | Spoke | Told | Noticed) -> tuple[Session, tuple[Outcome, ...]]:
     match event:
         case Said(text=text):
-            return replace(session, wrote=session.wrote or (session.running > 0 and bool(text.strip()))), ()
+            written = len(text.strip()) if session.running else 0
+            return replace(session, written=session.written + written), ()
         case Spoke(chunk=chunk):
-            return replace(session, spoke=True, aloud=True, unannounced=False), (chunk,)
+            said = session.said + len(chunk.text.strip())
+            return replace(session, said=said, aloud=True, unannounced=False), (chunk,)
         case _:
             return session, (_spoken(event.text),)
 
@@ -452,7 +455,7 @@ def _for_root(session: Session, event: Said | Spoke | Told | Noticed) -> tuple[S
 def _prompted(session: Session) -> tuple[Session, tuple[Outcome, ...]]:
     if session.running:
         return replace(session, running=session.running + 1), ()
-    return replace(session, running=1, spoke=False, delegated=False), (TurnStarted(),)
+    return replace(session, running=1, said=0, delegated=False), (TurnStarted(),)
 
 
 def _asked(session: Session, event: Asked) -> tuple[Session, tuple[Outcome, ...]]:
