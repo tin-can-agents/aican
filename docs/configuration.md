@@ -562,7 +562,7 @@ The median response latency, the wait you hear:
 zcat -f ~/.local/state/aican/telemetry/traces.jsonl* | jq -s '[.[].resourceSpans[].scopeSpans[].spans[] | select(.name == "turn") | .attributes[] | select(.key == "response.latency") | .value.doubleValue] | sort | .[length / 2 | floor]'
 ```
 
-What was said and what the bridge understood, one line each, oldest first:
+What was said and what the bridge understood, one line each, oldest first, once `minimum_severity` keeps the [events](#events) that hold it:
 
 ```bash
 zcat -f $(ls -tr ~/.local/state/aican/telemetry/logs.jsonl*) | jq -r '.resourceLogs[].scopeLogs[].logRecords[] | select(.eventName == "aican.utterance.forwarded") | (.attributes | map({(.key): .value}) | add) as $a | [$a["aican.utterance.text"].stringValue, ($a["aican.route.name"].stringValue // $a["aican.route.fallback"].stringValue // "-")] | @tsv'
@@ -572,14 +572,23 @@ zcat -f $(ls -tr ~/.local/state/aican/telemetry/logs.jsonl*) | jq -r '.resourceL
 
 ### Events
 
-Each utterance forwarded to Claude, each acknowledgement played, and each reminder of text the agent left unsaid, is one [OpenTelemetry log record](https://opentelemetry.io/docs/specs/otel/logs/data-model/) named by its `eventName`, at `INFO`, timed by its `timeUnixNano`. The bridge only reports them; reading them, to build a corpus of what was said or to tune the routes, is left to tools outside it.
+Each utterance forwarded to Claude, each acknowledgement played, and each reminder of text the agent left unsaid, is one [OpenTelemetry log record](https://opentelemetry.io/docs/specs/otel/logs/data-model/) named by its `eventName`, timed by its `timeUnixNano`, and given the [severity](https://opentelemetry.io/docs/specs/otel/logs/data-model/#field-severitynumber) of OpenTelemetry its content calls for, in `severityNumber` and `severityText` ([ADR-086](decisions/ADR-086-each-event-has-a-severity-and-those-below-a-minimum-are-dropped.md)): an event that holds the words you said, word for word, is a `TRACE`, one that holds the text the agent wrote, word for word, a `DEBUG`. The bridge only reports them; reading them, to build a corpus of what was said or to tune the routes, is left to tools outside it.
+
+`telemetry.opentelemetry.minimum_severity` drops every event below it, in the files and over OTLP alike, and is `"info"` by default, so that none of these events is kept until you ask for them. To keep them all:
+
+```toml
+[telemetry.opentelemetry]
+minimum_severity = "trace"
+```
+
+`"debug"` keeps the reminders without your words. A change applies at once, like the rest of `[telemetry]` ([Reload the settings](#reload-the-settings)); the traces and metrics are never dropped.
 
 - `aican.utterance.forwarded`, when the words reach Claude: `aican.utterance.text`, the transcription, pieces said with pauses joined; `aican.utterance.interrupted`, whether they cut Claude's voice; `aican.voice.end_time_unix_nano`, the end of the last voice; `aican.route.name`, the route taken, left out when none is; `aican.route.fallback`, when no route is taken, the pool the acknowledgement came from instead, `neutral` or `neutral_question`; `aican.route.ranking`, the three closest routes, closest first, each a `route` and its cosine `score`. The words are forwarded before their acknowledgement is chosen, so the sentence played is told by the next event.
 - `aican.acknowledgement.played`, when an acknowledgement is played: `aican.acknowledgement.sentence` and the `aican.utterance.text` it answers.
 - `aican.acknowledgement.chosen`, with `acknowledgement.adapter = "claude_code"`, when the acknowledgement is chosen: the `aican.utterance.text`; `aican.acknowledgement.source`, `phrased` when the model wrote it or `routed` when the router gave it; `aican.acknowledgement.reason`, why the router gave it, such as `late`, `no phrase`, `markup`, `forbidden`, `unvoiced` or `kept by the router`; `aican.acknowledgement.sentence`, left out when none plays; and, in seconds, `aican.acknowledgement.wait.duration`, how long your words waited for it, `aican.acknowledgement.phrasing.duration`, how long the model took, and `aican.acknowledgement.voicing.duration`, how long its voice took, each left out when that step did not happen or had not ended.
 - `aican.reminder.unsaid`, when a turn that wrote far more than it said is reminded to say it: `aican.reminder.said.characters` and `aican.reminder.written.characters`, the characters said aloud and written in the turn; `aican.reminder.ratio` and `aican.reminder.floor`, the threshold it crossed, more than `ratio` times as many characters written as said, and more than `floor` written once anything was said; `aican.reminder.text`, the whole text written in the turn, word for word. The reminder itself is logged as before; the event adds nothing to the log.
 
-These files hold what you said, and what the agent wrote, word for word. They stay on the machine, in the XDG state directory, which backups usually leave out, unless you back it up yourself; `telemetry.opentelemetry.retention` bounds how long they are kept. With an OTLP endpoint set, the events go to the collector with the traces, and with them your words.
+With `minimum_severity` at `"trace"`, these files hold what you said, and with `"debug"` or below what the agent wrote, word for word. They stay on the machine, in the XDG state directory, which backups usually leave out, unless you back it up yourself; `telemetry.opentelemetry.retention` bounds how long they are kept. With an OTLP endpoint set, the events kept go to the collector with the traces, and with them your words.
 
 ## Keep the files
 
