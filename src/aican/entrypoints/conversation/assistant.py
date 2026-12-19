@@ -18,6 +18,7 @@ from aican.features.conversation.abilities.hold_conversation.domain.assistant im
     ToolCallUpdate,
     TurnEnded,
     TurnStarted,
+    Unsaid,
 )
 from aican.features.conversation.domain.turn_taking import Recording
 from aican.features.standby.domain.standby import AgentQuit, EndConfirmed, HungUp
@@ -156,6 +157,8 @@ def update_of(update: ports.Update) -> SessionUpdate:
     match update:
         case ports.ClipStopRequested():
             return ClipStopRequested()
+        case ports.Unsaid(said=said, written=written, ratio=ratio, floor=floor, text=text):
+            return Unsaid(said=said, written=written, ratio=ratio, floor=floor, text=text)
         case ports.AgentMessageChunk(text=text, recording=recording, closing=closing):
             clip = None if recording is None else Recording(name=recording.name, path=recording.path)
             return AgentMessageChunk(text=text, recording=clip, closing=closing)

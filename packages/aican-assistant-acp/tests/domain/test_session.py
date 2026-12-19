@@ -9,9 +9,12 @@ from aican_assistant.ports import (
     ToolCallUpdate,
     TurnEnded,
     TurnStarted,
+    Unsaid,
 )
 from aican_assistant_acp.domain.session import (
     QUIET,
+    UNSAID_MINIMUM,
+    UNSAID_RATIO,
     UNTITLED,
     UNTITLED_COMMAND,
     Answered,
@@ -65,6 +68,15 @@ BEFORE: Final = UsedTool(speaking=False)
 SPEAKING: Final = UsedTool(speaking=True)
 REFUSED: Final = Refuse(words=("Note.", "Hello."), told=True)
 REJECTED: Final = Rejected(text="The agent could not answer.")
+SHORT_REPLY: Final = "Here is the full list."
+LONG_REPLY: Final = "Milk, eggs, flour, butter, sugar, salt, yeast, apples, pears, cheese, rice and coffee."
+LONG_TEXT: Final = (
+    Said(text="1. Milk, two litres\n2. Eggs, a dozen\n3. Flour, one kilo\n4. Butter, salted\n"),
+    Said(text="5. Sugar, brown\n6. Salt, coarse\n7. Yeast, dry\n8. Apples, four\n9. Pears, ripe\n"),
+    Said(text="10. Cheese, a hard one\n11. Rice, basmati\n12. Coffee, ground\n"),
+)
+
+WRITTEN_LIST: Final = tuple(each.text for each in LONG_TEXT)
 
 
 def heard(session: Session, *events: Heard) -> tuple[Outcome, ...]:
@@ -83,6 +95,16 @@ def after(session: Session, *events: Heard) -> Session:
 
 def said(text: str) -> AgentMessageChunk:
     return AgentMessageChunk(text=text, recording=None, closing=False)
+
+
+def unsaid(*written: str, spoken: str = "") -> Unsaid:
+    return Unsaid(
+        said=len(spoken),
+        written=sum(len(each.strip()) for each in written),
+        ratio=UNSAID_RATIO,
+        floor=UNSAID_MINIMUM,
+        text="".join(written),
+    )
 
 
 def child(*, label: str | None, state: str | None) -> ChildChanged:
@@ -110,12 +132,13 @@ def test_the_text_the_assistant_writes_is_never_said() -> None:
 
 
 def test_a_turn_that_wrote_text_and_said_nothing_reminds_the_assistant_instead_of_ending() -> None:
-    assert heard(QUIET, Prompted(), Said(text="Done."), ANSWERED) == (TurnStarted(), UNSAID)
+    assert heard(QUIET, Prompted(), Said(text="Done."), ANSWERED) == (TurnStarted(), unsaid("Done."), UNSAID)
 
 
 def test_a_reminded_turn_that_says_nothing_again_ends_in_silence() -> None:
     assert heard(QUIET, Prompted(), Said(text="Done."), ANSWERED, Said(text="Done."), ANSWERED) == (
         TurnStarted(),
+        unsaid("Done."),
         UNSAID,
         ENDED,
     )
@@ -126,8 +149,67 @@ def test_the_turn_after_a_reminded_one_may_be_reminded_again() -> None:
     assert heard(QUIET, *reminded, *reminded).count(UNSAID) == 2
 
 
-def test_a_turn_that_spoke_and_wrote_more_ends() -> None:
+def test_a_turn_that_spoke_and_wrote_a_little_more_ends() -> None:
     assert heard(QUIET, Prompted(), spoke("Here."), Said(text="Details."), ANSWERED)[-1] == ENDED
+
+
+def test_a_turn_that_says_a_short_sentence_and_writes_much_more_reminds_the_assistant() -> None:
+    assert heard(QUIET, Prompted(), spoke(SHORT_REPLY), *LONG_TEXT, ANSWERED)[-1] == UNSAID
+
+
+def test_a_turn_that_says_most_of_what_it_writes_ends() -> None:
+    assert heard(QUIET, Prompted(), spoke(LONG_REPLY), Said(text="The list is above."), ANSWERED)[-1] == ENDED
+
+
+def test_a_turn_that_says_a_short_sentence_beside_a_short_note_ends() -> None:
+    note = Said(text="The notes are in /home/user/notes/shopping.md, beside last week's list.")
+    assert heard(QUIET, Prompted(), spoke(SHORT_REPLY), note, ANSWERED)[-1] == ENDED
+
+
+def written_beside_said(*, written: int, said: int) -> tuple[Outcome, ...]:
+    return heard(QUIET, Prompted(), spoke("s" * said), Said(text="w" * written), ANSWERED)
+
+
+def test_a_turn_that_writes_three_times_what_it_says_ends() -> None:
+    assert written_beside_said(written=150, said=50)[-1] == ENDED
+
+
+def test_a_turn_that_writes_more_than_three_times_what_it_says_reminds_the_assistant() -> None:
+    assert written_beside_said(written=151, said=50)[-1] == UNSAID
+
+
+def test_a_turn_that_says_a_little_and_writes_up_to_the_minimum_ends() -> None:
+    assert written_beside_said(written=120, said=10)[-1] == ENDED
+
+
+def test_a_turn_that_says_a_little_and_writes_beyond_the_minimum_reminds_the_assistant() -> None:
+    assert written_beside_said(written=121, said=10)[-1] == UNSAID
+
+
+def test_a_reminder_tells_what_was_said_and_written_and_the_threshold_crossed() -> None:
+    assert heard(QUIET, Prompted(), spoke(SHORT_REPLY), *LONG_TEXT, ANSWERED)[-2] == unsaid(
+        *WRITTEN_LIST, spoken=SHORT_REPLY
+    )
+
+
+def test_a_reminder_of_an_unreported_result_tells_nothing_unsaid() -> None:
+    assert heard(RUNNING, REPORTED, Said(text="Done."), ANSWERED) == (UNREPORTED,)
+
+
+def test_the_text_written_before_a_turn_is_not_told_in_its_reminder() -> None:
+    assert heard(QUIET, Said(text="Earlier."), Prompted(), Said(text="Done."), ANSWERED)[-2] == unsaid("Done.")
+
+
+def test_a_turn_that_says_a_short_sentence_beside_much_text_is_reminded_once() -> None:
+    once = (spoke(SHORT_REPLY), *LONG_TEXT, ANSWERED)
+    assert heard(QUIET, Prompted(), *once, *once) == (
+        TurnStarted(),
+        said(SHORT_REPLY),
+        unsaid(*WRITTEN_LIST, spoken=SHORT_REPLY),
+        UNSAID,
+        said(SHORT_REPLY),
+        ENDED,
+    )
 
 
 def test_a_turn_without_text_ends_in_silence() -> None:
@@ -318,6 +400,7 @@ def test_a_notice_of_the_bridge_is_said() -> None:
 def test_what_the_bridge_tells_is_said_and_does_not_count_as_the_assistant_speaking() -> None:
     assert heard(RUNNING, Said(text="Let me run it."), Told(text="rm is refused."), ANSWERED) == (
         said("rm is refused."),
+        unsaid("Let me run it."),
         UNSAID,
     )
 
@@ -533,7 +616,12 @@ def test_a_turn_that_ends_before_the_assistant_speaks_leaves_no_refusal_behind()
 
 
 def test_a_turn_reminded_before_the_assistant_speaks_still_refuses_its_tools() -> None:
-    assert heard(QUIET, ASKED, Said(text="Done."), ANSWERED, BEFORE) == (TurnStarted(), UNSAID, REFUSED)
+    assert heard(QUIET, ASKED, Said(text="Done."), ANSWERED, BEFORE) == (
+        TurnStarted(),
+        unsaid("Done."),
+        UNSAID,
+        REFUSED,
+    )
 
 
 UNANNOUNCED: Final = replace(RUNNING, unannounced=True, words=("Note.", "Hello."))
@@ -550,7 +638,7 @@ def test_the_cancelled_prompt_rejected_leaves_the_refusal_told_and_the_turn_runn
 
 def test_a_turn_cancelled_twice_before_speaking_is_reminded_of_its_text_with_its_tools_still_refused() -> None:
     assert after(QUIET, *TOLD_AGAIN, Said(text="Done."), ANSWERED) == replace(
-        UNANNOUNCED, refused=True, wrote=True, reminding=True
+        UNANNOUNCED, refused=True, written=len("Done."), writing="Done.", reminding=True
     )
 
 
@@ -559,7 +647,9 @@ def test_a_turn_cancelled_twice_before_speaking_leaves_nothing_behind() -> None:
 
 
 def test_what_the_assistant_says_lifts_the_refusal_and_keeps_the_words() -> None:
-    assert after(QUIET, ASKED, spoke("Let me look.")) == replace(UNANNOUNCED, unannounced=False, spoke=True, aloud=True)
+    assert after(QUIET, ASKED, spoke("Let me look.")) == replace(
+        UNANNOUNCED, unannounced=False, said=len("Let me look."), aloud=True
+    )
 
 
 def test_a_tool_that_speaks_lifts_the_refusal_and_keeps_the_rest() -> None:

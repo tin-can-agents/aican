@@ -13,14 +13,17 @@ from aican_telemetry_sink.reports import (
     Forwarded,
     Span,
     Understood,
+    Unsaid,
 )
 from aican_telemetry_sink_opentelemetry.domain.moments import NANOSECONDS
+from aican_telemetry_sink_opentelemetry.domain.severities import Severity
 from aican_telemetry_sink_opentelemetry.implementation.opentelemetry.engine import (
     OpenTelemetry,
     epoch_of,
     opened_telemetry,
     writing_to,
 )
+from opentelemetry._logs import SeverityNumber
 from opentelemetry.proto_json.collector.logs.v1.logs_service import ExportLogsServiceRequest
 from opentelemetry.proto_json.collector.metrics.v1.metrics_service import ExportMetricsServiceRequest
 from opentelemetry.proto_json.collector.trace.v1.trace_service import ExportTraceServiceRequest
@@ -98,6 +101,9 @@ LATE = AcknowledgementChosen(
     waited=0.5,
     at=2.4,
 )
+UNSAID = Unsaid(said=22, written=208, ratio=3, floor=120, text="1. Milk\n2. Eggs\n", at=3.5)
+
+type Event = Forwarded | Acknowledged | AcknowledgementChosen | Unsaid
 
 
 @dataclass(frozen=True)
@@ -108,8 +114,7 @@ class Exported:
     logs: InMemoryLogRecordExporter
 
 
-@pytest.fixture
-def exported() -> Exported:
+def exported_at(minimum: Severity) -> Exported:
     spans = InMemorySpanExporter()
     tracers = TracerProvider()
     tracers.add_span_processor(SimpleSpanProcessor(spans))
@@ -123,23 +128,27 @@ def exported() -> Exported:
         meters.get_meter("test"),
         loggers.get_logger("test"),
         lambda at: round(at * NANOSECONDS),
+        minimum,
     )
     return Exported(telemetry=telemetry, spans=spans, metrics=metrics, logs=logs)
 
 
-def logged(exported: Exported, *reports: Forwarded | Acknowledged | AcknowledgementChosen) -> list[ReadableLogRecord]:
+@pytest.fixture
+def exported() -> Exported:
+    return exported_at(Severity.TRACE)
+
+
+def logged(exported: Exported, *reports: Event) -> list[ReadableLogRecord]:
     _ = [exported.telemetry(report) for report in reports]
     return list(exported.logs.get_finished_logs())
 
 
-def event_of(
-    exported: Exported, report: Forwarded | Acknowledged | AcknowledgementChosen
-) -> tuple[str | None, int | None]:
+def event_of(exported: Exported, report: Event) -> tuple[str | None, int | None]:
     record = logged(exported, report)[0].log_record
     return record.event_name, record.timestamp
 
 
-def attributes_of(exported: Exported, report: Forwarded | Acknowledged | AcknowledgementChosen) -> dict[str, object]:
+def attributes_of(exported: Exported, report: Event) -> dict[str, object]:
     return dict(logged(exported, report)[0].log_record.attributes or {})
 
 
@@ -308,8 +317,43 @@ def test_an_acknowledgement_left_to_the_router_tells_why_and_leaves_out_what_nev
     }
 
 
-def test_the_events_are_logged_at_the_info_level(exported: Exported) -> None:
-    assert [each.log_record.severity_text for each in logged(exported, QUESTION, ACKNOWLEDGED)] == ["INFO", "INFO"]
+def test_a_reminder_of_text_left_unsaid_is_one_event_at_the_time_it_was_reminded(exported: Exported) -> None:
+    assert event_of(exported, UNSAID) == ("aican.reminder.unsaid", round(3.5 * NANOSECONDS))
+
+
+def test_a_reminder_of_text_left_unsaid_tells_what_was_said_and_written_and_the_threshold(exported: Exported) -> None:
+    assert attributes_of(exported, UNSAID) == {
+        "aican.reminder.said.characters": 22,
+        "aican.reminder.written.characters": 208,
+        "aican.reminder.ratio": 3,
+        "aican.reminder.floor": 120,
+        "aican.reminder.text": "1. Milk\n2. Eggs\n",
+    }
+
+
+def test_each_event_is_logged_with_the_name_of_its_severity(exported: Exported) -> None:
+    assert [each.log_record.severity_text for each in logged(exported, QUESTION, ACKNOWLEDGED, PHRASED, UNSAID)] == [
+        "TRACE",
+        "TRACE",
+        "TRACE",
+        "DEBUG",
+    ]
+
+
+def test_each_event_is_logged_with_the_number_of_its_severity(exported: Exported) -> None:
+    assert [each.log_record.severity_number for each in logged(exported, QUESTION, UNSAID)] == [
+        SeverityNumber.TRACE,
+        SeverityNumber.DEBUG,
+    ]
+
+
+def test_the_events_below_the_minimum_severity_are_dropped() -> None:
+    assert logged(exported_at(Severity.INFO), QUESTION, ACKNOWLEDGED, PHRASED, UNSAID) == []
+
+
+def test_the_events_at_the_minimum_severity_are_kept() -> None:
+    names = [each.log_record.event_name for each in logged(exported_at(Severity.DEBUG), QUESTION, UNSAID)]
+    assert names == ["aican.reminder.unsaid"]
 
 
 def test_the_clock_is_turned_into_the_time_since_the_epoch() -> None:
@@ -318,7 +362,7 @@ def test_the_clock_is_turned_into_the_time_since_the_epoch() -> None:
 
 
 def test_the_global_providers_give_a_telemetry() -> None:
-    assert isinstance(OpenTelemetry.from_globals(lambda: 0.0), OpenTelemetry)
+    assert isinstance(OpenTelemetry.from_globals(lambda: 0.0, Severity.INFO), OpenTelemetry)
 
 
 @dataclass(frozen=True)
@@ -337,7 +381,7 @@ def written() -> Iterator[Written]:
     traces, metrics, logs = StringIO(), StringIO(), StringIO()
     tracers, meters, loggers = writing_to(traces, metrics, logs, {"service.name": "aican", "aican.hearing.settle": 1.5})
     yield Written(
-        telemetry=OpenTelemetry.from_providers(tracers, meters, loggers, lambda: 0.0),
+        telemetry=OpenTelemetry.from_providers(tracers, meters, loggers, lambda: 0.0, Severity.TRACE),
         tracers=tracers,
         meters=meters,
         loggers=loggers,
@@ -490,7 +534,7 @@ def traced_while_disabled(monkeypatch: pytest.MonkeyPatch) -> str:
     monkeypatch.setenv("OTEL_SDK_DISABLED", "true")
     traces, logs = StringIO(), StringIO()
     tracers, meters, loggers = writing_to(traces, StringIO(), logs, {})
-    telemetry = OpenTelemetry.from_providers(tracers, meters, loggers, lambda: 0.0)
+    telemetry = OpenTelemetry.from_providers(tracers, meters, loggers, lambda: 0.0, Severity.TRACE)
     telemetry(TURN)
     telemetry(QUESTION)
     tracers.shutdown()
@@ -516,7 +560,7 @@ def without_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def events_written_once_left(directory: Path) -> str:
-    with opened_telemetry(lambda: 0.0, directory, 30, {}) as telemetry:
+    with opened_telemetry(lambda: 0.0, directory, 30, Severity.TRACE, {}) as telemetry:
         telemetry(ACKNOWLEDGED)
     return (directory / "logs.jsonl").read_text(encoding="utf-8")
 
@@ -525,7 +569,7 @@ def test_without_an_endpoint_the_traces_metrics_and_events_have_their_own_files(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     without_endpoint(monkeypatch)
-    with opened_telemetry(lambda: 0.0, tmp_path / "telemetry", 30, {}):
+    with opened_telemetry(lambda: 0.0, tmp_path / "telemetry", 30, Severity.TRACE, {}):
         assert sorted(path.name for path in (tmp_path / "telemetry").iterdir()) == [
             "logs.jsonl",
             "metrics.jsonl",
@@ -542,6 +586,6 @@ def test_leaving_the_telemetry_written_to_files_writes_what_it_holds(
 
 def test_with_an_endpoint_no_file_is_written(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://127.0.0.1:4317")
-    with opened_telemetry(lambda: 0.0, tmp_path / "telemetry", 30, {}) as telemetry:
+    with opened_telemetry(lambda: 0.0, tmp_path / "telemetry", 30, Severity.TRACE, {}) as telemetry:
         telemetry(ACKNOWLEDGED)
     assert not (tmp_path / "telemetry").exists()

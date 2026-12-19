@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from aican_telemetry_sink.reports import Acknowledged, AcknowledgementChosen, FinishedTurn, Forwarded
+    from aican_telemetry_sink.reports import Acknowledged, AcknowledgementChosen, FinishedTurn, Forwarded, Unsaid
 
 type Attribute = str | int | float | bool | tuple[Mapping[str, str | float], ...]
 
@@ -43,4 +43,14 @@ def chosen_attributes(report: AcknowledgementChosen) -> dict[str, Attribute]:
         "aican.acknowledgement.source": report.source,
         "aican.acknowledgement.wait.duration": report.waited,
         **{key: value for key, value in optional.items() if value is not None},
+    }
+
+
+def unsaid_attributes(report: Unsaid) -> dict[str, Attribute]:
+    return {
+        "aican.reminder.said.characters": report.said,
+        "aican.reminder.written.characters": report.written,
+        "aican.reminder.ratio": report.ratio,
+        "aican.reminder.floor": report.floor,
+        "aican.reminder.text": report.text,
     }

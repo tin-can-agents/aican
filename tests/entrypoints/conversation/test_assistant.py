@@ -36,6 +36,7 @@ from aican.features.conversation.abilities.hold_conversation.domain.assistant im
     ToolCallUpdate,
     TurnEnded,
     TurnStarted,
+    Unsaid,
 )
 from aican.features.conversation.domain.turn_taking import Recording
 from aican.features.standby.domain.standby import AgentQuit, EndConfirmed, HungUp
@@ -80,6 +81,10 @@ async def publish(_event: Event, /) -> None:
             AgentMessageChunk(text="", recording=Recording(name="a", path="/a"), closing=False),
         ),
         (ports.ClipStopRequested(), ClipStopRequested()),
+        (
+            ports.Unsaid(said=4, written=150, ratio=3, floor=120, text="A long list."),
+            Unsaid(said=4, written=150, ratio=3, floor=120, text="A long list."),
+        ),
         (ports.TurnStarted(), TurnStarted()),
         (ports.TurnEnded(working=True), TurnEnded(working=True)),
         (ports.TurnEnded(working=False), TurnEnded(working=False)),

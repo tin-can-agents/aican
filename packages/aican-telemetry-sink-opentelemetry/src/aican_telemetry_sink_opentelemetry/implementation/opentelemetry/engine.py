@@ -13,6 +13,7 @@ from aican_telemetry_sink.reports import (
     Counted,
     FinishedTurn,
     Forwarded,
+    Unsaid,
 )
 from opentelemetry import _logs, metrics, trace
 from opentelemetry._logs import SeverityNumber
@@ -31,9 +32,11 @@ from aican_telemetry_sink_opentelemetry.domain.attributes import (
     forwarded_attributes,
     played_attributes,
     turn_attributes,
+    unsaid_attributes,
 )
 from aican_telemetry_sink_opentelemetry.domain.exports import exports_telemetry
 from aican_telemetry_sink_opentelemetry.domain.moments import nanoseconds
+from aican_telemetry_sink_opentelemetry.domain.severities import Severity, kept, severity_of
 from aican_telemetry_sink_opentelemetry.implementation.opentelemetry.text import RotatingText
 
 if TYPE_CHECKING:
@@ -49,6 +52,8 @@ if TYPE_CHECKING:
     from opentelemetry.trace import Tracer
     from opentelemetry.trace import TracerProvider as AnyTracerProvider
     from opentelemetry.util.types import AttributeValue
+
+    from aican_telemetry_sink_opentelemetry.domain.severities import Event
 
 logger = logging.getLogger(__name__)
 
@@ -91,9 +96,12 @@ class OpenTelemetry:
     events: Counter
     stalls: Histogram
     to_epoch: Callable[[float], int]
+    minimum: Severity
 
     @classmethod
-    def of(cls, tracer: Tracer, meter: Meter, logger: Logger, to_epoch: Callable[[float], int]) -> OpenTelemetry:
+    def of(
+        cls, tracer: Tracer, meter: Meter, logger: Logger, to_epoch: Callable[[float], int], minimum: Severity
+    ) -> OpenTelemetry:
         return cls(
             tracer=tracer,
             logger=logger,
@@ -113,11 +121,12 @@ class OpenTelemetry:
                 f"{NAME}.audio.stall.duration", unit="s", description="Gaps in the speaker's audio reaching the bridge"
             ),
             to_epoch=to_epoch,
+            minimum=minimum,
         )
 
     @classmethod
-    def from_globals(cls, clock: Callable[[], float]) -> OpenTelemetry:
-        return cls.of(trace.get_tracer(NAME), metrics.get_meter(NAME), _logs.get_logger(NAME), epoch_of(clock))
+    def from_globals(cls, clock: Callable[[], float], minimum: Severity) -> OpenTelemetry:
+        return cls.of(trace.get_tracer(NAME), metrics.get_meter(NAME), _logs.get_logger(NAME), epoch_of(clock), minimum)
 
     @classmethod
     def from_providers(
@@ -126,14 +135,20 @@ class OpenTelemetry:
         meters: AnyMeterProvider,
         loggers: AnyLoggerProvider,
         clock: Callable[[], float],
+        minimum: Severity,
     ) -> OpenTelemetry:
-        return cls.of(tracers.get_tracer(NAME), meters.get_meter(NAME), loggers.get_logger(NAME), epoch_of(clock))
+        return cls.of(
+            tracers.get_tracer(NAME), meters.get_meter(NAME), loggers.get_logger(NAME), epoch_of(clock), minimum
+        )
 
-    def _event(self, name: str, at: float, attributes: Mapping[str, AttributeValue]) -> None:
+    def _event(self, name: str, report: Event, attributes: Mapping[str, AttributeValue]) -> None:
+        severity = severity_of(report)
+        if not kept(severity, self.minimum):
+            return
         self.logger.emit(
-            timestamp=self.to_epoch(at),
-            severity_number=SeverityNumber.INFO,
-            severity_text="INFO",
+            timestamp=self.to_epoch(report.at),
+            severity_number=SeverityNumber(severity.value),
+            severity_text=severity.name,
             attributes=attributes,
             event_name=name,
         )
@@ -158,36 +173,40 @@ class OpenTelemetry:
                 self._trace(report)
             case Counted(name=name):
                 self.events.add(1, {"event": name})
-            case Forwarded(at=at, voice_end=voice_end):
-                self._event(f"{NAME}.utterance.forwarded", at, forwarded_attributes(report, self.to_epoch(voice_end)))
-            case Acknowledged(at=at):
+            case Forwarded(voice_end=voice_end):
                 self._event(
-                    f"{NAME}.acknowledgement.played",
-                    at,
-                    played_attributes(report),
+                    f"{NAME}.utterance.forwarded", report, forwarded_attributes(report, self.to_epoch(voice_end))
                 )
-            case AcknowledgementChosen(at=at):
-                self._event(f"{NAME}.acknowledgement.chosen", at, chosen_attributes(report))
+            case Acknowledged():
+                self._event(f"{NAME}.acknowledgement.played", report, played_attributes(report))
+            case AcknowledgementChosen():
+                self._event(f"{NAME}.acknowledgement.chosen", report, chosen_attributes(report))
             case AudioStalled(waited=waited):
                 self.stalls.record(waited)
+            case Unsaid():
+                self._event(f"{NAME}.reminder.unsaid", report, unsaid_attributes(report))
             case _:
                 assert_never(report)
 
 
 @contextmanager
 def opened_telemetry(
-    clock: Callable[[], float], directory: Path, kept: int, attributes: Mapping[str, AttributeValue]
+    clock: Callable[[], float],
+    directory: Path,
+    days: int,
+    minimum: Severity,
+    attributes: Mapping[str, AttributeValue],
 ) -> Generator[OpenTelemetry]:
     if exports_telemetry(os.environ):
         logger.info("telemetry exported over OTLP")
-        yield OpenTelemetry.from_globals(clock)
+        yield OpenTelemetry.from_globals(clock, minimum)
         return
     directory.mkdir(parents=True, exist_ok=True)
-    traces, measures, logs = (RotatingText(DailyFile(directory / name, kept=kept)) for name in FILES)
+    traces, measures, logs = (RotatingText(DailyFile(directory / name, kept=days)) for name in FILES)
     tracers, meters, loggers = writing_to(traces, measures, logs, {"service.name": NAME, **attributes})
     logger.info("telemetry written to %s", directory)
     try:
-        yield OpenTelemetry.from_providers(tracers, meters, loggers, clock)
+        yield OpenTelemetry.from_providers(tracers, meters, loggers, clock, minimum)
     finally:
         tracers.shutdown()
         meters.shutdown()

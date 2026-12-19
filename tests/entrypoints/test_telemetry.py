@@ -16,6 +16,7 @@ from aican.features.conversation.domain.turn_trace import (
     Report,
     Span,
     Understood,
+    Unsaid,
 )
 
 pytestmark = pytest.mark.anyio
@@ -81,6 +82,10 @@ TRANSLATED: tuple[tuple[Report, reports.Report], ...] = (
         ),
     ),
     (AudioStalled(waited=0.25), reports.AudioStalled(waited=0.25)),
+    (
+        Unsaid(said=4, written=150, ratio=3, floor=120, text="A long list.", at=2.0),
+        reports.Unsaid(said=4, written=150, ratio=3, floor=120, text="A long list.", at=2.0),
+    ),
 )
 
 
@@ -93,7 +98,9 @@ async def test_the_telemetry_of_the_settings_is_opened_with_the_attributes_of_th
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.delenv("OTEL_EXPORTER_OTLP_ENDPOINT", raising=False)
-    settings = TelemetrySettings.model_validate({"opentelemetry": {"directory": str(tmp_path)}})
+    settings = TelemetrySettings.model_validate(
+        {"opentelemetry": {"directory": str(tmp_path), "minimum_severity": "trace"}}
+    )
     async with opened_telemetry(settings, {"aican.language": "en"}, Bus(buffer=8).publish) as telemetry:
         telemetry(reports.Acknowledged(sentence="Let me see.", words="Where are we?", at=0.0))
     assert "aican.language" in (tmp_path / "logs.jsonl").read_text(encoding="utf-8")

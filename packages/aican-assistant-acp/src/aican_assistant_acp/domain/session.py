@@ -9,6 +9,7 @@ from aican_assistant.ports import (
     ToolCallUpdate,
     TurnEnded,
     TurnStarted,
+    Unsaid,
 )
 
 if TYPE_CHECKING:
@@ -22,6 +23,8 @@ UNTITLED_COMMAND: Final = "command"
 COMMAND_TOOLS: Final = frozenset({"Bash", "PowerShell"})
 COMPLETED: Final = "completed"
 ENDED_CALLS: Final = frozenset({COMPLETED, "failed"})
+UNSAID_RATIO: Final = 3
+UNSAID_MINIMUM: Final = 120
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -50,8 +53,9 @@ class Call:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Session:
     running: int
-    wrote: bool
-    spoke: bool
+    written: int
+    writing: str
+    said: int
     reminding: bool
     aloud: bool
     unreported: bool
@@ -68,8 +72,9 @@ class Session:
 
 QUIET: Final = Session(
     running=0,
-    wrote=False,
-    spoke=False,
+    written=0,
+    writing="",
+    said=0,
     reminding=False,
     aloud=False,
     unreported=False,
@@ -244,16 +249,34 @@ def _spoken(text: str) -> AgentMessageChunk:
     return AgentMessageChunk(text=text, recording=None, closing=False)
 
 
+def _unsaid(session: Session) -> bool:
+    beyond = session.written > UNSAID_RATIO * session.said
+    return beyond and (not session.said or session.written > UNSAID_MINIMUM)
+
+
 def _unheard(session: Session, *, stopped: bool) -> Unheard | None:
     if session.reminding or stopped:
         return None
     if session.unreported:
         return Unheard.RESULT
-    return Unheard.TEXT if session.wrote and not session.spoke else None
+    return Unheard.TEXT if _unsaid(session) else None
 
 
 def _reminded(session: Session, unheard: Unheard) -> tuple[Session, Remind]:
     return replace(session, running=1, reminding=True), Remind(unheard=unheard)
+
+
+def _unsaid_told(session: Session, unheard: Unheard) -> tuple[Update, ...]:
+    if unheard is Unheard.RESULT:
+        return ()
+    unsaid = Unsaid(
+        said=session.said,
+        written=session.written,
+        ratio=UNSAID_RATIO,
+        floor=UNSAID_MINIMUM,
+        text=session.writing,
+    )
+    return (unsaid,)
 
 
 def _answered(session: Session, event: Answered) -> tuple[Session, tuple[Outcome, ...]]:
@@ -263,7 +286,7 @@ def _answered(session: Session, event: Answered) -> tuple[Session, tuple[Outcome
     unheard = _unheard(session, stopped=event.stopped)
     if unheard is not None:
         reminded, remind = _reminded(replace(session, cancelling=False), unheard)
-        return reminded, (remind,)
+        return reminded, (*_unsaid_told(session, unheard), remind)
     return _ended(session)
 
 
@@ -271,8 +294,9 @@ def _ended(session: Session) -> tuple[Session, tuple[Outcome, ...]]:
     ended = replace(
         session,
         running=0,
-        wrote=False,
-        spoke=False,
+        written=0,
+        writing="",
+        said=0,
         reminding=False,
         aloud=False,
         unreported=False,
@@ -442,9 +466,12 @@ def _for_calls(session: Session, event: Called | Billed | Closed) -> tuple[Sessi
 def _for_root(session: Session, event: Said | Spoke | Told | Noticed) -> tuple[Session, tuple[Outcome, ...]]:
     match event:
         case Said(text=text):
-            return replace(session, wrote=session.wrote or (session.running > 0 and bool(text.strip()))), ()
+            if not session.running:
+                return session, ()
+            return replace(session, written=session.written + len(text.strip()), writing=session.writing + text), ()
         case Spoke(chunk=chunk):
-            return replace(session, spoke=True, aloud=True, unannounced=False), (chunk,)
+            said = session.said + len(chunk.text.strip())
+            return replace(session, said=said, aloud=True, unannounced=False), (chunk,)
         case _:
             return session, (_spoken(event.text),)
 
@@ -452,7 +479,7 @@ def _for_root(session: Session, event: Said | Spoke | Told | Noticed) -> tuple[S
 def _prompted(session: Session) -> tuple[Session, tuple[Outcome, ...]]:
     if session.running:
         return replace(session, running=session.running + 1), ()
-    return replace(session, running=1, spoke=False, delegated=False), (TurnStarted(),)
+    return replace(session, running=1, said=0, delegated=False), (TurnStarted(),)
 
 
 def _asked(session: Session, event: Asked) -> tuple[Session, tuple[Outcome, ...]]:
