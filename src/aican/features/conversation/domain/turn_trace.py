@@ -95,7 +95,17 @@ class AudioStalled:
     waited: float
 
 
-type Report = FinishedTurn | Counted | Forwarded | Acknowledged | AcknowledgementChosen | AudioStalled
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Unsaid:
+    said: int
+    written: int
+    ratio: int
+    floor: int
+    text: str
+    at: float
+
+
+type Report = FinishedTurn | Counted | Forwarded | Acknowledged | AcknowledgementChosen | AudioStalled | Unsaid
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

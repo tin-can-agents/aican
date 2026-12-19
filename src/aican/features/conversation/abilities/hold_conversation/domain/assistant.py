@@ -55,5 +55,14 @@ class ClipStopRequested:
     pass
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Unsaid:
+    said: int
+    written: int
+    ratio: int
+    floor: int
+    text: str
+
+
 type Activity = TurnStarted | TurnEnded | ToolCall | ToolCallUpdate | ToolCallCompleted
-type SessionUpdate = AgentMessageChunk | ClipStopRequested | Activity
+type SessionUpdate = AgentMessageChunk | ClipStopRequested | Unsaid | Activity

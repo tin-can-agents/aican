@@ -325,7 +325,9 @@ def _run(tunable: Tunable, flows: _Flows, settings: Settings, spoke: Callable[[]
         Rescuing(keeps=hearing.keeps, tell=hearing.told),
     )
     _ = tasks.start_soon(hold_conversation, tunable.base, flows.events_out, flows.events_in.clone(), flows.rebuilds_out)
-    _ = tasks.start_soon(relay_updates, pipeline.agent, pipeline.after_the_agent.stages, flows.events_in)
+    _ = tasks.start_soon(
+        relay_updates, pipeline.agent, pipeline.after_the_agent.stages, flows.events_in, sides.telemetry
+    )
 
 
 async def converse(

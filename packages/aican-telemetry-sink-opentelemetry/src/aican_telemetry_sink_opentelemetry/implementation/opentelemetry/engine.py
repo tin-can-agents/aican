@@ -13,6 +13,7 @@ from aican_telemetry_sink.reports import (
     Counted,
     FinishedTurn,
     Forwarded,
+    Unsaid,
 )
 from opentelemetry import _logs, metrics, trace
 from opentelemetry._logs import SeverityNumber
@@ -31,6 +32,7 @@ from aican_telemetry_sink_opentelemetry.domain.attributes import (
     forwarded_attributes,
     played_attributes,
     turn_attributes,
+    unsaid_attributes,
 )
 from aican_telemetry_sink_opentelemetry.domain.exports import exports_telemetry
 from aican_telemetry_sink_opentelemetry.domain.moments import nanoseconds
@@ -170,6 +172,8 @@ class OpenTelemetry:
                 self._event(f"{NAME}.acknowledgement.chosen", at, chosen_attributes(report))
             case AudioStalled(waited=waited):
                 self.stalls.record(waited)
+            case Unsaid(at=at):
+                self._event(f"{NAME}.reminder.unsaid", at, unsaid_attributes(report))
             case _:
                 assert_never(report)
 

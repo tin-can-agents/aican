@@ -1,9 +1,17 @@
-from aican_telemetry_sink.reports import Acknowledged, AcknowledgementChosen, FinishedTurn, Forwarded, Understood
+from aican_telemetry_sink.reports import (
+    Acknowledged,
+    AcknowledgementChosen,
+    FinishedTurn,
+    Forwarded,
+    Understood,
+    Unsaid,
+)
 from aican_telemetry_sink_opentelemetry.domain.attributes import (
     chosen_attributes,
     forwarded_attributes,
     played_attributes,
     turn_attributes,
+    unsaid_attributes,
 )
 
 
@@ -92,3 +100,8 @@ def test_an_acknowledgement_chosen_tells_all_that_happened() -> None:
         "aican.acknowledgement.phrasing.duration": 0.6,
         "aican.acknowledgement.voicing.duration": 0.3,
     }
+
+
+def test_a_reminder_of_text_left_unsaid_carries_the_whole_text_written() -> None:
+    report = Unsaid(said=4, written=150, ratio=3, floor=120, text="A long list.", at=2.0)
+    assert unsaid_attributes(report)["aican.reminder.text"] == "A long list."

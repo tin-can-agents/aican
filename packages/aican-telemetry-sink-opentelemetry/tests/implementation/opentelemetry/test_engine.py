@@ -13,6 +13,7 @@ from aican_telemetry_sink.reports import (
     Forwarded,
     Span,
     Understood,
+    Unsaid,
 )
 from aican_telemetry_sink_opentelemetry.domain.moments import NANOSECONDS
 from aican_telemetry_sink_opentelemetry.implementation.opentelemetry.engine import (
@@ -98,6 +99,9 @@ LATE = AcknowledgementChosen(
     waited=0.5,
     at=2.4,
 )
+UNSAID = Unsaid(said=22, written=208, ratio=3, floor=120, text="1. Milk\n2. Eggs\n", at=3.5)
+
+type Event = Forwarded | Acknowledged | AcknowledgementChosen | Unsaid
 
 
 @dataclass(frozen=True)
@@ -127,19 +131,17 @@ def exported() -> Exported:
     return Exported(telemetry=telemetry, spans=spans, metrics=metrics, logs=logs)
 
 
-def logged(exported: Exported, *reports: Forwarded | Acknowledged | AcknowledgementChosen) -> list[ReadableLogRecord]:
+def logged(exported: Exported, *reports: Event) -> list[ReadableLogRecord]:
     _ = [exported.telemetry(report) for report in reports]
     return list(exported.logs.get_finished_logs())
 
 
-def event_of(
-    exported: Exported, report: Forwarded | Acknowledged | AcknowledgementChosen
-) -> tuple[str | None, int | None]:
+def event_of(exported: Exported, report: Event) -> tuple[str | None, int | None]:
     record = logged(exported, report)[0].log_record
     return record.event_name, record.timestamp
 
 
-def attributes_of(exported: Exported, report: Forwarded | Acknowledged | AcknowledgementChosen) -> dict[str, object]:
+def attributes_of(exported: Exported, report: Event) -> dict[str, object]:
     return dict(logged(exported, report)[0].log_record.attributes or {})
 
 
@@ -305,6 +307,20 @@ def test_an_acknowledgement_left_to_the_router_tells_why_and_leaves_out_what_nev
         "aican.acknowledgement.source": "routed",
         "aican.acknowledgement.wait.duration": 0.5,
         "aican.acknowledgement.reason": "late",
+    }
+
+
+def test_a_reminder_of_text_left_unsaid_is_one_event_at_the_time_it_was_reminded(exported: Exported) -> None:
+    assert event_of(exported, UNSAID) == ("aican.reminder.unsaid", round(3.5 * NANOSECONDS))
+
+
+def test_a_reminder_of_text_left_unsaid_tells_what_was_said_and_written_and_the_threshold(exported: Exported) -> None:
+    assert attributes_of(exported, UNSAID) == {
+        "aican.reminder.said.characters": 22,
+        "aican.reminder.written.characters": 208,
+        "aican.reminder.ratio": 3,
+        "aican.reminder.floor": 120,
+        "aican.reminder.text": "1. Milk\n2. Eggs\n",
     }
 
 
