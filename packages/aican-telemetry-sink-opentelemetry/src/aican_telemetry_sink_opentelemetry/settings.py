@@ -3,6 +3,8 @@ from typing import Annotated, ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, PositiveInt
 
+from aican_telemetry_sink_opentelemetry.domain.severities import Level, Severity, severity_named
+
 
 class OpenTelemetrySettings(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(strict=True, frozen=True, extra="forbid")
@@ -20,6 +22,14 @@ class OpenTelemetrySettings(BaseModel):
             'How many days of those files are kept, as `log_retention` does for the log; `"forever"` deletes none.'
         ),
     )
+    minimum_severity: Level = Field(
+        default="info",
+        description=(
+            "The lowest severity of OpenTelemetry an event is kept at, written to the files or exported alike; "
+            "the events below it are dropped. The events that hold the words said or written word for word are "
+            '`"trace"` or `"debug"`, so the default `"info"` keeps none of them.'
+        ),
+    )
 
 
 class HandedSettings(OpenTelemetrySettings):
@@ -28,6 +38,10 @@ class HandedSettings(OpenTelemetrySettings):
     @property
     def chosen_directory(self) -> Path | None:
         return self.directory if "directory" in self.model_fields_set else None
+
+    @property
+    def minimum(self) -> Severity:
+        return severity_named(self.minimum_severity)
 
     @property
     def days(self) -> int:

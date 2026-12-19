@@ -38,8 +38,13 @@ class TestOpenTelemetrySinkConforms(TelemetrySinkConformance, AdapterConformance
         return said_nothing
 
 
-async def written(directory: Path, retention: int | str) -> str:
-    section = {"directory": str(directory), "retention": retention, "attributes": {"aican.language": "en"}}
+async def written(directory: Path, retention: int | str, minimum: str = "trace") -> str:
+    section = {
+        "directory": str(directory),
+        "retention": retention,
+        "minimum_severity": minimum,
+        "attributes": {"aican.language": "en"},
+    }
     async with OpenTelemetryAdapter().opened(section, context("telemetry", section)) as telemetry:
         telemetry(Acknowledged(sentence="Let me see.", words="Where are we?", at=0.0))
     return (directory / "logs.jsonl").read_text(encoding="utf-8")
@@ -48,6 +53,10 @@ async def written(directory: Path, retention: int | str) -> str:
 async def test_what_was_reported_is_written_with_the_attributes_of_the_run(tmp_path: Path) -> None:
     text = await written(tmp_path, 3)
     assert ("Let me see." in text, "aican.language" in text) == (True, True)
+
+
+async def test_the_words_said_are_left_out_at_the_info_severity(tmp_path: Path) -> None:
+    assert "Let me see." not in await written(tmp_path, 3, "info")
 
 
 async def test_the_files_may_be_kept_forever(tmp_path: Path) -> None:

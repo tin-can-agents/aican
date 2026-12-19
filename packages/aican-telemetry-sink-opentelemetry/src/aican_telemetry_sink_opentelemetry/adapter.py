@@ -18,10 +18,12 @@ if TYPE_CHECKING:
     from aican_kernel.adapter import Context, Schema, Section
     from aican_telemetry_sink.ports import Telemetry
 
+    from aican_telemetry_sink_opentelemetry.domain.severities import Severity
+
 ENGINE: Final = "aican_telemetry_sink_opentelemetry.implementation.opentelemetry.engine:opened_telemetry"
 
 type _Opening = Callable[
-    [Callable[[], float], Path, int, Mapping[str, str | float | bool]], AbstractContextManager[Telemetry]
+    [Callable[[], float], Path, int, Severity, Mapping[str, str | float | bool]], AbstractContextManager[Telemetry]
 ]
 
 
@@ -53,5 +55,5 @@ class OpenTelemetryAdapter:
         settings = HandedSettings.model_validate(dict(section))
         opening = cast("_Opening", await anyio.to_thread.run_sync(deferred, ENGINE))
         directory = directory_of(settings.chosen_directory)
-        with opening(context.clock, directory, settings.days, settings.attributes) as telemetry:
+        with opening(context.clock, directory, settings.days, settings.minimum, settings.attributes) as telemetry:
             yield telemetry
