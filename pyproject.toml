@@ -777,7 +777,7 @@ allowed_importers = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "Only the FFmpeg adapters import PyAV"
+name = "Only the shared audio package aican-audio imports PyAV, for its decoding and filtering"
 type = "protected"
 protected_modules = ["av"]
 allowed_importers = [
