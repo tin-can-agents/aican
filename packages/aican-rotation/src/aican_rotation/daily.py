@@ -19,7 +19,14 @@ def compress(source: str, destination: str) -> None:
 
 
 def backup_count(kept: int | Literal["forever"]) -> int:
-    return 0 if kept == "forever" else kept
+    match kept:
+        case "forever":
+            return 0
+        case int() if kept >= 1:
+            return kept
+        case _:
+            message = f'{kept} days kept: give a number of days from 1, or "forever" to keep every day'
+            raise ValueError(message)
 
 
 @final

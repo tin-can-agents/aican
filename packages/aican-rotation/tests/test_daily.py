@@ -80,6 +80,11 @@ def test_a_file_without_the_days_kept_is_refused(tmp_path: Path) -> None:
         _ = made_without_days(DailyFile, tmp_path / "aican.log")
 
 
+def test_keeping_no_day_is_refused_since_forever_is_asked_in_words(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match='"forever"'):
+        _ = DailyFile(tmp_path / "aican.log", kept=0)
+
+
 def test_other_files_of_the_directory_are_left_alone(tmp_path: Path) -> None:
     old_days(tmp_path / "traces.jsonl", "2020-01-01", "2020-01-02")
     old_days(tmp_path / "metrics.jsonl", "2020-01-01")
