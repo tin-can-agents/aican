@@ -28,11 +28,7 @@ class WholeTracebacks(logging.Formatter):
                 return super().formatException(ei)
 
 
-def kept_days(retention: Retention) -> int:
-    return 0 if retention == "forever" else retention
-
-
-def default_logging(log_file: Path, kept: int) -> dict[str, object]:
+def default_logging(log_file: Path, kept: Retention) -> dict[str, object]:
     return {
         "formatters": {"plain": {"class": f"{__name__}.{WholeTracebacks.__name__}", "format": LOG_FORMAT}},
         "handlers": {
@@ -50,7 +46,7 @@ def default_logging(log_file: Path, kept: int) -> dict[str, object]:
 
 
 def logging_of(log_file: Path, retention: Retention, section: Mapping[str, object] | None) -> Mapping[str, object]:
-    return default_logging(log_file, kept_days(retention)) if section is None else section
+    return default_logging(log_file, retention) if section is None else section
 
 
 def level_of(config: Mapping[str, object]) -> int:
