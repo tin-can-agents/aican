@@ -1,5 +1,8 @@
 from dataclasses import dataclass
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
+
+if TYPE_CHECKING:
+    from aican_assistant_acp.domain.session import UnsaidLimit
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -15,6 +18,7 @@ class Agent:
     session_meta: dict[str, object]
     relaunches: int
     relaunch_after: float
+    unsaid: UnsaidLimit
 
 
 class SessionStore(Protocol):

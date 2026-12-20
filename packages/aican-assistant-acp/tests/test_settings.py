@@ -91,3 +91,21 @@ def test_an_agent_that_died_is_launched_again_after_a_second_by_default() -> Non
 def test_a_negative_number_of_relaunches_is_refused() -> None:
     with pytest.raises(ValueError, match="relaunches"):
         _ = AcpSettings.model_validate({"command": "agent", "relaunches": -1})
+
+
+def test_a_turn_is_reminded_when_it_writes_more_than_three_times_what_it_says_by_default() -> None:
+    assert AcpSettings.model_validate({"command": "agent"}).unsaid_ratio == 3
+
+
+def test_a_turn_that_writes_up_to_120_characters_beside_what_it_says_is_not_reminded_by_default() -> None:
+    assert AcpSettings.model_validate({"command": "agent"}).unsaid_floor == 120
+
+
+def test_a_ratio_of_text_unsaid_below_one_is_refused() -> None:
+    with pytest.raises(ValueError, match="unsaid_ratio"):
+        _ = AcpSettings.model_validate({"command": "agent", "unsaid_ratio": 0})
+
+
+def test_a_negative_floor_of_text_unsaid_is_refused() -> None:
+    with pytest.raises(ValueError, match="unsaid_floor"):
+        _ = AcpSettings.model_validate({"command": "agent", "unsaid_floor": -1})

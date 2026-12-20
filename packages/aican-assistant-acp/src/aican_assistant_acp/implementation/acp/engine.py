@@ -131,7 +131,6 @@ ORIGIN: Final = "_claude/origin"
 BACKGROUND_WORK: Final = "task-notification"
 ERROR_OUTPUT_DRAINED_WITHIN: Final = 1.0
 IN_PROGRESS: Final = "in_progress"
-UNSAID_LIMIT: Final = UnsaidLimit(ratio=3, floor=120)
 
 REMINDED: Final = {
     Unheard.TEXT: "the agent wrote text it did not say: it is reminded to say it",
@@ -296,6 +295,7 @@ class _Client:
     accepted: Accepted
     stop: Stop
     lock: anyio.Lock
+    unsaid: UnsaidLimit
     session: Session = QUIET
     root: str | None = None
     replaying: bool = False
@@ -445,7 +445,7 @@ class _Agent:
         answered = await _requested(self.connection.prompt(session_id=self.session_id, prompt=prompt), "a prompt")
         rejected = Rejected(text=self.client.bridge.words.failed_prompt)
         await self.client.heard(
-            Answered(stopped=self.client.stop.stopped, limit=UNSAID_LIMIT) if answered else rejected
+            Answered(stopped=self.client.stop.stopped, limit=self.client.unsaid) if answered else rejected
         )
 
     async def _turn(self, texts: tuple[str, ...]) -> None:
@@ -776,7 +776,12 @@ async def _attempted(launching: _Launching) -> _Died | None:
     agent = launching.launch.agent
     bridge = launching.bridge
     client = _Client(
-        bridge=bridge, directory=agent.directory, accepted=launching.accepted, stop=launching.stop, lock=anyio.Lock()
+        bridge=bridge,
+        directory=agent.directory,
+        accepted=launching.accepted,
+        stop=launching.stop,
+        lock=anyio.Lock(),
+        unsaid=agent.unsaid,
     )
     voice = Voice(bridge=bridge, spoke=client.spoke, meta=agent.tool_meta, unannounced=client.unannounced)
     async with (

@@ -8,6 +8,7 @@ from aican_kernel.problems import Category, Problem
 from pydantic import ValidationError
 
 from aican_assistant_acp.domain.agent import Agent, Launch
+from aican_assistant_acp.domain.session import UnsaidLimit
 from aican_assistant_acp.implementation.acp.stop import Stop
 from aican_assistant_acp.implementation.file.saved_session import SavedSession
 from aican_assistant_acp.implementation.file.state import session_file_of
@@ -65,6 +66,7 @@ def agent_of(settings: AcpSettings) -> Agent:
         session_meta=dict(settings.session_meta),
         relaunches=settings.relaunches,
         relaunch_after=settings.relaunch_after,
+        unsaid=UnsaidLimit(ratio=settings.unsaid_ratio, floor=settings.unsaid_floor),
     )
 
 

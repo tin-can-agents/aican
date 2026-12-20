@@ -20,6 +20,7 @@ from aican_assistant.ports import (
     ToolServer,
     TurnEnded,
     TurnStarted,
+    Unsaid,
     Update,
 )
 from aican_assistant.ports import AgentMessageChunk as AgentMessage
@@ -597,6 +598,16 @@ async def test_a_background_work_that_ends_without_a_word_reminds_the_agent_of_i
 async def test_a_background_work_that_ends_after_a_stop_reminds_the_agent_of_nothing(tmp_path: Path) -> None:
     session = await held(section_of(reporting(), tmp_path), prompted, stopping=True)
     assert session.spoken == []
+
+
+def unsaid_told(session: Session) -> list[Unsaid]:
+    return [update for update in session.updates if isinstance(update, Unsaid)]
+
+
+async def test_a_reminder_of_text_unsaid_tells_the_ratio_and_floor_of_the_settings(tmp_path: Path) -> None:
+    section = {**section_of({"turn": [{"write": "Done."}]}, tmp_path), "unsaid_ratio": 5, "unsaid_floor": 40}
+    session = await held(section, prompted)
+    assert unsaid_told(session) == [Unsaid(said=0, written=5, ratio=5, floor=40, text="Done.")]
 
 
 def counted_work(session: Session) -> list[object]:
