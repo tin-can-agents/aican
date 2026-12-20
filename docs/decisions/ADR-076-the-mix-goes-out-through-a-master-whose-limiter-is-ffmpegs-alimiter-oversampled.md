@@ -1,19 +1,19 @@
 # ADR-076 — The mix goes out through a master, whose limiter is FFmpeg's alimiter, oversampled
 
-**Date**: 2026-12-11
-**Status**: accepted
+**Date**: 2026-12-11, amended 2026-12-20
+**Status**: accepted; amended on 2026-12-20: the range of the ceiling is left to its setting
 
 ## Context
 
 The mix of [ADR-067](ADR-067-every-sound-travels-on-a-channel-of-its-kind-with-its-priority-gain-and-behaviour-during-a-pause.md) summed its channels at full precision, then cut the sum to 16 bits: each sample above full scale was flattened, which is heard as a crackle as soon as two loud channels meet or a gain is above 1. A sum cut at full scale also leaves no room for Opus, whose decoder gives back peaks above those it was given.
 
-On #253, the maintainer decided on 2026-12-05 that the output is a mixing console: one gain per channel, the master at unity, and a true-peak limiter in place of the cut, with a ceiling between -1 and -2 dBTP, existing and maintained, with no home-made code, set so that it almost never works, and whose latency is measured.
+On #253, the maintainer decided on 2026-12-05 that the output is a mixing console: one gain per channel, the master at unity, and a true-peak limiter in place of the cut, with a ceiling a little below full scale, existing and maintained, with no home-made code, set so that it almost never works, and whose latency is measured.
 
 ## Decision
 
 - **The mix goes out through a master.** The domain of the mix gives the sum of its channels, not cut, and states the port `Master`, which turns each sum into the 16-bit frame the transport sends. What the transport sends is also what the echo cancellation and the recording receive, as [ADR-030](ADR-030-the-transport-pulls-what-it-sends-from-one-player.md) and [ADR-052](ADR-052-the-sound-heard-goes-through-an-input-processing-stage-and-cancelling-the-echo-is-its-first-adapter.md) want. The master applies no gain.
 - **Its limiter is FFmpeg's `alimiter`, between two `aresample`**, in `aican_audio.limiting`, through PyAV, which the bridge already ships. `alimiter` limits the samples it sees, so it sees four times as many of them: at four times the rate, the oversampling ITU-R BS.1770 measures a true peak with, a peak between two samples of the call is a sample. Its automatic level is off: a sound under the ceiling keeps its level.
-- **The ceiling is a setting**, `[master] ceiling`, applied at a reload.
+- **The ceiling is a setting**, `[master] ceiling`, within the range the maintainer gave, which its description states, applied at a reload.
 - **The end of a sound comes out in one frame more.** The limiter looks ahead, so it still holds the last milliseconds of a sound when the mix falls silent: the master is asked for a frame even then, and gives it, then nothing.
 
 ## Consequences

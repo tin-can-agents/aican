@@ -1,7 +1,7 @@
 # ADR-058 — The bridge follows the delay of the echo, with GCC-PHAT from pyroomacoustics
 
-**Date**: 2026-11-30
-**Status**: proposed, amends [ADR-052](ADR-052-the-sound-heard-goes-through-an-input-processing-stage-and-cancelling-the-echo-is-its-first-adapter.md): `reference_delay` and `stream_delay` become the delay the following starts from; amended on 2026-12-06 (#327): the estimator is part of the LiveKit adapter's package; amended on 2026-12-10 (#293): the filter on the words this relied on is gone
+**Date**: 2026-11-30, amended 2026-12-06, 2026-12-10 and 2026-12-20
+**Status**: accepted; amended on 2026-12-06 (#327): the estimator is part of the LiveKit adapter's package; amended on 2026-12-10 (#293): the filter on the words this relied on is gone; amended on 2026-12-20: the delays the following starts from are recorded in ADR-052, where they are set
 
 ## Context
 
