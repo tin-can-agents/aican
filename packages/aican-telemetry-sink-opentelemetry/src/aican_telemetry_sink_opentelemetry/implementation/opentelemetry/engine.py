@@ -3,7 +3,7 @@ import os
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Final, assert_never
+from typing import TYPE_CHECKING, Final, Literal, assert_never
 
 from aican_rotation.daily import DailyFile
 from aican_telemetry_sink.reports import (
@@ -176,7 +176,10 @@ class OpenTelemetry:
 
 @contextmanager
 def opened_telemetry(
-    clock: Callable[[], float], directory: Path, kept: int, attributes: Mapping[str, AttributeValue]
+    clock: Callable[[], float],
+    directory: Path,
+    kept: int | Literal["forever"],
+    attributes: Mapping[str, AttributeValue],
 ) -> Generator[OpenTelemetry]:
     if exports_telemetry(os.environ):
         logger.info("telemetry exported over OTLP")

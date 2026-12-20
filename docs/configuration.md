@@ -534,7 +534,7 @@ level = "INFO"
 handlers = ["journal"]
 ```
 
-To a syslog server on the network, a handler with `address = ["logs.example.org", 514]` sends over UDP; add `socktype = "ext://socket.SOCK_STREAM"` for TCP, which connects at start, so an unreachable server stops the bridge. To keep the file as well, add a handler of class `aican.libraries.rotation.daily.DailyFile`, the default's, with its `filename` and the number of days `kept`, and list both handlers in `root`.
+To a syslog server on the network, a handler with `address = ["logs.example.org", 514]` sends over UDP; add `socktype = "ext://socket.SOCK_STREAM"` for TCP, which connects at start, so an unreachable server stops the bridge. To keep the file as well, add a handler of class `aican.libraries.rotation.daily.DailyFile`, the default's, with its `filename` and `kept`, which it requires: a number of days from 1, or `"forever"` to keep every day, as `log_retention` takes; then list both handlers in `root`.
 
 To an OpenTelemetry collector, see below: the log joins the traces and metrics there, and the section's handlers keep writing it.
 

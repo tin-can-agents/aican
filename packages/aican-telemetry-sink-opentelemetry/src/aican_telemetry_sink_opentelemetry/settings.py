@@ -28,7 +28,3 @@ class HandedSettings(OpenTelemetrySettings):
     @property
     def chosen_directory(self) -> Path | None:
         return self.directory if "directory" in self.model_fields_set else None
-
-    @property
-    def days(self) -> int:
-        return 0 if self.retention == "forever" else self.retention

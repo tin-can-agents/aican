@@ -1,7 +1,7 @@
 import logging
 import logging.config
 import warnings
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 
 import pytest
@@ -11,7 +11,6 @@ from aican.configuration.log_config import (
     WholeTracebacks,
     apply_logging,
     default_logging,
-    kept_days,
     level_of,
     logging_of,
     reapply_logging,
@@ -32,7 +31,7 @@ def plain_logging() -> Iterator[None]:
     logging.config.dictConfig({"version": 1, "disable_existing_loggers": False})
 
 
-def logged_to(log_file: Path, config: dict[str, object]) -> str:
+def logged_to(log_file: Path, config: Mapping[str, object]) -> str:
     apply_logging(config)
     logging.getLogger("aican.test").info("a line to find")
     return log_file.read_text(encoding="utf-8")
@@ -50,6 +49,11 @@ def test_the_default_log_writes_to_the_log_file(tmp_path: Path) -> None:
     assert "INFO aican.test a line to find" in logged_to(log_file, default_logging(log_file, 30))
 
 
+def test_the_default_log_kept_forever_writes_to_the_log_file(tmp_path: Path) -> None:
+    log_file = tmp_path / "aican.log"
+    assert "INFO aican.test a line to find" in logged_to(log_file, logging_of(log_file, "forever", None))
+
+
 def test_the_default_log_is_rotated_daily_keeping_the_days_asked(tmp_path: Path) -> None:
     assert default_logging(tmp_path / "aican.log", 30)["handlers"] == {
         "stderr": {"class": "logging.StreamHandler", "formatter": "plain", "stream": "ext://sys.stderr"},
@@ -60,14 +64,6 @@ def test_the_default_log_is_rotated_daily_keeping_the_days_asked(tmp_path: Path)
             "kept": 30,
         },
     }
-
-
-def test_a_retention_in_days_keeps_as_many_days() -> None:
-    assert kept_days(30) == 30
-
-
-def test_a_retention_forever_deletes_no_day() -> None:
-    assert kept_days("forever") == 0
 
 
 def test_a_section_without_a_version_applies(tmp_path: Path) -> None:
@@ -134,7 +130,7 @@ def test_without_a_section_the_default_log_is_used(tmp_path: Path) -> None:
 
 
 def test_the_default_log_keeps_the_days_of_its_retention(tmp_path: Path) -> None:
-    assert logging_of(tmp_path / "aican.log", "forever", None) == default_logging(tmp_path / "aican.log", 0)
+    assert logging_of(tmp_path / "aican.log", "forever", None) == default_logging(tmp_path / "aican.log", "forever")
 
 
 def test_a_section_replaces_the_default_log(tmp_path: Path) -> None:
