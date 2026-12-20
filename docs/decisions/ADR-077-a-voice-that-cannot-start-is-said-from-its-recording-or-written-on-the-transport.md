@@ -1,7 +1,7 @@
 # ADR-077 — A voice that cannot start is said from its recording, or written on the transport
 
-**Date**: 2026-12-11
-**Status**: proposed
+**Date**: 2026-12-11, amended 2026-12-20
+**Status**: accepted; amended on 2026-12-20: accepted, as built
 
 ## Context
 

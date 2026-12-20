@@ -1,7 +1,7 @@
 # ADR-033 — The voice server is ready when its health answers, and a lost voice is said
 
-**Date**: 2026-11-18, amended 2026-12-10
-**Status**: accepted
+**Date**: 2026-11-18, amended 2026-12-10 and 2026-12-20
+**Status**: accepted; amended on 2026-12-20: the script ships in the resources of the speech adapter's package, the wait for the health stops as soon as vLLM's process ends, and the bridge runs as a unit of its own, never bound to Voxtral's
 
 ## Context
 
@@ -17,7 +17,7 @@ Three things allowed it:
 
 The voice server says when it is ready, and the bridge no longer drops a reply without saying so.
 
-- **The unit is active only when Voxtral answers.** `systemd-run` gets `Type=exec`, an `ExecStartPost=` that polls the health route with `curl` until it answers 200, retrying a refused connection and a 503, and a `TimeoutStartSec=` equal to curl's own budget. systemd 255 accepts `ExecStartPost` as a `--property` of a transient service, with the command line as its value; this was checked on throwaway units with a server that started late (the unit became active when its health answered), one that never started (the start job failed at the timeout), and a second `start` while the first one was activating (`systemctl --user start` waits for the same job). Starting the unit therefore returns once Voxtral is ready. Polling `/health` is the standard available here: vLLM implements no readiness notification of systemd's, and its documented health route is what Kubernetes probes use for the same purpose.
+- **The unit is active only when Voxtral answers.** The script, `voxtral.sh`, ships in the `resources/` of the module of the speech adapter, `aican-speech-openai`. `systemd-run` gets `Type=exec`, an `ExecStartPost=` that asks the health route with `curl` until it answers 200, and only while vLLM's main process, `$MAINPID`, still lives, so that a process that ends fails the start at once, and a `TimeoutStartSec=` set by the script's `ready_within`, which bounds a process that lives and never answers. systemd 255 accepts `ExecStartPost` as a `--property` of a transient service, with the command line as its value; this was checked on throwaway units with a server that started late (the unit became active when its health answered), one that never started (the start job failed at the timeout), and a second `start` while the first one was activating (`systemctl --user start` waits for the same job). Starting the unit therefore returns once Voxtral is ready. Polling `/health` is the standard available here: vLLM implements no readiness notification of systemd's, and its documented health route is what Kubernetes probes use for the same purpose.
 - **A voice lost during a session is said**, by a warning recorded at startup with the announcements; the rule is a scenario of turn taking.
 - **The agent learns that its reply was not said.** The `reply` tool asks whether the voice is ready before handing a reply to the conversation, and returns an error when it is not. The tools whose effect does not need the voice are not checked.
 
@@ -30,11 +30,11 @@ The voice server says when it is ready, and the bridge no longer drops a reply w
 ## Alternatives considered
 
 - **Socket activation.** systemd would hold the port and start Voxtral on the first connection, but vLLM cannot take a listening socket from systemd, and the first request would still wait for the whole load.
-- **`ExecStartPre=` in the bridge's unit.** The bridge is not a unit: it is started from a terminal, so there is no unit to hang the wait on.
-- **`Requires=`, `BindsTo=` or `PartOf=` between the bridge and Voxtral.** The same reason, and worse: tying the bridge's lifetime to Voxtral's would end the voice session whenever Voxtral restarts.
+- **`ExecStartPre=` in the bridge's unit.** The bridge, a unit of its own, `aican.service`, would not start until Voxtral loaded, and the speaker would hear nothing meanwhile.
+- **`Requires=`, `BindsTo=` or `PartOf=` between the bridge and Voxtral.** Tying the bridge's lifetime to Voxtral's would end the voice session whenever Voxtral restarts.
 - **A `sent` answer kept for a reply the voice cannot say.** It is the behaviour that let the agent believe it had been heard.
 
 ## Risks
 
 - **`/health` answering too early.** If a vLLM version answered 200 before it can synthesize, the unit would be active too soon and the first sentences would fail again; the warning would then say so and the `reply` tool would not catch it. Today `/health` answers only after « Application startup complete ».
-- **The start timeout.** A first start downloads the model and can take longer than the budget on a slow link; the unit then fails, and the unit must be started again once the download is cached, or the budget raised in the script.
+- **The start timeout.** A start that takes longer than `ready_within` fails the unit; the model is downloaded beforehand, so a start reads it from the cache.

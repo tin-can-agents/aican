@@ -1,7 +1,7 @@
 # ADR-081 — The bridge sleeps when nobody is there, by starting its process again
 
-**Date**: 2026-12-11
-**Status**: proposed
+**Date**: 2026-12-11, amended 2026-12-20
+**Status**: proposed; amended on 2026-12-20: the restart delay of the unit is left to the unit file
 
 ## Context
 
@@ -22,7 +22,7 @@ Unloading an engine inside the process does not give everything back: the CUDA c
 - **A reload that changes the transport while the bridge sleeps starts it again at once**, the same way: nobody is there, nothing but the transport is loaded, and the new transport may need another launch. A reload that keeps the transport leaves it asleep.
 - **Ending a conversation while work runs is confirmed.** Turn taking holds the end, has the bridge ask aloud whether to stop everything, and tells the agent so; asked again, by the agent or by the person, the end is taken.
 - **The notice of the wake is the recording kept in the cache of the voice**, sent on the transport before any engine is loaded. The speech adapter is opened first, since it holds that cache and starts its server.
-- **A call scheduled ahead (#126) comes as one more event of the domain**, which wakes the bridge and holds the grace delay. Nothing is built for it yet.
+- **A call scheduled ahead (#126) comes as one more event of the domain**, which wakes the bridge and holds the grace delay.
 - **A signal is sent only to a process that handles it.** These two kill a process that does not, such as a bridge still running from before they existed: the command first reads the signals its process catches, `SigCgt` in `/proc/<pid>/status`, and sends nothing otherwise.
 
 ## Consequences
@@ -40,7 +40,7 @@ Unloading an engine inside the process does not give everything back: the CUDA c
 - **Unloading the engines in the process.** It depends on every library giving back what it took, and the CUDA context is never given back.
 - **The engines in a process of their own**, started at each wake: every port would be crossed by a protocol between processes.
 - **Starting the same command again, with `execv` and the environment it inherited.** An adapter chosen by a reload would not be launched as its package declares until the bridge is started by hand.
-- **Ending the process and letting systemd start it again.** It waits ten seconds and counts the starts against its limit, and a bridge run in a terminal would not come back.
+- **Ending the process and letting systemd start it again.** It waits the unit's restart delay and counts the starts against its limit, and a bridge run in a terminal would not come back.
 - **A transport that tells who is present on connect apart from who joins**, rather than carrying who was there: every adapter of the transport contract would change, for a distinction only the standby needs.
 - **A request on the session bus for `aican session`**: the local control that would serve it is an adapter one may turn off.
 - **The presence of the machine's user defined in the PipeWire adapter**, told of the orders by the core: the adapter would need to know whether someone speaks, which only the core hears.

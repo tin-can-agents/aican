@@ -1,7 +1,7 @@
 # ADR-078 — LiveKit carries the call encrypted end to end, and nothing in clear
 
-**Date**: 2026-12-11
-**Status**: accepted; not tried yet in a real call
+**Date**: 2026-12-11, amended 2026-12-20
+**Status**: accepted; not tried yet in a real call; amended on 2026-12-20: the adapter tells presence too
 
 ## Context
 
@@ -43,7 +43,7 @@ These decisions are one pure state machine, `step(state, event) -> (state, comma
 
 **The bridge makes its own token**, valid five minutes and for one room, with an API key pair of the server kept for it alone. It is a JWT signed by PyJWT, with the claims LiveKit documents. `livekit-api`, which makes the same token, brings an HTTP client the bridge has no other use for, whose licence, `Apache-2.0 AND MIT`, is not in the list of those accepted.
 
-**A speaker is the identity of a LiveKit participant**, which `listened` of `[transport.livekit]` names. The adapter declares `several_speakers` only: what leaves the phone's echo canceller and the delay of the network are unknown to it, and the server drops an identity that joins twice, so two calls cannot overlap.
+**A speaker is the identity of a LiveKit participant**, which `listened` of `[transport.livekit]` names. The adapter declares `several_speakers`, and `tells_presence`, since the server tells it who joins and leaves the room, and nothing else: what leaves the phone's echo canceller and the delay of the network are unknown to it, and the server drops an identity that joins twice, so two calls cannot overlap.
 
 **The connection is told on the bus**: the SDK reconnects by itself, and when it gives up the adapter joins the room again, with a growing wait.
 
