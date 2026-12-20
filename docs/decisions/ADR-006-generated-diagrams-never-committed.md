@@ -1,13 +1,13 @@
 # ADR-006 — Generated diagrams, never committed
 
-**Date**: 2026-11-10
-**Status**: accepted
+**Date**: 2026-11-10, amended 2026-12-20
+**Status**: accepted; amended on 2026-12-20: it covers the diagram of the code's dependencies only, the system and the voice turn being drawn by hand
 
 ## Context
 
 A diagram drawn by hand falls out of date as soon as the code moves on, and nothing tells. The repository's rule is also never to commit what a build produces.
 
-Only what the code contains can be drawn from it. The dependencies between packages can; the path of a voice turn, from the phone to Claude and back, is behaviour at run time and cannot.
+Only what the code contains can be drawn from it. The dependencies between packages can; the system and the path of a voice turn, from the phone to Claude and back, are behaviour at run time and cannot, so this decision covers the diagram of the code's dependencies only.
 
 Two tools were tried on the code:
 
@@ -16,7 +16,7 @@ Two tools were tried on the code:
 
 ## Decision
 
-Draw the architecture with pydeps, at the level of features and libraries, from the imports. Its settings live in `[tool.pydeps]` in `pyproject.toml`, so `uv run pydeps src/aican` is the whole command. Its output, `docs/architecture.svg`, is ignored by git, and the documentation gives the command instead of the picture. The path of a voice turn is described in words.
+Draw the architecture with pydeps, at the level of features and libraries, from the imports. Its settings live in `[tool.pydeps]` in `pyproject.toml`, so `uv run pydeps src/aican` is the whole command. Its output, `docs/architecture.svg`, is ignored by git, and the documentation gives the command instead of the picture. The system and the path of a voice turn are drawn otherwise, since no tool can generate them from the code.
 
 ## Consequences
 
@@ -28,4 +28,4 @@ Draw the architecture with pydeps, at the level of features and libraries, from 
 
 - **Commit the SVG and check it in a hook and in CI**, failing when it differs from a fresh one. Always up to date and visible on GitHub, but a build output in the repository.
 - **Generate it in CI and publish it**, on GitHub Pages or as an artifact, linked from the README. Visible without a clone, at the cost of a publication to maintain.
-- **Mermaid written by hand.** Rendered by GitHub, but not generated, so it would drift from the code.
+- **Mermaid written by hand for the dependencies.** Rendered by GitHub, but not generated, so it would drift from the imports it draws.

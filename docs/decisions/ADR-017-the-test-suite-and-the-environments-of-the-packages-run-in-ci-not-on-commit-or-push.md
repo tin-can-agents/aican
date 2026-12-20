@@ -1,7 +1,7 @@
 # ADR-017 — The test suite and the environments of the packages run in CI, not on commit or push
 
-**Date**: 2026-11-13, revised 2026-12-09, 2026-12-10, 2026-12-11 and 2026-12-12
-**Status**: accepted
+**Date**: 2026-11-13, revised 2026-12-09, 2026-12-10, 2026-12-11, 2026-12-12 and 2026-12-20
+**Status**: accepted; amended on 2026-12-20: the number of lots and the commands are left to `checks.yml` and the documentation
 
 ## Context
 
@@ -19,12 +19,11 @@ In the CI, the `packages` job ran as a matrix of one job per folder: `workspace`
 
 ## Decision
 
-- **No test runs at commit or push.** The `pytest` and `package-environments` hooks are removed from the prek configuration. The CI runs them on every pull request, in the merge queue and on `main`: the `tests` job runs the suite with 100 % branch coverage, without the tests of a real engine, which run beside it in jobs of their own that block a merge too, the `packages` job runs `scripts/package-environments.sh`, licences included, as a matrix of six jobs: `workspace` alone, and the members in five lots.
+- **No test runs at commit or push.** The `pytest` and `package-environments` hooks are removed from the prek configuration. The CI runs them on every pull request, in the merge queue and on `main`: the `tests` job runs the suite with 100 % branch coverage, without the tests of a real engine, which run beside it in jobs of their own that block a merge too, the `packages` job runs `scripts/package-environments.sh`, licences included, as a matrix of jobs: `workspace` alone, and the members in the number of lots `checks.yml` asks of `scripts/package-lots.sh`.
 - **A push runs the commit checks again**, on the files it pushes, and `uv audit`, which stays at push only; commitizen stays at the commit message.
-- **Between commits and before a push**, developers and agents run the tests concerned, with `uv run pytest <paths> --no-cov`, and, for a package whose dependencies, layout or tests changed, `scripts/package-environments.sh packages/<member>/`.
-- **The lots are drawn up at each run** by `scripts/package-lots.sh 5`, from the members uv lists with `uv workspace list --paths`, sorted by path and dealt in turn to each lot, so a new member joins a lot without any change, and the lots stay within one member of each other. The member durations are close, 4 to 12 s, so dealing them by count balances the lots as well as weighing them would, without a record of durations to keep.
+- **Between commits and before a push**, developers and agents run the tests concerned, without coverage, and the environment of each package whose dependencies, layout or tests changed, as the [available commands](../../CONTRIBUTING.md#commands) show.
+- **The lots are drawn up at each run** by `scripts/package-lots.sh`, given the number of lots, from the members uv lists with `uv workspace list --paths`, sorted by path and dealt in turn to each lot, so a new member joins a lot without any change, and the lots stay within one member of each other. The member durations are close, 4 to 12 s, so dealing them by count balances the lots as well as weighing them would, without a record of durations to keep.
 - **A lot tests each member in turn, in its own environment**: given several folders, `scripts/package-environments.sh` runs itself once per folder, each in a fresh environment and temporary folder, goes on after a failure, and ends by naming every folder that failed, `2 of 11 failed: packages/… packages/…`, and fails the job. Stopping at the first failure would hide the others until a second run; each member's output starts with its name, so its log stays easy to find.
-- `uv run prek run --all-files --hook-stage pre-push` runs every hook of a push; `uv run pytest -n 4` runs that suite with its coverage across four pytest-xdist workers, as the CI does, and `scripts/package-environments.sh` every environment.
 - **A test shares nothing with another**: no fixed file, port, socket, process or name outside its own `tmp_path`, and no order; it waits on a sign that what it needs is ready, never on time. A test that fails only in parallel is fixed, never excluded from the workers.
 
 ## Consequences
@@ -33,8 +32,8 @@ In the CI, the `packages` job ran as a matrix of one job per folder: `workspace`
 - A pushed branch may fail its tests, its coverage or a member's environment; the CI reports it on the pull request, and the merge queue keeps it from `main`. A failure shows minutes after the push, on a public branch, rather than before it.
 - A commit in the middle of history can fail its tests, as before. The tests concerned, run between commits, make it rare.
 - The coverage threshold is checked by the CI only: a run of the tests concerned measures no coverage.
-- A run of `Checks` has 17 jobs rather than 67, so a run waits less for a runner when several pull requests push at once. On the first run in lots, on 2026-12-09 at 23:17 UTC with no other run, the five lots took 23 to 45 s each and the six jobs 186 s together, against 1052 to 1233 s for the 56 jobs, since the members of a lot share one setup and uv's cache; the run took 153 s, as long as before, since the `tests` job, 136 s, still sets its length.
-- A failing member turns its whole lot red; the job's log and its last line name the member. The five lots are a number written in `checks.yml`, to raise if a lot comes to outlast the `tests` job as members are added.
+- A run of `Checks` has a few jobs for the members rather than one per member, so a run waits less for a runner when several pull requests push at once. On the first run in lots, on 2026-12-09 at 23:17 UTC with no other run, its five lots took 23 to 45 s each and the six jobs 186 s together, against 1052 to 1233 s for the 56 jobs, since the members of a lot share one setup and uv's cache; the run took 153 s, as long as before, since the `tests` job, 136 s, still sets its length.
+- A failing member turns its whole lot red; the job's log and its last line name the member. The number of lots is written in `checks.yml`, to raise if a lot comes to outlast the `tests` job as members are added.
 - `git push --no-verify` is no longer the way to skip a slow suite, since a push no longer runs one.
 
 ## Alternatives considered

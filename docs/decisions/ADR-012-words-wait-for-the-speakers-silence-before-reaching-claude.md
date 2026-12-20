@@ -1,11 +1,11 @@
 # ADR-012 — Words wait for the speaker's silence before reaching Claude
 
-**Date**: 2026-11-12
-**Status**: accepted; amended on 2026-12-11 (#261): rules of the settings may choose the silence, the settle staying the default rule
+**Date**: 2026-11-12, amended 2026-12-11 and 2026-12-20
+**Status**: accepted; amended on 2026-12-11 (#261): rules of the settings may choose the silence, the settle staying the default rule; amended on 2026-12-20: the settle is named by its section of today, `[end_of_turn]`
 
 ## Context
 
-On the run of 2026-11-11, outdoors over 4G, the speaker thought aloud and paused mid-sentence. Smart Turn ([ADR-009](ADR-009-smart-turn-ends-a-sentence-before-the-silence.md)) judged 299 of 329 turns finished, after 0.40 to 0.45 s of silence with `short_pause = 0.4`, and it is confident on French hesitations: 0.90 on « Alors... », 0.95 on « Par exemple, avec le module... ». Raising `hearing.turn_threshold` would have spared few of the cuts.
+On the run of 2026-11-11, outdoors over 4G, the speaker thought aloud and paused mid-sentence. Smart Turn ([ADR-009](ADR-009-smart-turn-ends-a-sentence-before-the-silence.md)) judged 299 of 329 turns finished, after 0.40 to 0.45 s of silence with `short_pause = 0.4`, and it is confident on French hesitations: 0.90 on « Alors... », 0.95 on « Par exemple, avec le module... ». Raising Smart Turn's threshold would have spared few of the cuts.
 
 Each sentence was pushed to Claude at once, and its acknowledgement played 0.5 s after the transcript unless the speaker spoke again. At least 48 sentences were followed within 6 s by words that continued them, such as « Donc, je voudrais faire... » then « un ticket parmi ceux qui restent le plus facile. ». The speaker went on about 0.9 s after the end of their words, and within about 1.6 s nine times out of ten, measured roughly from the utterance lengths; the acknowledgement fell at about 1.05 s, over the next words. Claude, which answers in about 3 s, also answered the first piece while the speaker said the rest: the 21 interruptions of the run were all the speaker's own voice cutting such a reply.
 
@@ -13,11 +13,11 @@ Voice agent frameworks wait for the same reason: [LiveKit](https://docs.livekit.
 
 ## Decision
 
-- Transcribed words wait in the turn-taking domain until the speaker has kept silent for a set time, `hearing.settle`, counted from the end of their voice: the listener tells the conversation when the voice of each utterance ended, before transcribing it, so the silence that ending the utterance already took is not waited again. Words said within that silence join them and reach Claude as one message, and Claude's reply waits as well.
+- Transcribed words wait in the turn-taking domain until the speaker has kept silent for a set time, `end_of_turn.settle`, counted from the end of their voice: the listener tells the conversation when the voice of each utterance ended, before transcribing it, so the silence that ending the utterance already took is not waited again. Words said within that silence join them and reach Claude as one message, and Claude's reply waits as well.
 - The domain also knows the utterances started and not yet transcribed, so that words still being transcribed when the speaker goes on are held back too.
 - A sound dismissed as too short now reaches the conversation as its own event, which carries no moment of voice, so that a noise after a pause can neither hold the words back forever nor delay them. Unlike a transcript filtered as noise, it never resumes a paused reply: a click dismissed while Whisper still transcribes the words that interrupted would resume the reply too early and send those words unmarked, as #24 found.
-- **Rules of the settings may choose another silence.** A pure function of the domain, `silence_before_the_end`, decides it from an ordered list of rules, the text of the last words and the probability the turn detector ([ADR-009](ADR-009-smart-turn-ends-a-sentence-before-the-silence.md)) gave their voice. A rule names its silence, and what must hold for it: a probability, a text that ends as a whole sentence does, both or neither. Either the first rule that holds decides, or all of them once they hold together, by the longest of their silences. The settle is the default rule, always there and tried last: the list is empty by default, and a list that decides nothing can never leave the words waiting. The rules reload with the settle.
-- The acknowledgement plays when the words are pushed, so `hearing.settle` replaces `hearing.acknowledgement_delay`.
+- **Rules of the settings may choose another silence.** A pure function of the domain, `silence_before_the_end`, decides it from an ordered list of rules, the text of the last words and the probability the turn detector ([ADR-009](ADR-009-smart-turn-ends-a-sentence-before-the-silence.md)) gave their voice. A rule names its silence, and what must hold for it: a probability, a text that ends as a whole sentence does, both or neither. Either the first rule that holds decides, or all of them once they hold together, by the longest of their silences. The settle is the default rule, always there and tried last: with no rule, the settle alone decides, and a list that decides nothing can never leave the words waiting. The rules reload with the settle.
+- The acknowledgement plays when the words are pushed, so `end_of_turn.settle` replaces the former acknowledgement delay.
 - These rules are scenarios of `tests/features/conversation/domain/turn_taking.feature`; [Diagnose](../diagnose.md) gives the log lines that tell whether the wait is long enough.
 
 ## Consequences

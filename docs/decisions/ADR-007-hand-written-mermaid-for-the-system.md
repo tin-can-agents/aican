@@ -1,11 +1,11 @@
 # ADR-007 — Hand-written Mermaid for the system
 
-**Date**: 2026-11-10
-**Status**: accepted, partly supersedes [ADR-006](ADR-006-generated-diagrams-never-committed.md)
+**Date**: 2026-11-10, amended 2026-12-20
+**Status**: accepted; amended on 2026-12-20: the limit it set on [ADR-006](ADR-006-generated-diagrams-never-committed.md) is written in ADR-006 itself
 
 ## Context
 
-ADR-006 draws the code from its imports and leaves the path of a voice turn to words. The README then showed the system as a single line of text, and its readers could not see on GitHub which pieces run where, what speaks to what over which protocol, or how an interruption unfolds.
+ADR-006 draws the code from its imports and, at first, left the path of a voice turn to words. The README then showed the system as a single line of text, and its readers could not see on GitHub which pieces run where, what speaks to what over which protocol, or how an interruption unfolds.
 
 None of this is in the imports: the Mumble server, the agent the bridge launches, the model's API it calls and the Voxtral server are processes the bridge reaches at run time, and turn taking is behaviour over time. No tool can draw it from the code, so a diagram of the system is written by hand or not at all.
 
