@@ -20,7 +20,7 @@ def compress(source: str, destination: str) -> None:
 
 @final
 class DailyFile(TimedRotatingFileHandler):
-    def __init__(self, filename: str | PathLike[str], *, kept: int = 0) -> None:
+    def __init__(self, filename: str | PathLike[str], *, kept: int) -> None:
         super().__init__(filename, when="midnight", backupCount=kept, encoding="utf-8")
         self.namer = compressed_name
         self.rotator = compress

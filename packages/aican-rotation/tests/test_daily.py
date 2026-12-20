@@ -1,7 +1,9 @@
 import gzip
 import logging
+from collections.abc import Callable
 from pathlib import Path
 
+import pytest
 from aican_rotation.daily import DailyFile
 
 
@@ -26,8 +28,12 @@ def compressed(path: Path) -> list[Path]:
     return sorted(path.parent.glob(f"{path.name}.*.gz"))
 
 
+def made_without_days(make: Callable[..., object], path: Path) -> object:
+    return make(path)
+
+
 def test_a_line_is_written_to_the_file(tmp_path: Path) -> None:
-    handler = DailyFile(tmp_path / "aican.log")
+    handler = DailyFile(tmp_path / "aican.log", kept=30)
     logged(handler, "a line")
     handler.close()
     assert (tmp_path / "aican.log").read_text(encoding="utf-8") == "a line\n"
@@ -66,6 +72,11 @@ def test_keeping_no_count_keeps_every_day(tmp_path: Path) -> None:
     old_days(tmp_path / "traces.jsonl", "2020-01-01", "2020-01-02", "2020-01-03")
     rolled(tmp_path / "traces.jsonl", kept=0, before="yesterday", after="today")
     assert len(compressed(tmp_path / "traces.jsonl")) == 4
+
+
+def test_a_file_without_the_days_kept_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(TypeError, match="kept"):
+        _ = made_without_days(DailyFile, tmp_path / "aican.log")
 
 
 def test_other_files_of_the_directory_are_left_alone(tmp_path: Path) -> None:
