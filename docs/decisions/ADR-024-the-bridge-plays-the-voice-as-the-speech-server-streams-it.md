@@ -1,7 +1,7 @@
 # ADR-024 — The bridge plays the voice as the speech server streams it
 
-**Date**: 2026-11-15
-**Status**: accepted
+**Date**: 2026-11-15, amended 2026-12-20
+**Status**: accepted; amended on 2026-12-20: the streaming chain of a sentence is the resampling and the chain of effects of the voice's channel, with no port of pace, and the first sentence is no longer cut
 
 ## Context
 
@@ -26,14 +26,14 @@ FFmpeg's `atempo` gives back its output one input frame late: pushed as one 0.4 
 ## Decision
 
 - **Each sentence of a reply is asked for as a raw PCM stream**, with the fields of vLLM-Omni's speech endpoint, at the rate the server names in its header, or the rate of OpenAI's raw PCM when it names none.
-- **Each sentence gets its own streaming chain**: an `atempo` graph fed in small frames, a soxr `ResampleStream` and the gain, applied piece by piece and flushed when the stream ends. The `Pacing` port of the speak ability gives a pace with `push` and `end`, replacing the `Stretch` port.
+- **Each sentence gets its own streaming chain**: a soxr `ResampleStream`, then the chain of effects of the voice's channel started for that sentence, its FFmpeg graph fed in small frames, applied piece by piece and flushed when the stream ends. The gain is the channel's, applied in the mix.
 - **Turn taking receives each piece as an event**, `Voiced`, and `Synthesized` once the whole voice has arrived, so that the rules that applied to a whole voice apply to its first piece, and the server still voices one sentence at a time.
 - **A synthesis turn taking drops is cancelled.** Turn taking orders `CancelSynthesis`, and the shell cancels that sentence's task, which closes the stream.
 - **What is voiced once and cached stays whole**: the acknowledgements and announcements are still asked for as a whole WAV, and recordings played with `play` arrive as one piece.
 
 ## Consequences
 
-- A reply's first sound no longer waits for its first sentence. The cut of the first sentence after its first clause now saves little; it stays until the traces tell whether it still helps.
+- A reply's first sound no longer waits for its first sentence. The cut of the first sentence after its first clause saves nothing more, so the first sentence is voiced whole.
 - A barge-in stops the server's work on the sentence it cut, rather than letting it finish a voice nobody will hear.
 - If the server voices slower than the speech is played, as it might while Whisper shares the GPU, the playback runs out between two pieces: Mumble's sender pads with silence for a few frames, then ends the transmission, and the speaker hears a gap. The margin measured is the one to watch in the traces.
 - The request uses vLLM-Omni's `stream` field: a server that refuses it, or does not stream raw PCM, voices no sentence of a reply. The acknowledgements, asked for whole, still play.

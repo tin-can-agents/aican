@@ -1,7 +1,7 @@
 # ADR-020 — The board of agents reopens a resumed agent
 
 **Date**: 2026-11-14, amended 2026-12-10 and 2026-12-11
-**Status**: accepted, amends [ADR-016](ADR-016-the-bridge-keeps-and-speaks-the-board-of-agents.md) for the rules of the board
+**Status**: accepted
 
 ## Context
 

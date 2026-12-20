@@ -5,7 +5,7 @@
 
 ## Context
 
-[ADR-027](ADR-027-every-brick-of-the-voice-chain-is-swappable-behind-a-port.md) puts the assistant second in its order of work: a neutral port of our own, whose notions and messages follow the [Agent Client Protocol](https://agentclientprotocol.com/protocol/overview) (ACP) (#79). Until then, the conversation called a port named after one agent and shaped like its own way of receiving a message, and the board, the stop rule and the end of the session knew that agent's formats.
+[ADR-027](ADR-027-every-brick-of-the-voice-chain-is-swappable-behind-a-port.md) puts the assistant behind a neutral port of our own, whose notions and messages follow the [Agent Client Protocol](https://agentclientprotocol.com/protocol/overview) (ACP) (#79). Until then, the conversation called a port named after one agent and shaped like its own way of receiving a message, and the board, the stop rule and the end of the session knew that agent's formats.
 
 ACP's specification, checked on 2026-11-16, has a client prompt an agent with `session/prompt`, which is answered with a stop reason (`end_turn`, `max_tokens`, `max_turn_requests`, `refusal`, `cancelled`); interrupt it with `session/cancel`; end a session with `session/close`. While the turn runs, the agent sends `session/update` notifications: `agent_message_chunk`, `tool_call` with an id, a title, a kind and a status, `tool_call_update` with the fields that changed, `plan`, among others. ACP has no notion of a subagent, of an agent ending the session, or of an update outside a prompt turn.
 

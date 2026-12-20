@@ -1,7 +1,7 @@
 # ADR-016 — The bridge keeps and speaks the board of agents
 
-**Date**: 2026-11-13, amended 2026-12-08, 2026-12-10 and 2026-12-11
-**Status**: accepted
+**Date**: 2026-11-13, amended 2026-12-08, 2026-12-10, 2026-12-11 and 2026-12-20
+**Status**: accepted; amended on 2026-12-20: the board keeps each agent once, with its latest action, and names an action by its kind where its title could hold a command, an address or a query
 
 ## Context
 
@@ -16,7 +16,8 @@ The agent also runs shell commands in the background, which the voice instructio
 ## Decision
 
 - The board's source is the assistant's adapter, through the port's tool calls. Over ACP, it is the agent's child sessions: a child announced at work starts an agent, titled with its title, else its description; its latest tool call is its latest action; its last message is the text it said since that action; an idle state ends it, even after the end of the prompt turn that started it. A Bash or PowerShell call of the main agent asked to run in the background, completed without `terminal_exit`, starts an agent too, named with the generic label of a shell command, never by its text or its description; its `terminal_exit` ends it at the first usage update with a cost that follows, the end of the turn that reads its result, and the close of the session ends every one still at work. The agent's other tool calls are not agents.
-- The board is a pure domain in the conversation feature: the agents at work, each with its id, type and start time, and a bounded number of the latest finished, each with its end time and last message. Which starts and stops change it is tested in `tests/features/conversation/domain/test_board.py`.
+- The board is a pure domain in the conversation feature: the agents at work, each with its id, type, start time and latest action, the latest by the moment the bridge heard it, and a bounded number of the latest finished, each with its end time and last message. An agent appears on it once at most: a start of an agent found among the finished moves it back to work. Which starts, stops and actions change it is tested in `tests/features/conversation/domain/test_board.py`.
+- The text of a command, an address or a query never reaches the board, the voice or the log: a tool call is the agent's own title only for the kinds whose title names a file, a task or a tool, and any other is named by a label of the language pack.
 - Each change of the agents at work becomes an `AgentsChanged` event of turn taking. Turn taking keeps the latest one in a single slot and answers it with an `Announce` command once the conversation is quiet; when that is, and what becomes of the hold music, are scenarios of `tests/features/conversation/domain/turn_taking.feature`.
 - The shell plays a clip voiced at startup: each language's TOML pack has an `announcements` table, voiced when Voxtral is ready and cached on disk under `speech_synthesis.cache_directory`, as the acknowledgements are. Only counts are said, and that none is left.
 - The end of the last work is said too, once, by the bridge and never by the agent, whose instructions forbid it (#315): `Announce` with none at work, the `none_at_work` sentence of the pack. Turn taking says it when the assistant next ends a turn and has sent nothing to be said since the last work ended; a work that starts again, or an answer, drops it, and a work that ends while the assistant speaks asks for none. The end of that turn comes from the reminder of the assistant's adapter: the turn Claude Code opens by itself to read a result is not told to the bridge, but one that says nothing is reminded in a turn that is.
