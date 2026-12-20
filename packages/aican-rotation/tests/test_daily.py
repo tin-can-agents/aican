@@ -2,6 +2,7 @@ import gzip
 import logging
 from collections.abc import Callable
 from pathlib import Path
+from typing import Literal
 
 import pytest
 from aican_rotation.daily import DailyFile
@@ -11,7 +12,7 @@ def logged(handler: DailyFile, line: str) -> None:
     handler.emit(logging.makeLogRecord({"msg": line}))
 
 
-def rolled(path: Path, *, kept: int, before: str, after: str) -> None:
+def rolled(path: Path, *, kept: int | Literal["forever"], before: str, after: str) -> None:
     handler = DailyFile(path, kept=kept)
     logged(handler, before)
     handler.doRollover()
@@ -40,17 +41,17 @@ def test_a_line_is_written_to_the_file(tmp_path: Path) -> None:
 
 
 def test_the_file_of_a_day_is_compressed_when_the_next_day_starts(tmp_path: Path) -> None:
-    rolled(tmp_path / "aican.log", kept=0, before="yesterday", after="today")
+    rolled(tmp_path / "aican.log", kept=30, before="yesterday", after="today")
     assert [gzip.decompress(path.read_bytes()) for path in compressed(tmp_path / "aican.log")] == [b"yesterday\n"]
 
 
 def test_the_next_day_starts_a_new_file(tmp_path: Path) -> None:
-    rolled(tmp_path / "aican.log", kept=0, before="yesterday", after="today")
+    rolled(tmp_path / "aican.log", kept=30, before="yesterday", after="today")
     assert (tmp_path / "aican.log").read_text(encoding="utf-8") == "today\n"
 
 
 def test_the_compressed_file_is_named_after_its_day(tmp_path: Path) -> None:
-    rolled(tmp_path / "aican.log", kept=0, before="yesterday", after="today")
+    rolled(tmp_path / "aican.log", kept=30, before="yesterday", after="today")
     assert [path.name for path in compressed(tmp_path / "aican.log")] == [
         path.name for path in tmp_path.glob("aican.log.????-??-??.gz")
     ]
@@ -68,9 +69,9 @@ def test_the_oldest_days_go_first(tmp_path: Path) -> None:
     assert (tmp_path / "traces.jsonl.2020-01-03.gz").exists()
 
 
-def test_keeping_no_count_keeps_every_day(tmp_path: Path) -> None:
+def test_keeping_forever_keeps_every_day(tmp_path: Path) -> None:
     old_days(tmp_path / "traces.jsonl", "2020-01-01", "2020-01-02", "2020-01-03")
-    rolled(tmp_path / "traces.jsonl", kept=0, before="yesterday", after="today")
+    rolled(tmp_path / "traces.jsonl", kept="forever", before="yesterday", after="today")
     assert len(compressed(tmp_path / "traces.jsonl")) == 4
 
 
