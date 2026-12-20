@@ -334,7 +334,7 @@ class _Service:
         greeted, reached = anyio.Event(), anyio.Event()
         self.board.board = EMPTY_BOARD
         async with (
-            published(ASSISTANT, opened_assistant(self.serving.settings.assistant, publish), publish) as peer,
+            published(ASSISTANT, opened_assistant(lambda: self.serving.settings.assistant, publish), publish) as peer,
             anyio.create_task_group() as loading,
         ):
             _ = loading.start_soon(self._load, peer, wiring, tasks)
