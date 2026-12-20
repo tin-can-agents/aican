@@ -1,7 +1,7 @@
 # ADR-056 — A tool runs once, and a launch opens its targets in the running instance
 
 **Date**: 2026-11-30
-**Status**: proposed, amends [ADR-040](ADR-040-an-application-on-d-bus-is-described-by-the-files-it-publishes-and-served-by-the-bridge.md) and [ADR-049](ADR-049-a-tool-may-declare-the-command-that-launches-it-and-every-launch-is-told-the-bridges-output.md) for what `launch` does when the tool already runs and when it answers `done`
+**Status**: accepted
 
 ## Context
 

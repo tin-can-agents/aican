@@ -1,7 +1,7 @@
 # ADR-049 — A tool may declare the command that launches it, and every launch is told the bridge's output
 
-**Date**: 2026-11-30
-**Status**: proposed, amends [ADR-035](ADR-035-the-sound-of-the-users-tools-comes-back-through-an-output-the-bridge-creates-and-goes-down-under-every-voice.md) for a tool the bridge launches, which it now points at its output, and [ADR-040](ADR-040-an-application-on-d-bus-is-described-by-the-files-it-publishes-and-served-by-the-bridge.md) for how a D-Bus tool is launched
+**Date**: 2026-11-30, amended 2026-12-20
+**Status**: accepted; amended on 2026-12-20: the variable is chosen in the control feature's domain, and a declared program is started only when the tool does not run, its launch answering once the tool can be driven
 
 ## Context
 
@@ -20,15 +20,16 @@ A player runs as long as it plays, longer than the call that launches it. Checke
 - **It falls under the consent of ADR-038 unchanged.** The declaration, and so the acceptance, holds the command, and its program counts in the fingerprint as a `command` does.
 - **Started without a shell, through `setsid --fork`.** `aican-serve-tool` runs util-linux's `setsid --fork` with the program, its arguments and the targets, its standard streams kept off the MCP stream. `setsid` starts the program in a session of its own and returns at once, so the program is a child of neither the service nor its event loop: it outlives the service, leaves no zombie, and the call answers without waiting for it to end.
 - **The launch is an adapter** of the tool launch port, `aican-tool-launch-setsid`, since 2026-12-11 (#379), beside the one of the desktop entries, and each has its own timeout.
-- **Every launch is told the bridge's output.** Both launches, the desktop entry's through `gio` and the declared command, get `PULSE_SINK` naming the output whose sound the bridge takes for the tool's declared channel (#433). Which variable to set is a pure function of the `serve_tools` domain; the output comes from the settings.
+- **Every launch is told the bridge's output.** Both launches, the desktop entry's through `gio` and the declared command, get `PULSE_SINK` naming the output whose sound the bridge takes for the tool's declared channel (#433). Which variable to set is a pure function of the control feature's domain; the output comes from the settings.
+- **Started only when the tool does not run.** The declared program is started only when the tool's declared name on the bus has no owner, and its launch answers once the name is taken; when it runs, nothing is started and the targets are opened in the running instance, as for a desktop entry.
 
 ## Consequences
 
 - A player that takes its output from `PULSE_SINK` and is launched by the bridge is heard in the call with no setting of its own and nothing changed on the machine; what is proper to VLC sits in the user's `config.toml`.
 - A tool accepted with its desktop entry and then declared with `launch` is asked about again, as any tool declared another way.
-- The variable reaches only a program that starts: an application already running, which `gio launch` or the program itself may only ask to open the targets, keeps its own output, and so does one started through D-Bus activation. A program that plays through ALSA or JACK directly, or a native PipeWire client that ignores the PulseAudio variables, is not pointed at the output.
+- The variable reaches only a program that starts: an application already running, in which the targets are opened, keeps its own output, and so does one started through D-Bus activation. A program that plays through ALSA or JACK directly, or a native PipeWire client that ignores the PulseAudio variables, is not pointed at the output.
 - `setsid` from util-linux becomes a runtime requirement of a declared launch, as `gio` is of a desktop entry's; both come with every desktop Linux.
-- Once `setsid` has forked, what the program does is no longer seen: a program that exits at once, such as on a bad argument, is still reported as started, and its errors are discarded.
+- Once `setsid` has forked, what the program does is no longer seen and its errors are discarded: a program that exits at once, such as on a bad argument, shows only as a name never taken, and its launch fails.
 - A launched program outlives the voice session; ending it is left to the user, or to the commands the tool's sheet offers, such as MPRIS's `Quit`.
 - A declared program receives absolute paths and addresses after its arguments: the user who declares a program that would run such a file as code gives the assistant that right, which the question in the terminal shows.
 - Pausing the player while someone speaks, rather than only lowering it, is left to a later step of #120.

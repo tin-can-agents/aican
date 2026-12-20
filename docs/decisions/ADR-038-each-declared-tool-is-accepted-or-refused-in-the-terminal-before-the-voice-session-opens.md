@@ -1,7 +1,7 @@
 # ADR-038 — Each declared tool is accepted or refused in the terminal, never by voice
 
-**Date**: 2026-11-29, amended 2026-12-10 and 2026-12-11
-**Status**: proposed, amends [ADR-036](ADR-036-command-sheets-are-drawn-up-from-machine-readable-sources-only.md) for when a sheet is drawn up
+**Date**: 2026-11-29, amended 2026-12-10, 2026-12-11 and 2026-12-20
+**Status**: accepted; amended on 2026-12-20: the commands are those of the documentation, and a tool known by its D-Bus name reaches the assistant through the bridge's service
 
 ## Context
 
@@ -20,7 +20,7 @@ The bridge has since become a service with no terminal of its own (#392), so nob
 - **A choice that no longer holds is withdrawn.** An acceptance holds for the declaration accepted: a tool declared another way is asked about again and is out of reach until then. Left unanswered at start, a tool stays out of reach; reconsidered and left unanswered, it keeps its previous choice. A refusal is kept by alias.
 - **First adapter: questions in the terminal.** `TerminalConsent` writes each question on the standard error and reads the answer from the standard input; the end of the input leaves the tool unanswered.
 - **The state file.** `authorizations.state.json` in `command_sheets.directory`, a name no alias can take since aliases hold no dot, written atomically. For each tool: the decision, the declaration, the fingerprint and the commands accepted with their parameters, as plain JSON. It attests the commands accepted, so a sheet drawn up again never replaces what was consented to.
-- **The commands.** `aican tools allow`, without a name, settles every declared tool in a terminal, one question each, at any time, whether the bridge runs or not; `aican tools allow` and `aican tools deny` decide the named tools again without asking, whatever was chosen, which is how a refusal is undone or an acceptance withdrawn; `aican tools list` shows the state of each. `aican tools refresh` now draws up again only the sheets of accepted tools, through `recheck`, and never runs a tool that is not accepted.
+- **The commands.** Verbs of `aican tools` settle every declared tool in a terminal, one question each, at any time, whether the bridge runs or not; decide named tools again without asking, whatever was chosen, which is how a refusal is undone or an acceptance withdrawn; show the state of each; and draw up again the sheets of accepted tools only, through `recheck`, never running a tool that is not accepted. [Configuration](../configuration.md#authorize-your-tools) gives them.
 - **A tool that waits is told by voice.** Each time it greets, at its start and at each new call, the bridge names the tools neither accepted nor refused, in the words of the language pack. It tells, and asks nothing: the answer is given in the terminal.
 - **The session is handed the reachable tools, never the user's own settings.** The core reads the reachable tools from the state file each time it launches an agent, so a tool accepted during a call is reached from the next one, and hands the assistant's adapter their MCP servers and commands; each server becomes `tool-<alias>`, letters and digits between dashes, so that no alias takes the name of the bridge's own `voice` server or of a server of the agent's own settings. Two aliases that give the same server name stop the start with both names.
 
@@ -28,9 +28,9 @@ The bridge has since become a service with no terminal of its own (#392), so nob
 
 - A voice session reaches the accepted tools with no prompt, and nothing is written to the agent's own settings.
 - Recheck runs the new version of an accepted tool before asking: its description protocol, under the rules of ADR-036, on the strength of the earlier acceptance. Asking first would mean asking with nothing to compare.
-- A fingerprint sees a new version only when the program's own file changes. A console script whose package was upgraded, a server started through `uvx`, `npx` or an interpreter keeps its fingerprint: `aican tools refresh` draws up its sheet again on request. An application known only by its D-Bus name has no fingerprint.
+- A fingerprint sees a new version only when the program's own file changes. A console script whose package was upgraded, a server started through `uvx`, `npx` or an interpreter keeps its fingerprint: `aican tools refresh` draws up its sheet again on request. An application known only by its D-Bus name, with no file that describes or launches it, has no fingerprint.
 - An MCP server is accepted whole: a new version exposes its new tools to the assistant at once, until a recheck asks about them.
-- A tool with only a `command` is allowed to the agent's shell, but nothing tells the assistant it exists; a tool with only a `dbus` name is not reachable by the assistant until the gateway of #129.
+- A tool with only a `command` is allowed to the agent's shell, but nothing tells the assistant it exists; a tool with only a `dbus` name reaches the assistant only through a service of the bridge that serves its accepted commands (#129).
 - The questions are in English, as the commands' output is; the voice packs are not used in the terminal.
 
 ## Alternatives considered
