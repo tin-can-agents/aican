@@ -23,8 +23,6 @@ UNTITLED_COMMAND: Final = "command"
 COMMAND_TOOLS: Final = frozenset({"Bash", "PowerShell"})
 COMPLETED: Final = "completed"
 ENDED_CALLS: Final = frozenset({COMPLETED, "failed"})
-UNSAID_RATIO: Final = 3
-UNSAID_MINIMUM: Final = 120
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -106,8 +104,15 @@ class UsedTool:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class UnsaidLimit:
+    ratio: int
+    floor: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Answered:
     stopped: bool
+    limit: UnsaidLimit
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -249,31 +254,31 @@ def _spoken(text: str) -> AgentMessageChunk:
     return AgentMessageChunk(text=text, recording=None, closing=False)
 
 
-def _unsaid(session: Session) -> bool:
-    beyond = session.written > UNSAID_RATIO * session.said
-    return beyond and (not session.said or session.written > UNSAID_MINIMUM)
+def _unsaid(session: Session, limit: UnsaidLimit) -> bool:
+    beyond = session.written > limit.ratio * session.said
+    return beyond and (not session.said or session.written > limit.floor)
 
 
-def _unheard(session: Session, *, stopped: bool) -> Unheard | None:
-    if session.reminding or stopped:
+def _unheard(session: Session, event: Answered) -> Unheard | None:
+    if session.reminding or event.stopped:
         return None
     if session.unreported:
         return Unheard.RESULT
-    return Unheard.TEXT if _unsaid(session) else None
+    return Unheard.TEXT if _unsaid(session, event.limit) else None
 
 
 def _reminded(session: Session, unheard: Unheard) -> tuple[Session, Remind]:
     return replace(session, running=1, reminding=True), Remind(unheard=unheard)
 
 
-def _unsaid_told(session: Session, unheard: Unheard) -> tuple[Update, ...]:
+def _unsaid_told(session: Session, unheard: Unheard, limit: UnsaidLimit) -> tuple[Update, ...]:
     if unheard is Unheard.RESULT:
         return ()
     unsaid = Unsaid(
         said=session.said,
         written=session.written,
-        ratio=UNSAID_RATIO,
-        floor=UNSAID_MINIMUM,
+        ratio=limit.ratio,
+        floor=limit.floor,
         text=session.writing,
     )
     return (unsaid,)
@@ -283,10 +288,10 @@ def _answered(session: Session, event: Answered) -> tuple[Session, tuple[Outcome
     running = max(session.running - 1, 0)
     if running or session.compacting:
         return replace(session, running=running, cancelling=False), ()
-    unheard = _unheard(session, stopped=event.stopped)
+    unheard = _unheard(session, event)
     if unheard is not None:
         reminded, remind = _reminded(replace(session, cancelling=False), unheard)
-        return reminded, (*_unsaid_told(session, unheard), remind)
+        return reminded, (*_unsaid_told(session, unheard, event.limit), remind)
     return _ended(session)
 
 

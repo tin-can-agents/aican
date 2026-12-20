@@ -13,8 +13,6 @@ from aican_assistant.ports import (
 )
 from aican_assistant_acp.domain.session import (
     QUIET,
-    UNSAID_MINIMUM,
-    UNSAID_RATIO,
     UNTITLED,
     UNTITLED_COMMAND,
     Answered,
@@ -46,6 +44,7 @@ from aican_assistant_acp.domain.session import (
     Spoke,
     Told,
     Unheard,
+    UnsaidLimit,
     UsedTool,
     step,
 )
@@ -58,7 +57,8 @@ WITH_A_CHILD_DONE: Final = replace(
     QUIET, children=(Child(session_id="c1", label="Explore", running=False, message=""),)
 )
 ENDED: Final = TurnEnded(working=False)
-ANSWERED: Final = Answered(stopped=False)
+LIMIT: Final = UnsaidLimit(ratio=3, floor=120)
+ANSWERED: Final = Answered(stopped=False, limit=LIMIT)
 UNSAID: Final = Remind(unheard=Unheard.TEXT)
 BILLED: Final = Billed(reports=False)
 REPORTED: Final = Billed(reports=True)
@@ -101,8 +101,8 @@ def unsaid(*written: str, spoken: str = "") -> Unsaid:
     return Unsaid(
         said=len(spoken),
         written=sum(len(each.strip()) for each in written),
-        ratio=UNSAID_RATIO,
-        floor=UNSAID_MINIMUM,
+        ratio=LIMIT.ratio,
+        floor=LIMIT.floor,
         text="".join(written),
     )
 
@@ -186,6 +186,25 @@ def test_a_turn_that_says_a_little_and_writes_beyond_the_minimum_reminds_the_ass
     assert written_beside_said(written=121, said=10)[-1] == UNSAID
 
 
+def answered_beside_said(limit: UnsaidLimit, *, written: int, said: int) -> tuple[Outcome, ...]:
+    answered = Answered(stopped=False, limit=limit)
+    return heard(QUIET, Prompted(), spoke("s" * said), Said(text="w" * written), answered)
+
+
+def test_a_turn_that_writes_beyond_a_lower_ratio_reminds_the_assistant() -> None:
+    assert answered_beside_said(UnsaidLimit(ratio=1, floor=0), written=60, said=50)[-1] == UNSAID
+
+
+def test_a_turn_that_writes_up_to_a_higher_floor_ends() -> None:
+    assert answered_beside_said(UnsaidLimit(ratio=3, floor=200), written=180, said=10)[-1] == ENDED
+
+
+def test_a_reminder_tells_the_ratio_and_floor_of_its_answer() -> None:
+    limit = UnsaidLimit(ratio=1, floor=0)
+    told = answered_beside_said(limit, written=60, said=50)[-2]
+    assert told == Unsaid(said=50, written=60, ratio=1, floor=0, text="w" * 60)
+
+
 def test_a_reminder_tells_what_was_said_and_written_and_the_threshold_crossed() -> None:
     assert heard(QUIET, Prompted(), spoke(SHORT_REPLY), *LONG_TEXT, ANSWERED)[-2] == unsaid(
         *WRITTEN_LIST, spoken=SHORT_REPLY
@@ -217,7 +236,10 @@ def test_a_turn_without_text_ends_in_silence() -> None:
 
 
 def test_a_stopped_turn_that_wrote_text_ends_without_a_reminder() -> None:
-    assert heard(QUIET, Prompted(), Said(text="Stopping."), Answered(stopped=True)) == (TurnStarted(), ENDED)
+    assert heard(QUIET, Prompted(), Said(text="Stopping."), Answered(stopped=True, limit=LIMIT)) == (
+        TurnStarted(),
+        ENDED,
+    )
 
 
 def test_a_prompt_the_agent_rejects_is_said_to_have_failed_and_ends_the_turn() -> None:
@@ -307,11 +329,11 @@ def test_a_reminder_of_a_background_work_replaces_the_one_of_a_text() -> None:
 
 
 def test_a_background_work_of_a_stopped_turn_reminds_of_nothing() -> None:
-    assert heard(RUNNING, REPORTED, Answered(stopped=True)) == (ENDED,)
+    assert heard(RUNNING, REPORTED, Answered(stopped=True, limit=LIMIT)) == (ENDED,)
 
 
 def test_a_background_work_of_a_stopped_turn_is_not_reminded_at_the_end_of_the_next() -> None:
-    assert heard(RUNNING, REPORTED, Answered(stopped=True), Prompted(), ANSWERED)[-1] == ENDED
+    assert heard(RUNNING, REPORTED, Answered(stopped=True, limit=LIMIT), Prompted(), ANSWERED)[-1] == ENDED
 
 
 def test_a_background_command_reported_without_a_word_finishes_its_agent_then_reminds() -> None:

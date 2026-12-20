@@ -96,6 +96,7 @@ from aican_assistant_acp.domain.session import (
     Spoke,
     Told,
     Unheard,
+    UnsaidLimit,
     UsedTool,
     step,
 )
@@ -130,6 +131,7 @@ ORIGIN: Final = "_claude/origin"
 BACKGROUND_WORK: Final = "task-notification"
 ERROR_OUTPUT_DRAINED_WITHIN: Final = 1.0
 IN_PROGRESS: Final = "in_progress"
+UNSAID_LIMIT: Final = UnsaidLimit(ratio=3, floor=120)
 
 REMINDED: Final = {
     Unheard.TEXT: "the agent wrote text it did not say: it is reminded to say it",
@@ -442,7 +444,9 @@ class _Agent:
         prompt: list[Block] = [TextContentBlock(text=text, type="text") for text in texts]
         answered = await _requested(self.connection.prompt(session_id=self.session_id, prompt=prompt), "a prompt")
         rejected = Rejected(text=self.client.bridge.words.failed_prompt)
-        await self.client.heard(Answered(stopped=self.client.stop.stopped) if answered else rejected)
+        await self.client.heard(
+            Answered(stopped=self.client.stop.stopped, limit=UNSAID_LIMIT) if answered else rejected
+        )
 
     async def _turn(self, texts: tuple[str, ...]) -> None:
         await self.client.heard(Prompted())

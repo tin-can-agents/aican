@@ -23,6 +23,7 @@ from aican_assistant_acp.domain.session import (
     Said,
     Session,
     Spoke,
+    UnsaidLimit,
     UsedTool,
     step,
 )
@@ -31,7 +32,7 @@ from hypothesis import strategies as st
 
 MORNING: Final = datetime(2026, 12, 8, 9, 0, tzinfo=UTC)
 WORDS: Final = st.text(alphabet="abc .", min_size=1)
-ANSWERED: Final = Answered(stopped=False)
+ANSWERED: Final = Answered(stopped=False, limit=UnsaidLimit(ratio=3, floor=120))
 
 
 def played_from(session: Session, events: list[Heard]) -> tuple[Session, tuple[Outcome, ...]]:
