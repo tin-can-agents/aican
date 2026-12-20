@@ -35,7 +35,7 @@ class TestFilesRecordingConforms(RecordingConformance, AdapterConformance):
 
 
 async def opened(section: Section) -> WavFiles:
-    async with FilesRecordingAdapter().opened(section, context("recording")) as takes:
+    async with FilesRecordingAdapter().opened(section, context("recording", section)) as takes:
         return cast("WavFiles", takes)
 
 

@@ -136,7 +136,9 @@ def test_a_setting_that_does_not_exist_is_told_with_its_key() -> None:
 @pytest.mark.anyio
 async def test_the_model_and_the_tokenizer_are_downloaded_at_the_revision_of_the_section() -> None:
     section = {"model": "someone/a-model", "file": "a.onnx", "tokenizer": "a.json", "revision": "v1"}
-    async with OnnxEncoderAdapter(engine=lambda: partial(loaded, RUNTIME)).opened(section, context("a")) as encoder:
+    async with OnnxEncoderAdapter(engine=lambda: partial(loaded, RUNTIME)).opened(
+        section, context("a", section)
+    ) as encoder:
         assert encoder == loaded(RUNTIME, "someone/a-model", "a.onnx", "a.json", "v1")
 
 
@@ -149,7 +151,7 @@ def test_the_encoder_gives_unit_vectors(texts: list[str]) -> None:
 @pytest.mark.integration
 @pytest.mark.anyio
 async def test_the_real_encoder_puts_a_stop_closer_to_a_stop_than_to_thanks() -> None:
-    async with OnnxEncoderAdapter().opened({}, context("understanding")) as encoder:
+    async with OnnxEncoderAdapter().opened({}, context("understanding", {})) as encoder:
         scores = encoder.scorer([["Stop everything."], ["Thank you very much."]])("Stop, can you stop?")
     assert scores[0] > scores[1]
 
@@ -157,5 +159,5 @@ async def test_the_real_encoder_puts_a_stop_closer_to_a_stop_than_to_thanks() ->
 @pytest.mark.integration
 @pytest.mark.anyio
 async def test_the_real_encoder_gives_the_same_words_the_highest_score_there_is() -> None:
-    async with OnnxEncoderAdapter().opened({}, context("understanding")) as encoder:
+    async with OnnxEncoderAdapter().opened({}, context("understanding", {})) as encoder:
         assert encoder.scorer([["Stop."]])("Stop.") == pytest.approx([1.0])

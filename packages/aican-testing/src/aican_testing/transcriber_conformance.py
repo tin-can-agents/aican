@@ -49,7 +49,7 @@ class TranscriberConformance:
     async def test_a_sound_comes_back_as_a_transcript(
         self, transcriber_adapter: TranscriberAdapter, transcriber_section: Section
     ) -> None:
-        async with transcriber_adapter.opened(transcriber_section, context(BRICK)) as recognizer:
+        async with transcriber_adapter.opened(transcriber_section, context(BRICK, transcriber_section)) as recognizer:
             nothing_wrong(
                 malformed(await recognizer.recognize(samples.tone(1.0), rate=samples.RATE, language=LANGUAGE))
             )
@@ -57,7 +57,7 @@ class TranscriberConformance:
     async def test_a_second_of_silence_comes_back_as_a_transcript_too(
         self, transcriber_adapter: TranscriberAdapter, transcriber_section: Section
     ) -> None:
-        async with transcriber_adapter.opened(transcriber_section, context(BRICK)) as recognizer:
+        async with transcriber_adapter.opened(transcriber_section, context(BRICK, transcriber_section)) as recognizer:
             nothing_wrong(
                 malformed(await recognizer.recognize(samples.silence(1.0), rate=samples.RATE, language=LANGUAGE))
             )
@@ -66,6 +66,6 @@ class TranscriberConformance:
         self, transcriber_adapter: TranscriberAdapter, transcriber_section: Section
     ) -> None:
         await cut_short(
-            transcriber_adapter.opened(transcriber_section, context(BRICK)),
+            transcriber_adapter.opened(transcriber_section, context(BRICK, transcriber_section)),
             lambda recognizer: recognizer.recognize(samples.tone(1.0), rate=samples.RATE, language=LANGUAGE),
         )

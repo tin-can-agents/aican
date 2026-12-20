@@ -76,7 +76,7 @@ class AssistantConformance:
     async def test_what_is_opened_has_the_shape_of_the_port(
         self, assistant_adapter: AssistantAdapter, assistant_section: Section
     ) -> None:
-        async with assistant_adapter.opened(assistant_section, context(BRICK)) as peer:
+        async with assistant_adapter.opened(assistant_section, context(BRICK, assistant_section)) as peer:
             nothing_wrong(misshapen(peer))
 
 

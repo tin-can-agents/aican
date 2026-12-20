@@ -95,7 +95,7 @@ async def settled(told: Told, count: int) -> None:
 
 @served
 async def test_what_is_played_to_a_sink_is_heard_from_its_monitor() -> None:
-    async with device(NAMED, context()) as transport:
+    async with device(NAMED, context({})) as transport:
         assert is_sound(await heard_until(transport, is_sound))
 
 
@@ -123,7 +123,7 @@ async def test_it_connects_to_the_source_and_sink_of_the_echo_canceller() -> Non
 async def test_each_sound_pulled_is_due_later_than_the_one_before_it() -> None:
     outgoing = Recorded()
     started = time.monotonic()
-    async with device(NAMED, context()) as transport:
+    async with device(NAMED, context({})) as transport:
         with anyio.fail_after(10):
             async with aclosing(transport.carry(outgoing)) as received:
                 while len(outgoing.asked) < 4:
@@ -134,7 +134,7 @@ async def test_each_sound_pulled_is_due_later_than_the_one_before_it() -> None:
 
 @served
 async def test_a_bridge_that_pauses_is_told_of_the_sound_it_missed() -> None:
-    async with device(NAMED, context()) as transport:
+    async with device(NAMED, context({})) as transport:
         with anyio.fail_after(10):
             async with aclosing(transport.carry(loud)) as received:
                 _ = await anext(received)
@@ -145,7 +145,7 @@ async def test_a_bridge_that_pauses_is_told_of_the_sound_it_missed() -> None:
 
 @served
 async def test_a_bridge_that_reads_late_loses_the_oldest_frames_and_is_told() -> None:
-    async with device(replace(NAMED, queue=1), context()) as transport:
+    async with device(replace(NAMED, queue=1), context({})) as transport:
         with anyio.fail_after(10):
             async with aclosing(transport.carry(loud)) as received:
                 _ = await anext(received)
@@ -164,7 +164,7 @@ async def test_a_device_that_is_missing_then_found_is_told(create: Callable[[str
 
 @served
 async def test_a_problem_told_is_also_logged(caplog: pytest.LogCaptureFixture) -> None:
-    async with device(LATE, context()):
+    async with device(LATE, context({})):
         pass
     assert "the capture device is missing: no node named aican-test-late" in caplog.text
 
@@ -240,22 +240,22 @@ async def test_a_graph_at_another_rate_could_not_start(
 
 @served
 async def test_it_says_it_can_be_open_twice_and_cancels_no_echo() -> None:
-    async with device(NAMED, context()) as transport:
+    async with device(NAMED, context({})) as transport:
         assert transport.capabilities == replace(NO_CAPABILITIES, overlaps=True)
 
 
 @served
 async def test_it_is_left_while_another_client_still_runs() -> None:
     async with (
-        device(NAMED, context()),
-        device(NAMED, context()) as second,
+        device(NAMED, context({})),
+        device(NAMED, context({})) as second,
     ):
         assert is_sound(await heard_until(second, is_sound))
 
 
 @served
 async def test_a_discard_while_carrying_leaves_the_sound_coming() -> None:
-    async with device(NAMED, context()) as transport:
+    async with device(NAMED, context({})) as transport:
         with anyio.fail_after(10):
             async with aclosing(transport.carry(loud)) as received:
                 _ = await anext(received)
@@ -277,5 +277,5 @@ async def test_a_named_device_is_found_while_it_is_the_default_one(
     choose: Callable[[str, str], Awaitable[None]],
 ) -> None:
     await choose("sink", "aican-test-sink")
-    async with device(NAMED, context()) as transport:
+    async with device(NAMED, context({})) as transport:
         assert is_sound(await heard_until(transport, is_sound))

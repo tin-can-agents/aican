@@ -115,7 +115,7 @@ async def test_claude_code_writes_the_acknowledgement_and_closes_when_left(tmp_p
     wired = Wired()
     adapter = ClaudeCodeAcknowledgementAdapter()
     async with (
-        adapter.opened(section, context("acknowledgement")) as joinable,
+        adapter.opened(section, context("acknowledgement", section)) as joinable,
         joinable.joined(wired.bridge()) as acknowledgement,
     ):
         phrased = cast("Phrased", acknowledgement)
@@ -127,7 +127,7 @@ async def test_claude_code_writes_the_acknowledgement_and_closes_when_left(tmp_p
 async def unwritten(section: Section, wired: Wired) -> Clip | None:
     adapter = ClaudeCodeAcknowledgementAdapter()
     async with (
-        adapter.opened(section, context("acknowledgement")) as joinable,
+        adapter.opened(section, context("acknowledgement", section)) as joinable,
         joinable.joined(wired.bridge()) as acknowledgement,
     ):
         acknowledgement.anticipate(ASKED)

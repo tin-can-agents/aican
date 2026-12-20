@@ -62,12 +62,12 @@ def written(home: Path, document: dict[str, object]) -> str:
 
 
 async def listing_of(tool: Tool) -> Listing:
-    async with ADAPTER.opened({}, context(BRICK)) as description:
+    async with ADAPTER.opened({}, context(BRICK, {})) as description:
         return await description.commands(tool)
 
 
 async def published_by(tool: Tool) -> Publications | Unreadable:
-    async with ADAPTER.opened({}, context(BRICK)) as description:
+    async with ADAPTER.opened({}, context(BRICK, {})) as description:
         return await description.publications(tool)
 
 

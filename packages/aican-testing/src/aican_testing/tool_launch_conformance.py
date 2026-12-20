@@ -78,13 +78,13 @@ class ToolLaunchConformance:
     async def test_a_command_it_does_not_launch_is_told_as_a_value(
         self, tool_launch_adapter: ToolLaunchAdapter, tool_launch_section: Section
     ) -> None:
-        async with tool_launch_adapter.opened(tool_launch_section, context(BRICK)) as launcher:
+        async with tool_launch_adapter.opened(tool_launch_section, context(BRICK, tool_launch_section)) as launcher:
             nothing_wrong(unrefused(await launcher.launch(launch(UNKNOWN))))
 
     async def test_an_adapter_whose_launch_is_cut_short_still_closes(
         self, tool_launch_adapter: ToolLaunchAdapter, tool_launch_section: Section
     ) -> None:
         await cut_short(
-            tool_launch_adapter.opened(tool_launch_section, context(BRICK)),
+            tool_launch_adapter.opened(tool_launch_section, context(BRICK, tool_launch_section)),
             lambda launcher: launcher.launch(launch(UNKNOWN)),
         )

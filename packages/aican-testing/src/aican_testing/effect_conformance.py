@@ -51,14 +51,14 @@ class EffectConformance:
     async def test_what_comes_out_of_the_effects_is_a_sound(
         self, effect_adapter: EffectAdapter, effect_section: Section
     ) -> None:
-        async with effect_adapter.opened(effect_section, context(BRICK)) as effects:
+        async with effect_adapter.opened(effect_section, context(BRICK, effect_section)) as effects:
             nothing_wrong(inconsistent(effects))
 
     async def test_the_same_section_has_one_fingerprint(
         self, effect_adapter: EffectAdapter, effect_section: Section
     ) -> None:
         async with (
-            effect_adapter.opened(effect_section, context(BRICK)) as first,
-            effect_adapter.opened(effect_section, context(BRICK)) as second,
+            effect_adapter.opened(effect_section, context(BRICK, effect_section)) as first,
+            effect_adapter.opened(effect_section, context(BRICK, effect_section)) as second,
         ):
             nothing_wrong(unnamed(first, second))

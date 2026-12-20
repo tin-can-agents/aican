@@ -33,19 +33,19 @@ class TestLiveKitConforms(InputProcessorConformance, AdapterConformance):
 
 
 async def test_webrtc_is_told_the_stream_delay_of_its_settings_and_leaves_it_to_the_stage() -> None:
-    async with LiveKitInputProcessorAdapter().opened(TOLD, context("input_processing")) as processor:
+    async with LiveKitInputProcessorAdapter().opened(TOLD, context("input_processing", TOLD)) as processor:
         assert processor is not None
         assert processor.lead == 0.23
 
 
 async def test_the_delay_of_the_echo_is_estimated_by_default() -> None:
-    async with LiveKitInputProcessorAdapter().opened(TOLD, context("input_processing")) as processor:
+    async with LiveKitInputProcessorAdapter().opened(TOLD, context("input_processing", TOLD)) as processor:
         assert processor is not None
         assert processor.estimator is not None
 
 
 async def test_nothing_estimates_the_delay_when_the_settings_keep_it_fixed() -> None:
-    async with LiveKitInputProcessorAdapter().opened(FIXED, context("input_processing")) as processor:
+    async with LiveKitInputProcessorAdapter().opened(FIXED, context("input_processing", FIXED)) as processor:
         assert processor is not None
         assert processor.estimator is None
 

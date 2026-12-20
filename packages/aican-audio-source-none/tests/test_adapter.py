@@ -32,7 +32,7 @@ class TestNoAudioSourceConforms(AudioSourceConformance, AdapterConformance):
 
 
 async def test_it_gives_no_audio() -> None:
-    async with NoAudioSourceAdapter().opened(NOTHING, context("audio_source")) as source:
+    async with NoAudioSourceAdapter().opened(NOTHING, context("audio_source", NOTHING)) as source:
         assert source is None
 
 

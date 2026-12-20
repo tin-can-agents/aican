@@ -20,8 +20,8 @@ DRAIN_AFTER: Final = 30.0
 FIRST_WORD_WITHIN: Final = 5.0
 
 
-def context(brick: str) -> Context:
-    return Context(brick=brick, clock=time.monotonic, publish=Bus(buffer=1).publish, section=dict)
+def context(brick: str, section: Section) -> Context:
+    return Context(brick=brick, clock=time.monotonic, publish=Bus(buffer=1).publish, section=lambda: section)
 
 
 def nothing_wrong(wrongs: list[str]) -> None:

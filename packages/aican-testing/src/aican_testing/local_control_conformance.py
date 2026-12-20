@@ -66,7 +66,7 @@ class LocalControlConformance:
     ) -> None:
         orders = Unasked()
         async with (
-            local_control_adapter.opened(local_control_section, context(BRICK)) as control,
+            local_control_adapter.opened(local_control_section, context(BRICK, local_control_section)) as control,
             anyio.create_task_group() as tasks,
         ):
             await tasks.start(control.serve, orders)
@@ -76,13 +76,17 @@ class LocalControlConformance:
     async def test_without_a_bridge_serving_a_switch_of_the_listening_reaches_nothing(
         self, local_control_adapter: LocalControlAdapter, local_control_section: Section
     ) -> None:
-        async with local_control_adapter.opened(local_control_section, context(BRICK)) as control:
+        async with local_control_adapter.opened(
+            local_control_section, context(BRICK, local_control_section)
+        ) as control:
             paused, resumed = await control.pause_listening(), await control.resume_listening()
         nothing_wrong(reached(paused, resumed))
 
     async def test_without_a_bridge_serving_a_choice_of_the_transport_reaches_nothing(
         self, local_control_adapter: LocalControlAdapter, local_control_section: Section
     ) -> None:
-        async with local_control_adapter.opened(local_control_section, context(BRICK)) as control:
+        async with local_control_adapter.opened(
+            local_control_section, context(BRICK, local_control_section)
+        ) as control:
             chosen = await control.choose_transport("mumble")
         nothing_wrong(reached(chosen))

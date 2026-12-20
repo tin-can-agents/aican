@@ -64,6 +64,8 @@ class TelemetrySinkConformance:
     async def test_every_kind_of_report_is_taken(
         self, telemetry_sink_adapter: TelemetrySinkAdapter, telemetry_sink_section: Section
     ) -> None:
-        async with telemetry_sink_adapter.opened(telemetry_sink_section, context("telemetry")) as telemetry:
+        async with telemetry_sink_adapter.opened(
+            telemetry_sink_section, context("telemetry", telemetry_sink_section)
+        ) as telemetry:
             for report in REPORTS:
                 telemetry(report)

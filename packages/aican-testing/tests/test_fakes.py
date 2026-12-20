@@ -91,10 +91,12 @@ def test_a_problem_of_a_section_is_told_with_its_key() -> None:
 
 
 async def test_the_fake_turn_detector_tells_its_threshold() -> None:
-    async with fake_turn_detector().opened({"threshold": 0.7}, context("end_of_turn")) as detector:
+    async with fake_turn_detector().opened({"threshold": 0.7}, context("end_of_turn", {"threshold": 0.7})) as detector:
         assert detector.attributes == {"aican.hearing.turn_threshold": 0.7}
 
 
 async def test_the_fake_transcriber_hears_what_its_section_says() -> None:
-    async with fake_transcriber().opened({"text": "Hi."}, context("speech_recognition")) as transcriber:
+    async with fake_transcriber().opened(
+        {"text": "Hi."}, context("speech_recognition", {"text": "Hi."})
+    ) as transcriber:
         assert transcriber.attributes == {"aican.fake.text": "Hi."}

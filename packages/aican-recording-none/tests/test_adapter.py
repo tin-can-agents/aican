@@ -30,7 +30,7 @@ class TestNoRecordingConforms(RecordingConformance, AdapterConformance):
 
 
 async def test_it_gives_nowhere_to_keep_a_take() -> None:
-    async with NoRecordingAdapter().opened({}, context("recording")) as takes:
+    async with NoRecordingAdapter().opened({}, context("recording", {})) as takes:
         assert takes is None
 
 

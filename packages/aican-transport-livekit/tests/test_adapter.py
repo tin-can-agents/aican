@@ -171,7 +171,7 @@ async def test_a_call_no_phone_holds_a_key_for_is_never_carried() -> None:
     async def publish(event: Event, /) -> None:
         events.append(event)
 
-    told = Context(brick="transport", clock=context().clock, publish=publish, section=dict)
+    told = Context(brick="transport", clock=context({}).clock, publish=publish, section=dict)
     with pytest.raises(UnencryptedCallError):
         async with LiveKitTransportAdapter(phones=nobody, connecting=endless).opened(SECTION, told):
             pass
@@ -186,7 +186,9 @@ async def test_the_queue_of_the_call_lasts_what_the_settings_say() -> None:
         queues.append(queue_size_ms)
         return endless_call
 
-    async with LiveKitTransportAdapter(phones=paired, signer=signer, connecting=noting).opened(SECTION, context()):
+    async with LiveKitTransportAdapter(phones=paired, signer=signer, connecting=noting).opened(
+        SECTION, context(SECTION)
+    ):
         pass
     assert queues == [40]
 
@@ -209,7 +211,7 @@ async def tickets_of_calls(count: int) -> list[Ticket]:
     tickets: list[Ticket] = []
     for _ in range(count):
         made = anyio.Event()
-        async with recording(tickets, made).opened(SECTION, context()):
+        async with recording(tickets, made).opened(SECTION, context(SECTION)):
             await made.wait()
     return tickets
 
@@ -292,7 +294,7 @@ async def test_the_call_of_a_phone_revoked_since_is_never_made() -> None:
 
     adapter = LiveKitTransportAdapter(phones=revoked_since, signer=signer, connecting=recording(calls).connecting)
     async with adapter.opened(
-        SECTION, Context(brick="transport", clock=context().clock, publish=publish, section=dict)
+        SECTION, Context(brick="transport", clock=context({}).clock, publish=publish, section=dict)
     ):
         await told.wait()
     assert calls == []

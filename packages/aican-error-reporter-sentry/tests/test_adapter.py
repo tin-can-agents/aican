@@ -44,7 +44,7 @@ def sending_to() -> object:
 
 
 async def destination() -> str | None:
-    async with SentryErrorReporterAdapter().opened({}, context("error_reporter")) as reporter:
+    async with SentryErrorReporterAdapter().opened({}, context("error_reporter", {})) as reporter:
         return reporter.destination
 
 

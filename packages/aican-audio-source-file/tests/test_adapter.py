@@ -34,7 +34,7 @@ class TestFileAudioSourceConforms(AudioSourceConformance, AdapterConformance):
 
 async def test_it_plays_the_file_it_is_given(tmp_path: Path) -> None:
     section: Section = {"path": str(tmp_path / "hold.wav")}
-    async with FileAudioSourceAdapter().opened(section, context("audio_source")) as source:
+    async with FileAudioSourceAdapter().opened(section, context("audio_source", section)) as source:
         assert source.tracks() == AudioFile(path=str(tmp_path / "hold.wav")).tracks()
 
 

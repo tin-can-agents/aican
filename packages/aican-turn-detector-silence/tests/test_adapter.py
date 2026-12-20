@@ -33,7 +33,7 @@ class TestSilenceConforms(TurnDetectorConformance, AdapterConformance):
 
 
 async def test_the_detector_opened_ends_a_sentence_by_silence_alone() -> None:
-    async with SilenceTurnDetectorAdapter().opened(NOTHING, context("end_of_turn")) as detector:
+    async with SilenceTurnDetectorAdapter().opened(NOTHING, context("end_of_turn", NOTHING)) as detector:
         assert isinstance(detector, Silence)
 
 

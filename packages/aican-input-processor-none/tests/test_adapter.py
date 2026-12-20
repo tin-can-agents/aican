@@ -32,7 +32,7 @@ class TestNoInputProcessorConforms(InputProcessorConformance, AdapterConformance
 
 
 async def test_it_plugs_nothing_in() -> None:
-    async with NoInputProcessorAdapter().opened(NOTHING, context("input_processing")) as processor:
+    async with NoInputProcessorAdapter().opened(NOTHING, context("input_processing", NOTHING)) as processor:
         assert processor is None
 
 

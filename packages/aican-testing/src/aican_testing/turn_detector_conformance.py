@@ -50,17 +50,23 @@ class TurnDetectorConformance:
     async def test_the_pauses_and_the_threshold_are_given_together_and_make_sense(
         self, turn_detector_adapter: TurnDetectorAdapter, turn_detector_section: Section
     ) -> None:
-        async with turn_detector_adapter.opened(turn_detector_section, context(BRICK)) as detector:
+        async with turn_detector_adapter.opened(
+            turn_detector_section, context(BRICK, turn_detector_section)
+        ) as detector:
             nothing_wrong(inconsistent(detector))
 
     async def test_what_a_second_of_a_tone_scores_is_a_probability(
         self, turn_detector_adapter: TurnDetectorAdapter, turn_detector_section: Section
     ) -> None:
-        async with turn_detector_adapter.opened(turn_detector_section, context(BRICK)) as detector:
+        async with turn_detector_adapter.opened(
+            turn_detector_section, context(BRICK, turn_detector_section)
+        ) as detector:
             nothing_wrong(not_a_probability([detector.probability(samples.tone(1.0), samples.RATE)]))
 
     async def test_what_a_second_of_silence_scores_is_a_probability(
         self, turn_detector_adapter: TurnDetectorAdapter, turn_detector_section: Section
     ) -> None:
-        async with turn_detector_adapter.opened(turn_detector_section, context(BRICK)) as detector:
+        async with turn_detector_adapter.opened(
+            turn_detector_section, context(BRICK, turn_detector_section)
+        ) as detector:
             nothing_wrong(not_a_probability([detector.probability(samples.silence(1.0), samples.RATE)]))

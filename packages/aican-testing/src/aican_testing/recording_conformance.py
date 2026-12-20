@@ -32,6 +32,6 @@ class RecordingConformance:
     async def test_a_take_of_each_stream_it_asks_for_is_kept(
         self, recording_adapter: RecordingAdapter, recording_section: Section
     ) -> None:
-        async with recording_adapter.opened(recording_section, context("recording")) as takes:
+        async with recording_adapter.opened(recording_section, context("recording", recording_section)) as takes:
             if takes is not None:
                 await kept(takes)

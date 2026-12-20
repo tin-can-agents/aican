@@ -80,7 +80,7 @@ def test_a_value_outside_zero_and_one_is_not_a_probability() -> None:
 
 
 def test_the_context_names_its_brick() -> None:
-    assert context("end_of_turn").brick == "end_of_turn"
+    assert context("end_of_turn", {}).brick == "end_of_turn"
 
 
 class TestAQuietAdapterConforms(AdapterConformance):

@@ -33,7 +33,7 @@ class TestStreamAudioSourceConforms(AudioSourceConformance, AdapterConformance):
 
 
 async def test_it_plays_a_live_stream() -> None:
-    async with StreamAudioSourceAdapter().opened(UNREACHABLE, context("audio_source")) as source:
+    async with StreamAudioSourceAdapter().opened(UNREACHABLE, context("audio_source", UNREACHABLE)) as source:
         assert (
             source.tracks()
             == AudioStream(location="http://127.0.0.1:9/radio.mp3", name="127.0.0.1/radio.mp3", timeout=1.0).tracks()

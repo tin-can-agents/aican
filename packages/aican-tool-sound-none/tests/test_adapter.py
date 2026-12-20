@@ -36,7 +36,7 @@ class TestNoToolSoundConforms(ToolSoundConformance, AdapterConformance):
 
 @pytest.mark.parametrize("entry", Entry)
 async def test_it_brings_in_no_sound(entry: Entry) -> None:
-    async with NoToolSoundAdapter().opened(NOTHING, context()) as sound, aclosing(sound.heard(entry)) as heard:
+    async with NoToolSoundAdapter().opened(NOTHING, context(NOTHING)) as sound, aclosing(sound.heard(entry)) as heard:
         assert [chunk async for chunk in heard] == []
 
 

@@ -63,6 +63,7 @@ class ToolServerConformance:
     ) -> None:
         player = Player()
         await cut_short(
-            tool_server_adapter.opened(tool_server_section, context(BRICK)), lambda server: server.serve(player)
+            tool_server_adapter.opened(tool_server_section, context(BRICK, tool_server_section)),
+            lambda server: server.serve(player),
         )
         nothing_wrong(called_unasked(player))

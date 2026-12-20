@@ -74,13 +74,15 @@ class AgentOutputConformance:
     async def test_what_is_opened_has_the_shape_of_the_port(
         self, agent_output_adapter: AgentOutputAdapter, agent_output_section: Section
     ) -> None:
-        async with agent_output_adapter.opened(agent_output_section, context(BRICK)) as output:
+        async with agent_output_adapter.opened(agent_output_section, context(BRICK, agent_output_section)) as output:
             nothing_wrong(misshapen(output))
 
     async def test_an_output_that_follows_the_agent_ends_as_soon_as_it_is_left(
         self, agent_output_adapter: AgentOutputAdapter, agent_output_section: Section
     ) -> None:
         with anyio.fail_after(LEFT_WITHIN):
-            async with agent_output_adapter.opened(agent_output_section, context(BRICK)) as output:
+            async with agent_output_adapter.opened(
+                agent_output_section, context(BRICK, agent_output_section)
+            ) as output:
                 with anyio.move_on_after(A_WHILE):
                     await output.follow(FEED)

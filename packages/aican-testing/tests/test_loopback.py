@@ -39,7 +39,7 @@ def frames_only(received: list[Received]) -> list[Frame]:
 async def heard(section: Section, count: int) -> tuple[list[Frame], Recorded]:
     outgoing = Recorded()
     received: list[Received] = []
-    async with LoopbackTransportAdapter().opened(section, context()) as transport:
+    async with LoopbackTransportAdapter().opened(section, context(section)) as transport:
         with anyio.fail_after(PATIENCE):
             async with aclosing(transport.carry(outgoing)) as items:
                 received.extend([await anext(items) for _ in range(count)])
@@ -47,7 +47,7 @@ async def heard(section: Section, count: int) -> tuple[list[Frame], Recorded]:
 
 
 async def heard_after_a_discard(section: Section, count: int) -> list[Frame]:
-    async with LoopbackTransportAdapter().opened(section, context()) as transport:
+    async with LoopbackTransportAdapter().opened(section, context(section)) as transport:
         with anyio.fail_after(PATIENCE):
             async with aclosing(transport.carry(Recorded())) as items:
                 first = await anext(items)
@@ -65,7 +65,7 @@ async def let_the_device_turn(times: int) -> None:
 
 
 async def received_after_a_pause(section: Section) -> Received:
-    async with LoopbackTransportAdapter().opened(section, context()) as transport:
+    async with LoopbackTransportAdapter().opened(section, context(section)) as transport:
         with anyio.fail_after(PATIENCE):
             async with aclosing(transport.carry(Recorded())) as items:
                 _ = await anext(items)
@@ -74,7 +74,7 @@ async def received_after_a_pause(section: Section) -> Received:
 
 
 async def capabilities() -> Capabilities:
-    async with LoopbackTransportAdapter().opened({}, context()) as transport:
+    async with LoopbackTransportAdapter().opened({}, context({})) as transport:
         return transport.capabilities
 
 
@@ -125,7 +125,7 @@ async def test_the_loopback_declares_exact_timing_and_echoes_what_it_plays() -> 
 
 async def presences(section: Section, count: int) -> list[Received]:
     told: list[Received] = []
-    async with LoopbackTransportAdapter().opened(section, context()) as transport:
+    async with LoopbackTransportAdapter().opened(section, context(section)) as transport:
         with anyio.fail_after(PATIENCE):
             async with aclosing(transport.carry(Recorded())) as items:
                 while len(told) < count:
@@ -141,7 +141,9 @@ async def test_the_speaker_of_the_loopback_arrives_then_leaves_when_told_to() ->
 
 
 async def test_a_loopback_whose_speaker_comes_tells_its_presence() -> None:
-    async with LoopbackTransportAdapter().opened({**FAST, "visits": [1.0]}, context()) as transport:
+    async with LoopbackTransportAdapter().opened(
+        {**FAST, "visits": [1.0]}, context({**FAST, "visits": [1.0]})
+    ) as transport:
         assert transport.capabilities.tells_presence
 
 

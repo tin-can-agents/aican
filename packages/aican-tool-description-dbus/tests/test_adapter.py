@@ -103,20 +103,20 @@ def test_an_application_is_served_by_the_bridge() -> None:
 
 @pytest.mark.anyio
 async def test_an_application_that_does_not_run_is_not_described(bus: str) -> None:
-    async with DbusToolDescriptionAdapter(address=bus).opened({}, context("tool_description")) as description:
+    async with DbusToolDescriptionAdapter(address=bus).opened({}, context("tool_description", {})) as description:
         listing = await description.commands(VLC)
     assert listing == Unlisted(source="dbus", reason="not running")
 
 
 @pytest.mark.anyio
 async def test_a_tool_without_a_d_bus_name_is_not_described() -> None:
-    async with ADAPTER.opened({}, context("tool_description")) as description:
+    async with ADAPTER.opened({}, context("tool_description", {})) as description:
         listing = await description.commands(Tool(alias="gh", command="gh", declared={}))
     assert listing == Unlisted(source="dbus", reason="no D-Bus name declared")
 
 
 @pytest.mark.anyio
 async def test_an_application_publishes_the_program_that_launches_it() -> None:
-    async with ADAPTER.opened({}, context("tool_description")) as description:
+    async with ADAPTER.opened({}, context("tool_description", {})) as description:
         publications = await description.publications(VLC)
     assert publications == Publications(programs={"launch": "cvlc"}, documents={"description": (), "desktop": ()})

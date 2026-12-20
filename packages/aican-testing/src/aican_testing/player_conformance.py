@@ -80,20 +80,20 @@ class PlayerConformance:
     async def test_a_track_that_is_nowhere_is_not_heard_and_says_why_without_its_location(
         self, player_adapter: PlayerAdapter, player_section: Section
     ) -> None:
-        async with player_adapter.opened(player_section, context(BRICK)) as players:
+        async with player_adapter.opened(player_section, context(BRICK, player_section)) as players:
             nothing_wrong(await heard_from_nowhere(connected(players)))
 
     async def test_pausing_and_resuming_while_nothing_plays_do_nothing(
         self, player_adapter: PlayerAdapter, player_section: Section
     ) -> None:
-        async with player_adapter.opened(player_section, context(BRICK)) as players:
+        async with player_adapter.opened(player_section, context(BRICK, player_section)) as players:
             player = connected(players)
             await player.pause()
             await player.resume()
             nothing_wrong(await heard_from_nowhere(player))
 
     async def test_a_track_can_be_cut_short(self, player_adapter: PlayerAdapter, player_section: Section) -> None:
-        async with player_adapter.opened(player_section, context(BRICK)) as players:
+        async with player_adapter.opened(player_section, context(BRICK, player_section)) as players:
             player = connected(players)
             with anyio.move_on_after(0):
                 _ = await player.play(NOWHERE, rising=True, resumed=True)

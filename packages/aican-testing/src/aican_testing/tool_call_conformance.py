@@ -59,10 +59,13 @@ class ToolCallConformance:
     async def test_a_command_that_cannot_run_is_told_as_a_value(
         self, tool_call_adapter: ToolCallAdapter, tool_call_section: Section
     ) -> None:
-        async with tool_call_adapter.opened(tool_call_section, context(BRICK)) as calls:
+        async with tool_call_adapter.opened(tool_call_section, context(BRICK, tool_call_section)) as calls:
             nothing_wrong(unrefused(await calls.call(UNKNOWN)))
 
     async def test_an_adapter_whose_call_is_cut_short_still_closes(
         self, tool_call_adapter: ToolCallAdapter, tool_call_section: Section
     ) -> None:
-        await cut_short(tool_call_adapter.opened(tool_call_section, context(BRICK)), lambda calls: calls.call(UNKNOWN))
+        await cut_short(
+            tool_call_adapter.opened(tool_call_section, context(BRICK, tool_call_section)),
+            lambda calls: calls.call(UNKNOWN),
+        )

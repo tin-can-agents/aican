@@ -24,12 +24,12 @@ SPELLED_OUT: Final = ("stop Player", "stop the alarm", "stop alarm", "speak loud
 
 
 async def heard(adapter: GrammarAdapter, section: Section, text: str) -> Intent | None:
-    async with adapter.opened(section, context(BRICK)) as grammar:
+    async with adapter.opened(section, context(BRICK, section)) as grammar:
         return grammar.built(VOCABULARY)(text)
 
 
 async def spelled_out(adapter: GrammarAdapter, section: Section) -> tuple[str, ...]:
-    async with adapter.opened(section, context(BRICK)) as grammar:
+    async with adapter.opened(section, context(BRICK, section)) as grammar:
         return grammar.built(VOCABULARY).sentences
 
 

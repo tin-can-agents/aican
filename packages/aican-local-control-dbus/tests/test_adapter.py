@@ -57,12 +57,12 @@ def test_it_is_available_everywhere() -> None:
 async def test_a_session_bus_out_of_reach_cannot_be_opened(tmp_path: Path) -> None:
     adapter = DbusLocalControlAdapter(address=f"unix:path={tmp_path / 'none'}")
     with pytest.raises(OSError, match=r"none|No such file"):
-        async with adapter.opened({}, context("local_control")):
+        async with adapter.opened({}, context("local_control", {})):
             pass
 
 
 @pytest.mark.anyio
 async def test_an_address_that_is_none_cannot_be_opened() -> None:
     with pytest.raises(OSError, match="did not contain a transport"):
-        async with DbusLocalControlAdapter(address="nonsense").opened({}, context("local_control")):
+        async with DbusLocalControlAdapter(address="nonsense").opened({}, context("local_control", {})):
             pass

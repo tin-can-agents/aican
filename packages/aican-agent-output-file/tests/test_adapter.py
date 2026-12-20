@@ -33,7 +33,8 @@ class TestFileOutputConforms(AgentOutputConformance, AdapterConformance):
 
 
 async def test_what_comes_is_appended_to_the_file_of_the_settings(tmp_path: Path) -> None:
-    async with FileAgentOutputAdapter().opened({"path": str(tmp_path / "said")}, context("agent_output")) as output:
+    section = {"path": str(tmp_path / "said")}
+    async with FileAgentOutputAdapter().opened(section, context("agent_output", section)) as output:
         await output.follow(ScriptedFeed(past=("one",), coming=("two",)))
     assert await anyio.Path(tmp_path / "said").read_text(encoding="utf-8") == "two\n"
 

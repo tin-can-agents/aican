@@ -89,7 +89,7 @@ REQUEST: Final = Request(words="Where are we?", route=None, fallback="neutral", 
 @asynccontextmanager
 async def _joined(adapter: AcknowledgementAdapter, section: Section, bridge: Bridge) -> AsyncGenerator[Acknowledgement]:
     async with (
-        adapter.opened(_handed(section), context("acknowledgement")) as joinable,
+        adapter.opened(_handed(section), context("acknowledgement", _handed(section))) as joinable,
         joinable.joined(bridge) as acknowledgement,
     ):
         yield acknowledgement
