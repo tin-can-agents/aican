@@ -143,7 +143,7 @@ class AcpSettings(BaseModel):
         description=(
             "How many times what the agent says aloud in a turn the text it writes in the same turn may reach "
             "before the bridge reminds it, once, to say what it wrote: a turn that says nothing is reminded of any "
-            "text it writes. A change needs a restart."
+            "text it writes. A reload applies it from the next answer of the agent."
         ),
     )
     unsaid_floor: NonNegativeInt = Field(
@@ -152,7 +152,7 @@ class AcpSettings(BaseModel):
         description=(
             "The characters of text the agent may write in a turn where it says something aloud without being "
             "reminded, however short what it says, so that a short note beside a short reply ends the turn; past "
-            "it, `unsaid_ratio` decides. A change needs a restart."
+            "it, `unsaid_ratio` decides. A reload applies it from the next answer of the agent."
         ),
     )
 

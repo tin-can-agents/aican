@@ -237,8 +237,8 @@ def test_a_section_without_a_command_is_refused() -> None:
     assert [problem.detail for problem in AcpAssistantAdapter().problems({})] == ["command"]
 
 
-def test_the_wait_for_an_unanswering_agent_applies_on_a_reload() -> None:
-    assert AcpAssistantAdapter().reloadable == frozenset({"unanswered_after"})
+def test_the_wait_for_an_unanswering_agent_and_the_limit_of_text_unsaid_apply_on_a_reload() -> None:
+    assert AcpAssistantAdapter().reloadable == frozenset({"unanswered_after", "unsaid_ratio", "unsaid_floor"})
 
 
 def test_the_adapter_runs_everywhere() -> None:
@@ -331,6 +331,19 @@ async def held(
 
         with anyio.fail_after(WAIT):
             await peer.serve(bridged(replace(bridge_of(session), accepted=accepted)), converse)
+    return session
+
+
+async def held_after_reload(opened: Section, reloaded: Section, talk: Talk) -> Session:
+    session = Session()
+    context = Context(brick="assistant", clock=time.monotonic, publish=session.publish, section=lambda: reloaded)
+    async with AcpAssistantAdapter().opened(opened, context) as peer:
+
+        async def converse(assistant: Assistant) -> None:
+            await talk(session, assistant)
+
+        with anyio.fail_after(WAIT):
+            await peer.serve(bridge_of(session), converse)
     return session
 
 
@@ -608,6 +621,12 @@ async def test_a_reminder_of_text_unsaid_tells_the_ratio_and_floor_of_the_settin
     section = {**section_of({"turn": [{"write": "Done."}]}, tmp_path), "unsaid_ratio": 5, "unsaid_floor": 40}
     session = await held(section, prompted)
     assert unsaid_told(session) == [Unsaid(said=0, written=5, ratio=5, floor=40, text="Done.")]
+
+
+async def test_a_reminder_of_text_unsaid_tells_the_ratio_and_floor_of_the_section_reloaded(tmp_path: Path) -> None:
+    section = section_of({"turn": [{"write": "Done."}]}, tmp_path)
+    session = await held_after_reload(section, {**section, "unsaid_ratio": 7, "unsaid_floor": 60}, prompted)
+    assert unsaid_told(session) == [Unsaid(said=0, written=5, ratio=7, floor=60, text="Done.")]
 
 
 def counted_work(session: Session) -> list[object]:

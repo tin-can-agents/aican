@@ -21,13 +21,22 @@ if TYPE_CHECKING:
     from aican_kernel.adapter import Context, Schema, Section
 
 ENGINE: Final = "aican_assistant_acp.implementation.acp.engine:served"
-RELOADABLE: Final = frozenset({"unanswered_after"})
+RELOADABLE: Final = frozenset({"unanswered_after", "unsaid_ratio", "unsaid_floor"})
 
 
 class _Served(Protocol):
     async def __call__(
         self, launch: Launch, stop: Stop, context: Context, bridge: Bridge, converse: Converse, /
     ) -> None: ...
+
+
+@dataclass(frozen=True, slots=True)
+class SectionUnsaidLimits:
+    context: Context
+
+    def current(self) -> UnsaidLimit:
+        settings = AcpSettings.model_validate(dict(self.context.section()))
+        return UnsaidLimit(ratio=settings.unsaid_ratio, floor=settings.unsaid_floor)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -66,7 +75,6 @@ def agent_of(settings: AcpSettings) -> Agent:
         session_meta=dict(settings.session_meta),
         relaunches=settings.relaunches,
         relaunch_after=settings.relaunch_after,
-        unsaid=UnsaidLimit(ratio=settings.unsaid_ratio, floor=settings.unsaid_floor),
     )
 
 
@@ -102,7 +110,11 @@ class AcpAssistantAdapter:
         served = cast("_Served", await anyio.to_thread.run_sync(deferred, ENGINE))
         settings = AcpSettings.model_validate(dict(section))
         yield AcpPeer(
-            launch=Launch(agent=agent_of(settings), saved=SavedSession(session_file_of(settings.chosen_session_file))),
+            launch=Launch(
+                agent=agent_of(settings),
+                saved=SavedSession(session_file_of(settings.chosen_session_file)),
+                unsaid=SectionUnsaidLimits(context),
+            ),
             stop=Stop(),
             context=context,
             served=served,

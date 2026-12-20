@@ -96,7 +96,6 @@ from aican_assistant_acp.domain.session import (
     Spoke,
     Told,
     Unheard,
-    UnsaidLimit,
     UsedTool,
     step,
 )
@@ -117,7 +116,7 @@ if TYPE_CHECKING:
     from aican_kernel.adapter import Context
     from anyio.abc import TaskGroup
 
-    from aican_assistant_acp.domain.agent import Agent, Launch, SessionStore
+    from aican_assistant_acp.domain.agent import Agent, Launch, SessionStore, UnsaidLimits
     from aican_assistant_acp.domain.session import Heard, Outcome, Session
     from aican_assistant_acp.implementation.acp.stop import Stop
     from aican_assistant_acp.implementation.acp.voice import Relay, VoiceServer
@@ -295,7 +294,7 @@ class _Client:
     accepted: Accepted
     stop: Stop
     lock: anyio.Lock
-    unsaid: UnsaidLimit
+    unsaid: UnsaidLimits
     session: Session = QUIET
     root: str | None = None
     replaying: bool = False
@@ -445,7 +444,7 @@ class _Agent:
         answered = await _requested(self.connection.prompt(session_id=self.session_id, prompt=prompt), "a prompt")
         rejected = Rejected(text=self.client.bridge.words.failed_prompt)
         await self.client.heard(
-            Answered(stopped=self.client.stop.stopped, limit=self.client.unsaid) if answered else rejected
+            Answered(stopped=self.client.stop.stopped, limit=self.client.unsaid.current()) if answered else rejected
         )
 
     async def _turn(self, texts: tuple[str, ...]) -> None:
@@ -781,7 +780,7 @@ async def _attempted(launching: _Launching) -> _Died | None:
         accepted=launching.accepted,
         stop=launching.stop,
         lock=anyio.Lock(),
-        unsaid=agent.unsaid,
+        unsaid=launching.launch.unsaid,
     )
     voice = Voice(bridge=bridge, spoke=client.spoke, meta=agent.tool_meta, unannounced=client.unannounced)
     async with (

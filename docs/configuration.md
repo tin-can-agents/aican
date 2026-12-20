@@ -178,6 +178,7 @@ It sends `SIGHUP`, the standard signal for a reload, to the bridge named by its 
 - the effects of every channel but the voice, such as `[channels.clip.effects.ffmpeg]`, from the next piece of sound it receives;
 - `auto` and `undo` of each tool already declared;
 - `hold_music.delay`, `assistant.acp.unanswered_after`, `understanding.threshold`, `understanding.end_least_words`, `understanding.end_least_confidence` and `understanding.answered_most_words`, from the next sentence.
+- `assistant.acp.unsaid_ratio` and `assistant.acp.unsaid_floor`, from the next answer of the agent.
 
 A wait already under way, such as the settle after your words, keeps the length it started with. These are rebuilt, and taken between turns, once nothing is said, heard or held:
 

@@ -18,7 +18,6 @@ class Agent:
     session_meta: dict[str, object]
     relaunches: int
     relaunch_after: float
-    unsaid: UnsaidLimit
 
 
 class SessionStore(Protocol):
@@ -29,7 +28,12 @@ class SessionStore(Protocol):
     def forget(self) -> None: ...
 
 
+class UnsaidLimits(Protocol):
+    def current(self) -> UnsaidLimit: ...
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Launch:
     agent: Agent
     saved: SessionStore
+    unsaid: UnsaidLimits
