@@ -1,7 +1,7 @@
 # ADR-009 — Smart Turn ends a sentence before the silence
 
-**Date**: 2026-11-11
-**Status**: accepted
+**Date**: 2026-11-11, amended 2026-12-20
+**Status**: accepted; amended on 2026-12-20: the features come from `transformers`, the domain asks the judge itself, a turn judged unfinished waits for `unfinished_silence`, and the settings sit in `[end_of_turn.smart_turn]`
 
 ## Context
 
@@ -11,9 +11,9 @@ A sentence ends after 0.8 s of silence. That silence is added to every turn befo
 
 ## Decision
 
-- After a short pause, the ears ask Smart Turn whether the turn is finished, and end the sentence at once when it says so; the silence and the longest utterance still end it otherwise. The rules are tested in `tests/features/hearing/abilities/listen/domain/test_heard.py`, and the pause and the threshold are settings.
-- The rule stays in the pure hearing domain: the domain says when a check is due and closes the sentence on the answer; the ability calls the model between the two.
-- The model file is downloaded from Hugging Face at a pinned revision and cached like the Whisper models. Its input features come from faster-whisper's feature extractor, after the same zero-padding at the start and normalisation as the reference code. On the test recording, they match the reference `transformers` features to 3·10⁻⁶ and give the same probabilities, so `transformers` is not needed.
+- After a short pause, the ears ask Smart Turn whether the turn is finished, and end the sentence at once when it says so; the silence and the longest utterance still end it otherwise. A turn Smart Turn judged unfinished is kept open past the silence, up to `unfinished_silence`, so that a pause to think does not end it; new words bring back the usual silence. The rules are tested in `tests/features/hearing/abilities/listen/domain/test_heard.py` and `tests/features/hearing/domain/test_utterance.py`, and the short pause, `turn_threshold` and `unfinished_silence` are settings of `[end_of_turn.smart_turn]`, chosen with `adapter = "smart_turn"` of `[end_of_turn]`.
+- The rule stays in the pure hearing domain: the domain says when a check is due, asks the judge the ability hands it through its `Turn` port, and closes the sentence on the answer.
+- The model file is downloaded from Hugging Face at a pinned revision and cached like the Whisper models. Its input features come from `transformers`' `WhisperFeatureExtractor`, which Smart Turn's reference code uses, after the same zero-padding at the start and normalisation, so that Smart Turn does not depend on the speech recognizer.
 - Smart Turn is chosen in the settings rather than imposed, so that it can be tried and compared on a real run.
 - Each decision and each inference is logged, as [Diagnose](../diagnose.md) lists.
 
@@ -30,5 +30,5 @@ A sentence ends after 0.8 s of silence. That silence is added to every turn befo
 
 - **A shorter silence alone**: saves the same time, but cuts every pause mid-sentence, the opposite of what #4 asks.
 - **Pipecat's `LocalSmartTurnAnalyzerV3`**: Pipecat brings its own pipeline, transport and process model; only the model is needed, as already decided for Silero.
-- **`transformers` for the features**: what the reference code uses, but a large dependency for a log-mel spectrogram that faster-whisper already computes identically.
+- **faster-whisper's feature extractor**, the first choice: on the test recording it matched the reference `transformers` features to 3·10⁻⁶, but it tied Smart Turn to Whisper, so that replacing the speech recognizer would have broken the end of turn.
 - **The GPU build of the model**: 32 MB and fp32; the CPU build already answers in tens of milliseconds, and the GPU is busy with Whisper and Voxtral.

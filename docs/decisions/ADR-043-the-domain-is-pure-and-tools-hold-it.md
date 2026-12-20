@@ -1,7 +1,7 @@
 # ADR-043 — The domain is pure, and tools hold it
 
-**Date**: 2026-11-30, revised 2026-12-08 and 2026-12-10
-**Status**: accepted
+**Date**: 2026-11-30, revised 2026-12-08, 2026-12-10 and 2026-12-20
+**Status**: accepted; amended on 2026-12-20: an audio source finds tracks, a domain may not import `pathlib`, and a hold music that cannot be read no longer stops the bridge at start
 
 ## Context
 
@@ -11,14 +11,14 @@ The principle is Gary Bernhardt's [functional core, imperative shell](https://ww
 
 ## Decision
 
-- **Outcomes are values.** A domain function that can refuse returns `T | Refusal`, the refusal a frozen dataclass naming the reason with the offending data, and its caller `match`es it; basedpyright in `all` mode reports a case left unhandled. A port does the same: `AudioSource.find` returns `Audio | AudioRefused`, `Synthesis.whole` returns `bytes | SynthesisFailed`, and the decoder ends its frames with `AudioUnreadable`. A shell or adapter turns a refusal into a log line, a message or an exception at the edge. Only a bug stays an exception, and in Python any computation can still raise one, an index or `json.loads`, which property tests and review catch.
+- **Outcomes are values.** A domain function that can refuse returns `T | Refusal`, the refusal a frozen dataclass naming the reason with the offending data, and its caller `match`es it; basedpyright in `all` mode reports a case left unhandled. A port does the same: `AudioSource.find` returns `Tracks | AudioRefused | AudioAmbiguous`, `Synthesis.whole` returns `bytes | SynthesisFailed`, and the decoder ends its frames with `AudioUnreadable`. A shell or adapter turns a refusal into a log line, a message or an exception at the edge. Only a bug stays an exception, and in Python any computation can still raise one, an index or `json.loads`, which property tests and review catch.
 - **No defaults in a domain.** The settings, read with pydantic-settings at the edge, are the single source of default values. An initial state is a named value or a function of the domain: `NOTHING_HEARD`, `EMPTY_BOARD`, `NOTHING_TRACED`, `NO_SOUND`, `NO_HINTS`, `empty_mix`, `unducked`, `new_conversation`. Every caller passes every argument.
 - **The rules, scoped to `src/aican/features/**/domain/**`**, each checked by a tool. The contract packages follow them too, in every module but their `discovery.py`, except the reviewed modules of the standard library, and so does the domain of every package, `packages/*/src/*/domain/**`, decided on 2026-12-07 (#387):
 
   | Rule | Tool |
   |---|---|
-  | No clock nor randomness (`time`, `datetime.now`, `today`, `utcnow`, `date.today`, `random`, `secrets`, `uuid1`, `uuid4`), nor `pathlib.Path` | Ruff [`banned-api`](https://docs.astral.sh/ruff/rules/banned-api/) (TID251), turned off outside domains and contracts |
-  | Only reviewed modules of the standard library, `datetime` and `pathlib` kept for their types | `domain` in `[tool.aican.architecture.imports]` of `pyproject.toml`, checked by `tests/architecture` on grimp's graph; a listed module no domain imports fails |
+  | No clock nor randomness (`time`, `datetime.now`, `today`, `utcnow`, `date.today`, `random`, `secrets`, `uuid1`, `uuid4`), nor `pathlib.Path`, which reaches the disk where `PurePath` does not | Ruff [`banned-api`](https://docs.astral.sh/ruff/rules/banned-api/) (TID251), turned off outside domains and contracts |
+  | Only reviewed modules of the standard library, `datetime` kept for its types | `domain` in `[tool.aican.architecture.imports]` of `pyproject.toml`, checked by `tests/architecture` on grimp's graph; a listed module no domain imports fails |
   | No `raise`, no `try`, no exception class | ast-grep |
   | No default value, in parameters nor in dataclass fields, Enum members aside | ast-grep |
   | No `open`, `input` nor `print` | ast-grep |
@@ -34,7 +34,7 @@ The principle is Gary Bernhardt's [functional core, imperative shell](https://ww
 - A domain that raises, catches, gives a default, reads the clock or the disk, or declares a mutable class fails the commit, with the reason in the rule's message.
 - Values are longer to build: a test passes every field, or a helper of the test does. The tests use helpers such as `plain_words` and constants with the settings' values rather than repeat the same flags.
 - Spelling out an initial value creates mutants a default hid, such as `False` turned into `None`; tests now pin each initial state, such as `new_conversation` and `unducked`. A property that found the conversation's flags by their `False` default now finds them by their `bool` type.
-- Behaviour does not change: the refusals carry the messages the exceptions did, the shells log the same lines, and a hold music that cannot be read still stops the bridge at start, now through the entry point's `HoldMusicError`. The log of a failed synthesis now carries the error's class and message instead of its traceback.
+- Behaviour does not change: the refusals carry the messages the exceptions did, the shells log the same lines, and a hold music that cannot be read no longer stops the bridge at start: since the hold music decodes as it plays, it is found, and logged, at the first hold. The log of a failed synthesis now carries the error's class and message instead of its traceback.
 - `dbus_commands` leaves out a command with a malformed signature, as it does one JSON cannot carry; dbus-fast refuses such signatures before the domain sees them, so no adapter reaches the case.
 
 ## Alternatives considered

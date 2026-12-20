@@ -1,7 +1,7 @@
 # ADR-034 — The text stages before the agent share one shape, and none of them filters the bridge's own words
 
 **Date**: 2026-11-29
-**Status**: proposed; amended on 2026-12-06 (#322): the filter is a text stage before the agent, in one shape with the hallucination filter, run on what the transcription reports rather than inside it; amended on 2026-12-06 (#327): the filter is an adapter in a package of its own; amended on 2026-12-10 (#293): the filter of the bridge's own words is removed, and the echo is handled on the sound only
+**Status**: accepted; amended on 2026-12-06 (#322): the filter is a text stage before the agent, in one shape with the hallucination filter, run on what the transcription reports rather than inside it; amended on 2026-12-06 (#327): the filter is an adapter in a package of its own; amended on 2026-12-10 (#293): the filter of the bridge's own words is removed, and the echo is handled on the sound only
 
 ## Context
 

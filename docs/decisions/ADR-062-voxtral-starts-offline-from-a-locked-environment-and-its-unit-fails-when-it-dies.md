@@ -1,7 +1,7 @@
 # ADR-062 — Voxtral starts offline from a locked environment, and its unit fails when it dies
 
-**Date**: 2026-12-06, amended 2026-12-10 and 2026-12-11
-**Status**: proposed; amended on 2026-12-07 (#332): the script and its lock moved into the folder of the Voxtral adapter, which starts and stops the server itself; amended on 2026-12-08 (#397): the script and its locked project ship in the resources of the adapter's module, and the environment lives in the user's data folder; amends [ADR-033](ADR-033-the-voice-server-is-ready-when-its-health-answers-and-a-lost-voice-is-said.md) and [ADR-060](ADR-060-the-agent-starts-at-once-and-the-bridge-takes-nothing-heard-until-the-voice-is-ready.md): the unit's wait for the health stops as soon as vLLM's process ends, and Voxtral starts from a locked environment without the network
+**Date**: 2026-12-06, amended 2026-12-10, 2026-12-11 and 2026-12-20
+**Status**: accepted; amended on 2026-12-07 (#332): the script and its lock moved into the folder of the Voxtral adapter, which starts and stops the server itself; amended on 2026-12-08 (#397): the script and its locked project ship in the resources of the adapter's module, and the environment lives in the user's data folder; amended on 2026-12-20: accepted, as built, and Renovate updates the lock of the server as it does the root's
 
 ## Context
 
@@ -37,7 +37,7 @@ Marc decided on 2026-12-06 that the start of Voxtral must not depend on the netw
 - **The start is checked first.** Before the unit exists, `start` fails with what to do when the environment or the model is missing from the caches, as above, or when no GPU has the free memory the model needs, as `nvidia-smi` tells; without `nvidia-smi`, nothing is checked. A unit still stopping is waited for, so that it has given its memory back.
 - **A server that crashes is started again, a few times at most.** The unit has `Restart=on-failure`, with a start limit: a vLLM that crashes during a session comes back, and one that cannot start stops for good after a few quick failures, which the bridge then says (#309).
 - **The lock is checked.** A commit hook and the CI check that the lock is in step with the project's `pyproject.toml`, and validate it as they do the root's.
-- **The lock is updated on purpose.** Renovate reads the `pyproject.toml` and the `uv.lock` of the folder like the root's once it is installed on the organisation (#270); until then, an update is a pull request that changes the versions and runs `uv lock`. The user manages nothing: an update of Aican brings its lock, and `install` fetches it.
+- **The lock is updated on purpose.** Renovate reads the `pyproject.toml` and the `uv.lock` of the folder like the root's, and proposes their updates in its pull requests. The user manages nothing: an update of Aican brings its lock, and `install` fetches it.
 
 ## Consequences
 

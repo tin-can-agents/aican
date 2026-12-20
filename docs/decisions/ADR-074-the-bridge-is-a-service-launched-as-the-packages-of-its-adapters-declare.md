@@ -1,7 +1,7 @@
 # ADR-074 — The bridge is a service, launched as the packages of its adapters declare
 
-**Date**: 2026-12-11
-**Status**: proposed
+**Date**: 2026-12-11, amended 2026-12-20
+**Status**: accepted; amended on 2026-12-20: accepted, as built, and the restart delay and limit of the unit are left to the unit file
 
 ## Context
 
@@ -17,7 +17,7 @@ Starting the bridge took a wrapper per adapter, which the person had to know: a 
 - **The bridge is launched for every transport it may switch to.** A launch, such as `pw-jack`, holds for the life of the process, so a bridge launched for Mumble alone could never take PipeWire. `[transport] allowed` lists the transport adapters the bridge is launched for, the adapter chosen among them, else the file is refused; absent, it holds the adapter chosen alone. `aican service run` applies the declarations of each of them. The person names the transports they use and nothing of how each is launched.
 - **The adapters do not judge their settings before the launch.** An adapter may find its own launch missing, as the PipeWire transport does without `pw-jack`, so the launch only checks the sections the core owns; the bridge, once launched, checks everything, as before.
 - **The service is a systemd user unit, `aican.service`.** It ships in the `resources/` of the `aican` package and runs `aican service run`, so that a service and a terminal launch the bridge the same way. `aican service install`, run from the folder the agent works in, checks the settings, writes the unit in the user's systemd folder with the paths of the installation, that folder and the `PATH` of the terminal, where the agent's command is found, then enables it and the user's lingering, so that it starts with the machine, without a login. `aican service stop` stops it until the machine starts again; `aican service uninstall` stops it, disables it and removes the unit. Each runs `systemctl --user` and `loginctl`.
-- **systemd starts again a bridge that ended**, ten seconds later, whatever ended it, such as an agent that stopped, and gives up after five starts in five minutes, such as on refused settings. Stopping the service sends its SIGTERM to the bridge alone, which closes its agent itself.
+- **systemd starts again a bridge that ended**, after a delay, whatever ended it, such as an agent that stopped, and gives up after a few starts in a short time, such as on refused settings, as `aican.service` sets them. Stopping the service sends its SIGTERM to the bridge alone, which closes its agent itself.
 - **The change of usage.** A voice session no longer has a terminal: nobody types into the session the bridge speaks with, nor sees it. A tool is accepted by `aican tools allow`, run by hand at any time.
 - **`aican service run` is typed by a person, in a terminal, and the bridge stays an internal executable**, as [ADR-068](ADR-068-one-aican-command-built-with-click-and-rich.md) sorts the commands.
 

@@ -1,7 +1,7 @@
 # ADR-021 — Events of each utterance, and files rotated daily and kept for a bounded number of days
 
-**Date**: 2026-11-14
-**Status**: accepted, partly supersedes [ADR-018](ADR-018-traces-and-metrics-kept-in-local-files-by-default.md) for the rotation of the files
+**Date**: 2026-11-14, amended 2026-12-20
+**Status**: accepted; amended on 2026-12-20: the folder and the retentions are named by their settings of today
 
 ## Context
 
@@ -15,10 +15,10 @@ The log and the telemetry files were rotated at 5 MB with three older files kept
 
 - Each utterance forwarded to Claude, and each acknowledgement played, is one OpenTelemetry event, whose attributes carry the words, the routes and their scores, and the acknowledgement; the [Events](../configuration.md#events) section lists their names and attributes, and the tests of the OpenTelemetry adapter hold them.
 - The conversation reports them through the `Telemetry` port of [ADR-013](ADR-013-telemetry-behind-a-port-and-the-otel-extra.md), as it reports the turns; it learns the route through an `Interpreter` port, which the entry point builds from the understanding feature. Only the OpenTelemetry adapter knows the Logs API.
-- Without an endpoint, the events are written to `logs.jsonl` in `telemetry_directory`, by the official `FileLogExporter` behind the SDK's `BatchLogRecordProcessor`, under the same resource as the traces and metrics. With an endpoint, they go to the global logger provider that `opentelemetry-instrument` sets up, over OTLP, and no file is written.
+- Without an endpoint, the events are written to `logs.jsonl` in `directory` of `[telemetry.opentelemetry]`, by the official `FileLogExporter` behind the SDK's `BatchLogRecordProcessor`, under the same resource as the traces and metrics. With an endpoint, they go to the global logger provider that `opentelemetry-instrument` sets up, over OTLP, and no file is written.
 - The bridge holds no corpus feature: it only emits standard events, and anything built from them belongs to a tool outside it.
 - The log and the three telemetry files are rotated each day at midnight, local time, by the standard library's `TimedRotatingFileHandler`; the day's file is compressed with gzip through its `namer` and `rotator`, the recipe of the [logging cookbook](https://docs.python.org/3/howto/logging-cookbook.html#using-a-rotator-and-namer-to-customize-log-rotation-processing), into a copy named after its day. The handler of `aican-rotation`, which the core and the OpenTelemetry adapter share, only sets these two attributes; the core keeps its former name, `aican.libraries.rotation.daily.DailyFile`, which a `[logging]` section may give, and the `TextIO` of ADR-018 writes through any file handler.
-- How many days are kept is a setting for the log and one for the telemetry, passed as the handler's `backupCount`. Keeping every day is asked in words, never with `0`.
+- How many days are kept is a setting for the log, `log_retention`, and one for the telemetry, `retention` of `[telemetry.opentelemetry]`, passed as the handler's `backupCount`. Keeping every day is asked in words, never with `0`.
 
 ## Consequences
 

@@ -1,7 +1,7 @@
 # ADR-042 — The audio heard and played is kept by a sink the settings plug in
 
-**Date**: 2026-11-30
-**Status**: accepted, amends [ADR-030](ADR-030-the-transport-pulls-what-it-sends-from-one-player.md): the reference of what is sent now has a listener when the recording is on
+**Date**: 2026-11-30, amended 2026-12-20
+**Status**: accepted; amended on 2026-12-20: the reference's listener for the recording is recorded in ADR-030, which the player belongs to
 
 ## Context
 

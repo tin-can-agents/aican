@@ -16,7 +16,6 @@ dependencies = [
     "aican-agent-output>=0.1,<1",
     "aican-assistant>=0.1,<1",
     "aican-audio>=0.1,<1",
-    "aican-audio>=0.1,<1",
     "aican-audio-source>=0.1,<1",
     "aican-effect>=0.1,<1",
     "aican-encoder>=0.1,<1",
@@ -30,11 +29,11 @@ dependencies = [
     "aican-rotation>=0.1,<1",
     "aican-speech>=0.1,<1",
     "aican-telemetry-sink>=0.1,<1",
-    "aican-tool-sound>=0.1,<1",
     "aican-tool-call>=0.1,<1",
     "aican-tool-description>=0.1,<1",
     "aican-tool-launch>=0.1,<1",
     "aican-tool-server>=0.1,<1",
+    "aican-tool-sound>=0.1,<1",
     "aican-tool-watch>=0.1,<1",
     "aican-transcriber>=0.1,<1",
     "aican-transport>=0.1,<1",
@@ -777,7 +776,7 @@ allowed_importers = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "Only the FFmpeg adapters import PyAV"
+name = "Only the shared audio package aican-audio imports PyAV, for its decoding and filtering"
 type = "protected"
 protected_modules = ["av"]
 allowed_importers = [

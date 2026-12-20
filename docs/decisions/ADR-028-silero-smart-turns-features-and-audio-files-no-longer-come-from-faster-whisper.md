@@ -1,11 +1,11 @@
 # ADR-028 — Silero, Smart Turn's features and audio files no longer come from faster-whisper
 
-**Date**: 2026-11-16
-**Status**: accepted, amends [ADR-009](ADR-009-smart-turn-ends-a-sentence-before-the-silence.md) for Smart Turn's features
+**Date**: 2026-11-16, amended 2026-12-20
+**Status**: accepted; amended on 2026-12-20: the change of Smart Turn's features is written in [ADR-009](ADR-009-smart-turn-ends-a-sentence-before-the-silence.md) itself
 
 ## Context
 
-ADR-027 makes every step of listening swappable alone, and its first change cuts what faster-whisper lent to the other steps (#80):
+ADR-027 makes every step of listening swappable alone, which first meant cutting what faster-whisper lent to the other steps (#80):
 
 - Voice detection loaded the copy of Silero VAD v6 shipped inside faster-whisper's package, an export whose state is split in two.
 - Smart Turn's log-mel features came from faster-whisper's `FeatureExtractor`, as ADR-009 chose because faster-whisper was already there.

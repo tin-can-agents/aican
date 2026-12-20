@@ -1,11 +1,11 @@
 # ADR-039 — The voice goes through a post-processing port, and its speed is one of its effects
 
-**Date**: 2026-11-29
-**Status**: accepted, amends [ADR-022](ADR-022-the-bridge-sets-the-pace-of-the-speech-with-ffmpegs-atempo.md) for where the speed is set and who applies `atempo`; amended on 2026-12-06 (#242, #325): the stage lives in the package of the speech adapter, which reads `[post_processing]` for now; amended on 2026-12-11 (#253): the stage is the chain of effects of the voice's channel, behind a port of its own, and `[post_processing]` is gone
+**Date**: 2026-11-29, amended 2026-12-06 and 2026-12-11
+**Status**: accepted; amended on 2026-12-06 (#242, #325): the stage lives in the package of the speech adapter, which reads `[post_processing]` for now; amended on 2026-12-11 (#253): the stage is the chain of effects of the voice's channel, behind a port of its own, and `[post_processing]` is gone
 
 ## Context
 
-[ADR-022](ADR-022-the-bridge-sets-the-pace-of-the-speech-with-ffmpegs-atempo.md) has the bridge stretch the voice with FFmpeg's `atempo`, at the speech server's rate, before resampling and gain. The speech adapter took a `Pacing` port and the speed, `speech_synthesis.speed`, and `atempo` lived in `libraries/audio/tempo.py`, so the tool sat in a library that any part could import, and the speed sat in the settings of the synthesis.
+The bridge stretched the voice with FFmpeg's `atempo` ([ADR-022](ADR-022-the-bridge-sets-the-pace-of-the-speech-with-ffmpegs-atempo.md)), at the speech server's rate, before resampling and gain. The speech adapter took a `Pacing` port and the speed, `speech_synthesis.speed`, and `atempo` lived in `libraries/audio/tempo.py`, so the tool sat in a library that any part could import, and the speed sat in the settings of the synthesis.
 
 #89 decides that a part knows only what it needs, through a port: for the speed of the voice, the port is the post-processing stage of #121, speed being one effect among others; each implementation chooses its tool; the settings of a stage speak only of the need at its root, and an adapter keeps its own values in a sub-section named after it. #121 asks for a chain of effects chosen by the settings, and leaves open where it runs, before or after resampling, and whether the gain joins it.
 

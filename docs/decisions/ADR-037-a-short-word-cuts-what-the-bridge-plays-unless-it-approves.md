@@ -1,7 +1,7 @@
 # ADR-037 — A short word cuts what the bridge plays unless it approves, and the hold music yields to the speaker and to the tools
 
-**Date**: 2026-11-29
-**Status**: proposed, amends [ADR-035](ADR-035-the-sound-of-the-users-tools-comes-back-through-an-output-the-bridge-creates-and-goes-down-under-every-voice.md) for the hold music over the tools' sound; amended on 2026-12-10 (#293): the words of a clip heard back are no longer dropped on the text, only cancelled on the sound; amended on 2026-12-11 (#261): a notification of a kind the settings name goes on over the speaker, for a bounded time
+**Date**: 2026-11-29, amended 2026-12-10, 2026-12-11 and 2026-12-20
+**Status**: accepted; amended on 2026-12-10 (#293): the words of a clip heard back are no longer dropped on the text, only cancelled on the sound; amended on 2026-12-11 (#261): a notification of a kind the settings name goes on over the speaker, for a bounded time; amended on 2026-12-20: turn taking no longer stops the hold music for the speaker or the tools' sound, which the mix lowers it under, and is no longer told the tools' sound
 
 ## Context
 
@@ -17,7 +17,7 @@ The maintainer decided, to be reassessed with use on 2026-11-30: while the bridg
 
 - **A long sentence cuts at voice detection, a short word at its transcription.** A short word never lasts long enough to interrupt, so its words are known only once Whisper has transcribed them. `Transcribed` now carries its moment, whether it stops and whether it approves, and turn taking decides from them; the rules are scenarios of turn taking.
 - **Approval is a list per language, decided outside the router.** The words of approval are a list in each language's pack. The domain only receives the verdict; the entry point computes it, outside the router, so that no threshold of the router decides whether the voice is cut.
-- **The tools' sound is told to turn taking.** The relay of ADR-035 tells the sound it relays, at a bounded rate, as `ToolsSounded`, so that turn taking can keep the hold music from playing over it.
+- **The hold music yields in the mix, not in turn taking.** Turn taking stops the hold music only when the assistant is done, or on a cut, never for the speaker's voice, a short word or the tools' sound: the mix lowers it under the speaker and under every channel above it, the tools' sound of ADR-035 included, and brings it back up from where it was. Turn taking is not told the tools' sound.
 - **The clips the shell plays are told back.** After it plays an acknowledgement, an announcement or the warning, the shell steps turn taking at once with `Interjected`, the clip's length and moment, before any other event, so that turn taking times what follows after it.
 - **Only words cut a clip, never the voice alone.** Without headphones a clip comes back to the microphone and is detected as voice before it is transcribed; cut then, it would cut itself, and nothing could resume it as a reply is resumed. Its echo is taken out of the sound before voice detection, as far as the cancellation of the echo can, so words that cut a clip are taken for the speaker's. The voice that cuts a reply waiting behind an acknowledgement stops the acknowledgement with it; on 2026-12-11 the maintainer decided that a noise then plays the acknowledgement again from its start, before the reply it resumes, so that an acknowledgement follows the interruption rules of the voice.
 - **A notification may be uninterruptible, for a bounded time.** The settings name the kinds of notification whose sentence the speaker cannot cut, such as an alarm or a warning before an irreversible action, and the time they cannot cut it for, always bounded and counted from its start. The mix keeps that part of the sound when the voice is stopped, and drops the rest: it alone knows, to the sample, what was played, so no timer has to run beside it. Turn taking computes what the cut leaves, so that what follows waits for it. The speaker's words are heard, transcribed and forwarded meanwhile as usual. A program of the user that cuts the bridge off drops the channel whole, that part included.
@@ -28,8 +28,7 @@ The maintainer decided, to be reassessed with use on 2026-11-30: while the bridg
 - A word of approval transcribed wrong, such as « oui » heard as « non », cuts the voice; a word of approval held long enough to interrupt cuts it too, since voice detection knows no words.
 - A word of approval still reaches Claude as words, as before. Whether such words should reach Claude at all was not decided; they still do.
 - An acknowledgement lasts about a second, so it is mostly over before the words that would cut it are transcribed: in practice the speaker's voice still plays over most acknowledgements. Only echo cancellation on the audio (#35) would let the voice alone cut them safely.
-- The rate of the tools' tellings and the quiet that follows them are constants, not settings: they only need the second to exceed the first.
-- The hold music no longer plays over the tools' sound, as ADR-035 left it.
+- The hold music goes down under the tools' sound rather than playing over it at its full level.
 
 ## Alternatives considered
 
@@ -40,4 +39,4 @@ The maintainer decided, to be reassessed with use on 2026-11-30: while the bridg
 - **Turning off the hearing guard without looking at what sounds**: a reply arriving after a cut, still held for the speaker, would have been cut and dropped by the speaker going on.
 - **Stopping the voice, then playing again what an uninterruptible phrase still held**: turn taking knows when a sound was planned, not what was heard, so the seam would repeat or skip a piece of a word.
 - **Letting the program, or the agent, flag each phrase**: any program could then talk over the speaker; the kind it names stays its only choice.
-- **A setting for the tools' quiet**: no measure yet asks for another value than the constant's.
+- **Turn taking stopping the hold music while a tool sounds**, told each sound by the relay at a bounded rate and starting it again after a quiet time: two rules for one kind of sound, and the music lost from where it was on each stop.

@@ -1,7 +1,7 @@
 # ADR-055 — An order without a name reaches the tools that play, as the bridge watches them on the session bus
 
-**Date**: 2026-11-30
-**Status**: proposed, builds on [ADR-054](ADR-054-the-bridge-runs-an-order-that-names-a-tool-from-its-accepted-sheet-recognised-with-hassil.md) for direct orders and [ADR-037](ADR-037-a-short-word-cuts-what-the-bridge-plays-unless-it-approves.md) for the stop route; amended on 2026-12-09 (#433): an order aimed at a channel reaches the tools declared on it; amended on 2026-12-09 (#252): the voice's channel takes orders aimed at a channel too, carried out by the mix; amended on 2026-12-10 (#385): a pause or a play that names a tool counts in what the bridge paused; amended on 2026-12-11 (#418): the assistant is told of an order that ran with the speaker's next words; amended on 2026-12-11 (#310): whether an order can be undone depends on what the tool accepts and declares
+**Date**: 2026-11-30, amended 2026-12-20
+**Status**: accepted, builds on [ADR-054](ADR-054-the-bridge-runs-an-order-that-names-a-tool-from-its-accepted-sheet-recognised-with-hassil.md) for direct orders and [ADR-037](ADR-037-a-short-word-cuts-what-the-bridge-plays-unless-it-approves.md) for the stop route; amended on 2026-12-09 (#433): an order aimed at a channel reaches the tools declared on it; amended on 2026-12-09 (#252): the voice's channel takes orders aimed at a channel too, carried out by the mix; amended on 2026-12-10 (#385): a pause or a play that names a tool counts in what the bridge paused; amended on 2026-12-11 (#418): the assistant is told of an order that ran with the speaker's next words; amended on 2026-12-11 (#310): whether an order can be undone depends on what the tool accepts and declares; amended on 2026-12-20: a tool runs once, so a second launch makes no new instance
 
 ## Context
 
@@ -35,8 +35,8 @@ Home Assistant's sentences without a name, such as « pause » or « mets la mus
 - The bridge reads `PlaybackStatus` on its own, without it being an accepted command: it is only read.
 - A player that does not publish `PlaybackStatus` honestly is missed.
 - An order without a name never reaches a program or an MCP server, which nothing watches, even when its `orders` table declares it (#311).
-- The bridge does not yet stop a second instance from being launched: a second `launch` of a tool with a declared command makes a new instance, which the watch sees under its instance name.
-- Not yet done: a language may lack some of Home Assistant's sentences.
+- A tool runs once: a second `launch` makes no new instance and opens its targets in the one that runs. An instance the person starts outside the bridge is still seen under its instance name.
+- A language may lack some of Home Assistant's sentences.
 
 ## Alternatives considered
 

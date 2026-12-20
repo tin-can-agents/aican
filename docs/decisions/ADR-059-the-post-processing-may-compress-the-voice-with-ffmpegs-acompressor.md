@@ -1,7 +1,7 @@
 # ADR-059 — The post-processing may compress the voice, with FFmpeg's acompressor
 
-**Date**: 2026-12-02
-**Status**: proposed, extends [ADR-039](ADR-039-the-voice-goes-through-a-post-processing-port-and-its-speed-is-one-of-its-effects.md) with a second effect; amended on 2026-12-11 (#253): the compressor is an effect of the chain of the voice's channel, on when it is listed
+**Date**: 2026-12-02, amended 2026-12-11 and 2026-12-20
+**Status**: accepted; amended on 2026-12-11 (#253): the compressor is an effect of the chain of the voice's channel, on when it is listed; amended on 2026-12-20: accepted, the compressor being built
 
 ## Context
 

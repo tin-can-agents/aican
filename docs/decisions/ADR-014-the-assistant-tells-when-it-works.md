@@ -1,7 +1,7 @@
 # ADR-014 — The assistant tells when it works
 
-**Date**: 2026-11-13, amended 2026-12-11
-**Status**: accepted
+**Date**: 2026-11-13, amended 2026-12-11 and 2026-12-20
+**Status**: accepted; amended on 2026-12-20: the work of the background agents holds the music after a prompt turn
 
 ## Context
 
@@ -19,7 +19,7 @@ The bridge is the client of every prompt turn of its agent: it sends each prompt
 ## Consequences
 
 - The music no longer depends on what the agent writes, and plays while the agent thinks before its first reply and while it works after a reply.
-- The music falls at the end of a prompt turn: the work its background agents go on with afterwards does not hold it.
+- The music falls at the end of a prompt turn unless background work is still counted: the agents and commands the bridge follows on its board of agents hold it until they end.
 - The bridge's audio is one queue, so the fall of the music plays before the reply's voice and delays it by the length of that fall.
 
 ## Alternatives considered
