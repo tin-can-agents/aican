@@ -46,7 +46,7 @@ def is_running(pid: int) -> bool:
 
 
 def context(bus: Bus | None = None) -> Context:
-    return Context(brick="tool_sound", clock=anyio.current_time, publish=(bus or Bus(buffer=8)).publish)
+    return Context(brick="tool_sound", clock=anyio.current_time, publish=(bus or Bus(buffer=8)).publish, section=dict)
 
 
 class TestPipeWireConforms(ToolSoundConformance, AdapterConformance):
@@ -307,7 +307,7 @@ from aican_tool_sound_pipewire.adapter import PipeWireToolSoundAdapter
 
 
 async def held() -> None:
-    context = Context(brick="tool_sound", clock=anyio.current_time, publish=Bus(buffer=8).publish)
+    context = Context(brick="tool_sound", clock=anyio.current_time, publish=Bus(buffer=8).publish, section=dict)
     async with PipeWireToolSoundAdapter().opened({"program": sys.argv[1], "sink": sys.argv[2]}, context) as sound:
         async for _ in sound.heard(Entry.PROGRAMS):
             pass

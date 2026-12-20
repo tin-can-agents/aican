@@ -16,7 +16,7 @@ NOWHERE: Final = "/no/such/place/zyx-nothing-bears-this-name.wav"
 
 
 def context() -> Context:
-    return Context(brick="audio_source", clock=time.monotonic, publish=Bus(buffer=1).publish)
+    return Context(brick="audio_source", clock=time.monotonic, publish=Bus(buffer=1).publish, section=dict)
 
 
 def nothing_wrong(wrongs: list[str]) -> None:

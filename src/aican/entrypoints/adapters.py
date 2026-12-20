@@ -7,7 +7,7 @@ from aican_kernel.discovery import Unfit, Unknown
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
-    from aican_kernel.adapter import Publish
+    from aican_kernel.adapter import Publish, Section
 
     from aican.configuration.settings import AdaptedSection, TabledSection
 
@@ -33,8 +33,12 @@ def section_of(settings: AdaptedSection) -> Mapping[str, object]:
     return table_of(settings, settings.adapter)
 
 
-def context_of(brick: str, publish: Publish) -> Context:
-    return Context(brick=brick, clock=anyio.current_time, publish=publish)
+def running_table(current: Callable[[], TabledSection], adapter: str) -> Callable[[], Section]:
+    return lambda: table_of(current(), adapter)
+
+
+def context_of(brick: str, publish: Publish, section: Callable[[], Section]) -> Context:
+    return Context(brick=brick, clock=anyio.current_time, publish=publish, section=section)
 
 
 def tables_changed(before: AdaptedSection, after: AdaptedSection) -> bool:

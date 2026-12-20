@@ -36,7 +36,7 @@ class Told:
         self.published.set()
 
     def context(self) -> Context:
-        return Context(brick="transport", clock=time.monotonic, publish=self)
+        return Context(brick="transport", clock=time.monotonic, publish=self, section=dict)
 
     def said(self) -> list[Category | str]:
         return [
@@ -102,7 +102,7 @@ async def test_what_is_played_to_a_sink_is_heard_from_its_monitor() -> None:
 @served
 async def test_sound_is_heard_and_pulled_with_the_clock_of_the_event_loop() -> None:
     outgoing = Recorded()
-    bridge = Context(brick="transport", clock=anyio.current_time, publish=Told())
+    bridge = Context(brick="transport", clock=anyio.current_time, publish=Told(), section=dict)
     async with device(NAMED, bridge) as transport:
         with anyio.fail_after(10):
             async with aclosing(transport.carry(outgoing)) as received:

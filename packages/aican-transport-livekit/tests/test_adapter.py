@@ -171,7 +171,7 @@ async def test_a_call_no_phone_holds_a_key_for_is_never_carried() -> None:
     async def publish(event: Event, /) -> None:
         events.append(event)
 
-    told = Context(brick="transport", clock=context().clock, publish=publish)
+    told = Context(brick="transport", clock=context().clock, publish=publish, section=dict)
     with pytest.raises(UnencryptedCallError):
         async with LiveKitTransportAdapter(phones=nobody, connecting=endless).opened(SECTION, told):
             pass
@@ -291,6 +291,8 @@ async def test_the_call_of_a_phone_revoked_since_is_never_made() -> None:
         return next(left, ())
 
     adapter = LiveKitTransportAdapter(phones=revoked_since, signer=signer, connecting=recording(calls).connecting)
-    async with adapter.opened(SECTION, Context(brick="transport", clock=context().clock, publish=publish)):
+    async with adapter.opened(
+        SECTION, Context(brick="transport", clock=context().clock, publish=publish, section=dict)
+    ):
         await told.wait()
     assert calls == []

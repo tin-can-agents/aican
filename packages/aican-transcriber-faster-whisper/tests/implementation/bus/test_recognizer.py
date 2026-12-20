@@ -29,7 +29,7 @@ class Echoing:
 
 
 def told_on(bus: Bus) -> Context:
-    return Context(brick=BRICK, clock=anyio.current_time, publish=bus.publish)
+    return Context(brick=BRICK, clock=anyio.current_time, publish=bus.publish, section=dict)
 
 
 async def test_a_sentence_it_cannot_transcribe_is_told_on_the_bus_and_raised() -> None:

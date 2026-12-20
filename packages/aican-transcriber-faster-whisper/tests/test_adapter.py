@@ -127,7 +127,7 @@ def test_it_is_available_everywhere() -> None:
 
 async def test_a_recognizer_that_works_tells_nothing() -> None:
     bus = Bus(buffer=8)
-    told = Context(brick="speech_recognition", clock=anyio.current_time, publish=bus.publish)
+    told = Context(brick="speech_recognition", clock=anyio.current_time, publish=bus.publish, section=dict)
     async with bus.subscribed(Failed) as failures, adapter_of_a_fake().opened(TINY, told) as recognizer:
         _ = await recognizer.recognize(silence(1.0), rate=48000, language="en")
         assert recognizer.attributes == {"aican.whisper.model": "tiny"}

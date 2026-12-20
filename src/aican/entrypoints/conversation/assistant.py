@@ -1,5 +1,6 @@
 import logging
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING, Final, assert_never
 
 import anyio
@@ -44,7 +45,7 @@ logger = logging.getLogger(__name__)
 
 def opened_assistant(settings: AssistantSettings, publish: Publish) -> AbstractAsyncContextManager[ports.AssistantPeer]:
     adapter = adapter_of(assistant_adapter, settings, ASSISTANT)
-    return adapter.opened(section_of(settings), context_of(ASSISTANT, publish))
+    return adapter.opened(section_of(settings), context_of(ASSISTANT, publish, partial(section_of, settings)))
 
 
 async def unanswered_after_of(settings: AssistantSettings, publish: Publish) -> float:

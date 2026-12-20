@@ -104,7 +104,7 @@ async def verdict(told: Verdict, patience: float) -> list[str]:
 
 
 def context(told: Told) -> Context:
-    return Context(brick=BRICK, clock=time.monotonic, publish=told)
+    return Context(brick=BRICK, clock=time.monotonic, publish=told, section=dict)
 
 
 def nothing_wrong(wrongs: list[str]) -> None:

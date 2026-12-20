@@ -1,6 +1,7 @@
 import logging
 from contextlib import aclosing
 from dataclasses import dataclass, field
+from functools import partial
 from typing import TYPE_CHECKING, Final, Protocol, assert_never, cast
 
 import anyio
@@ -188,7 +189,9 @@ class TransportSwitch:
 
 def _opening(settings: TransportSettings) -> Callable[[Publish], AbstractAsyncContextManager[Transport]]:
     def opening(publish: Publish) -> AbstractAsyncContextManager[Transport]:
-        context = Context(brick=TRANSPORT, clock=anyio.current_time, publish=publish)
+        context = Context(
+            brick=TRANSPORT, clock=anyio.current_time, publish=publish, section=partial(section_of, settings)
+        )
         return published(TRANSPORT, opened_transport(settings, context), publish)
 
     return opening

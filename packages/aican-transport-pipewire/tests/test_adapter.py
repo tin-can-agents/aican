@@ -62,7 +62,7 @@ def recording(events: list[Event]) -> Context:
     async def publish(event: Event) -> None:
         events.append(event)
 
-    return Context(brick="transport", clock=context().clock, publish=publish)
+    return Context(brick="transport", clock=context().clock, publish=publish, section=dict)
 
 
 @pytest.mark.parametrize("version", [jackd, nothing_installed])
@@ -108,7 +108,7 @@ class Told:
         self.published.set()
 
     def context(self) -> Context:
-        return Context(brick="transport", clock=time.monotonic, publish=self)
+        return Context(brick="transport", clock=time.monotonic, publish=self, section=dict)
 
     def said(self) -> list[Category | str]:
         return [

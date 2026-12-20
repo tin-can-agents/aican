@@ -1,5 +1,6 @@
 import logging
 from dataclasses import dataclass, replace
+from functools import partial
 from typing import TYPE_CHECKING, Final
 
 import anyio
@@ -35,7 +36,7 @@ def opened_input_processor(
     settings: InputProcessingSettings, publish: Publish
 ) -> AbstractAsyncContextManager[InputProcessor | None]:
     adapter = adapter_of(input_processor_adapter, settings, "input processor")
-    opening = adapter.opened(section_of(settings), context_of(INPUT_PROCESSING, publish))
+    opening = adapter.opened(section_of(settings), context_of(INPUT_PROCESSING, publish, partial(section_of, settings)))
     return published(INPUT_PROCESSING, opening, publish)
 
 

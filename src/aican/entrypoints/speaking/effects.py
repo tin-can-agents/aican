@@ -1,6 +1,7 @@
 import logging
 from contextlib import aclosing
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING, Final, cast
 
 from aican_effect.discovery import effect_adapter
@@ -37,7 +38,7 @@ CHANNELS: Final[Mapping[str, str]] = {
 
 def opened_effects(settings: EffectsSettings, publish: Publish) -> AbstractAsyncContextManager[Effects]:
     adapter = adapter_of(effect_adapter, settings, EFFECTS)
-    return adapter.opened(section_of(settings), context_of(EFFECTS, publish))
+    return adapter.opened(section_of(settings), context_of(EFFECTS, publish, partial(section_of, settings)))
 
 
 def _chosen(settings: ChannelsSettings, producer: str) -> EffectsSettings:

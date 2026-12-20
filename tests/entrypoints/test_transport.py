@@ -206,7 +206,7 @@ async def test_an_underrun_is_logged_with_the_samples_missed(caplog: pytest.LogC
 
 
 def context() -> Context:
-    return Context(brick="transport", clock=lambda: 0.0, publish=Bus(buffer=1).publish)
+    return Context(brick="transport", clock=lambda: 0.0, publish=Bus(buffer=1).publish, section=dict)
 
 
 def settings_of(adapter: str) -> TransportSettings:

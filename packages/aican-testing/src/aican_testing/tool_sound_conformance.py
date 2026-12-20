@@ -18,7 +18,7 @@ CHUNKS: Final = 4
 
 
 def context() -> Context:
-    return Context(brick="tool_sound", clock=time.monotonic, publish=Bus(buffer=1).publish)
+    return Context(brick="tool_sound", clock=time.monotonic, publish=Bus(buffer=1).publish, section=dict)
 
 
 def nothing_wrong(wrongs: list[str]) -> None:

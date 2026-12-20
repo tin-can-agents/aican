@@ -313,7 +313,7 @@ async def held(
     bridged: Callable[[Bridge], Bridge] = same,
 ) -> Session:
     session = Session()
-    context = Context(brick="assistant", clock=time.monotonic, publish=session.publish)
+    context = Context(brick="assistant", clock=time.monotonic, publish=session.publish, section=lambda: section)
     async with AcpAssistantAdapter().opened(section, context) as peer:
 
         async def converse(assistant: Assistant) -> None:

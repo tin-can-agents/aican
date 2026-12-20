@@ -54,6 +54,6 @@ def acknowledgement_opened(
         settings=settings.acknowledgement,
         language=kit.language,
         bridge=bridge_of(kit.voices, kit.language, kit.telemetry),
-        context=Context(brick=ACKNOWLEDGEMENT, clock=anyio.current_time, publish=bus.publish),
+        context=Context(brick=ACKNOWLEDGEMENT, clock=anyio.current_time, publish=bus.publish, section=dict),
     )
     return published(ACKNOWLEDGEMENT, opening.opened(), bus.publish)

@@ -1,5 +1,6 @@
 import logging
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING, Final, cast
 
 import anyio
@@ -73,7 +74,9 @@ class EntrySound:
 
 
 async def entered(stack: AsyncExitStack, settings: ToolSoundSettings, publish: Publish) -> ToolSound | None:
-    context = Context(brick=TOOL_SOUND, clock=anyio.current_time, publish=publish)
+    context = Context(
+        brick=TOOL_SOUND, clock=anyio.current_time, publish=publish, section=partial(section_of, settings)
+    )
     opening = adapter_of(settings).opened(section_of(settings), context)
     try:
         return await stack.enter_async_context(published(TOOL_SOUND, opening, publish))

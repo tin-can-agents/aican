@@ -2,6 +2,7 @@ import logging
 import math
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING, Final
 
 import anyio
@@ -54,7 +55,9 @@ class Fed:
 async def _sent(name: str, settings: AgentOutputSettings, feed: Fed, publish: Publish) -> None:
     try:
         adapter = adapter_named(agent_output_adapter, name, "agent output")
-        opening = adapter.opened(table_of(settings, name), context_of(AGENT_OUTPUT, publish))
+        opening = adapter.opened(
+            table_of(settings, name), context_of(AGENT_OUTPUT, publish, partial(table_of, settings, name))
+        )
         async with published(AGENT_OUTPUT, opening, publish) as output:
             await output.follow(feed)
     except* (LookupError, OSError, RuntimeError, ValueError) as errors:

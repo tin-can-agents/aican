@@ -21,7 +21,7 @@ FIRST_WORD_WITHIN: Final = 5.0
 
 
 def context(brick: str) -> Context:
-    return Context(brick=brick, clock=time.monotonic, publish=Bus(buffer=1).publish)
+    return Context(brick=brick, clock=time.monotonic, publish=Bus(buffer=1).publish, section=dict)
 
 
 def nothing_wrong(wrongs: list[str]) -> None:
@@ -76,8 +76,8 @@ async def said_its_first_word(told: Recorded) -> None:
         await told.spoke.wait()
 
 
-def recording(told: Recorded) -> Context:
-    return Context(brick=BRICK, clock=time.monotonic, publish=told)
+def recording(told: Recorded, section: Section) -> Context:
+    return Context(brick=BRICK, clock=time.monotonic, publish=told, section=lambda: section)
 
 
 def lifecycle_published(events: list[Event]) -> list[str]:
@@ -131,7 +131,7 @@ class AdapterConformance:
         self, adapter: Adapter[object], section: Section, settled: Settled
     ) -> None:
         told = Recorded()
-        async with adapter.opened(section, recording(told)):
+        async with adapter.opened(section, recording(told, section)):
             await settled(told)
         nothing_wrong(lifecycle_published(told.events))
 
@@ -139,14 +139,14 @@ class AdapterConformance:
         self, adapter: Adapter[object], section: Section, settled: Settled
     ) -> None:
         told = Recorded()
-        async with adapter.opened(section, recording(told)):
+        async with adapter.opened(section, recording(told, section)):
             await settled(told)
         nothing_wrong(ready_again(told.events))
 
     async def test_two_openings_at_once_share_nothing(self, adapter: Adapter[object], section: Section) -> None:
         async with (
-            adapter.opened(section, recording(Recorded())) as first,
-            adapter.opened(section, recording(Recorded())) as second,
+            adapter.opened(section, recording(Recorded(), section)) as first,
+            adapter.opened(section, recording(Recorded(), section)) as second,
         ):
             nothing_wrong(shared(first, second))
 
@@ -154,7 +154,7 @@ class AdapterConformance:
         self, adapter: Adapter[object], section: Section, settled: Settled
     ) -> None:
         told = Recorded()
-        nothing_wrong(await left_behind(adapter.opened(section, recording(told)), settled(told)))
+        nothing_wrong(await left_behind(adapter.opened(section, recording(told, section)), settled(told)))
 
 
 def _not_programs(prefix: tuple[str, ...]) -> list[str]:

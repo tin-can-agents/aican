@@ -1,5 +1,6 @@
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING, Final, assert_never
 
 from aican_tool_launch import ports, targets
@@ -71,7 +72,9 @@ async def opened_launchers(
     async with AsyncExitStack() as stack:
 
         async def launching(name: str, adapter: ports.ToolLaunchAdapter) -> Launching:
-            opening = adapter.opened(table_of(settings, name), context_of(TOOL_LAUNCH, publish))
+            opening = adapter.opened(
+                table_of(settings, name), context_of(TOOL_LAUNCH, publish, partial(table_of, settings, name))
+            )
             launcher = await stack.enter_async_context(published(TOOL_LAUNCH, opening, publish))
             return Launching(adapter=adapter, launcher=launcher, environment=environment)
 

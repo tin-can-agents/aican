@@ -408,7 +408,9 @@ async def held(
     adapter: AssistantAdapter, section: Section, *, stopped: bool = False, talk: Talk = _until_closed
 ) -> Session:
     session = Session()
-    async with adapter.opened(section, Context(brick=BRICK, clock=time.monotonic, publish=session.publish)) as peer:
+    async with adapter.opened(
+        section, Context(brick=BRICK, clock=time.monotonic, publish=session.publish, section=lambda: section)
+    ) as peer:
         if stopped:
             peer.tool_refusal.hoist()
 

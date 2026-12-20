@@ -134,7 +134,7 @@ def test_two_openings_that_give_two_ports_are_not_found_wanting() -> None:
 @pytest.mark.anyio
 async def test_events_recorded_are_kept_in_order() -> None:
     told = Recorded()
-    await recording(told).publish(Ready(brick="voice"))
+    await recording(told, {}).publish(Ready(brick="voice"))
     await told(Stopped(brick="voice"))
     assert told.events == [Ready(brick="voice"), Stopped(brick="voice")]
 
@@ -181,4 +181,4 @@ async def test_a_task_an_adapter_leaves_running_is_found() -> None:
 @pytest.mark.anyio
 async def test_an_adapter_that_leaves_in_time_and_cleanly_is_not_found_wanting() -> None:
     told = Recorded()
-    assert await left_behind(Scripted({}).opened({}, recording(told)), said_nothing(told)) == []
+    assert await left_behind(Scripted({}).opened({}, recording(told, {})), said_nothing(told)) == []

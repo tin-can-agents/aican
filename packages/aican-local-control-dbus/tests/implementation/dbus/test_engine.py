@@ -92,7 +92,7 @@ class Published:
 
 
 def context(published: Published) -> Context:
-    return Context(brick="local_control", clock=anyio.current_time, publish=published)
+    return Context(brick="local_control", clock=anyio.current_time, publish=published, section=dict)
 
 
 @asynccontextmanager
