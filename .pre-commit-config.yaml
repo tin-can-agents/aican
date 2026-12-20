@@ -5,6 +5,11 @@ repos:
     rev: 914e7df21a07ef503a81201c76d2b11c789d3fca  # frozen: v1.7.12
     hooks:
       - id: actionlint
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: 83d9cd684c87d95d656c1458ef04895a7f1cbd8e  # frozen: v8.30.1
+    hooks:
+      - id: gitleaks
+        args: [--no-banner]
   - repo: local
     hooks:
       - id: check-merge-conflict
@@ -134,11 +139,6 @@ repos:
         entry: uv run --frozen shellcheck
         language: system
         types: [shell]
-      - id: gitleaks
-        name: gitleaks
-        entry: gitleaks git --pre-commit --staged --redact --no-banner
-        language: system
-        pass_filenames: false
       - id: commitizen
         name: conventional commit message
         entry: uv run --frozen cz check --allow-abort --commit-msg-file

@@ -16,7 +16,6 @@ To work on the code and run the tests:
 - [Git](https://git-scm.com/)
 - [uv](https://docs.astral.sh/uv/getting-started/installation/): it brings Python 3.14 and every development tool
 - [mise](https://mise.jdx.dev/installing-mise.html): it brings the prek that the git hooks run, at the version of `mise.toml`
-- [gitleaks](https://github.com/gitleaks/gitleaks#installing): the commit hook runs it and refuses the commit without it
 - The system packages the tests need, which each member declares in `[tool.aican.tests]` of its `pyproject.toml`: `scripts/system-packages.sh` installs them with apt once the repository is cloned
 - [ShellCheck](https://www.shellcheck.net/), recommended so that the commit hook also checks the workflows' `run:` blocks; without it, only CI does. On Debian and Ubuntu:
 
