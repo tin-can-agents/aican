@@ -73,7 +73,7 @@ class Recovery(Told):
 
 async def unrecovered(outage: Outage, patience: float) -> list[str]:
     told = Recovery()
-    async with outage.adapter.opened(outage.section, context(told)) as speech:
+    async with outage.adapter.opened(outage.section, context(told, outage.section)) as speech:
         if not await told.says(Ready, patience):
             return ["the adapter did not say that it is ready with a server that answers"]
         outage.begins()
@@ -103,8 +103,8 @@ async def verdict(told: Verdict, patience: float) -> list[str]:
     return ["the adapter said neither that it is ready nor that it failed"]
 
 
-def context(told: Told) -> Context:
-    return Context(brick=BRICK, clock=time.monotonic, publish=told)
+def context(told: Told, section: Section) -> Context:
+    return Context(brick=BRICK, clock=time.monotonic, publish=told, section=lambda: section)
 
 
 def nothing_wrong(wrongs: list[str]) -> None:
@@ -161,7 +161,7 @@ class SpeechConformance:
         self, speech_adapter: SpeechAdapter, speech_section: Section
     ) -> None:
         told = Verdict()
-        async with speech_adapter.opened(speech_section, context(told)) as speech:
+        async with speech_adapter.opened(speech_section, context(told, speech_section)) as speech:
             nothing_wrong(await verdict(told, PATIENCE))
             nothing_wrong(await unfounded(speech, told.events))
 
@@ -171,22 +171,25 @@ class SpeechConformance:
     async def test_the_voice_and_its_cache_have_the_shape_of_the_port(
         self, speech_adapter: SpeechAdapter, speech_section: Section
     ) -> None:
-        async with speech_adapter.opened(speech_section, context(Told())) as speech:
+        async with speech_adapter.opened(speech_section, context(Told(), speech_section)) as speech:
             nothing_wrong(shapeless(speech, speech.cache("conformance")))
 
     async def test_the_voice_is_named_by_a_fingerprint_that_holds(
         self, speech_adapter: SpeechAdapter, speech_section: Section
     ) -> None:
-        async with speech_adapter.opened(speech_section, context(Told())) as speech:
+        async with speech_adapter.opened(speech_section, context(Told(), speech_section)) as speech:
             nothing_wrong(unnamed(speech.fingerprint, speech.fingerprint))
 
     async def test_the_voice_describes_itself_in_text(
         self, speech_adapter: SpeechAdapter, speech_section: Section
     ) -> None:
-        async with speech_adapter.opened(speech_section, context(Told())) as speech:
+        async with speech_adapter.opened(speech_section, context(Told(), speech_section)) as speech:
             nothing_wrong(not_text(speech.attributes))
 
     async def test_an_adapter_whose_call_is_cut_short_still_closes(
         self, speech_adapter: SpeechAdapter, speech_section: Section
     ) -> None:
-        await cut_short(speech_adapter.opened(speech_section, context(Told())), lambda speech: speech.whole(SENTENCE))
+        await cut_short(
+            speech_adapter.opened(speech_section, context(Told(), speech_section)),
+            lambda speech: speech.whole(SENTENCE),
+        )

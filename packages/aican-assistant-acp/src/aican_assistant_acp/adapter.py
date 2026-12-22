@@ -32,10 +32,13 @@ class _Served(Protocol):
 @dataclass(frozen=True, slots=True, kw_only=True)
 class AcpPeer:
     launch: Launch
-    unanswered_after: float
     stop: Stop
     context: Context
     served: _Served
+
+    @property
+    def unanswered_after(self) -> float:
+        return AcpSettings.model_validate(dict(self.context.section())).unanswered_after
 
     @property
     def attributes(self) -> Mapping[str, str]:
@@ -98,7 +101,6 @@ class AcpAssistantAdapter:
         settings = AcpSettings.model_validate(dict(section))
         yield AcpPeer(
             launch=Launch(agent=agent_of(settings), saved=SavedSession(session_file_of(settings.chosen_session_file))),
-            unanswered_after=settings.unanswered_after,
             stop=Stop(),
             context=context,
             served=served,

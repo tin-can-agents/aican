@@ -16,7 +16,7 @@ HEARD: Final = 25
 
 
 async def scored(adapter: VoiceDetectorAdapter, section: Section, pcm: bytes, seconds: float) -> list[float]:
-    async with adapter.opened(section, context(BRICK)) as detector:
+    async with adapter.opened(section, context(BRICK, section)) as detector:
         return [detector.probability(chunk, samples.RATE) for chunk in samples.chunks(pcm, seconds)]
 
 
@@ -45,7 +45,9 @@ class VoiceDetectorConformance:
     async def test_the_threshold_is_a_probability(
         self, voice_detector_adapter: VoiceDetectorAdapter, voice_detector_section: Section
     ) -> None:
-        async with voice_detector_adapter.opened(voice_detector_section, context(BRICK)) as detector:
+        async with voice_detector_adapter.opened(
+            voice_detector_section, context(BRICK, voice_detector_section)
+        ) as detector:
             nothing_wrong(out_of_range(detector))
 
     async def test_what_a_second_of_silence_scores_is_a_probability(
@@ -76,11 +78,13 @@ class VoiceDetectorConformance:
     ) -> None:
         packets = samples.chunks(samples.tone(1.0), PACKET)[:HEARD]
         async with (
-            voice_detector_adapter.opened(voice_detector_section, context(BRICK)) as first,
-            voice_detector_adapter.opened(voice_detector_section, context(BRICK)) as second,
+            voice_detector_adapter.opened(voice_detector_section, context(BRICK, voice_detector_section)) as first,
+            voice_detector_adapter.opened(voice_detector_section, context(BRICK, voice_detector_section)) as second,
         ):
             _ = [first.probability(packet, samples.RATE) for packet in packets]
             again = [second.probability(packet, samples.RATE) for packet in packets]
-        async with voice_detector_adapter.opened(voice_detector_section, context(BRICK)) as fresh:
+        async with voice_detector_adapter.opened(
+            voice_detector_section, context(BRICK, voice_detector_section)
+        ) as fresh:
             expected = [fresh.probability(packet, samples.RATE) for packet in packets]
         nothing_wrong([] if again == expected else ["a detector remembers what another one heard"])

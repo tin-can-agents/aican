@@ -21,6 +21,7 @@ class Context:
     brick: str
     clock: Callable[[], float]
     publish: Publish
+    section: Callable[[], Section]
 
 
 @runtime_checkable

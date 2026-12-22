@@ -2,6 +2,7 @@ import sys
 from argparse import ArgumentParser, Namespace
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
@@ -111,7 +112,11 @@ async def catalogue_for(settings: Settings, tool: Tool) -> AsyncGenerator[ToolCa
 
 def opened_tool_server(settings: ToolServerSettings, find: Find) -> AbstractAsyncContextManager[ports.ToolServer]:
     adapter = adapter_of(find, settings, "tool server")
-    return published(TOOL_SERVER, adapter.opened(section_of(settings), context_of(TOOL_SERVER, unheard)), unheard)
+    return published(
+        TOOL_SERVER,
+        adapter.opened(section_of(settings), context_of(TOOL_SERVER, unheard, partial(section_of, settings))),
+        unheard,
+    )
 
 
 class ServeToolOptions(Namespace):

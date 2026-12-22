@@ -41,5 +41,5 @@ class EncoderConformance:
     async def test_each_route_gets_a_score_and_its_own_example_scores_highest_on_it(
         self, encoder_adapter: EncoderAdapter, encoder_section: Section
     ) -> None:
-        async with encoder_adapter.opened(encoder_section, context(BRICK)) as encoder:
+        async with encoder_adapter.opened(encoder_section, context(BRICK, encoder_section)) as encoder:
             nothing_wrong(misscored(encoder.scorer(EXAMPLES)(EXAMPLES[0][0])))

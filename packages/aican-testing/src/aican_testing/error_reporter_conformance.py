@@ -25,5 +25,5 @@ class ErrorReporterConformance:
     async def test_the_destination_of_the_errors_is_named_or_absent(
         self, error_reporter_adapter: ErrorReporterAdapter
     ) -> None:
-        async with error_reporter_adapter.opened({}, context(BRICK)) as reporter:
+        async with error_reporter_adapter.opened({}, context(BRICK, {})) as reporter:
             nothing_wrong(unnamed(reporter.destination))

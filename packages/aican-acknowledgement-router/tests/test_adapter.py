@@ -65,7 +65,10 @@ async def test_the_router_follows_the_voices_from_the_moment_it_is_joined() -> N
     voices = Voices()
     bridge = Bridge(voices=voices, review=review, tell=told, fallback=None)
     adapter = RouterAcknowledgementAdapter(draw=first)
-    async with adapter.opened({"sentences": {}}, context("acknowledgement")) as joinable, joinable.joined(bridge):
+    async with (
+        adapter.opened({"sentences": {}}, context("acknowledgement", {"sentences": {}})) as joinable,
+        joinable.joined(bridge),
+    ):
         assert len(voices.followed) == 1
 
 

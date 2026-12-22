@@ -53,5 +53,5 @@ def test_an_effect_it_does_not_know_is_a_problem_naming_its_place() -> None:
 
 
 async def test_the_chain_opened_follows_its_table() -> None:
-    async with FfmpegEffectAdapter().opened(CHAIN, context("effects")) as effects:
+    async with FfmpegEffectAdapter().opened(CHAIN, context("effects", CHAIN)) as effects:
         assert effects.fingerprint.startswith("ebur128=target=-23.0,atempo=1.2,acompressor=")

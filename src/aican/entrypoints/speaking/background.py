@@ -176,14 +176,18 @@ class Music:
 
 def opened_players(settings: PlayerSettings, publish: Publish) -> AbstractAsyncContextManager[Players]:
     adapter = adapter_of(player_adapter, settings, PLAYER)
-    return published(PLAYER, adapter.opened(section_of(settings), context_of(PLAYER, publish)), publish)
+    return published(
+        PLAYER,
+        adapter.opened(section_of(settings), context_of(PLAYER, publish, partial(section_of, settings))),
+        publish,
+    )
 
 
 def opened_music(
     name: str, settings: HoldMusicSettings | StartupMusicSettings | ListeningSettings, publish: Publish
 ) -> AbstractAsyncContextManager[AudioSource | None]:
     logger.info("%s: %s", name.replace("_", " "), location_of(settings))
-    return published(name, opened_source(settings, context_of(name, publish)), publish)
+    return published(name, opened_source(settings, context_of(name, publish, partial(section_of, settings))), publish)
 
 
 def _reader(name: str, switch: SourceSwitch, reading: Reading) -> Reader[Track] | None:

@@ -140,7 +140,7 @@ async def test_the_transport_opened_carries_the_voice_with_the_settings_given() 
         connected.set()
         await session(EndlessClient())
 
-    async with MumbleTransportAdapter(connecting=connection).opened(SECTION, context()) as transport:
+    async with MumbleTransportAdapter(connecting=connection).opened(SECTION, context(SECTION)) as transport:
         await connected.wait()
         assert isinstance(transport, Mumble)
     assert [

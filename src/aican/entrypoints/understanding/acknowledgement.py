@@ -99,7 +99,7 @@ class Opening:
     async def _joined(self, name: str, behind: Acknowledgement | None) -> AsyncGenerator[Acknowledgement]:
         section = section_of(self.settings, self.language, name)
         async with (
-            adapter_of(name).opened(section, self.context) as joinable,
+            adapter_of(name).opened(section, replace(self.context, section=lambda: section)) as joinable,
             joinable.joined(replace(self.bridge, fallback=behind)) as acknowledgement,
         ):
             yield acknowledgement

@@ -30,8 +30,8 @@ class Recorded:
         return bytes([len(self.asked) % 256]) * size
 
 
-def context() -> Context:
-    return Context(brick="transport", clock=time.monotonic, publish=Bus(buffer=1).publish)
+def context(section: Section) -> Context:
+    return Context(brick="transport", clock=time.monotonic, publish=Bus(buffer=1).publish, section=lambda: section)
 
 
 def nothing_wrong(wrongs: list[str]) -> None:
@@ -54,13 +54,13 @@ async def _frames(transport: Transport, outgoing: Recorded, count: int) -> list[
 
 async def carried(adapter: TransportAdapter, section: Section, count: int) -> tuple[list[Frame], Recorded]:
     outgoing = Recorded()
-    async with adapter.opened(section, context()) as transport:
+    async with adapter.opened(section, context(section)) as transport:
         frames = await _frames(transport, outgoing, count)
     return frames, outgoing
 
 
 async def carried_after_a_discard(adapter: TransportAdapter, section: Section, count: int) -> list[Frame]:
-    async with adapter.opened(section, context()) as transport:
+    async with adapter.opened(section, context(section)) as transport:
         first = await _frames(transport, Recorded(), 1)
         transport.discard()
         return first + await _frames(transport, Recorded(), count)
@@ -72,7 +72,7 @@ def _late(outgoing: Recorded, closed: int) -> list[str]:
 
 async def pulled_after_its_carry(adapter: TransportAdapter, section: Section) -> list[str]:
     outgoing = Recorded()
-    async with adapter.opened(section, context()) as transport:
+    async with adapter.opened(section, context(section)) as transport:
         _ = await _frames(transport, outgoing, FRAMES)
         closed = len(outgoing.asked)
         await anyio.sleep(QUIET)
@@ -81,7 +81,7 @@ async def pulled_after_its_carry(adapter: TransportAdapter, section: Section) ->
 
 async def pulled_while_another_carries(adapter: TransportAdapter, section: Section) -> list[str]:
     old = Recorded()
-    async with adapter.opened(section, context()) as first, adapter.opened(section, context()) as second:
+    async with adapter.opened(section, context(section)) as first, adapter.opened(section, context(section)) as second:
         _ = await _frames(first, old, FRAMES)
         closed = len(old.asked)
         _ = await _frames(second, Recorded(), FRAMES)
@@ -103,7 +103,7 @@ async def _cancelled_while_carrying(transport: Transport) -> None:
 async def left_behind_after_a_cancelled_carry(adapter: TransportAdapter, section: Section) -> list[str]:
     before = _running()
     with anyio.fail_after(PATIENCE):
-        async with adapter.opened(section, context()) as transport:
+        async with adapter.opened(section, context(section)) as transport:
             await _cancelled_while_carrying(transport)
     left = _running() - before
     return [f"leaving after a cancelled carry left {len(left)} tasks behind"] * bool(left)
@@ -111,13 +111,13 @@ async def left_behind_after_a_cancelled_carry(adapter: TransportAdapter, section
 
 async def pulled_while_opening(adapter: TransportAdapter, section: Section) -> list[str]:
     outgoing = Recorded()
-    async with adapter.opened(section, context()):
+    async with adapter.opened(section, context(section)):
         await anyio.lowlevel.checkpoint()
     return [f"opening pulled {size} bytes due at {due}" for size, due in outgoing.asked]
 
 
 async def unsaid(adapter: TransportAdapter, section: Section) -> list[str]:
-    async with adapter.opened(section, context()) as transport:
+    async with adapter.opened(section, context(section)) as transport:
         written = await transport.write("A message.")
     return [] if written in {True, False} else [f"writing a message said {written!r}"]
 

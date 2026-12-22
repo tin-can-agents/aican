@@ -54,11 +54,12 @@ def section_of(settings: Settings, language: LanguagePack) -> Mapping[str, objec
 
 @asynccontextmanager
 async def _shaped(settings: Settings, language: LanguagePack, publish: Publish) -> AsyncGenerator[Synthesis]:
-    context = context_of(SPEECH_SYNTHESIS, publish)
+    section = section_of(settings, language)
+    context = context_of(SPEECH_SYNTHESIS, publish, lambda: section)
     chosen = settings.channels.voice.effects
     async with (
         effects_of(effect_adapter, chosen, "effects").opened(table_of(chosen), context) as effects,
-        adapter_of(settings).opened(section_of(settings, language), context) as synthesis,
+        adapter_of(settings).opened(section, context) as synthesis,
     ):
         yield synthesis.shaped(effects)
 

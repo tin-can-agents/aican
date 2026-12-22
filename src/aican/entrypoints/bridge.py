@@ -11,7 +11,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Final, Never, Protocol, assert_never, cast
 
 import anyio
-from aican_kernel.adapter import Context
 from aican_kernel.bus import Bus
 from pydantic import TypeAdapter
 
@@ -20,6 +19,7 @@ from aican.configuration.log_config import logging_of, reapply_logging
 from aican.configuration.reload import Configuration, Loaded, keeps_adapter, kept_logging, logging_changed
 from aican.configuration.sections import Refused, report, validated
 from aican.configuration.settings import Settings, default_config_file, history_directory, read_config
+from aican.entrypoints.adapters import context_of, section_of
 from aican.entrypoints.commands.running_bridge import pid_file as bridge_pid_file
 from aican.entrypoints.commands.service import launch_failure
 from aican.entrypoints.commands.session import START, STOP
@@ -260,7 +260,7 @@ class _Service:
 
     async def _talk(self, transports: TransportSwitch, exchange: Exchange, tasks: TaskGroup) -> None:
         publish = self.bus.publish
-        context = Context(brick=CLIP_SOURCE, clock=anyio.current_time, publish=publish)
+        context = context_of(CLIP_SOURCE, publish, partial(section_of, self.serving.settings.clips.source))
         opening = opened_clips(self.serving.settings.clips.source, context)
         async with published(CLIP_SOURCE, opening, publish) as clips:
             wiring = Wiring(
@@ -334,7 +334,7 @@ class _Service:
         greeted, reached = anyio.Event(), anyio.Event()
         self.board.board = EMPTY_BOARD
         async with (
-            published(ASSISTANT, opened_assistant(self.serving.settings.assistant, publish), publish) as peer,
+            published(ASSISTANT, opened_assistant(lambda: self.serving.settings.assistant, publish), publish) as peer,
             anyio.create_task_group() as loading,
         ):
             _ = loading.start_soon(self._load, peer, wiring, tasks)
@@ -370,7 +370,7 @@ async def serve(
     bus = Bus(buffer=BUFFER)
 
     def opening() -> AbstractAsyncContextManager[Switched[Transport]]:
-        context = Context(brick=TRANSPORT, clock=anyio.current_time, publish=bus.publish)
+        context = context_of(TRANSPORT, bus.publish, partial(section_of, settings.transport))
         transport = published(TRANSPORT, opened_transport(settings.transport, context), bus.publish)
         return switched(transport, draining_of(settings, TRANSPORT))
 

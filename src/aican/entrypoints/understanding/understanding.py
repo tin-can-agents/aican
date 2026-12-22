@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING, Final
 
 import anyio
@@ -33,7 +34,7 @@ def opened_scores(
     settings: UnderstandingSettings, examples: Sequence[Sequence[str]], publish: Publish
 ) -> AbstractAsyncContextManager[Scores]:
     adapter = adapter_of(encoder_adapter, settings, "encoder")
-    opening = adapter.opened(section_of(settings), context_of(UNDERSTANDING, publish))
+    opening = adapter.opened(section_of(settings), context_of(UNDERSTANDING, publish, partial(section_of, settings)))
     return published(UNDERSTANDING, _scoring(opening, examples), publish)
 
 

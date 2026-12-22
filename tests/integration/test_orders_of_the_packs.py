@@ -34,7 +34,7 @@ async def heard(language: Language, names: tuple[Named, ...], text: str) -> Inte
         names=names,
         channels=pack.channels,
     )
-    async with hassil().opened({}, context("grammar")) as grammar:
+    async with hassil().opened({}, context("grammar", {})) as grammar:
         return grammar.built(vocabulary)(text)
 
 
@@ -192,7 +192,7 @@ async def closest_order(language: Language, text: str) -> Intent | None:
         names=NAMED,
         channels=pack.channels,
     )
-    async with hassil().opened({}, context("grammar")) as grammar:
+    async with hassil().opened({}, context("grammar", {})) as grammar:
         recognize = grammar.built(vocabulary)
         close = closest(text, recognize.sentences, GrammarSettings().closeness)
         return None if close is None else recognize(close.sentence)

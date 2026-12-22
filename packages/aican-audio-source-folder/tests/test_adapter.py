@@ -34,13 +34,14 @@ class TestFolderAudioSourceConforms(AudioSourceConformance, AdapterConformance):
 
 
 async def test_it_reads_the_folders_it_is_given(tmp_path: Path) -> None:
-    async with FolderAudioSourceAdapter().opened({"directories": [str(tmp_path)]}, context("audio_source")) as source:
+    section = {"directories": [str(tmp_path)]}
+    async with FolderAudioSourceAdapter().opened(section, context("audio_source", section)) as source:
         assert source == AudioFolder(directories=(tmp_path,), subfolders=True)
 
 
 async def test_it_leaves_the_subfolders_out_when_asked(tmp_path: Path) -> None:
     section: Section = {"directories": [str(tmp_path)], "subfolders": False}
-    async with FolderAudioSourceAdapter().opened(section, context("audio_source")) as source:
+    async with FolderAudioSourceAdapter().opened(section, context("audio_source", section)) as source:
         assert source == AudioFolder(directories=(tmp_path,), subfolders=False)
 
 

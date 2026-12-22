@@ -85,4 +85,4 @@ def opened_telemetry(
 ) -> AbstractAsyncContextManager[Telemetry]:
     adapter = adapter_of(telemetry_sink_adapter, settings, "telemetry")
     section = {**section_of(settings), ATTRIBUTES: dict(attributes)}
-    return published(TELEMETRY, adapter.opened(section, context_of(TELEMETRY, publish)), publish)
+    return published(TELEMETRY, adapter.opened(section, context_of(TELEMETRY, publish, lambda: section)), publish)

@@ -1,5 +1,6 @@
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING, Final, Protocol
 
 from aican_tool_call.discovery import tool_call_adapter
@@ -68,7 +69,9 @@ async def opened_tool_calls(
     async with AsyncExitStack() as stack:
 
         async def carrier(name: str, adapter: ToolCallAdapter) -> Carrier:
-            opening = adapter.opened(table_of(settings, name), context_of(TOOL_CALLS, publish))
+            opening = adapter.opened(
+                table_of(settings, name), context_of(TOOL_CALLS, publish, partial(table_of, settings, name))
+            )
             return Carrier(
                 runs=adapter.runs, calls=await stack.enter_async_context(published(TOOL_CALLS, opening, publish))
             )

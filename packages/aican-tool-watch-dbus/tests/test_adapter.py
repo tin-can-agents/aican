@@ -90,7 +90,7 @@ async def test_a_watched_tool_that_is_there_is_told(bus: str) -> None:
     _ = await player.request_name("org.mpris.MediaPlayer2.player")
     told = Recorded()
     async with (
-        DbusToolWatchAdapter(address=bus).opened({}, context("tool_watch")) as watch,
+        DbusToolWatchAdapter(address=bus).opened({}, context("tool_watch", {})) as watch,
         anyio.create_task_group() as tasks,
     ):
         await tasks.start(watch.serve, (Tool(alias="Player", actions=(CALL,)),), told)
@@ -107,12 +107,12 @@ def test_it_is_available_everywhere() -> None:
 async def test_a_session_bus_out_of_reach_cannot_be_opened(tmp_path: Path) -> None:
     adapter = DbusToolWatchAdapter(address=f"unix:path={tmp_path / 'none'}")
     with pytest.raises(OSError, match=r"none|No such file"):
-        async with adapter.opened({}, context("tool_watch")):
+        async with adapter.opened({}, context("tool_watch", {})):
             pass
 
 
 @pytest.mark.anyio
 async def test_an_address_that_is_none_cannot_be_opened() -> None:
     with pytest.raises(OSError, match="did not contain a transport"):
-        async with DbusToolWatchAdapter(address="nonsense").opened({}, context("tool_watch")):
+        async with DbusToolWatchAdapter(address="nonsense").opened({}, context("tool_watch", {})):
             pass

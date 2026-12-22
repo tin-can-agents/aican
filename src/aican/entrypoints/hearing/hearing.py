@@ -2,6 +2,7 @@ import logging
 import time
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING, Final
 
 from aican_transcriber.discovery import transcriber_adapter
@@ -36,7 +37,7 @@ def opened_voice_detector(
     settings: VoiceActivitySettings, publish: Publish
 ) -> AbstractAsyncContextManager[VoiceDetector]:
     adapter = adapter_of(voice_detector_adapter, settings, "voice detector")
-    opening = adapter.opened(section_of(settings), context_of(VOICE_ACTIVITY, publish))
+    opening = adapter.opened(section_of(settings), context_of(VOICE_ACTIVITY, publish, partial(section_of, settings)))
     return published(VOICE_ACTIVITY, opening, publish)
 
 
@@ -59,7 +60,7 @@ async def _bounded(opening: AbstractAsyncContextManager[TurnDetector], silence: 
 
 def opened_turn_detector(settings: EndOfTurnSettings, publish: Publish) -> AbstractAsyncContextManager[TurnDetector]:
     adapter = adapter_of(turn_detector_adapter, settings, "turn detector")
-    opening = adapter.opened(section_of(settings), context_of(END_OF_TURN, publish))
+    opening = adapter.opened(section_of(settings), context_of(END_OF_TURN, publish, partial(section_of, settings)))
     return published(END_OF_TURN, _bounded(opening, settings.silence), publish)
 
 
@@ -78,7 +79,9 @@ def opened_transcriber(
     settings: SpeechRecognitionSettings, publish: Publish
 ) -> AbstractAsyncContextManager[Transcriber]:
     adapter = adapter_of(transcriber_adapter, settings, "speech recognizer")
-    opening = adapter.opened(section_of(settings), context_of(SPEECH_RECOGNITION, publish))
+    opening = adapter.opened(
+        section_of(settings), context_of(SPEECH_RECOGNITION, publish, partial(section_of, settings))
+    )
     return published(SPEECH_RECOGNITION, opening, publish)
 
 

@@ -1,5 +1,6 @@
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING, Final, assert_never
 
 from aican_tool_description import tools
@@ -96,7 +97,9 @@ async def opened_sources(settings: CommandSheetsSettings, publish: Publish) -> A
     async with AsyncExitStack() as stack:
 
         async def opened(name: str, adapter: ports.ToolDescriptionAdapter) -> Source:
-            opening = adapter.opened(table_of(settings, name), context_of(TOOL_DESCRIPTION, publish))
+            opening = adapter.opened(
+                table_of(settings, name), context_of(TOOL_DESCRIPTION, publish, partial(table_of, settings, name))
+            )
             description = await stack.enter_async_context(published(TOOL_DESCRIPTION, opening, publish))
             return Source(description=description)
 

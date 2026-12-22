@@ -23,7 +23,7 @@ pytestmark = pytest.mark.anyio
 
 
 def context() -> Context:
-    return Context(brick="audio_source", clock=time.monotonic, publish=Bus(buffer=1).publish)
+    return Context(brick="audio_source", clock=time.monotonic, publish=Bus(buffer=1).publish, section=dict)
 
 
 def music(adapter: str, **tables: object) -> HoldMusicSettings:

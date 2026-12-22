@@ -121,25 +121,25 @@ def test_it_is_available_everywhere() -> None:
 
 async def test_the_detector_it_opens_holds_the_pauses_and_the_threshold_of_its_section() -> None:
     section = {"short_pause": 0.3, "unfinished_silence": 2.5, "turn_threshold": 0.7}
-    async with adapter_of_a_fake().opened(section, context("end_of_turn")) as detector:
+    async with adapter_of_a_fake().opened(section, context("end_of_turn", section)) as detector:
         assert (detector.short_pause, detector.unfinished_silence, detector.threshold) == (0.3, 2.5, 0.7)
         assert detector.attributes == {"aican.hearing.smart_turn": True, "aican.hearing.turn_threshold": 0.7}
 
 
 async def test_the_model_is_downloaded_at_the_revision_of_the_section() -> None:
     section = {"model": "someone/a-model", "file": "a.onnx", "revision": "v1"}
-    async with adapter_of_a_fake().opened(section, context("end_of_turn")) as detector:
+    async with adapter_of_a_fake().opened(section, context("end_of_turn", section)) as detector:
         assert detector == replace(
             cast("SmartTurnDetector", detector), session=FakeSession("someone/a-model/v1/a.onnx")
         )
 
 
 async def test_the_probability_is_the_one_of_the_model() -> None:
-    async with adapter_of_a_fake().opened({}, context("end_of_turn")) as detector:
+    async with adapter_of_a_fake().opened({}, context("end_of_turn", {})) as detector:
         assert detector.probability(bytes(RATE), RATE) == 0.75
 
 
 @pytest.mark.integration
 async def test_a_whole_sentence_is_a_finished_turn() -> None:
-    async with SmartTurnDetectorAdapter().opened({}, context("end_of_turn")) as detector:
+    async with SmartTurnDetectorAdapter().opened({}, context("end_of_turn", {})) as detector:
         assert detector.probability(speech(), RATE) > 0.5

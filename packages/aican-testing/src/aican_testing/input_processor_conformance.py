@@ -59,5 +59,7 @@ class InputProcessorConformance:
     async def test_what_is_processed_is_as_long_as_what_was_heard(
         self, input_processor_adapter: InputProcessorAdapter, input_processor_section: Section
     ) -> None:
-        async with input_processor_adapter.opened(input_processor_section, context(BRICK)) as processor:
+        async with input_processor_adapter.opened(
+            input_processor_section, context(BRICK, input_processor_section)
+        ) as processor:
             nothing_wrong(inconsistent(processor))

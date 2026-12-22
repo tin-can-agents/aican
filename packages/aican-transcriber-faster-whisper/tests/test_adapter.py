@@ -127,7 +127,7 @@ def test_it_is_available_everywhere() -> None:
 
 async def test_a_recognizer_that_works_tells_nothing() -> None:
     bus = Bus(buffer=8)
-    told = Context(brick="speech_recognition", clock=anyio.current_time, publish=bus.publish)
+    told = Context(brick="speech_recognition", clock=anyio.current_time, publish=bus.publish, section=dict)
     async with bus.subscribed(Failed) as failures, adapter_of_a_fake().opened(TINY, told) as recognizer:
         _ = await recognizer.recognize(silence(1.0), rate=48000, language="en")
         assert recognizer.attributes == {"aican.whisper.model": "tiny"}
@@ -137,13 +137,13 @@ async def test_a_recognizer_that_works_tells_nothing() -> None:
 
 async def test_the_model_of_the_section_is_the_one_that_transcribes() -> None:
     section = {"model": "tiny", "revision": "v1", "device": "cpu", "compute_type": "int8"}
-    async with adapter_of_a_fake().opened(section, context("speech_recognition")) as recognizer:
+    async with adapter_of_a_fake().opened(section, context("speech_recognition", section)) as recognizer:
         transcript = await recognizer.recognize(silence(1.0), rate=48000, language="en")
     assert transcript.text == "tiny v1 cpu int8 heard 16000 samples"
 
 
 @pytest.mark.integration
 async def test_the_real_model_hears_words_in_a_recording_of_speech() -> None:
-    async with FasterWhisperRecognizerAdapter().opened(TINY, context("speech_recognition")) as recognizer:
+    async with FasterWhisperRecognizerAdapter().opened(TINY, context("speech_recognition", TINY)) as recognizer:
         transcript = await recognizer.recognize(speech(), rate=48000, language="en")
     assert transcript.text

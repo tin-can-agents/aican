@@ -21,7 +21,7 @@ from aican.features.understanding.domain.meaning import Route
 async def _opened() -> Encoder:
     adapter = encoder_adapter(UnderstandingSettings().adapter)
     assert isinstance(adapter, EncoderAdapter)
-    context = Context(brick="understanding", clock=time.monotonic, publish=Bus(buffer=1).publish)
+    context = Context(brick="understanding", clock=time.monotonic, publish=Bus(buffer=1).publish, section=dict)
     async with adapter.opened({}, context) as encoder:
         return encoder
 

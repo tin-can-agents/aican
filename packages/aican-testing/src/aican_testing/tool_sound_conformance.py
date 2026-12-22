@@ -17,8 +17,8 @@ LISTENING: Final = 1.0
 CHUNKS: Final = 4
 
 
-def context() -> Context:
-    return Context(brick="tool_sound", clock=time.monotonic, publish=Bus(buffer=1).publish)
+def context(section: Section) -> Context:
+    return Context(brick="tool_sound", clock=time.monotonic, publish=Bus(buffer=1).publish, section=lambda: section)
 
 
 def nothing_wrong(wrongs: list[str]) -> None:
@@ -28,7 +28,7 @@ def nothing_wrong(wrongs: list[str]) -> None:
 
 async def heard(adapter: ToolSoundAdapter, section: Section, entry: Entry) -> list[bytes]:
     chunks: list[bytes] = []
-    async with adapter.opened(section, context()) as sound:
+    async with adapter.opened(section, context(section)) as sound:
         with anyio.move_on_after(LISTENING):
             async with aclosing(sound.heard(entry)) as stream:
                 async for chunk in stream:
@@ -105,7 +105,7 @@ class ToolSoundConformance:
     async def test_nothing_is_heard_once_the_adapter_is_closed(
         self, tool_sound_adapter: ToolSoundAdapter, tool_sound_section: Section, entry: Entry
     ) -> None:
-        async with tool_sound_adapter.opened(tool_sound_section, context()) as sound:
+        async with tool_sound_adapter.opened(tool_sound_section, context(tool_sound_section)) as sound:
             stream = sound.heard(entry)
         with anyio.fail_after(LISTENING):
             nothing_wrong(late([chunk async for chunk in stream]))

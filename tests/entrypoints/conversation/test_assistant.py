@@ -23,6 +23,7 @@ from aican.entrypoints.conversation.assistant import (
     accepted_relays,
     accepted_tools,
     bridge_of,
+    opened_assistant,
     unanswered_after_of,
     update_of,
 )
@@ -275,6 +276,28 @@ async def test_a_confirmed_end_closes_the_agent_through_its_port() -> None:
 async def test_the_wait_of_a_reloaded_section_is_read_from_a_new_adapter() -> None:
     section = AssistantSettings.model_validate({"adapter": "acp", "acp": {"command": "agent", "unanswered_after": 4.0}})
     assert await unanswered_after_of(section, publish) == 4.0
+
+
+def acp_waiting(seconds: float) -> AssistantSettings:
+    return AssistantSettings.model_validate(
+        {"adapter": "acp", "acp": {"command": "agent", "unanswered_after": seconds}}
+    )
+
+
+@dataclass
+class Held:
+    settings: AssistantSettings
+
+
+async def wait_read_after_a_reload() -> float:
+    held = Held(settings=acp_waiting(4.0))
+    async with opened_assistant(lambda: held.settings, publish) as peer:
+        held.settings = acp_waiting(9.0)
+        return peer.unanswered_after
+
+
+async def test_the_assistant_reads_its_section_as_the_bridge_holds_it_now() -> None:
+    assert await wait_read_after_a_reload() == 9.0
 
 
 def configured_with_a_tool(home: Path) -> Path:

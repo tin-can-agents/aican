@@ -82,7 +82,9 @@ class Told:
             settings=chosen_settings,
             language=language(wording),
             bridge=bridge_of(Voices(), language(wording), self.reports.append),
-            context=Context(brick="acknowledgement", clock=anyio.current_time, publish=Bus(buffer=1).publish),
+            context=Context(
+                brick="acknowledgement", clock=anyio.current_time, publish=Bus(buffer=1).publish, section=dict
+            ),
         )
 
 

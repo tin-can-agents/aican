@@ -60,7 +60,7 @@ class ToolWatchConformance:
     ) -> None:
         watching = Nothing()
         async with (
-            tool_watch_adapter.opened(tool_watch_section, context(BRICK)) as watch,
+            tool_watch_adapter.opened(tool_watch_section, context(BRICK, tool_watch_section)) as watch,
             anyio.create_task_group() as tasks,
         ):
             await tasks.start(watch.serve, (), watching)

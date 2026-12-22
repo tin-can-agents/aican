@@ -62,7 +62,7 @@ def recording(events: list[Event]) -> Context:
     async def publish(event: Event) -> None:
         events.append(event)
 
-    return Context(brick="transport", clock=context().clock, publish=publish)
+    return Context(brick="transport", clock=context({}).clock, publish=publish, section=dict)
 
 
 @pytest.mark.parametrize("version", [jackd, nothing_installed])
@@ -108,7 +108,7 @@ class Told:
         self.published.set()
 
     def context(self) -> Context:
-        return Context(brick="transport", clock=time.monotonic, publish=self)
+        return Context(brick="transport", clock=time.monotonic, publish=self, section=dict)
 
     def said(self) -> list[Category | str]:
         return [
@@ -150,7 +150,9 @@ async def test_a_playback_left_unnamed_follows_the_default_sink(
 ) -> None:
     await create("aican-test-late")
     await choose("sink", "aican-test-sink")
-    async with PipeWireTransportAdapter().opened({"capture": "aican-test-late"}, context()) as transport:
+    async with PipeWireTransportAdapter().opened(
+        {"capture": "aican-test-late"}, context({"capture": "aican-test-late"})
+    ) as transport:
         await choose("source", "aican-test-aec-source")
         assert not await silent_then_heard(transport, partial(choose, "sink", "aican-test-late"))
 

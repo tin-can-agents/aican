@@ -86,7 +86,7 @@ class AskedOfTheConversation:
 async def controlled(
     adapter: LocalControlAdapter, section: Section, orders: Orders, publish: Publish
 ) -> AsyncGenerator[None]:
-    opening = adapter.opened(section, context_of(LOCAL_CONTROL, publish))
+    opening = adapter.opened(section, context_of(LOCAL_CONTROL, publish, lambda: section))
     async with published(LOCAL_CONTROL, opening, publish) as control, anyio.create_task_group() as tasks:
         await tasks.start(control.serve, orders)
         yield
@@ -98,7 +98,7 @@ async def _unpublished(_event: KernelEvent, /) -> None: ...
 
 def _reached(settings: AdaptedSection) -> AbstractAsyncContextManager[LocalControl]:
     adapter = adapter_of(local_control_adapter, settings, "local control")
-    return adapter.opened(section_of(settings), context_of(LOCAL_CONTROL, _unpublished))
+    return adapter.opened(section_of(settings), context_of(LOCAL_CONTROL, _unpublished, lambda: section_of(settings)))
 
 
 async def listening_paused(settings: AdaptedSection) -> Unreached | None:
@@ -128,7 +128,7 @@ def watched_tools(settings: ToolWatchSettings, tools: tuple[ToolCommands, ...]) 
 async def watched(
     adapter: ToolWatchAdapter, section: Section, tools: tuple[WatchedTool, ...], publish: Publish
 ) -> AsyncGenerator[ToolWatch]:
-    opening = adapter.opened(section, context_of(TOOL_WATCH, publish))
+    opening = adapter.opened(section, context_of(TOOL_WATCH, publish, lambda: section))
     async with published(TOOL_WATCH, opening, publish) as watcher, anyio.create_task_group() as tasks:
         watch = ToolWatch()
         await tasks.start(watcher.serve, tools, watch)
@@ -159,7 +159,7 @@ def vocabulary_of(
 async def _built(
     adapter: GrammarAdapter, section: Section, vocabulary: Vocabulary, publish: Publish
 ) -> AsyncGenerator[Recognizer]:
-    async with adapter.opened(section, context_of(GRAMMAR, publish)) as grammar:
+    async with adapter.opened(section, context_of(GRAMMAR, publish, lambda: section)) as grammar:
         yield await anyio.to_thread.run_sync(grammar.built, vocabulary)
 
 

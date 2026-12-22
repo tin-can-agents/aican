@@ -31,7 +31,7 @@ class TestBuiltinPlayerConforms(PlayerConformance, AdapterConformance):
 
 
 async def test_it_opens_the_players_of_ffmpeg() -> None:
-    async with BuiltinPlayerAdapter().opened({}, context("player")) as players:
+    async with BuiltinPlayerAdapter().opened({}, context("player", {})) as players:
         assert isinstance(players, FfmpegPlayers)
 
 

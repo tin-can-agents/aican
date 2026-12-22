@@ -1,8 +1,11 @@
+from collections.abc import Mapping
+from dataclasses import dataclass
+
 import pytest
 from aican_kernel.discovery import Unfit, Unknown
 
 from aican.configuration.settings import VoiceActivitySettings
-from aican.entrypoints.adapters import adapter_named, adapter_of, context_of, section_of, table_of
+from aican.entrypoints.adapters import adapter_named, adapter_of, context_of, running_table, section_of, table_of
 
 
 class Published(list[object]):
@@ -12,6 +15,19 @@ class Published(list[object]):
 
 def settings_of(adapter: str, tables: dict[str, object] | None = None) -> VoiceActivitySettings:
     return VoiceActivitySettings.model_validate({"adapter": adapter, **(tables or {})})
+
+
+@dataclass(slots=True, kw_only=True)
+class Running:
+    settings: VoiceActivitySettings
+
+
+def read_before_and_after_a_reload() -> tuple[Mapping[str, object], Mapping[str, object]]:
+    running = Running(settings=settings_of("silero"))
+    reader = running_table(lambda: running.settings, "silero")
+    before = reader()
+    running.settings = settings_of("silero", {"silero": {"voice_probability": 0.6}})
+    return before, reader()
 
 
 def finding(_name: str, /) -> str | Unknown | Unfit:
@@ -58,5 +74,14 @@ def test_the_table_of_any_adapter_is_read_by_its_name() -> None:
 
 def test_the_context_names_its_brick_and_hands_over_the_publisher() -> None:
     published = Published()
-    context = context_of("end_of_turn", published)
+    context = context_of("end_of_turn", published, dict)
     assert (context.brick, context.publish) == ("end_of_turn", published)
+
+
+def test_the_context_reads_the_section_as_the_bridge_holds_it_when_asked() -> None:
+    context = context_of("end_of_turn", Published(), lambda: {"silence": 0.8})
+    assert context.section() == {"silence": 0.8}
+
+
+def test_the_running_table_of_an_adapter_is_read_from_the_settings_held_now() -> None:
+    assert read_before_and_after_a_reload() == ({}, {"voice_probability": 0.6})

@@ -45,7 +45,7 @@ class TestSubsonicAudioSourceConforms(AudioSourceConformance, AdapterConformance
 
 async def test_a_server_that_cannot_be_reached_is_published_as_a_failure_to_recover_from() -> None:
     bus = Bus(buffer=4)
-    published = Context(brick="hold_music", clock=time.monotonic, publish=bus.publish)
+    published = Context(brick="hold_music", clock=time.monotonic, publish=bus.publish, section=dict)
     async with (
         bus.subscribed(Failed) as failures,
         SubsonicAudioSourceAdapter().opened(UNREACHABLE, published) as source,
@@ -98,7 +98,7 @@ def served(tmp_path: Path) -> Iterator[Section]:
 
 async def test_a_server_that_gives_songs_is_published_as_ready(served: Section) -> None:
     bus = Bus(buffer=4)
-    published = Context(brick="hold_music", clock=time.monotonic, publish=bus.publish)
+    published = Context(brick="hold_music", clock=time.monotonic, publish=bus.publish, section=dict)
     async with bus.subscribed(Ready) as readies, SubsonicAudioSourceAdapter().opened(served, published) as source:
         assert source is not None
         assert isinstance(await anyio.to_thread.run_sync(source.tracks), tuple)

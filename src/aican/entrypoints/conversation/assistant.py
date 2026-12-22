@@ -7,7 +7,7 @@ from aican_assistant import ports
 from aican_assistant.discovery import assistant_adapter
 from aican_kernel.discovery import version_of
 
-from aican.entrypoints.adapters import adapter_of, context_of, section_of
+from aican.entrypoints.adapters import adapter_of, context_of, running_table, section_of
 from aican.entrypoints.control.tools import declared_tools, ledger, own_tool_servers, relays
 from aican.features.control.abilities.authorize_tools.domain.authorization import reachable
 from aican.features.conversation.abilities.hold_conversation.domain.assistant import (
@@ -42,13 +42,18 @@ ASSISTANT: Final = "assistant"
 logger = logging.getLogger(__name__)
 
 
-def opened_assistant(settings: AssistantSettings, publish: Publish) -> AbstractAsyncContextManager[ports.AssistantPeer]:
+def opened_assistant(
+    current: Callable[[], AssistantSettings], publish: Publish
+) -> AbstractAsyncContextManager[ports.AssistantPeer]:
+    settings = current()
     adapter = adapter_of(assistant_adapter, settings, ASSISTANT)
-    return adapter.opened(section_of(settings), context_of(ASSISTANT, publish))
+    return adapter.opened(
+        section_of(settings), context_of(ASSISTANT, publish, running_table(current, settings.adapter))
+    )
 
 
 async def unanswered_after_of(settings: AssistantSettings, publish: Publish) -> float:
-    async with opened_assistant(settings, publish) as peer:
+    async with opened_assistant(lambda: settings, publish) as peer:
         return peer.unanswered_after
 
 

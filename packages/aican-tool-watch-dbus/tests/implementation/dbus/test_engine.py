@@ -90,7 +90,7 @@ class Published:
 
 
 def context(published: Published) -> Context:
-    return Context(brick="tool_watch", clock=anyio.current_time, publish=published)
+    return Context(brick="tool_watch", clock=anyio.current_time, publish=published, section=dict)
 
 
 @dataclass(slots=True)

@@ -15,8 +15,8 @@ if TYPE_CHECKING:
 NOWHERE: Final = "/no/such/place/zyx-nothing-bears-this-name.wav"
 
 
-def context() -> Context:
-    return Context(brick="audio_source", clock=time.monotonic, publish=Bus(buffer=1).publish)
+def context(section: Section) -> Context:
+    return Context(brick="audio_source", clock=time.monotonic, publish=Bus(buffer=1).publish, section=lambda: section)
 
 
 def nothing_wrong(wrongs: list[str]) -> None:
@@ -90,13 +90,13 @@ class AudioSourceConformance:
     async def test_what_is_given_is_tracks_with_an_address_or_a_refusal(
         self, audio_source_adapter: AudioSourceAdapter, audio_source_section: Section
     ) -> None:
-        async with audio_source_adapter.opened(audio_source_section, context()) as source:
+        async with audio_source_adapter.opened(audio_source_section, context(audio_source_section)) as source:
             if source is not None:
                 nothing_wrong(await anyio.to_thread.run_sync(given, source))
 
     async def test_what_names_nothing_is_refused(
         self, audio_source_adapter: AudioSourceAdapter, audio_source_section: Section
     ) -> None:
-        async with audio_source_adapter.opened(audio_source_section, context()) as source:
+        async with audio_source_adapter.opened(audio_source_section, context(audio_source_section)) as source:
             if source is not None:
                 nothing_wrong(await anyio.to_thread.run_sync(found, source))

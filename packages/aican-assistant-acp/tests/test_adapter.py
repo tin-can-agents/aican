@@ -244,8 +244,14 @@ def test_the_adapter_runs_everywhere() -> None:
     assert AcpAssistantAdapter().available()
 
 
+async def test_the_wait_for_an_unanswering_agent_is_read_from_the_section_reloaded() -> None:
+    reload = context("assistant", {"command": "agent", "unanswered_after": 9.0})
+    async with AcpAssistantAdapter().opened({"command": "agent", "unanswered_after": 4.0}, reload) as peer:
+        assert peer.unanswered_after == 9.0
+
+
 async def test_the_traces_name_the_agent_launched() -> None:
-    async with AcpAssistantAdapter().opened({"command": "agent"}, context("assistant")) as peer:
+    async with AcpAssistantAdapter().opened({"command": "agent"}, context("assistant", {"command": "agent"})) as peer:
         assert peer.attributes == {"aican.assistant.command": "agent"}
 
 
@@ -313,7 +319,7 @@ async def held(
     bridged: Callable[[Bridge], Bridge] = same,
 ) -> Session:
     session = Session()
-    context = Context(brick="assistant", clock=time.monotonic, publish=session.publish)
+    context = Context(brick="assistant", clock=time.monotonic, publish=session.publish, section=lambda: section)
     async with AcpAssistantAdapter().opened(section, context) as peer:
 
         async def converse(assistant: Assistant) -> None:

@@ -40,7 +40,7 @@ class TestOpenTelemetrySinkConforms(TelemetrySinkConformance, AdapterConformance
 
 async def written(directory: Path, retention: int | str) -> str:
     section = {"directory": str(directory), "retention": retention, "attributes": {"aican.language": "en"}}
-    async with OpenTelemetryAdapter().opened(section, context("telemetry")) as telemetry:
+    async with OpenTelemetryAdapter().opened(section, context("telemetry", section)) as telemetry:
         telemetry(Acknowledged(sentence="Let me see.", words="Where are we?", at=0.0))
     return (directory / "logs.jsonl").read_text(encoding="utf-8")
 

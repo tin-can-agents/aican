@@ -121,13 +121,15 @@ def test_it_is_available_everywhere() -> None:
 
 
 async def test_the_detector_it_opens_holds_the_threshold_of_its_section() -> None:
-    async with adapter_of_a_fake().opened({"voice_probability": 0.7}, context("voice_activity")) as detector:
+    async with adapter_of_a_fake().opened(
+        {"voice_probability": 0.7}, context("voice_activity", {"voice_probability": 0.7})
+    ) as detector:
         assert detector.threshold == 0.7
 
 
 async def test_the_model_is_downloaded_from_its_address_and_must_match_its_hash() -> None:
     section = {"url": "https://example.org/silero.onnx", "hash": "sha256:00"}
-    async with adapter_of_a_fake().opened(section, context("voice_activity")) as detector:
+    async with adapter_of_a_fake().opened(section, context("voice_activity", section)) as detector:
         assert cast("SileroDetector", detector).session == FakeSession("https://example.org/silero.onnx sha256:00")
 
 

@@ -34,7 +34,8 @@ class TestPlaylistAudioSourceConforms(AudioSourceConformance, AdapterConformance
 
 
 async def test_it_reads_the_playlist_it_is_given(tmp_path: Path) -> None:
-    async with PlaylistAudioSourceAdapter().opened({"path": str(tmp_path)}, context("audio_source")) as source:
+    section = {"path": str(tmp_path)}
+    async with PlaylistAudioSourceAdapter().opened(section, context("audio_source", section)) as source:
         assert source == Playlists(path=tmp_path, timeout=10.0)
 
 

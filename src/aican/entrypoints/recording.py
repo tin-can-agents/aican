@@ -80,7 +80,7 @@ async def _entered(settings: RecordingSettings, publish: Publish, clock: Callabl
     adapter = adapter_of(recording_adapter, settings, "recording")
     shared = cast("dict[str, object]", settings.model_dump(include={RETENTION, JITTER}))
     section = {**section_of(settings), **shared}
-    async with adapter.opened(section, context_of(RECORDING, publish)) as takes:
+    async with adapter.opened(section, context_of(RECORDING, publish, lambda: section)) as takes:
         if takes is None:
             yield UNRECORDED
             return

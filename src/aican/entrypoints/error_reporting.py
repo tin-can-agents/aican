@@ -30,7 +30,7 @@ async def reporting_errors(
                 case Unknown() | Unfit():
                     logger.warning("the error reporter %s is not an adapter: no error goes there", name)
                 case adapter:
-                    opening = adapter.opened({}, context_of(BRICK, publish))
+                    opening = adapter.opened({}, context_of(BRICK, publish, dict))
                     reporter = await reporters.enter_async_context(published(BRICK, opening, publish))
                     if reporter.destination is not None:
                         logger.info("errors reported to %s", reporter.destination)
