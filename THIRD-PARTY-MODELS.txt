@@ -3,3 +3,27 @@ mistralai/Voxtral-4B-TTS-2603
 CC-BY-NC-4.0
 The speech model the speech adapter asks its server for by default. It is not part of this package: Voxtral's installer downloads it from https://huggingface.co/mistralai/Voxtral-4B-TTS-2603 on the machine that runs it.
 It is licensed under the Creative Commons Attribution-NonCommercial 4.0 International licence, https://creativecommons.org/licenses/by-nc/4.0/legalcode, which forbids commercial use.
+
+faster-whisper-large-v3-turbo
+mobiuslabsgmbh/faster-whisper-large-v3-turbo
+MIT
+The speech recognition model the faster-whisper transcriber loads by default, named large-v3-turbo in its settings. It is not part of this package: faster-whisper downloads it on first start from https://huggingface.co/mobiuslabsgmbh/faster-whisper-large-v3-turbo, which Hugging Face now redirects to https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo. It is the CTranslate2 conversion of https://huggingface.co/openai/whisper-large-v3-turbo.
+It is licensed under the MIT licence, as its model card and that of the OpenAI model it converts declare, https://opensource.org/license/mit.
+
+smart-turn-v3.2-cpu.onnx
+pipecat-ai/smart-turn-v3
+BSD-2-Clause
+The end of turn model the Smart Turn detector loads, the file smart-turn-v3.2-cpu.onnx at revision f766f81d3cfdf7737ac64aad813d91bbfd56bf93. It is not part of this package: the detector downloads it on first start from https://huggingface.co/pipecat-ai/smart-turn-v3.
+It is licensed under the BSD 2-Clause licence, as its model card declares, Copyright (c) 2024–2025, Daily, as the LICENSE of its source repository https://github.com/pipecat-ai/smart-turn states, https://opensource.org/license/bsd-2-clause.
+
+paraphrase-multilingual-MiniLM-L12-v2-onnx-Q
+Qdrant/paraphrase-multilingual-MiniLM-L12-v2-onnx-Q
+Apache-2.0
+The sentence encoder the ONNX encoder loads, the files model_optimized.onnx and tokenizer.json at revision faf4aa4225822f3bc6376869cb1164e8e3feedd0. It is not part of this package: the encoder downloads them on first start from https://huggingface.co/Qdrant/paraphrase-multilingual-MiniLM-L12-v2-onnx-Q. It is the quantized ONNX port of https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2.
+It is licensed under the Apache License 2.0, as its model card and that of the model it ports declare, https://www.apache.org/licenses/LICENSE-2.0.
+
+silero_vad.onnx
+snakers4/silero-vad
+MIT
+The voice activity model the Silero detector loads. It is not part of this package: the detector downloads it on first start from https://raw.githubusercontent.com/snakers4/silero-vad/4c00cd14be0ff5b8bd6846a6eec72741aac837f2/src/silero_vad/data/silero_vad.onnx, in the repository https://github.com/snakers4/silero-vad.
+It is licensed under the MIT licence of that repository, Copyright (c) 2020-present Silero Team, https://github.com/snakers4/silero-vad/blob/master/LICENSE.
