@@ -17,5 +17,5 @@ Repository = "https://github.com/tin-can-agents/aican"
 Issues = "https://github.com/tin-can-agents/aican/issues"
 
 [build-system]
-requires = ["uv_build>=0.13.7,<0.14"]
+requires = ["uv_build>=0.14,<0.15"]
 build-backend = "uv_build"
